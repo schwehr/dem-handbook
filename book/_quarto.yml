@@ -1,0 +1,131 @@
+project:
+  type: book
+  output-dir: _book
+
+book:
+  title: "The Digital Elevation Models Handbook"
+  subtitle: "From Physics and Sensors to Uncertainty, Semantics, and Applications"
+  author: "Kurt Schwehr and Contributors"
+  date: "2026-12-19"
+  repo-url: https://github.com/schwehr/dem-handbook
+  repo-subdir: book
+  repo-actions: [edit, issue]
+  search: true
+  chapters:
+    - index.qmd
+    - front-matter/notation.qmd
+    - part: "Part I: Foundations, Uses, and Correctness"
+      chapters:
+        - chapters/ch01-terrestrial-uses.qmd
+        - chapters/ch02-marine-coastal-uses.qmd
+        - chapters/ch03-fitness-for-use.qmd
+        - chapters/ch04-names-and-semantics.qmd
+        - chapters/ch05-error-uncertainty-toolkit.qmd
+    - part: "Part II: Geodesy, Reference Frames, Datums, and Time"
+      chapters:
+        - chapters/ch06-time-synchronization-relativity.qmd
+        - chapters/ch07-earth-shape-gravity-geoid.qmd
+        - chapters/ch08-horizontal-datums-projections.qmd
+        - chapters/ch09-vertical-tidal-datums.qmd
+        - chapters/ch10-dynamic-earth-tectonics-deformation.qmd
+    - part: "Part III: Positioning, Attitude, and Trajectory Estimation"
+      chapters:
+        - chapters/ch11-positioning-history-and-gnss.qmd
+        - chapters/ch12-imu-ins-trajectory.qmd
+        - chapters/ch13-non-gnss-positioning.qmd
+        - chapters/ch14-slam-and-odometry.qmd
+    - part: "Part IV: Platforms, Measurement Physics, and Sensor Modalities"
+      chapters:
+        - chapters/ch15-platforms-and-opportunistic.qmd
+        - chapters/ch16-measurement-physics.qmd
+        - chapters/ch17-topographic-lidar.qmd
+        - chapters/ch18-bathymetric-lidar.qmd
+        - chapters/ch19-sonar-underwater-acoustics.qmd
+        - chapters/ch20-photogrammetry-sfm.qmd
+        - chapters/ch21-radar-sar-insar-altimetry.qmd
+        - chapters/ch22-indirect-bathymetry-geophysics.qmd
+        - chapters/ch23-backscatter-intensity-coproducts.qmd
+        - chapters/ch24-fluid-mud-multihorizon.qmd
+    - part: "Part V: Calibration, Survey Operations, and Cost Engineering"
+      chapters:
+        - chapters/ch25-calibration-infrastructure.qmd
+        - chapters/ch26-survey-planning-operations.qmd
+        - chapters/ch27-moving-transient-objects.qmd
+        - chapters/ch28-cost-engineering.qmd
+    - part: "Part VI: Raw Data to Surfaces — Processing, Classification, and Semantics"
+      chapters:
+        - chapters/ch29-processing-pipelines-lineage.qmd
+        - chapters/ch30-point-cloud-cleaning-classification.qmd
+        - chapters/ch31-interpolation-gridding-registration.qmd
+        - chapters/ch32-dsm-to-dtm-thin-structures.qmd
+        - chapters/ch33-water-shorelines-hydro.qmd
+        - chapters/ch34-voids-shadows-overhangs.qmd
+    - part: "Part VII: Temporal Change, Semantics, Machine Learning, and Resolution"
+      chapters:
+        - chapters/ch35-seasonal-variability-timescales.qmd
+        - chapters/ch36-erosion-geomorphic-change-detection.qmd
+        - chapters/ch37-object-detection-ml-vs-traditional.qmd
+        - chapters/ch38-resolution-sampling-superresolution.qmd
+        - chapters/ch39-geostatistical-uncertainty-propagation.qmd
+    - part: "Part VIII: Data Models, Formats, Compositing, Catalogs, and Cloud Pipelines"
+      chapters:
+        - chapters/ch40-data-models-multiresolution.qmd
+        - chapters/ch41-vectors-dggs-location-codes.qmd
+        - chapters/ch42-file-formats-compression.qmd
+        - chapters/ch43-compositing-blending.qmd
+        - chapters/ch44-metadata-archiving-stac.qmd
+        - chapters/ch45-cloud-pipelines-gee-testing.qmd
+    - part: "Part IX: Validation, Forensics, Public Products, and Case Files"
+      chapters:
+        - chapters/ch46-ground-truth-accuracy-assessment.qmd
+        - chapters/ch47-forensic-evaluation.qmd
+        - chapters/ch48-public-products.qmd
+        - chapters/ch49-case-files.qmd
+    - part: "Part X: Visualization, Cartography, Physical Models, and Accessibility"
+      chapters:
+        - chapters/ch50-visualization-rendering-accessibility.qmd
+        - chapters/ch51-cartography-maps-charts.qmd
+    - part: "Part XI: Domain Deep Dives"
+      chapters:
+        - chapters/ch52-hydrology-hazards.qmd
+        - chapters/ch53-navigation-charting-robotics.qmd
+        - chapters/ch54-buildings-cities-innerspace.qmd
+        - chapters/ch55-living-engineered-surfaces.qmd
+        - chapters/ch56-coastal-marine-inland-water.qmd
+        - chapters/ch57-cryosphere-subglacial-bed.qmd
+        - chapters/ch58-planetary-dems.qmd
+    - part: "Part XII: Governance, Standards, Software, History, and Futures"
+      chapters:
+        - chapters/ch59-legal-security-privacy-ethics.qmd
+        - chapters/ch60-standards-specifications.qmd
+        - chapters/ch61-software-landscape.qmd
+        - chapters/ch62-history-and-open-problems.qmd
+    - references.qmd
+  appendices:
+    - appendices/app-a-glossary.qmd
+    - appendices/app-b-math-reference.qmd
+    - appendices/app-c-timeline.qmd
+    - appendices/app-d-standards.qmd
+    - appendices/app-e-public-products.qmd
+    - appendices/app-f-software.qmd
+    - appendices/app-g-checklists.qmd
+    - appendices/app-h-datasets-exercises.qmd
+
+bibliography: references.bib
+
+execute:
+  freeze: auto
+
+format:
+  html:
+    theme:
+      light: cosmo
+      dark: darkly
+    css: styles.css
+    toc: true
+    toc-depth: 3
+    number-sections: true
+    code-copy: true
+    html-math-method: mathjax
+    mermaid:
+      theme: neutral

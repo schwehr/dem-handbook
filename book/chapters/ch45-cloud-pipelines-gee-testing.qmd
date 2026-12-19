@@ -1,0 +1,3 @@
+# Cloud-Native Pipelines, Google Earth Engine, and Automated Testing {#sec-ch45}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 9) -->

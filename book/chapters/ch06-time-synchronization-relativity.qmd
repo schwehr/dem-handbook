@@ -1,0 +1,3 @@
+# Time as a Coordinate: Clocks, Synchronization, and Relativity {#sec-ch06}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 2) -->

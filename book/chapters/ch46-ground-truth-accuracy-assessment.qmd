@@ -1,0 +1,3 @@
+# Ground Truth and Accuracy Assessment in Practice {#sec-ch46}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 10) -->

@@ -1,0 +1,3 @@
+# Processing Pipelines, Levels, and Computational Lineage {#sec-ch29}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 7) -->

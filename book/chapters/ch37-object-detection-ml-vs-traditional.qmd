@@ -1,0 +1,3 @@
+# Object Detection, Semantics, and Traditional vs. Machine-Learning Methods {#sec-ch37}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 8) -->

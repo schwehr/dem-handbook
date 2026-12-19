@@ -1,0 +1,3 @@
+# Bathymetric LiDAR and the Air-Water Interface {#sec-ch18}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 4) -->

@@ -1,0 +1,3 @@
+# Plate Motion, Earthquakes, and Dynamic Datums {#sec-ch10}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 2) -->

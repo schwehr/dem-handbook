@@ -1,0 +1,3 @@
+# Data Models: Point Clouds, Grids, TINs, Voxels, Splats, and Overviews {#sec-ch40}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 9) -->

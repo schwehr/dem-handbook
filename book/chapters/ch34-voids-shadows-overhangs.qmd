@@ -1,0 +1,3 @@
+# Data Gaps, Shadows, Occlusions, and Overhanging Geometry {#sec-ch34}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 7) -->

@@ -1,0 +1,3 @@
+# Collection Platforms and Opportunistic Infrastructure {#sec-ch15}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 4) -->

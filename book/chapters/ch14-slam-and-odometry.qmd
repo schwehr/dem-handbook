@@ -1,0 +1,3 @@
+# Simultaneous Localization and Mapping (SLAM) {#sec-ch14}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 3) -->

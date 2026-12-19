@@ -1,0 +1,3 @@
+# Glossary of Terms and Acronyms {#sec-app-a}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 13) -->

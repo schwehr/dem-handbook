@@ -1,0 +1,3 @@
+# Photogrammetry, Stereo Cameras, and Structure from Motion {#sec-ch20}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 5) -->

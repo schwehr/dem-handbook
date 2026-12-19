@@ -1,0 +1,3 @@
+# Point-Cloud Cleaning, Filtering, and Classification {#sec-ch30}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 7) -->

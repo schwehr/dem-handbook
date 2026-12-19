@@ -1,0 +1,3 @@
+# Topographic LiDAR {#sec-ch17}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 4) -->

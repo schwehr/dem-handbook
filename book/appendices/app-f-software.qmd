@@ -1,0 +1,3 @@
+# Software Ecosystem Index {#sec-app-f}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 13) -->

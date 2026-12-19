@@ -1,0 +1,3 @@
+# Sonar Systems and Underwater Acoustics {#sec-ch19}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 4) -->

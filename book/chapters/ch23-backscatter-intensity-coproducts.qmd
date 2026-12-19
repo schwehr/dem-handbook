@@ -1,0 +1,3 @@
+# Acoustic Backscatter, LiDAR Intensity, and Substrate Co-Products {#sec-ch23}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 5) -->

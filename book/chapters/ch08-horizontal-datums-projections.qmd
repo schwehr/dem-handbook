@@ -1,0 +1,3 @@
+# Horizontal Datums, Terrestrial Reference Frames, and Map Projections {#sec-ch08}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 2) -->

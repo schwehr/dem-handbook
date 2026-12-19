@@ -1,0 +1,3 @@
+# Public DEM and Bathymetry Products: Evaluation and Trade-Offs {#sec-ch48}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 10) -->

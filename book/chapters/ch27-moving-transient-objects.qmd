@@ -1,0 +1,3 @@
+# Moving and Transient Objects: Vehicles, Ships, AIS/ADS-B, and Plumes {#sec-ch27}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 6) -->

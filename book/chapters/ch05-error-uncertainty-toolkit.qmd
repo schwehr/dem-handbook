@@ -1,0 +1,3 @@
+# Error, Uncertainty, Accuracy, and Statistical Foundations {#sec-ch05}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 1) -->

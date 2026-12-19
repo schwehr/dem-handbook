@@ -1,0 +1,3 @@
+# Vector Topology, Discrete Global Grids (S2, H3), and Location Codes {#sec-ch41}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 9) -->

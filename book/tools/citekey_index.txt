@@ -1,0 +1,1470 @@
+abdullah2023asprs | Abdullah, Q. (2023) | The ASPRS Positional Accuracy Standards, Edition 2: The Geospatial Mapping Industry Guide to Best Pr
+abdullah2024asprs | Abdullah, Q., Munjy, R., Nimetz, J., Zoltek,  (2024) | ASPRS Positional Accuracy Standards for Digital Geospatial Data
+abdullahi2019estimating | Abdullahi, S., Wessel, B., Huber, M., Wendled (2019) | Estimating penetration-related X-band InSAR elevation bias: A study over the Greenland Ice Sheet
+abernathey2021cloud | Abernathey, R. P., Augspurger, T., Banihirwe, (2021) | Cloud-Native Repositories for Big Scientific Data
+abrams2020aster | Abrams, M., Crippen, R., \& Fujisada, H. (2020) | ASTER Global Digital Elevation Model (GDEM) and ASTER Global Water Body Dataset (ASTWBD)
+ackermann1999airborne | Ackermann, F. (1999) | Airborne laser scanning—present status and future expectations
+acton1996ancillary | Acton, C. H. (1996) | Ancillary data services of NASA's Navigation and Ancillary Information Facility
+adam2020accuracy | Adam, M., Urbazaev, M., Dubois, C., \& Schmul (2020) | Accuracy assessment of GEDI terrain elevation and canopy height estimates in European temperate fore
+ads2020copernicus | Airbus Defence and Space (2020) | Copernicus DEM — Copernicus Digital Elevation Model Product Handbook
+ads2022copernicus | Airbus Defence and Space (2022) | Copernicus DEM: Copernicus Digital Elevation Model Product Handbook
+ads2022copernicusa | Airbus Defence and Space (2022) | Copernicus DEM Product Handbook
+ads2024copernicus | Airbus Defence and Space (2024) | Copernicus DEM Product Handbook
+agarwal2010bundle | Agarwal, S., Snavely, N., Seitz, S. M., \& Sz (2010) | Bundle Adjustment in the Large
+agarwal2013robust | Agarwal, P., Tipaldi, G. D., Spinello, L., St (2013) | Robust map optimization using dynamic covariance scaling
+ahlgren2020geoid18 | Ahlgren, K., Scott, G., Zilkoski, D., Shaw, B (2020) | GEOID18
+ahlgren2020geoid18a | Ahlgren, K., Scott, G., Zilkoski, D., Shaw, B (2020) | GEOID18
+ainslie1998simplified | Ainslie, M. A., \& McColm, J. G. (1998) | A simplified formula for viscous and chemical absorption in sea water
+akkaynak2018revised | Akkaynak, D., \& Treibitz, T. (2018) | A Revised Underwater Image Formation Model
+akkaynak2019sea | Akkaynak, D., \& Treibitz, T. (2019) | Sea-Thru: A Method for Removing Water From Underwater Images
+alcantarilla2013fast | Alcantarilla, P., Nuevo, J., \& Bartoli, A. (2013) | Fast Explicit Diffusion for Accelerated Features in Nonlinear Scale Spaces
+alder2002measure | Alder, K. (2002) | The Measure of All Things: The Seven-Year Odyssey and Hidden Error That Transformed the World
+alexandrov2018multiview | Alexandrov, O., \& Beyer, R. A. (2018) | Multiview Shape‐From‐Shading for Planetary Images
+alken2021internationa | Alken, P., Thébault, E., Beggan, C. D., Amit, (2021) | International Geomagnetic Reference Field: the thirteenth generation
+allan1966statistics | Allan, D. W. (1966) | Statistics of atomic frequency standards
+almar2019wave | Almar, R., Bergsma, E. W. J., Maisongrande, P (2019) | Wave-derived coastal bathymetry from satellite video imagery: A showcase with Pleiades persistent mo
+almar2021global | Almar, R., Bergsma, E. W. J., Thoumyre, G., B (2021) | Global satellite-based coastal bathymetry from waves
+alshammari2020use | Alshammari, L., Boyd, D. S., Sowter, A., Mars (2020) | Use of surface motion characteristics determined by InSAR to assess peatland condition
+altamimi2016itrf2014 | Altamimi, Z., Rebischung, P., Métivier, L., \ (2016) | ITRF2014: A new release of the International Terrestrial Reference Frame modeling nonlinear station 
+altamimi2017itrf2014 | Altamimi, Z., Métivier, L., Rebischung, P., R (2017) | ITRF2014 plate motion model
+altamimi2023itrf2020 | Altamimi, Z., Métivier, L., Rebischung, P., C (2023) | ITRF2020 Plate Motion Model
+altamimi2023itrf2020a | Altamimi, Z., Rebischung, P., Collilieux, X., (2023) | ITRF2020: an augmented reference frame refining the modeling of nonlinear station motions
+amante2009etopo1 | Amante, C., \& Eakins, B. W. (2009) | ETOPO1 1 Arc-Minute Global Relief Model: Procedures, Data Sources and Analysis
+amante2016accuracy | Amante, C. J., \& Eakins, B. W. (2016) | Accuracy of interpolated bathymetry in digital elevation models
+amante2018estimating | Amante, C. J. (2018) | Estimating coastal digital elevation model uncertainty
+amante2023continuously | Amante, C. J., Love, M., Carignan, K., Suther (2023) | Continuously Updated Digital Elevation Models (CUDEMs) to Support Coastal Inundation Modeling
+an2019bathymetry | An, L., Rignot, E., Chauche, N., Holland, D.  (2019) | Bathymetry of southeast Greenland from Oceans Melting Greenland (OMG) data
+anders2020objects | Anders, K., Winiwarter, L., Lindenbergh, R.,  (2020) | 4D objects-by-change: Spatiotemporal segmentation of geomorphic surface change from LiDAR time serie
+anders2021fully | Anders, K., Winiwarter, L., Mara, H., Lindenb (2021) | Fully automatic spatiotemporal segmentation of 3D LiDAR time series for the extraction of natural su
+anderson1976land | Anderson, J. R., Hardy, E. E., Roach, J. T.,  (1976) | A land use and land cover classification system for use with remote sensor data
+anderson2019uncertainty | Anderson, S. W (2019) | Uncertainty in quantitative analyses of topographic change: error propagation and the role of thresh
+angelopoulos2023conformal | Angelopoulos, A. N. \& Bates, S. (2023) | Conformal prediction: A gentle introduction
+anguelov2010google | Anguelov, D., Dulong, C., Filip, D., Frueh, C (2010) | Google Street View: Capturing the World at Street Level
+arandjelovic2016netvlad | Arandjelovic, R., Gronat, P., Torii, A., Pajd (2016) | NetVLAD: CNN Architecture for Weakly Supervised Place Recognition
+archinal2006unified | Archinal, B. A., M. R. Rosiek, R. L. Kirk, an (2006) | The Unified Lunar Control Network 2005
+archinal2018report | Archinal, B. A., Acton, C. H., A’Hearn, M. F. (2018) | Report of the IAU Working Group on Cartographic Coordinates and Rotational Elements: 2015
+ardalan2010reference | Ardalan, A. A., Karimi, R., \& Grafarend, E.  (2010) | A New Reference Equipotential Surface, and Reference Ellipsoid for the Planet Mars
+argudo2018terrain | Argudo, O., Chica, A. \& Andújar, C. (2018) | Terrain super-resolution through aerial imagery and fully convolutional networks
+argus2011geologically | Argus, D. F., Gordon, R. G., \& DeMets, C. (2011) | Geologically current motion of 56 plates relative to the no-net-rotation reference frame: NNR-MORVEL
+arthur2023critical | Arthur, R. (2023) | A critical analysis of the What3Words geocoding algorithm
+asce2022standard | American Society of Civil Engineers (2022) | Standard Guideline for Investigating and Documenting Existing Utilities
+ashby2003relativity | Ashby, N. (2003) | Relativity in the Global Positioning System
+ashphaq2021review | Ashphaq, M., Srivastava, P. K., \& Mitra, D. (2021) | Review of near-shore satellite derived bathymetry: Classification and account of five decades of coa
+asprs2013las | ASPRS (2013) | LAS Domain Profile Description: Topo-Bathy Lidar
+asprs2015asprs | American Society for Photogrammetry and Remot (2015) | ASPRS Positional Accuracy Standards for Digital Geospatial Data
+asprs2015asprsa | ASPRS (2015) | ASPRS Positional Accuracy Standards for Digital Geospatial Data (Edition 1, Version 1.0, November 20
+asprs2019las | ASPRS (2019) | LAS Specification 1.4 – R15
+asprs2023asprs | ASPRS (2023) | ASPRS Positional Accuracy Standards for Digital Geospatial Data
+asprs2024pas | American Society for Photogrammetry and Remot (2024) | ASPRS Positional Accuracy Standards for Digital Geospatial Data, Edition 2, Version 2
+asprsed22023asprs | American Society for Photogrammetry and Remot (2023) | ASPRS Positional Accuracy Standards for Digital Geospatial Data
+asprslas142019las | American Society for Photogrammetry and Remot (2019) | LAS Specification, Version 1.4 – R15
+astminternatio2019e2807 | ASTM International (2019) | E2807-11: Standard Specification for 3D Imaging Data Exchange, Version 1.0
+audoin2001measurement | Audoin, C., and B. Guinot (2001) | The Measurement of Time: Time, Frequency and the Atomic Clock
+axelsson2000generation | Axelsson, P. (2000) | DEM generation from laser scanner data using adaptive TIN models
+ayoub2008influence | Ayoub, F., Leprince, S., Binet, R., Lewis, K. (2008) | Influence of camera distortions on satellite image registration and change detection applications
+baarda1968testing | Baarda, W (1968) | A Testing Procedure for Use in Geodetic Networks
+babbel2021icesat | Babbel, B. J., Parrish, C. E., \& Magruder, L (2021) | ICESat-2 elevation retrievals in support of satellite-derived bathymetry for global science applicat
+bailey2006consistency | Bailey, T., Nieto, J., Guivant, J., Stevens,  (2006) | Consistency of the EKF-SLAM Algorithm
+bailey2006simultaneous | Bailey, T., \& Durrant-Whyte, H. (2006) | Simultaneous localization and mapping (SLAM): part II
+balduzzi2014security | Balduzzi, M., Pasta, A., \& Wilhoit, K. (2014) | A security evaluation of AIS Automated Identification System
+baltsavias1999airborne | Baltsavias, E. P. (1999) | Airborne laser scanning: basic relations and formulas
+bamler1998synthetic | Bamler, R., \& Hartl, P. (1998) | Synthetic aperture radar interferometry
+bana2012guidelines | Braille Authority of North America (BANA) (2012) | Guidelines and Standards for Tactile Graphics
+banerjee2005size | Banerjee, P., Pollitz, F. F. \& Bürgmann, R. (2005) | The size and duration of the Sumatra-Andaman earthquake from far-field static offsets
+barath2020magsac | Barath, D., Noskova, J., Ivashechkin, M., \&  (2020) | MAGSAC++, a Fast, Reliable and Accurate Robust Estimator
+barbot2023slip | Barbot, S., Luo, H., Wang, T., Hamiel, Y., Pi (2023) | Slip distribution of the February 6, 2023 Mw 7.8 and Mw 7.6, Kahramanmaraş, Turkey earthquake sequen
+bares1999dante | Bares, J. E., \& Wettergreen, D. S. (1999) | Dante II: Technical Description, Results, and Lessons Learned
+barkby2012bathymetric | Barkby, S., Williams, S. B., Pizarro, O., \&  (2012) | Bathymetric particle filter SLAM using trajectory maps
+barker2016lunar | Barker, M. K., E. Mazarico, G. A. Neumann, M. (2016) | A new lunar digital elevation model from the Lunar Orbiter Laser Altimeter and SELENE Terrain Camera
+barnes2014priority | Barnes, R., Lehman, C., \& Mulla, D. (2014) | Priority-flood: An optimal depression-filling and watershed-labeling algorithm for digital elevation
+barnes2016parallel | Barnes, R. (2016) | Parallel Priority-Flood depression filling for trillion cell digital elevation models on desktops or
+barnhart2019july | Barnhart, W. D., Hayes, G. P., \& Gold, R. D. (2019) | The July 2019 Ridgecrest, California, Earthquake Sequence: Kinematics of Slip and Stressing in Cross
+barnhart2020localized | Barnhart, W. D., Gold, R. D., \& Hollingswort (2020) | Localized fault-zone dilatancy and surface inelasticity of the 2019 Ridgecrest earthquakes
+barnouin2020terrain | Barnouin, O. S., M. G. Daly, E. E. Palmer, et (2020) | Digital terrain mapping by the OSIRIS-REx mission
+barrass2004ship | Barrass, C. B. (2004) | Ship Design and Performance for Masters and Mates
+bartels2010threshold | Bartels, M., \& Wei, H. (2010) | Threshold-free object and ground point separation in LIDAR data
+bateman1976aircraft | Bateman, C. D. (1976) | Aircraft ground proximity warning instrument
+bates2000simple | Bates, P. D., and De Roo, A. P. J. (2000) | A simple raster-based model for flood inundation simulation
+bates2010simple | Bates, P. D., Horritt, M. S., and Fewtrell, T (2010) | A simple inertial formulation of the shallow water equations for efficient two-dimensional flood inu
+bates2022flood | Bates, P. D. (2022) | Flood Inundation Prediction
+battersby2014implications | Battersby, S. E., Finn, M. P., Usery, E. L.,  (2014) | Implications of Web Mercator and Its Use in Online Mapping
+bearman2010sound | Bearman, N., \& Lovett, A. (2010) | Using Sound to Represent Positional Accuracy of Address Locations
+beaudoin2004application | Beaudoin, J. D., Hughes Clarke, J. E., \& Bar (2004) | Application of surface sound speed measurements in post-processing for multi-sector multibeam echoso
+becker2016first | Becker, K. J., et al (2016) | First global digital elevation model of Mercury
+bell1975topographica | Bell, T. H. (1975) | Topographically generated internal waves in the open ocean
+bell1999shallow | Bell, P. S. (1999) | Shallow water bathymetry derived from an analysis of X-band marine radar images of waves
+bemis2014ground | Bemis, S. P., S. Micklethwaite, D. Turner, M. (2014) | Ground-based and UAV-based photogrammetry: a multi-scale, high-resolution mapping tool for structura
+berardino2002algorithm | Berardino, P., Fornaro, G., Lanari, R., \& Sa (2002) | A new algorithm for surface deformation monitoring based on small baseline differential SAR interfer
+berger1984adaptive | Berger, M. J., \& Oliger, J. (1984) | Adaptive mesh refinement for hyperbolic partial differential equations
+bergman1999recursive | Bergman, N. (1999) | Recursive Bayesian Estimation: Navigation and Tracking Applications
+bergsma2019radon | Bergsma, E. W. J., Almar, R., \& Maisongrande (2019) | Radon-augmented Sentinel-2 satellite imagery to derive wave-patterns and regional bathymetry
+bernabepoveda2015prevalence | Bernabé-Poveda, M. A., \& Çöltekin, A. (2015) | Prevalence of the terrain reversal effect in satellite imagery
+berthier2023measuring | Berthier, E., Floricioiu, D., Gardner, A. S., (2023) | Measuring glacier mass changes from space — a review
+besl1992method | Besl, P. J., \& McKay, N. D. (1992) | A method for registration of 3-D shapes
+beven1979physically | Beven, K. J., \& Kirkby, M. J. (1979) | A physically based, variable contributing area model of basin hydrology / Un modèle à base physique 
+bevis2005seasonal | Bevis, M., Alsdorf, D., Kendrick, E., Fortes, (2005) | Seasonal fluctuations in the mass of the Amazon River system and Earth's elastic response
+beyer2018ames | Beyer, R. A., Alexandrov, O., \& McMichael, S (2018) | The Ames Stereo Pipeline: NASA's Open Source Software for Deriving and Processing Terrain Data
+bhushan2021automated | Bhushan, S., Shean, D., Alexandrov, O., \& He (2021) | Automated digital elevation model (DEM) generation from very-high-resolution Planet SkySat triplet s
+biancamaria2016swot | Biancamaria, S., Lettenmaier, D. P., \& Pavel (2016) | The SWOT Mission and Its Capabilities for Land Hydrology
+biber2003normal | Biber, P., \& Straßer, W. (2003) | The normal distributions transform: a new approach to laser scan matching
+bielski2024demix | Bielski, Conrad and Lopez-Vazquez, Carlos and (2024) | Novel Approach for Ranking DEMs: Copernicus DEM Improves One Arc Second Open Global Topography
+biljecki2014height | Biljecki, F., Ledoux, H., and Stoter, J. (2014) | Height references of CityGML LOD1 buildings and their influence on applications
+biljecki2015applications | Biljecki, F., Stoter, J., Ledoux, H., Zlatano (2015) | Applications of 3D city models: State of the art review
+biljecki2016improved | Biljecki, F., Ledoux, H., \& Stoter, J. (2016) | An improved LOD specification for 3D building models
+billingsley1965video | Billingsley, F. C. (1965) | Digital Video Processing At Jpl
+billingsley1967processing | Billingsley, F. C. (1967) | Processing Ranger and Mariner photography
+bipm2019si | Bureau International des Poids et Mesures (2019) | The International System of Units (SI), 9th Edition (v3.01, 2024 update)
+birkemeier1984crab | Birkemeier, W. A., \& Mason, C. (1984) | The Crab: A Unique Nearshore Surveying Vehicle
+blau2018perception | Blau, Y. \& Michaeli, T. (2018) | The perception-distortion tradeoff
+blewitt2001global | Blewitt, G., Lavallée, D., Clarke, P., \& Nur (2001) | A new global mode of Earth deformation: Seasonal cycle detected
+blewitt2016midas | Blewitt, G., Kreemer, C., Hammond, W. C. \& G (2016) | MIDAS robust trend estimator for accurate GPS station velocities without step detection
+bleyer2011patchmatch | Bleyer, M., Rhemann, C., \& Rother, C. (2011) | PatchMatch Stereo - Stereo Matching with Slanted Support Windows
+blick2005implementati | Blick, G., Crook, C., Grant, D., \& Beavan, J (2005) | Implementation of a semi-dynamic datum for New Zealand
+boak2005shoreline | Boak, E. H., \& Turner, I. L. (2005) | Shoreline Definition and Detection: A Review
+boehm2006global | Boehm, J., Niell, A., Tregoning, P., \& Schuh (2006) | Global Mapping Function (GMF): A new empirical mapping function based on numerical weather model dat
+boehm2006troposphere | Boehm, J., Werl, B., \& Schuh, H. (2006) | Troposphere mapping functions for GPS and very long baseline interferometry from European Centre for
+bondaruk2020assessing | Bondaruk, B., Roberts, S. A., \& Robertson, C (2020) | Assessing the state of the art in Discrete Global Grid Systems: OGC criteria and present functionali
+borland2007rainbow | Borland, D., \& Taylor Ii, R. M. (2007) | Rainbow Color Map (Still) Considered Harmful
+borsa2014ongoing | Borsa, A. A., Agnew, D. C., \& Cayan, D. R. (2014) | Ongoing drought-induced uplift in the western United States
+bortz1971mathematical | Bortz, J. (1971) | A New Mathematical Formulation for Strapdown Inertial Navigation
+bos2013fast | Bos, M. S., Fernandes, R. M. S., Williams, S. (2013) | Fast error analysis of continuous GNSS observations with missing data
+bosch2019semantic | Bosch, M., Foster, K., Christie, G., Wang, S. (2019) | Semantic stereo for incidental satellite images
+boucheny2009interactive | Boucheny, C. (2009) | Interactive scientific visualization of large datasets: towards a perceptive-based approach
+boucheny2009visualisatio | Boucheny, C. (2009) | Visualisation scientifique de grands volumes de données: pour une approche perceptive
+bowditch2019american | Bowditch, N. (2019) | The American Practical Navigator
+bowring1976transformati | Bowring, B. R. (1976) | TRANSFORMATION FROM SPATIAL TO GEOGRAPHICAL COORDINATES
+bowring1985accuracy | Bowring, B. R. (1985) | THE ACCURACY OF GEODETIC LATITUDE AND HEIGHT EQUATIONS
+boyle1970charge | Boyle, W. S., \& Smith, G. E. (1970) | Charge Coupled Semiconductor Devices
+brasington2003methodologic | Brasington, J., Langham, J. \& Rumsby, B. (2003) | Methodological sensitivity of morphometric estimates of coarse fluvial sediment transport
+breiman2001random | Breiman, L. (2001) | Random forests
+breiman2001statistical | Breiman, L. (2001) | Statistical modeling: The two cultures
+brewer2015designing | Brewer, C. A. (2015) | Designing Better Maps: A Guide for GIS Users
+brodsky2018uber | Brodsky, I. (2018) | H3: Uber's Hexagonal Hierarchical Spatial Index
+brodzik2012ease | Brodzik, M. J., Billingsley, B., Haran, T., R (2012) | EASE-Grid 2.0: Incremental but Significant Improvements for Earth-Gridded Data Sets
+brown1966decentering | Brown, D. C. (1966) | Decentering distortion of lenses
+brown1971close | Brown, D. C. (1971) | Close-range camera calibration
+brown1977average | Brown, G. (1977) | The average impulse response of a rough surface and its applications
+brown2018ausgeoid2020 | Brown, N. J., McCubbine, J. C., Featherstone, (2018) | AUSGeoid2020 combined gravimetric–geometric model: location-specific uncertainties and baseline-leng
+brown2022dynamic | Brown, C. F., Brumby, S. P., Guzder-Williams, (2022) | Dynamic World, Near real-time global 10 m land use land cover mapping
+brunt2019assessment | Brunt, K. M., Neumann, T. A., \& Smith, B. E. (2019) | Assessment of ICESat-2 ice sheet surface heights, based on comparisons over the interior of the Anta
+bryson2013kite | Bryson, M., Johnson-Roberson, M., Murphy, R.  (2013) | Kite Aerial Photography for Low-Cost, Ultra-high Spatial Resolution Multi-Spectral Mapping of Intert
+bryson2016true | Bryson, M., Johnson-Roberson, M., Pizarro, O. (2016) | True Color Correction of Autonomous Underwater Vehicle Imagery
+buckingham2000wave | Buckingham, M. J. (2000) | Wave propagation, stress relaxation, and grain-to-grain shearing in saturated, unconsolidated marine
+buckley2020nasadem | Buckley, S. M., Agram, P. S., Belz, J. E., Cr (2020) | NASADEM User Guide
+buffington2016statistical | Buffington, K. J., Dugger, B. D., Thorne, K.  (2016) | Statistical correction of lidar-derived digital elevation models with multispectral airborne imagery
+bugosh2019evaluating | Bugosh, N., and E. Epp (2019) | Evaluating sediment production from native and fluvial geomorphic-reclamation watersheds at La Plata
+burgmann2000synthetic | Bürgmann, R., Rosen, P. A., \& Fielding, E. J (2000) | Synthetic aperture radar interferometry to measure Earth's surface topography and its deformation
+burri2016euroc | Burri, M., Nikolic, J., Gohl, P., Schneider,  (2016) | The EuRoC micro aerial vehicle datasets
+burrough2015principles | Burrough, P. A., McDonnell, R. A., \& Lloyd,  (2015) | Principles of Geographical Information Systems
+burt1983multiresolut | Burt, P. J., \& Adelson, E. H. (1983) | A multiresolution spline with application to image mosaics
+butler2016geojson | Butler, H., Daly, M., Doyle, A., Gillies, S., (2016) | The GeoJSON Format
+butler2021pdal | Butler, H., Chambers, B., Hartzell, P., \& Gl (2021) | PDAL: An open source library for the processing and analysis of point clouds
+c4ads2019above | C4ADS (2019) | Above Us Only Stars: Exposing GPS Spoofing in Russia and Syria
+caballero2019retrieval | Caballero, I., \& Stumpf, R. P. (2019) | Retrieval of nearshore bathymetry from Sentinel-2A and 2B satellites in South Florida coastal waters
+caballero2020towards | Caballero, I., \& Stumpf, R. P. (2020) | Towards routine mapping of shallow bathymetry in environments with variable turbidity: Contribution 
+caballero2023confronting | Caballero, I., \& Stumpf, R. P. (2023) | Confronting turbidity, the major challenge for satellite-derived coastal bathymetry
+cadena2016past | Cadena, C., Carlone, L., Carrillo, H., Latif, (2016) | Past, Present, and Future of Simultaneous Localization and Mapping: Toward the Robust-Perception Age
+cahoon2002high | Cahoon, D. R., Lynch, J. C., Perez, B. C., Se (2002) | High-precision measurements of wetland sediment elevation: II. The rod surface elevation table
+calcagno2008geological | Calcagno, P., Chilès, J. P., Courrioux, G., \ (2008) | Geological modelling from field data and geological knowledge
+calder2003automatic | Calder, B. R., \& Mayer, L. A. (2003) | Automatic processing of high‐rate, high‐density multibeam echosounder data
+calder2005open | Calder, B. R., Byrne, S., Lamey, B., Brennan, (2005) | The Open Navigation Surface Project
+calder2006uncertainty | Calder, B. R (2006) | On the uncertainty of archive hydrographic data sets
+calder2007cube | Calder, B. R., \& Wells, D. E. (2007) | CUBE User's Manual
+calder2011design | Calder, B. R., \& Rice, G. (2011) | Design and implementation of an extensible variable resolution bathymetric estimator
+calder2017computationa | Calder, B. R., \& Rice, G. (2017) | Computationally efficient variable resolution depth estimation
+campos2021orb | Campos, C., Elvira, R., Rodriguez, J. J. G.,  (2021) | ORB-SLAM3: An Accurate Open-Source Library for Visual, Visual–Inertial, and Multimap SLAM
+cande1992geomagnetic | Cande, S. C., \& Kent, D. V. (1992) | A new geomagnetic polarity time scale for the Late Cretaceous and Cenozoic
+cande1995revised | Cande, S. C., \& Kent, D. V. (1995) | Revised calibration of the geomagnetic polarity timescale for the Late Cretaceous and Cenozoic
+carabajal2006srtm | Carabajal, C. C., \& Harding, D. J. (2006) | SRTM C-band and ICESat laser altimetry elevation comparisons as a function of tree cover and relief
+carbonneau2017cost | Carbonneau, P. E., \& Dietrich, J. T. (2017) | Cost‐effective non‐metric photogrammetry from consumer‐grade sUAS: implications for direct georefere
+cardellach2011gnss | Cardellach, E., et al. (2011) | GNSS-R ground-based and airborne campaigns for ocean, land, ice, and snow techniques: application to
+caress1996improved | Caress, D. W., \& Chayes, D. N. (1996) | Improved processing of Hydrosweep DS multibeam data on the R/V Maurice Ewing
+caress2008high | Caress, D., Thomas, H., Kirkwood, W., McEwen, (2008) | High-Resolution Multibeam, Sidescan, and Subbottom Surveys Using the MBARI AUV D. Allan B
+carneiro2020detection | Carneiro, J. C., Gallo, M. N., \& Vinzón, S.  (2020) | Detection of fluid mud layers using tuning fork, dual-frequency echo sounder, and chirp sub-bottom m
+carrivick2016structure | Carrivick, J. L., Smith, M. W., \& Quincey, D (2016) | Structure from Motion in the Geosciences
+carroll2020care | Carroll, S. R., Garba, I., Figueroa-Rodríguez (2020) | The CARE Principles for Indigenous Data Governance
+carroll2021operationali | Carroll, S. R., Herczog, E., Hudson, M., Russ (2021) | Operationalizing the CARE and FAIR Principles for Indigenous data futures
+casagli2010monitoring | Casagli, N., Catani, F., Del Ventisette, C.,  (2010) | Monitoring, prediction, and early warning using ground-based radar interferometry
+catalan2008remote | Catálan, P. A., \& Haller, M. C. (2008) | Remote sensing of breaking wave phase speeds with application to non-linear depth inversions
+ccglbhhd1995establishmen | Coordinating Committee on Great Lakes Basic H (1995) | Establishment of International Great Lakes Datum (1985)
+ccsds2024reference | Consultative Committee for Space Data Systems (2024) | Reference Model for an Open Archival Information System (OAIS)
+censi2007accurate | Censi, A. (2007) | An accurate closed-form estimate of ICP's covariance
+cgpm2022resolution | CGPM (2022) | Resolution 4 of the 27th CGPM: On the use and future development of UTC. Sèvres: BIPM.
+chander2013overview | Chander, G., Hewison, T. J., Fox, N., Wu, X., (2013) | Overview of Intercalibration of Satellite Instruments
+chang2018pyramid | Chang, J. R., \& Chen, Y. S. (2018) | Pyramid Stereo Matching Network
+chapman1984towed | Chapman, D. A. (1984) | Towed cable behaviour during ship turning manoeuvers
+chase2011airborne | Chase, A. F., Chase, D. Z., Weishampel, J. F. (2011) | Airborne LiDAR, archaeology, and the ancient Maya landscape at Caracol, Belize
+chaussard2013sinking | Chaussard, E., Amelung, F., Abidin, H., \& Ho (2013) | Sinking cities in Indonesia: ALOS PALSAR detects rapid subsidence due to groundwater and gas extract
+chelton2001satellite | Chelton, D. B., Ries, J. C., Haines, B. J., F (2001) | Satellite altimetry
+chen1977speed | Chen, C. T., \& Millero, F. J. (1977) | Speed of sound in seawater at high pressures
+chen1992object | Chen, Y., \& Medioni, G. (1992) | Object modelling by registration of multiple range images
+chen2001two | Chen, C. W., \& Zebker, H. A. (2001) | Two-dimensional phase unwrapping with use of statistical models for cost functions in nonlinear opti
+chen2002phase | Chen, C. W., \& Zebker, H. A. (2002) | Phase unwrapping for large SAR interferograms: statistical segmentation and generalized network mode
+chen2016convolutiona | Chen, Z., Wang, X., Xu, Z. \& Hou, W. (2016) | Convolutional neural network based DEM super resolution
+chew1989constrained | Chew, L. P. (1989) | Constrained delaunay triangulations
+chiba2008red | Chiba, T., Kaneta, S., \& Suzuki, Y. (2008) | Red relief image map: New visualization method for three dimensional data
+chiles2012geostatistic | Chilès, J.-P., and P. Delfiner (2012) | Geostatistics: Modeling Spatial Uncertainty
+cho2005geographic | Cho, G. (2005) | Geographic Information Science: Mastering the Legal Issues
+choy2019spatio | Choy, C., Gwak, J., \& Savarese, S. (2019) | 4D Spatio-Temporal ConvNets: Minkowski Convolutional Neural Networks
+chrisman1991error | Chrisman, N. R. (1991) | The error component in spatial data
+chrisman2006charting | Chrisman, N. (2006) | Charting the Unknown: How Computer Mapping at Harvard Became GIS
+christensen1995seismic | Christensen, N. I., \& Mooney, W. D. (1995) | Seismic velocity structure and composition of the continental crust: A global view
+ciddor1996refractive | Ciddor, P. E. (1996) | Refractive index of air: new equations for the visible and near infrared
+cim2014cim | CIM (2014) | CIM Definition Standards for Mineral Resources and Mineral Reserves
+clark2017highly | Clark, K. J., Nissen, E. K., Howarth, J. D.,  (2017) | Highly variable coastal deformation in the 2016 Mw 7.8 Kaikōura earthquake reflects rupture complexi
+cloude1998polarimetric | Cloude, S. R., \& Papathanassiou, K. P. (1998) | Polarimetric SAR interferometry
+codiga2011unified | Codiga, D. L. (2011) | Unified Tidal Analysis and Prediction Using the UTide MATLAB Functions
+coetzee2020open | Coetzee, S., Ivánová, I., Mitasova, H., and B (2020) | Open geospatial software and data: a review of the current state and a perspective into the future
+colbo2014review | Colbo, K., Ross, T., Brown, C., \& Weber, T. (2014) | A review of oceanographic applications of water column data from multibeam echosounders
+colomina2014unmanned | Colomina, I., \& Molina, P. (2014) | Unmanned aerial systems for photogrammetry and remote sensing: A review
+coltekin2020extended | Çöltekin, A., Lochhead, I., Madden, M., Chris (2020) | Extended Reality in Spatial Sciences: A Review of Research Challenges and Future Directions
+conrady1919decentred | Conrady, A. E. (1919) | Decentred Lens-Systems
+coplin1999houston | Coplin, L. S. \& Galloway, D. L. (1999) | Houston–Galveston, Texas: Managing coastal subsidence
+corbett1979topological | Corbett, J. P. (1979) | Topological Principles in Cartography
+costantini1998novel | Costantini, M. (1998) | A novel phase unwrapping method based on network programming
+cox1954measurement | Cox, C., \& Munk, W. (1954) | Measurement of the Roughness of the Sea Surface from Photographs of the Sun’s Glitter
+cozzi2011engine | Cozzi, P., \& Ring, K. (2011) | 3D Engine Design for Virtual Globes
+crameri2020misuse | Crameri, F., Shephard, G. E., \& Heron, P. J. (2020) | The misuse of colour in science communication
+crampton2010mapping | Crampton, J. W. (2010) | Mapping: A Critical Introduction to Cartography and GIS
+craymer2006evolution | Craymer, M. R. (2006) | The evolution of NAD83 in Canada
+cressie1993statistics | Cressie, N. A. C (1993) | Statistics for Spatial Data
+crippen2016nasadem | Crippen, R., Buckley, S., Agram, P., Belz, E. (2016) | NASADEM GLOBAL ELEVATION MODEL: METHODS AND PROGRESS
+crook2016geophysics | Crook, C., Donnelly, N., Beavan, J., \& Pears (2016) | From geophysics to geodetic datum: updating the NZGD2000 deformation model
+crosby2020zero | Crosby, C. J., Arrowsmith, J. R., and Nandiga (2020) | Zero to a trillion: advancing Earth surface process studies with open access to high-resolution topo
+cumming2005processing | Cumming, I. G., \& Wong, F. H. (2005) | Digital Processing of Synthetic Aperture Radar Data: Algorithms and Implementation
+curless1996volumetric | Curless, B., \& Levoy, M. (1996) | A volumetric method for building complex models from range images
+dall2007insar | Dall, J. (2007) | InSAR elevation bias caused by penetration into uniform volumes
+danielson2011global | Danielson, J. J., and Gesch, D. B. (2011) | Global Multi-resolution Terrain Elevation Data 2010 (GMTED2010)
+danielson2016topobathymet | Danielson, J. J., Poppenga, S. K., Brock, J.  (2016) | Topobathymetric Elevation Model Development using a New Methodology: Coastal National Elevation Data
+dashora2007repository | Dashora, A., Lohani, B., \& Malik, J. N. (2007) | A repository of earth resource information — CORONA satellite programme
+davies2017red | Davies, J. and Kent, A. J. (2017) | The Red Atlas: How the Soviet Union Secretly Mapped the World
+davis1985geodesy | Davis, J. L., Herring, T. A., Shapiro, I. I., (1985) | Geodesy by radio interferometry: Effects of atmospheric modeling errors on estimates of baseline len
+davis2019topo | Davis, L. R., Fishburn, K. A., Lestinsky, H., (2019) | US Topo Product Standard
+dd2000performance | Department of Defense (2000) | Performance Specification: Digital Terrain Elevation Data (DTED)
+deacon1971scientists | Deacon, M. (1971) | Scientists and the Sea, 1650–1900
+dean2008mapreduce | Dean, J., \& Ghemawat, S. (2008) | MapReduce: simplified data processing on large clusters
+deems2013lidar | Deems, J. S., Painter, T. H., \& Finnegan, D. (2013) | Lidar measurement of snow depth: A review
+defranchis2014automatic | de Franchis, C., Meinhardt-Llopis, E., Michel (2014) | An automatic and modular stereo pipeline for pushbroom images
+defranchis2014stereo | de Franchis, C., Meinhardt-Llopis, E., Michel (2014) | On stereo-rectification of pushbroom images
+degnan2016scanning | Degnan, J. (2016) | Scanning, Multibeam, Single Photon Lidars for Rapid, Large Scale, High Resolution, Topographic and B
+dehecq2016changes | Dehecq, A., Millan, R., Berthier, E., Gourmel (2016) | Elevation changes inferred from TanDEM-X data over the Mont-Blanc area: Impact of the X-band interfe
+dehecq2020automated | Dehecq, A., Gardner, A. S., Alexandrov, O., M (2020) | Automated Processing of Declassified KH-9 Hexagon Satellite Images for Global Elevation Change Analy
+dekker2011intercompari | Dekker, A. G., Phinn, S. R., Anstee, J., Biss (2011) | Intercomparison of shallow water bathymetry, hydro-optics, and benthos mapping techniques in Austral
+delaunay1934sur | Delaunay, B. (1934) | Sur la sphère vide
+delavarga2019gempy | de la Varga, M., Schaaf, A., \& Wellmann, F. (2019) | GemPy 1.0: open-source stochastic geological modeling and inversion
+delgrosso1974equation | Del Grosso, V. A. (1974) | New equation for the speed of sound in natural waters (with comparisons to other equations)
+dellaert2017factor | Dellaert, F., \& Kaess, M. (2017) | Factor Graphs for Robot Perception
+demer2015calibration | Demer, D. A., et al. (2015) | Calibration of acoustic instruments
+demer2015calibrationa | Demer, D. A., Berger, L., Bernasconi, M., Bet (2015) | Calibration of Acoustic Instruments
+demets1994effect | DeMets, C., Gordon, R. G., Argus, D. F., \& S (1994) | Effect of recent revisions to the geomagnetic reversal time scale on estimates of current plate moti
+demets2010geologically | DeMets, C., Gordon, R. G., \& Argus, D. F. (2010) | Geologically current plate motions
+demiray2021srgan | Demiray, B. Z., Sit, M. \& Demir, I. (2021) | D-SRGAN: DEM super-resolution with generative adversarial networks
+demoustier1988state | de Moustier, C. (1988) | State of the art in swath bathymetry survey systems
+dennis2016ground | Dennis, M. L. (2016) | Ground Truth: Low Distortion Map Projections for Engineering, Surveying, and GIS
+dennis2017nadcon | Dennis, M. L. (2017) | NADCON 5.0: Geometric Transformation Tool for Points in the National Spatial Reference System
+dennis2018state | Dennis, M. L. (2018) | The State Plane Coordinate System: History, Policy, and Future Directions
+detone2018superpoint | DeTone, D., Malisiewicz, T., \& Rabinovich, A (2018) | SuperPoint: Self-Supervised Interest Point Detection and Description
+deutsch1998gslib | Deutsch, C. V., \& Journel, A. G. (1998) | GSLIB: Geostatistical Software Library and User's Guide
+devillers2010thirty | Devillers, R., Stein, A., Bédard, Y., Chrisma (2010) | Thirty years of research on spatial data quality: achievements, failures, and opportunities
+dewberry2012national | Dewberry (2012) | National Enhanced Elevation Assessment — Final Report
+dewberry2022nation | Dewberry (2022) | 3D Nation Elevation Requirements and Benefits Study — Final Report
+dial2003ikonos | Dial, G., Bowen, H., Gerlach, F., Grodecki, J (2003) | IKONOS satellite, imagery, and products
+dierssen2014bathymetry | Dierssen, H. M., \& Theberge, A. E. (2014) | Bathymetry: History of seafloor mapping
+dietrich1993fast | Dietrich, C. R., \& Newsam, G. N. (1993) | A fast and exact method for multidimensional gaussian stochastic simulations
+dietrich2017bathymetric | Dietrich, J. T. (2017) | Bathymetric Structure‐from‐Motion: extracting shallow stream bathymetry from multi‐view stereo photo
+dietz1961continent | Dietz, R. S. (1961) | Continent and Ocean Basin Evolution by Spreading of the Sea Floor
+dinn1995effect | Dinn, D. F., Loncarevic, B. D., \& Costello,  (1995) | The effect of sound velocity errors on multi-beam sonar depth accuracy
+dissanayake2001aiding | Dissanayake, G., Sukkarieh, S., Nebot, E., \& (2001) | The aiding of a low-cost strapdown inertial measurement unit using vehicle model constraints for lan
+dissanayake2001solution | Dissanayake, M. W. M. G., Newman, P., Clark,  (2001) | A solution to the simultaneous localization and map building (SLAM) problem
+dixon2006subsidence | Dixon, T. H., Amelung, F., Ferretti, A., Nova (2006) | Subsidence and flooding in New Orleans
+dodd2011ellipsoidall | Dodd, D., \& Mills, J. (2011) | Ellipsoidally Referenced Surveys: Issues and solutions
+dodd2012ellipsoidall | Dodd, D., and J. Mills (2012) | Ellipsoidally referenced surveys: issues and solutions
+doel2006extending | Doel, R. E., Levin, T. J., Marker, M. K. (2006) | Extending modern cartography to the ocean depths: military patronage, Cold War priorities, and the H
+doneus2013openness | Doneus, M. (2013) | Openness as visualization technique for interpretative mapping of airborne lidar derived digital ter
+dong2016image | Dong, C., Loy, C. C., He, K. \& Tang, X. (2016) | Image super-resolution using deep convolutional networks
+dorman1970experimental | Dorman, L. M., \& Lewis, B. T. R. (1970) | Experimental isostasy: 1. Theory of the determination of the Earth's isostatic response to a concent
+dorschel2022internationa | Dorschel, B., Hehemann, L., Viquerat, S., et  (2022) | The International Bathymetric Chart of the Southern Ocean Version 2
+douglas1973algorithms | Douglas, D. H., \& Peucker, T. K. (1973) | Algorithms for the reduction of the number of points required to represent a digitized line or its c
+dow2009internationa | Dow, J. M., Neilan, R. E., \& Rizos, C. (2009) | The International GNSS Service in a changing landscape of Global Navigation Satellite Systems
+dowding2004void | Dowding, S., Kuuskivi, T., \& Li, X. (2004) | Void fill of SRTM elevation data — principles, processes and performance
+doyle1978terrain | Doyle, F. J (1978) | Digital terrain models: an overview
+dubayah2020global | Dubayah, R., Blair, J. B., Goetz, S., Fatoyin (2020) | The Global Ecosystem Dynamics Investigation: High-resolution laser ranging of the Earth’s forests an
+duchaineau1997roaming | Duchaineau, M., Wolinsky, M., Sigeti, D. E.,  (1997) | ROAMing terrain: Real-time Optimally Adapting Meshes
+duchon1979lanczos | Duchon, C. E. (1979) | Lanczos filtering in one and two dimensions
+duffy2018location | Duffy, J. P., Cunliffe, A. M., DeBell, L., Sa (2018) | Location, location, location: considerations when using lightweight drones in challenging environmen
+durrantwhyte2006simultaneous | Durrant-Whyte, H., \& Bailey, T. (2006) | Simultaneous localization and mapping: part I
+dusseau2023diluviumdem | Dusseau, D., Zobel, Z. \& Schwalm, C. R. (2023) | DiluviumDEM: Enhanced accuracy in global coastal digital elevation models
+eakins2014challenges | Eakins, B. W., Grothe, P. R. (2014) | Challenges in building coastal digital elevation models
+earthmover2024icechunk | Earthmover (2024) | Icechunk: Open-source, cloud-native transactional tensor storage engine
+eaton2024netcdf | Eaton, B., Gregory, J., Drach, B., Taylor, K. (2024) | NetCDF Climate and Forecast (CF) Metadata Conventions
+ebc2022emodnet | EMODnet Bathymetry Consortium (2022) | EMODnet Digital Bathymetry (DTM 2022)
+ecitwge2013specificatio | European Commission INSPIRE Thematic Working  (2013) | D2.8.II.1 Data Specification on Elevation — Technical Guidelines
+edwards2001evidence | Edwards, M. H., Kurras, G. J., Tolstoy, M., B (2001) | Evidence of recent volcanic activity on the ultraslow-spreading Gakkel ridge
+egbert2002efficient | Egbert, G. D., \& Erofeeva, S. Y. (2002) | Efficient inverse modeling of barotropic ocean tides
+egenhofer1991point | Egenhofer, M. J., \& Franzosa, R. D. (1991) | Point-set topological spatial relations
+eitel2016beyond | Eitel, J. U. H., Höfle, B., Vierling, L. A.,  (2016) | Beyond 3-D: The new spectrum of lidar applications for earth and ecological sciences
+ekman1989impacts | Ekman, M. (1989) | Impacts of geodynamic phenomena on systems for height and gravity
+elachi2006introduction | Elachi, C., \& van Zyl, J. (2006) | Introduction to the Physics and Techniques of Remote Sensing
+elseicy2022combined | Elseicy, A., Alonso-Díaz, A., Solla, M., Raso (2022) | Combined Use of GPR and Other NDTs for Road Pavement Assessment: An Overview
+elsheimy2008analysis | El-Sheimy, N., Hou, H., \& Niu, X. (2008) | Analysis and modeling of inertial sensors using Allan variance
+eltner2016image | Eltner, A., Kaiser, A., Castillo, C., Rock, G (2016) | Image-based surface reconstruction in geomorphometry — merits, limits and developments
+engel2018direct | Engel, J., Koltun, V., \& Cremers, D. (2018) | Direct Sparse Odometry
+epc2007directive | European Parliament and Council (2007) | Directive 2007/2/EC of the European Parliament and of the Council establishing an Infrastructure for
+epc2007directivea | European Parliament and Council (2007) | Directive 2007/60/EC on the assessment and management of flood risks
+epc2016regulation | European Parliament and Council (2016) | Regulation (EU) 2016/679 on the protection of natural persons with regard to the processing of perso
+eren2019total | Eren, F., Jung, J., Parrish, C. E., Sarkozi-F (2019) | Total vertical uncertainty (TVU) modeling for topo-bathymetric LIDAR systems
+esposito2017application | Esposito, G., G. Mastrorocco, R. Salvini, M.  (2017) | Application of UAV photogrammetry for the multi-temporal estimation of surface extent and volumetric
+esposito2017multitempora | Esposito, G., R. Salvini, F. Matano, M. Sacch (2017) | Multitemporal monitoring of a coastal landslide through SfM-derived point cloud comparison
+esri1998esri | Environmental Systems Research Institute (1998) | ESRI Shapefile Technical Description
+essen1951refractive | Essen, L., \& Froome, K. D. (1951) | The Refractive Indices and Dielectric Constants of Air and its Principal Constituents at 24,000 Mc/s
+essen1955atomic | Essen, L., \& Parry, J. V. L. (1955) | An Atomic Standard of Frequency and Time Interval: A Cæsium Resonator
+euasa2019commission | European Union Aviation Safety Agency (2019) | Commission Implementing Regulation (EU) 2019/947 on the rules and procedures for the operation of un
+europeancommis2013inspire | European Commission (2013) | INSPIRE Data Specification on Elevation – Technical Guidelines
+eustice2007experimental | Eustice, R. M., Whitcomb, L. L., Singh, H., \ (2007) | Experimental Results in Synchronous-Clock One-Way-Travel-Time Acoustic Navigation for Autonomous Und
+evans2007multiscale | Evans, J. S., \& Hudak, A. T. (2007) | A Multiscale Curvature Algorithm for Classifying Discrete Return LiDAR in Forested Environments
+evenden1983forward | Evenden, G. I. (1983) | Forward and inverse cartographic projection procedures
+evenden1990cartographic | Evenden, G. I. (1990) | Cartographic projection procedures for the UNIX environment; a user's manual
+evers2017transformati | Evers, K., \& Knudsen, T. (2017) | Transformation pipelines for PROJ
+faa2011remains | FAA, 2009. General Guidance and Specification (2011) | ; remains the active edition.
+facciolo2015mgm | Facciolo, G., Franchis, C. D., \& Meinhardt,  (2015) | MGM: A Significantly More Global Matching for Stereovision
+fankhauser2016universal | Fankhauser, P., and Hutter, M. (2016) | A universal grid map library: Implementation and use case for rough terrain navigation
+farr2007shuttle | Farr, T. G., Rosen, P. A., Caro, E., Crippen, (2007) | The Shuttle Radar Topography Mission
+farrell1972deformation | Farrell, W. E. (1972) | Deformation of the Earth by surface loads
+farrell2008aided | Farrell, J. A. (2008) | Aided Navigation: GPS with High Rate Sensors
+featherstone2012north | Featherstone, W. E., \& Filmer, M. S. (2012) | The north–south tilt in the Australian Height Datum is explained by the ocean's mean dynamic topogra
+fema2022guidelines | FEMA (2022) | Guidelines and Standards for Flood Risk Analysis and Mapping: Elevation Guidance
+fema2023national | Federal Emergency Management Agency (2023) | National Flood Insurance Program Elevation Certificate and Instructions
+fernandezdiaz2014early | Fernandez-Diaz, J. C., Glennie, C. L., Carter (2014) | Early results of simultaneous terrain and shallow water bathymetry mapping using a single-wavelength
+ferretti2001permanent | Ferretti, A., Prati, C., \& Rocca, F. (2001) | Permanent scatterers in SAR interferometry
+fgcc1984standards | Federal Geodetic Control Committee (1984) | Standards and Specifications for Geodetic Control Networks
+fgdc1998content | Federal Geographic Data Committee (1998) | Content Standard for Digital Geospatial Metadata
+fgdc1998geospatial | FGDC (1998) | Geospatial Positioning Accuracy Standards, Part 3: National Standard for Spatial Data Accuracy
+fgdc2001shoreline | Federal Geographic Data Committee (2001) | Shoreline Metadata Profile
+fgdc2001united | Federal Geographic Data Committee (2001) | United States National Grid
+fgdc2006cartographic | Federal Geographic Data Committee (2006) | Digital Cartographic Standard for Geologic Map Symbolization
+fgdc2012coastal | FGDC (2012) | Coastal and Marine Ecological Classification Standard
+fgdcnssda1998geospatial | Federal Geographic Data Committee [FGDC NSSDA (1998) | Geospatial Positioning Accuracy Standards, Part 3: National Standard for Spatial Data Accuracy (NSSD
+finkel1974quad | Finkel, R. A., \& Bentley, J. L. (1974) | Quad trees a data structure for retrieval on composite keys
+fiocco1963detection | Fiocco, G., \& Smullin, L. D. (1963) | Detection of Scattering Layers in the Upper Atmosphere (60–140 km) by Optical Radar
+fischler1981random | Fischler, M. A., \& Bolles, R. C. (1981) | Random sample consensus: a paradigm for model fitting with applications to image analysis and automa
+fisher1991first | Fisher, P. F. (1991) | First experiments in viewshed uncertainty: the accuracy of the viewshed area
+fisher1993algorithm | Fisher, P. F. (1993) | Algorithm and implementation uncertainty in viewshed analysis
+fisher2006causes | Fisher, P. F., \& Tate, N. J. (2006) | Causes and consequences of error in digital elevation models
+florinsky2000determinatio | Florinsky, I. V. \& Kuryakova, G. A. (2000) | Determination of grid size for digital terrain modelling in landscape investigations—exemplified by 
+florinsky2016terrain | Florinsky, I. V. (2016) | Digital Terrain Modeling
+fong1995operator | Fong, T., Pangels, H., Wettergreen, D., Nygre (1995) | Operator Interfaces and Network-Based Participation for Dante II
+fonseca2007remote | Fonseca, L., \& Mayer, L. (2007) | Remote estimation of surficial seafloor properties through the application Angular Range Analysis to
+fonseca2009angular | Fonseca, L., Brown, C., Calder, B., Mayer, L. (2009) | Angular range analysis of acoustic themes from Stanton Banks Ireland: A link between visual interpre
+fonstad2013topographic | Fonstad, M. A., Dietrich, J. T., Courville, B (2013) | Topographic structure from motion: a new development in photogrammetric measurement
+ford1992venus | Ford, P. G., and G. H. Pettengill (1992) | Venus topography and kilometer-scale slopes
+foresman1998history | Foresman, T. W. (ed.) (1998) | The History of Geographic Information Systems: Perspectives from the Pioneers
+forfinskisarko2019active | Forfinski-Sarkozi, N. A., \& Parrish, C. E. (2019) | Active-Passive Spaceborne Data Fusion for Mapping Nearshore Bathymetry
+forsberg1984terrain | Forsberg, R. (1984) | A Study of Terrain Reductions, Density Anomalies and Geophysical Inversion Methods in Gravity Field 
+forsberg1985gravity | Forsberg, R. (1985) | Gravity field terrain effect computations by FFT
+forster2017manifold | Forster, C., Carlone, L., Dellaert, F., \& Sc (2017) | On-Manifold Preintegration for Real-Time Visual--Inertial Odometry
+forstner2016photogrammet | Förstner, W., \& Wrobel, B. P. (2016) | Photogrammetric Computer Vision: Statistics, Geometry, Orientation and Reconstruction
+forsyth1985subsurface | Forsyth, D. W. (1985) | Subsurface loading and estimates of the flexural rigidity of continental lithosphere
+francois1982sound | Francois, R. E., \& Garrison, G. R. (1982) | Sound absorption based on ocean measurements: Part I: Pure water and magnesium sulfate contributions
+freeman1992sar | Freeman, A. (1992) | SAR calibration: an overview
+freeth2006decoding | Freeth, T., et al. (2006) | Decoding the ancient Greek astronomical calculator known as the Antikythera Mechanism
+fretwell2013bedmap2 | Fretwell, P., Pritchard, H. D., Vaughan, D. G (2013) | Bedmap2: improved ice bed, surface and thickness datasets for Antarctica
+frey2012suitability | Frey, H., \& Paul, F. (2012) | On the suitability of the SRTM DEM and ASTER GDEM for the compilation of topographic parameters in g
+fricker2001distribution | Fricker, H. A., Popov, S., Allison, I., \& Yo (2001) | Distribution of marine ice beneath the Amery Ice Shelf
+fricker2005assessment | Fricker, H. A., Borsa, A., Minster, B., Carab (2005) | Assessment of ICESat performance at the salar de Uyuni, Bolivia
+fu2001satellite | Fu, L.-L., \& Cazenave, A. (eds.) (2001) | Satellite Altimetry and Earth Sciences: A Handbook of Techniques and Applications
+fu2024surface | Fu, L., Pavelsky, T., Cretaux, J., Morrow, R. (2024) | The Surface Water and Ocean Topography Mission: A Breakthrough in Radar Remote Sensing of the Ocean 
+fujiwara20112011 | Fujiwara, T., Kodaira, S., No, T., Kaiho, Y., (2011) | The 2011 Tohoku-Oki Earthquake: Displacement Reaching the Trench Axis
+fukushima2006transformati | Fukushima, T. (2006) | Transformation from Cartesian to Geodetic Coordinates Accelerated by Halley’s Method
+furgale2013unified | Furgale, P., Rehder, J., \& Siegwart, R. (2013) | Unified temporal and spatial calibration for multi-sensor systems
+furukawa2010accurate | Furukawa, Y., \& Ponce, J. (2010) | Accurate, dense, and robust multiview stereopsis
+gaicsm2024geocentric | Geoscience Australia / Intergovernmental Comm (2024) | Geocentric Datum of Australia 2020 Technical Manual
+gal2016dropout | Gal, Y. \& Ghahramani, Z. (2016) | Dropout as a Bayesian approximation: Representing model uncertainty in deep learning
+galilei2024sidereus | Galilei, G (2024) | Sidereus Nuncius
+gallant2009enhancing | Gallant, J. C. \& Read, A. (2009) | Enhancing the SRTM data for Australia
+gallant2016near | Gallant, J. C. \& Read, A. M. (2016) | A near-global bare-Earth DEM from SRTM
+galloway2011review | Galloway, D. L., \& Burbey, T. J. (2011) | Review: Regional land subsidence accompanying groundwater extraction
+galvezlopez2012bags | Galvez-López, D., \& Tardos, J. D. (2012) | Bags of Binary Words for Fast Place Recognition in Image Sequences
+gama2020deformations | Gama, F. F., Mura, J. C., Paradella, W. R., \ (2020) | Deformations prior to the Brumadinho dam collapse revealed by Sentinel-1 InSAR data using SBAS and P
+garbrecht1997assignment | Garbrecht, J., \& Martz, L. W. (1997) | The assignment of drainage direction over flat surfaces in raster digital elevation models
+gardner1992ranging | Gardner, C. S. (1992) | Ranging performance of satellite laser altimeters
+gardner2018increased | Gardner, A. S., Moholdt, G., Scambos, T., Fah (2018) | Increased West Antarctic and unchanged East Antarctic ice discharge over the last 7 years
+garland1997surface | Garland, M., \& Heckbert, P. S. (1997) | Surface simplification using quadric error metrics
+garthwaite2015design | Garthwaite, M. C., Nancarrow, S., Hislop, A., (2015) | The Design of Radar Corner Reflectors for the Australian Geophysical Observing System: a single desi
+gaskell2008characterizi | Gaskell, R. W., Barnouin-Jha, O. S., Scheeres (2008) | Characterizing and navigating small bodies with imaging data
+gauss1809theoria | Gauss, C. F. (1809) | Theoria Motus Corporum Coelestium
+gbcg2025gebco | GEBCO Bathymetric Compilation Group 2025 (2025) | The GEBCO\_2025 Grid - a continuous terrain model for oceans and land at 15 arc-second intervals
+gbcg2026gebco | GEBCO Bathymetric Compilation Group 2026 (2026) | The GEBCO\_2026 Grid - a continuous terrain model for oceans and land at 15 arc-second intervals
+gcg2024gebco | GEBCO Compilation Group (2024) | GEBCO 2024 Grid
+gebru2021datasheets | Gebru, T., et al. (2021) | Datasheets for datasets
+geiger2012are | Geiger, A., Lenz, P., \& Urtasun, R. (2012) | Are we ready for autonomous driving? The KITTI vision benchmark suite
+geng2019pride | Geng, J., Chen, X., Pan, Y., Mao, S., Li, C., (2019) | PRIDE PPP-AR: an open-source software for GPS PPP ambiguity resolution
+geospatialinfo2011revision | Geospatial Information Authority of Japan (GS (2011) | Revision of survey results of control points after the 2011 off the Pacific Coast of Tohoku Earthqua
+gesch1999land | Gesch, D. B., Verdin, K. L., and Greenlee, S. (1999) | New land surface digital elevation model covers the Earth
+gesch2002national | Gesch, D., Oimoen, M., Greenlee, S., Nelson,  (2002) | The National Elevation Dataset
+gesch2009analysis | Gesch, D. B. (2009) | Analysis of lidar elevation data for improved identification and delineation of lands vulnerable to 
+gesch2014accuracy | Gesch, D. B., Oimoen, M. J., \& Evans, G. A. (2014) | Accuracy assessment of the U.S. Geological Survey National Elevation Dataset, and comparison with ot
+gesch2018best | Gesch, D. B. (2018) | Best practices for elevation-based assessments of sea-level rise and coastal flooding exposure
+gevaert2018deep | Gevaert, C. M., Persello, C., Nex, F., \& Vos (2018) | A deep learning approach to DTM extraction from imagery using rule-based training labels
+ghilani2017adjustment | Ghilani, C. D (2017) | Adjustment Computations: Spatial Data Analysis
+gibb2016rhealpix | Gibb, R. G. (2016) | The rHEALPix Discrete Global Grid System
+gill2000tidal | Gill, S. K., and J. R. Schultz (2000) | Tidal Datums and Their Applications
+girod2017mmaster | Girod, L., Nuth, C., Kääb, A., McNabb, R., \& (2017) | MMASTER: Improved ASTER DEMs for Elevation Change Monitoring
+glaciohack2024xdem | xdem contributors (GlacioHack) (2024) | xdem: Analysis of digital elevation models (DEMs)
+glennie2007rigorous | Glennie, C. (2007) | Rigorous 3D error analysis of kinematic scanning LIDAR systems
+glennie2013compact | Glennie, C., Brooks, B., Ericksen, T., Hauser (2013) | Compact Multipurpose Mobile Laser Scanning System — Initial Tests and Results
+glira2015corresponden | Glira, P., Pfeifer, N., Briese, C., \& Ressl, (2015) | A correspondence framework for ALS strip adjustments based on variants of the ICP algorithm
+glira2015rigorous | Glira, P., Pfeifer, N., Briese, C., \& Ressl, (2015) | RIGOROUS STRIP ADJUSTMENT OF AIRBORNE LASERSCANNING DATA BASED ON THE ICP ALGORITHM
+gneiting2007strictly | Gneiting, T. \& Raftery, A. E. (2007) | Strictly proper scoring rules, prediction, and estimation
+godin1998calibration | Godin, A. (1998) | The Calibration of Shallow Water Multibeam Echo-Sounding Systems
+golden1980terrain | Golden, J. P. (1980) | Terrain contour matching (TERCOM): a cruise missile guidance aid
+goldstein1988satellite | Goldstein, R. M., Zebker, H. A., \& Werner, C (1988) | Satellite radar interferometry: Two-dimensional phase unwrapping
+goldstein1998radar | Goldstein, R. M., \& Werner, C. L. (1998) | Radar interferogram filtering for geophysical applications
+gollob2020forest | Gollob, C., Ritter, T., \& Nothdurft, A. (2020) | Forest Inventory with Long Range and High-Speed Personal Laser Scanning (PLS) and Simultaneous Local
+golombek2012selection | Golombek, M., et al (2012) | Selection of the Mars Science Laboratory landing site
+goodchild1997simple | Goodchild, M. F., \& Hunter, G. J. (1997) | A simple positional accuracy measure for linear features
+goodchild2007citizens | Goodchild, M. F. (2007) | Citizens as sensors: the world of volunteered geography
+goodchild2007sharing | Goodchild, M. F., Fu, P., and Rich, P. (2007) | Sharing geographic information: an assessment of the Geospatial One-Stop
+gordon1982interpretati | Gordon, H. R. (1982) | Interpretation of airborne oceanic lidar: effects of multiple scattering
+gordon1998plate | Gordon, R. G. (1998) | THE PLATE TECTONIC APPROXIMATION: Plate Nonrigidity, Diffuse Plate Boundaries, and Global Plate Reco
+gorelick2017google | Gorelick, N., Hancher, M., Dixon, M., Ilyushc (2017) | Google Earth Engine: Planetary-scale geospatial analysis for everyone
+gorski2005healpix | Górski, K. M., Hivon, E., Banday, A. J., Wand (2005) | HEALPix: a framework for high-resolution discretization and fast analysis of data distributed on the
+gotsman1996metric | Gotsman, C., \& Lindenbaum, M. (1996) | On the metric properties of discrete space-filling curves
+governmentofin2021guidelines | Government of India, DST (2021) | Guidelines for Acquiring and Producing Geospatial Data and Geospatial Data Services including Maps
+graham2003national | Graham, D., Sault, M., \& Bailey, C. J. (2003) | National Ocean Service shoreline—Past, present, and future
+grant1990modern | Grant, J. A., \& Schreiber, R. (1990) | Modern swathe sounding and sub-bottom profiling technology for research applications: The Atlas Hydr
+graser2019movingpandas | Graser, A. (2019) | MovingPandas: Efficient Structures for Movement Data in Python
+gray2013interferomet | Gray, L., D. Burgess, L. Copland, R. Cullen,  (2013) | Interferometric swath processing of Cryosat data for glacial ice topography
+grebby2021advanced | Grebby, S., Sowter, A., Gluyas, J., Toll, D., (2021) | Advanced analysis of satellite data reveals ground deformation precursors to the Brumadinho Tailings
+greenbaum2015ocean | Greenbaum, J. S., Blankenship, D. D., Young,  (2015) | Ocean access to a cavity beneath Totten Glacier in East Antarctica
+griggs2011antarctic | Griggs, J. A., \& Bamber, J. L. (2011) | Antarctic ice-shelf thickness from satellite radar altimetry
+grisetti2010tutorial | Grisetti, G., Kümmerle, R., Stachniss, C., \& (2010) | A tutorial on graph-based SLAM
+grodecki2003block | Grodecki, J., \& Dial, G. (2003) | Block Adjustment of High-Resolution Satellite Images Described by Rational Polynomials
+groger2005how | Gröger, G., and Plümer, L. (2005) | How to get 3-D for the price of 2-D—topology and consistency of 3-D urban GIS
+groger2012citygml | Gröger, G., \& Plümer, L. (2012) | CityGML – Interoperable semantic 3D city models
+groger2012ogc | Gröger, G., Kolbe, T. H., Nagel, C., \& Häfel (2012) | OGC City Geography Markup Language (CityGML) Encoding Standard, Version 2.0
+grohman2006filling | Grohman, G., Kroenung, G., \& Strebeck, J. (2006) | Filling SRTM voids: The delta surface fill method
+grohmann2015effects | Grohmann, C. H. (2015) | Effects of spatial resolution on slope and aspect derivation for regional-scale analysis
+groves2011shadow | Groves, P. D. (2011) | Shadow matching: a new GNSS positioning technique for urban canyons
+groves2013principles | Groves, P. D. (2013) | Principles of GNSS, Inertial, and Multisensor Integrated Navigation Systems
+guenther1984effects | Guenther, G. C., \& Thomas, R. W. (1984) | Effects Of Propagation-Induced Pulse Stretching In Airborne Laser Hydrography
+guenther1985airborne | Guenther, G. C. (1985) | Airborne Laser Hydrography: System Design and Performance Factors
+guenther1994multiple | Guenther, G. C., LaRocque, P. E., \& Lillycro (1994) | Multiple surface channels in Scanning Hydrographic Operational Airborne Lidar Survey (SHOALS) airbor
+guenther2000meeting | Guenther, G. C., Cunningham, A. G., LaRocque, (2000) | Meeting the accuracy challenge in airborne lidar bathymetry
+guerin2017interactive | Guérin, É., Digne, J., Galin, É., Peytavie, A (2017) | Interactive example-based terrain authoring with conditional generative adversarial networks
+guier1960satellite | Guier, W., \& Weiffenbach, G. (1960) | A Satellite Doppler Navigation System
+guier1998genesis | Guier, W. H., \& Weiffenbach, G. C. (1998) | Genesis of satellite navigation
+guo2016improved | Guo, B., Li, Q., Huang, X., \& Wang, C. (2016) | An improved method for power-line reconstruction from point cloud data
+guo2017calibration | Guo, C., Pleiss, G., Sun, Y. \& Weinberger, K (2017) | On calibration of modern neural networks
+gupta1997linear | Gupta, R., \& Hartley, R. I. (1997) | Linear pushbroom cameras
+gurtner1990receiver | Gurtner, W., \& Mader, G. (1990) | Receiver Independent Exchange Format Version 2
+guth2006geomorphomet | Guth, P. L. (2006) | Geomorphometry from SRTM: Comparison to NED
+guth2021lidar | Guth, P. L., \& Geoffroy, T. M. (2021) | LiDAR point cloud and ICESat-2 evaluation of 1 second global digital elevation models: Copernicus wi
+guth2021terminology | Guth, P. L., Van Niekerk, A., Grohmann, C. H. (2021) | Digital elevation models: Terminology and definitions
+guth2024ranking | Guth, P. L., Trevisani, S., Grohmann, C. H.,  (2024) | Ranking of 10 global one-arc-second DEMs reveals limitations in terrain morphology representation
+gwinner2016high | Gwinner, K., R. Jaumann, E. Hauber, et al (2016) | The High Resolution Stereo Camera (HRSC) of Mars Express and its approach to science analysis and ma
+haala2010update | Haala, N., and Kada, M. (2010) | An update on automatic 3D building reconstruction
+haala2013landscape | Haala, N. (2013) | The landscape of dense image matching algorithms
+habib2010alternative | Habib, A., Bang, K. I., Kersting, A. P., \& C (2010) | Alternative Methodologies for LiDAR System Calibration
+hales2001honeycomb | Hales, T. C. (2001) | The Honeycomb Conjecture
+hamilton1980geoacoustic | Hamilton, E. L. (1980) | Geoacoustic modeling of the sea floor
+hamling2017complex | Hamling, I. J., Hreinsdóttir, S., Clark, K.,  (2017) | Complex multifault rupture during the 2016 M w 7.8 Kaikōura earthquake, New Zealand
+hammer1939terrain | Hammer, S. (1939) | Terrain corrections for gravimeter stations
+hansen2011introduction | Hansen, R. E. (2011) | Introduction to synthetic aperture sonar
+hanson2021spatiotempor | Hanson, M., Holmes, C., Mohr, M., et al. (2021) | SpatioTemporal Asset Catalog (STAC) Specification, Version 1.0.0
+hanssen2001radar | Hanssen, R. F. (2001) | Radar Interferometry: Data Interpretation and Error Analysis
+hanssen2001radara | Hanssen, R. F. (2001) | Radar Interferometry: Data Interpretation and Error Analysis
+harding2021touchterrain | Harding, C., Hasiuk, F., \& Wood, A. (2021) | TouchTerrain—3D Printable Terrain Models
+hare1995accuracy | Hare, R., Godin, A., \& Mayer, L. A. (1995) | Accuracy Estimation of Canadian Swath (Multibeam) and Sweep (Multi-Transducer) Sounding Systems
+hare1995depth | Hare, R. (1995) | Depth and position error budgets for multibeam echosounding
+hare2001error | Hare, R. (2001) | Error Budget Analysis for US Naval Oceanographic Office (NAVOCEANO) Hydrographic Survey Systems
+hare2011modelling | Hare, R., Eakins, B., Amante, C. (2011) | Modelling bathymetric uncertainty
+hare2018interoperabi | Hare, T. M., S. T. Rossi, A. Frigeri, and C.  (2018) | Interoperability in planetary research for geospatial data analysis
+harley1989deconstructi | Harley, J. B. (1989) | Deconstructing the map
+harley2019shoreline | Harley, M. D., Kinsela, M. A., Sánchez-García (2019) | Shoreline change mapping using crowd-sourced smartphone images
+harris2020array | Harris, C. R., Millman, K. J., van der Walt,  (2020) | Array programming with NumPy
+harrower2003colorbrewer | Harrower, M., \& Brewer, C. A. (2003) | ColorBrewer.org: an online tool for selecting colour schemes for maps
+hartley2004multiple | Hartley, R., \& Zisserman, A. (2004) | Multiple View Geometry in Computer Vision
+hartley2004multiplea | Hartley, R., \& Zisserman, A. (2004) | Multiple View Geometry in Computer Vision
+hartung2010open | Hartung, C., Lerer, A., Anokwa, Y., Tseng, C. (2010) | Open data kit: tools to build information services for developing regions
+hasiuk2017touchterrain | Hasiuk, F. J., Harding, C., Renner, A. R., \& (2017) | TouchTerrain: A simple web-tool for creating 3D-printable topographic models
+haugerud2014preliminary | Haugerud, R. A. (2014) | Preliminary Interpretation of Pre-2014 Landslide Deposits in the Vicinity of Oso, Washington
+hawker2018perspectives | Hawker, L., Bates, P., Neal, J., and Rougier, (2018) | Perspectives on digital elevation model (DEM) simulation for flood modeling in the absence of a high
+hawker2019accuracy | Hawker, L., Neal, J., \& Bates, P. (2019) | Accuracy assessment of the TanDEM-X 90 Digital Elevation Model for selected floodplain sites
+hawker2022global | Hawker, L., Uhe, P., Paulo, L., Sosa, J., Sav (2022) | A 30 m global map of elevation with forests and buildings removed
+hawley1928hydrographic | Hawley, J. H. (1928) | Hydrographic Manual
+hayes2009synthetic | Hayes, M. P., \& Gough, P. T. (2009) | Synthetic aperture sonar: A review of current status
+hays1973lithospheric | Hays, J. D., \& Pitman, W. C. (1973) | Lithospheric Plate Motion, Sea Level Changes and Climatic and Ecological Consequences
+hedley2005simple | Hedley, J. D., Harborne, A. R., \& Mumby, P.  (2005) | Simple and robust removal of sun glint for mapping shallow-water benthos
+hedley2018coral | Hedley, J. D., Roelfsema, C., Brando, V., Gia (2018) | Coral reef applications of Sentinel-2: Coverage, characteristics, bathymetry and benthic mapping wit
+heezen1952turbidity | Heezen, B. C., \& Ewing, W. M. (1952) | Turbidity currents and submarine slumps, and the 1929 Grand Banks [Newfoundland] earthquake
+heezen1959floors | Heezen, B. C., Tharp, M., \& Ewing, M. (1959) | The Floors of the Oceans
+heidemann2012lidar | Heidemann, H. K. (2012) | Lidar base specification
+heidemann2018lidar | Heidemann, H. K. (2018) | Lidar Base Specification
+heiskanen1967physical | Heiskanen, W. A., \& Moritz, H. (1967) | Physical Geodesy
+hell2011gridding | Hell, B., \& Jakobsson, M. (2011) | Gridding heterogeneous bathymetric data sets with stacked continuous curvature splines in tension
+helmberger2022hilti | Helmberger, M., Morin, K., Berner, B., Kumar, (2022) | The Hilti SLAM Challenge dataset
+hengl2006finding | Hengl, T. (2006) | Finding the right pixel size
+hengl2009geomorphomet | Hengl, T., Reuter, H. I. (eds.) (2009) | Geomorphometry: Concepts, Software, Applications
+henning2011user | Henning, W. (2011) | User Guidelines for Single Base Real Time GNSS Positioning
+henriksen2017extracting | Henriksen, M. R., M. R. Manheim, K. N. Burns, (2017) | Extracting accurate and precise topography from LROC narrow angle camera stereo observations
+henstock2006seafloor | Henstock, T. J., McNeill, L. C., \& Tappin, D (2006) | Seafloor morphology of the Sumatran subduction zone: Surface rupture during megathrust earthquakes?
+hern2018fitness | Hern, A. (2018) | Fitness tracking app Strava gives away location of secret US army bases
+hess2003water | Hess, K. W. (2003) | Water level simulation in bays by spatial interpolation of tidal constituents, residual water levels
+hess2004north | Hess, K. W., White, S. A., Sellars, J., Sparg (2004) | North Carolina Sea Level Rise Project: Interim Technical Report
+hess2016real | Hess, W., Kohler, D., Rapp, H., \& Andor, D. (2016) | Real-time loop closure in 2D LIDAR SLAM
+hesse2010lidar | Hesse, R. (2010) | LiDAR‐derived Local Relief Models – a new tool for archaeological prospection
+heuvelink1998error | Heuvelink, G. B. M. (1998) | Error Propagation in Environmental Modelling with GIS
+hickman1969application | Hickman, G. D., \& Hogg, J. E. (1969) | Application of an airborne pulsed laser for near shore bathymetric measurements
+hilbert1891ueber | Hilbert, D. (1891) | Ueber die stetige Abbildung einer Line auf ein Fl�chenst�ck
+himmelstoss2021shoreline | Himmelstoss, E. A., Henderson, R. E., Kratzma (2021) | Digital Shoreline Analysis System (DSAS) version 5.1 user guide
+hinze2005standards | Hinze, W. J., Aiken, C., Brozena, J., Coakley (2005) | New standards for reducing gravity data: The North American gravity database
+hirschmuller2008stereo | Hirschmuller, H. (2008) | Stereo Processing by Semiglobal Matching and Mutual Information
+hirt2013ultrahigh | Hirt, C., Claessens, S., Fecher, T., Kuhn, M. (2013) | New ultrahigh-resolution picture of Earth's gravity field
+hirt2018artefact | Hirt, C. (2018) | Artefact detection in global digital elevation models (DEMs): The Maximum Slope Approach and its app
+hladik2012accuracy | Hladik, C., \& Alber, M. (2012) | Accuracy assessment and correction of a LIDAR-derived salt marsh digital elevation model
+ho2025gedtm30 | Ho, Y.-F., Grohmann, C. H., Lindsay, J., Reut (2025) | GEDTM30: Global Ensemble Digital Terrain Model at 30 m and derived multiscale terrain variables
+hobby1999practical | Hobby, J. D. (1999) | Practical segment intersection with finite precision output
+hobuinc2021cloud | Hobu Inc (2021) | Cloud Optimized Point Cloud (COPC) Specification 1.0
+hodgson2004accuracy | Hodgson, M. E., \& Bresnahan, P. (2004) | Accuracy of airborne lidar-derived elevation: empirical assessment and error budget
+hodul2018satellite | Hodúl, M., Bird, S., Knudby, A., \& Chénier,  (2018) | Satellite derived photogrammetric bathymetry
+hoen2000penetration | Hoen, E. W., \& Zebker, H. A. (2000) | Penetration depths inferred from interferometric volume decorrelation observed over the Greenland Ic
+hofle2007correction | Höfle, B., \& Pfeifer, N. (2007) | Correction of laser scanning intensity data: Data and model-driven approaches
+hofmannwellenh2006physical | Hofmann-Wellenhof, B., \& Moritz, H. (2006) | Physical Geodesy
+hofmannwellenh2008gnss | Hofmann-Wellenhof, B., Lichtenegger, H., \& W (2008) | GNSS — Global Navigation Satellite Systems
+hofmannwellenh2008gnssa | Hofmann-Wellenhof, B., Lichtenegger, H., \& W (2008) | GNSS — Global Navigation Satellite Systems: GPS, GLONASS, Galileo, and more
+hoge1980water | Hoge, F. E., Swift, R. N., \& Frederick, E. B (1980) | Water depth measurement using an airborne pulsed neon laser system
+hohle2009accuracy | Höhle, J., \& Höhle, M. (2009) | Accuracy assessment of digital elevation models by means of robust statistical methods
+hoitink2016tidal | Hoitink, A. J. F., \& Jay, D. A. (2016) | Tidal river dynamics: Implications for deltas
+holden2020brumadinho | Holden, D., Donegan, S., \& Pon, A. (2020) | Brumadinho Dam InSAR study: analysis of TerraSAR-X, COSMO-SkyMed and Sentinel-1 images preceding the
+holman2007history | Holman, R. A., \& Stanley, J. (2007) | The history and technical capabilities of Argus
+holman2013cbathy | Holman, R., Plant, N., \& Holland, T. (2013) | cBathy: A robust algorithm for estimating nearshore bathymetry
+holman2013remote | Holman, R., \& Haller, M. C. (2013) | Remote Sensing of the Nearshore
+holmes2000error | Holmes, K. W., Chadwick, O. A., \& Kyriakidis (2000) | Error in a USGS 30-meter digital elevation model and its impact on terrain modeling
+holmes2000errora | Holmes, K. W., Chadwick, O. A., \& Kyriakidis (2000) | Error in a USGS 30-meter digital elevation model and its impact on terrain modeling
+holmes2002unified | Holmes, S. A., \& Featherstone, W. E. (2002) | A unified approach to the Clenshaw summation and the recursive computation of very high degree and o
+holynski2018fast | Holynski, A., \& Kopf, J. (2018) | Fast depth densification for occlusion-aware augmented reality
+honkavaara2008permanent | Honkavaara, E., Peltoniemi, J., Ahokas, E., K (2008) | A permanent test field for digital photogrammetric systems
+hooke2000history | Hooke, R. LeB (2000) | On the history of humans as geomorphic agents
+hooper2004method | Hooper, A., Zebker, H., Segall, P., \& Kampes (2004) | A new method for measuring deformation on volcanoes and other natural terrains using InSAR persisten
+horn1970shape | Horn, B. K. P. (1970) | Shape from Shading: A Method for Obtaining the Shape of a Smooth Opaque Object from One View
+horn1975obtaining | Horn, B. K. P. (1975) | Obtaining shape from shading information
+horn1981hill | Horn, B. K. P. (1981) | Hill shading and the reflectance map
+horn1990height | Horn, B. K. P. (1990) | Height and gradient from shading
+hornung2013octomap | Hornung, A., Wurm, K. M., Bennewitz, M., Stac (2013) | OctoMap: An efficient probabilistic 3D mapping framework based on octrees
+horritt2001effects | Horritt, M. S., and Bates, P. D. (2001) | Effects of spatial resolution on a raster based model of flood flow
+horritt2002evaluation | Horritt, M. S., and Bates, P. D. (2002) | Evaluation of 1D and 2D numerical models for predicting river flood inundation
+hostetler1983nonlinear | Hostetler, L., \& Andreas, R. (1983) | Nonlinear Kalman filtering techniques for terrain-aided navigation
+howat2019reference | Howat, I. M., Porter, C., Smith, B. E., Noh,  (2019) | The Reference Elevation Model of Antarctica
+howse1980greenwich | Howse, D (1980) | Greenwich Time and the Discovery of the Longitude
+hoyer2017xarray | Hoyer, S., \& Hamman, J. (2017) | xarray: N-D labeled Arrays and Datasets in Python
+hu2020randla | Hu, Q., Yang, B., Xie, L., Rosa, S., Guo, Y., (2020) | RandLA-Net: Efficient Semantic Segmentation of Large-Scale Point Clouds
+hu2021towards | Hu, Q., Yang, B., Khalid, S., Xiao, W., Trigo (2021) | Towards semantic segmentation of urban-scale 3D point clouds: A dataset, benchmarks and challenges
+huang2010observabilit | Huang, G. P., Mourikis, A. I., \& Roumeliotis (2010) | Observability-based rules for designing consistent EKF SLAM estimators
+huang2013canadian | Huang, J., \& Véronneau, M. (2013) | Canadian gravimetric geoid model 2010
+huang2022city3d | Huang, J., Stoter, J., Peters, R., and Nan, L (2022) | City3D: Large-scale building reconstruction from airborne LiDAR point clouds
+huang2024gaussian | Huang, B., Yu, Z., Chen, A., Geiger, A., \& G (2024) | 2D Gaussian Splatting for Geometrically Accurate Radiance Fields
+hugenholtz2015earthwork | Hugenholtz, C. H., J. Walker, O. Brown, and S (2015) | Earthwork volumetrics with an unmanned aerial vehicle and softcopy photogrammetry
+hughesclarke1996shallow | Hughes Clarke, J. E., Mayer, L. A., \& Wells, (1996) | Shallow-water imaging multibeam sonars: A new tool for investigating seafloor processes in the coast
+hughesclarke2003dynamic | Hughes Clarke, J. E. (2003) | Dynamic motion residuals in swath sonar data: Ironing out the creases
+hughesclarke2003reassessment | Hughes Clarke, J. E. (2003) | A reassessment of vessel coordinate systems: what is it that we are really aligning? Proceedings of 
+hughesclarke2018impact | Hughes Clarke, J. E. (2018) | The impact of acoustic imaging geometry on the fidelity of seabed bathymetric models
+hughesclarke2018multibeam | Hughes Clarke, J. E. (2018) | Multibeam Echosounders
+hugonnet2021accelerated | Hugonnet, R., McNabb, R., Berthier, E., Menou (2021) | Accelerated global glacier mass loss in the early twenty-first century
+hugonnet2022uncertainty | Hugonnet, R., Brun, F., Berthier, E., Dehecq, (2022) | Uncertainty Analysis of Digital Elevation Models by Spatial Inference From Stable Terrain
+humphreys2008assessing | Humphreys, T. E., et al. (2008) | Assessing the spoofing threat: development of a portable GPS civilian spoofer
+hunter1997modeling | Hunter, G. J., \& Goodchild, M. F. (1997) | Modeling the Uncertainty of Slope and Aspect Estimates Derived from Spatial Databases
+huss2013density | Huss, M. (2013) | Density assumptions for converting geodetic glacier volume change to mass change
+hutchinson1989procedure | Hutchinson, M. F. (1989) | A new procedure for gridding elevation and stream line data with automatic removal of spurious pits
+icao1993manual | ICAO (1993) | Manual of the ICAO Standard Atmosphere (extended to 80 kilometres)
+icao2010guidelines | International Civil Aviation Organization (2010) | Guidelines for Electronic Terrain, Obstacle and Aerodrome Mapping Information
+icao2018annex | ICAO (2018) | Annex 15 to the Convention on International Civil Aviation — Aeronautical Information Services
+icao2018procedures | International Civil Aviation Organization (2018) | Procedures for Air Navigation Services — Aeronautical Information Management (PANS-AIM)
+icc20242024 | International Code Council (2024) | 2024 International Building Code
+icmm2020global | ICMM, UNEP, \& PRI (2020) | Global Industry Standard on Tailings Management
+icsm2010icsm | ICSM (2010) | ICSM LiDAR Acquisition Specifications and Tender Template
+icsm2023geocentric | ICSM (2023) | Geocentric Datum of Australia 2020 Technical Manual
+ieee2020ieee | IEEE (2020) | IEEE Std 952-2020, Standard for Specifying and Testing Single-Axis Interferometric Fiber Optic Gyros
+ieee2020ieeea | IEEE (2020) | IEEE Standard for Specifying and Testing Single-Axis Interferometric Fiber Optic Gyros
+ieee2023ieee | IEEE (2023) | IEEE Std 738-2023: IEEE Standard for Calculating the Current-Temperature Relationship of Bare Overhe
+ieeestd15882012020ieee | Institute of Electrical and Electronics Engin (2020) | IEEE Standard for a Precision Clock Synchronization Protocol for Networked Measurement and Control S
+ieeestd73820122013ieee | Institute of Electrical and Electronics Engin (2013) | IEEE Standard for Calculating the Current-Temperature Relationship of Bare Overhead Conductors
+ieeestd95219971998ieee | Institute of Electrical and Electronics Engin (1998) | IEEE Standard Specification Format Guide and Test Procedure for Single-Axis Interferometric Fiber Op
+iho2000iho | International Hydrographic Organization (2000) | S-57: IHO Transfer Standard for Digital Hydrographic Data
+iho2020mariners | IHO (2020) | S-67 Mariners' Guide to Accuracy of Depth Information in Electronic Navigational Charts
+iho2020marinersa | International Hydrographic Organization (2020) | Mariners' Guide to Accuracy of Depth Information in Electronic Navigational Charts (ENC)
+iho2022iho | International Hydrographic Organization (2022) | S-44 IHO Standards for Hydrographic Surveys
+iho2022ihoa | International Hydrographic Organization (2022) | IHO Standards for Hydrographic Surveys
+iho2022standards | International Hydrographic Organization (2022) | S-44 Standards for Hydrographic Surveys
+iho2022standardsa | IHO (2022) | Standards for Hydrographic Surveys
+iho2023b12 | International Hydrographic Organization (2023) | Guidance on Crowdsourced Bathymetry (IHO Publication B-12), Edition 3.0.0
+iho2023guidance | IHO (2023) | B-12 Guidance on Crowdsourced Bathymetry
+iho2024102 | International Hydrographic Organization (2024) | S-102 Bathymetric Surface Product Specification
+iho2024b13 | International Hydrographic Organization (2024) | Guidance to Satellite-Derived Bathymetry (IHO Publication B-13), Edition 1.0.0
+iho2024s100 | International Hydrographic Organization (2024) | IHO Universal Hydrographic Data Model (S-100), Edition 5.2.0
+iho2024s102 | International Hydrographic Organization (2024) | Bathymetric Surface Product Specification (S-102), Edition 3.0.0
+iho2024s44 | International Hydrographic Organization (2024) | IHO Standards for Hydrographic Surveys (S-44), Edition 6.2.0
+iho2025s158 | International Hydrographic Organization (2025) | Validation Checks for S-102 Bathymetric Surface (S-158:102), Edition 1.0.0
+iho2026regulations | International Hydrographic Organization (2026) | S-4: Regulations of the IHO for International (INT) Charts and Chart Specifications of the IHO
+iho2026s4 | International Hydrographic Organization (2026) | Regulations of the IHO for International (INT) Charts and Chart Specifications of the IHO (S-4), Edi
+ihob122022guidance | International Hydrographic Organization [IHO  (2022) | Guidance on Crowdsourced Bathymetry
+ihos1022022102 | International Hydrographic Organization [IHO  (2022) | S-102 Bathymetric Surface Product Specification
+ihos442020iho | International Hydrographic Organization [IHO  (2020) | IHO Standards for Hydrographic Surveys
+iliffe2008datums | Iliffe, J., \& Lott, R. (2008) | Datums and Map Projections for Remote Sensing, GIS and Surveying
+iliffe2013accuracy | Iliffe, J. C., Ziebart, M. K., Turner, J. F., (2013) | Accuracy of vertical datum surfaces in coastal and offshore zones
+imhof1982cartographic | Imhof, E. (1982) | Cartographic Relief Presentation
+imhof1982cartographica | Imhof, E. (1982) | Cartographic Relief Presentation
+imo2006revised | International Maritime Organization (2006) | Revised Performance Standards for Electronic Chart Display and Information Systems (ECDIS)
+imo2015revised | IMO (2015) | Revised Guidelines for the Onboard Operational Use of Shipborne Automatic Identification Systems (AI
+internationalh2022standards | IHO (International Hydrographic Organization) (2022) | S-44 Standards for Hydrographic Surveys
+ipet2007performance | Interagency Performance Evaluation Task Force (2007) | Performance Evaluation of the New Orleans and Southeast Louisiana Hurricane Protection System
+ipet2009performance | Interagency Performance Evaluation Task Force (2009) | Performance Evaluation of the New Orleans and Southeast Louisiana Hurricane Protection System
+irish1999scanning | Irish, J. L., \& Lillycrop, W. J. (1999) | Scanning laser mapping of the coastal zone: the SHOALS system
+isenburg2013laszip | Isenburg, M. (2013) | LASzip
+iso122332017iso | ISO [ISO 12233] — International Organization  (2017) | ISO 12233:2017 Photography — Electronic still picture imaging — Resolution and spatial frequency res
+iso191112019iso | ISO \& OGC [ISO 19111] — International Organi (2019) | ISO 19111:2019 Geographic information — Referencing by coordinates
+iso1912512011iso | ISO \& OGC [ISO 19125-1] — International Orga (2011) | ISO 19125-1 Geographic information — Simple feature access — Part 1: Common architecture
+iso191622019iso | ISO \& OGC [ISO 19162] — International Organi (2019) | ISO 19162:2019 Geographic information — Well-known text representation of coordinate reference syste
+iso1917012021iso | ISO \& OGC [ISO 19170-1] — International Orga (2021) | ISO 19170-1:2021 Geographic information — Discrete Global Grid Systems Specifications — Part 1: Core
+iso2012iso | ISO (2012) | ISO 16363:2012 Space data and information transfer systems — Audit and certification of trustworthy 
+iso2013iso | ISO (2013) | ISO 19157:2013 Geographic information — Data quality
+iso2014iso | ISO (2014) | ISO 19115-1:2014 Geographic information — Metadata — Part 1: Fundamentals
+iso2018industry | buildingSMART International \& International  (2018) | Industry Foundation Classes (IFC) for data sharing in the construction and facility management indus
+iso201980000 | International Organization for Standardizatio (2019) | ISO 80000-2:2019 and ISO 80000-3:2019 Quantities and Units — Part 2: Mathematics; Part 3: Space and 
+iso2019iso | ISO (2019) | ISO 19111:2019 Geographic information — Referencing by coordinates
+iso2019isoa | ISO (2019) | ISO 19162:2019 Geographic information — Well-known text representation of coordinate reference syste
+iso2019isob | ISO (2019) | ISO 19115-2:2019 Geographic information — Metadata — Part 2: Extensions for acquisition and processi
+iso2023iso | ISO (2023) | ISO 19157-1:2023 Geographic information — Data quality — Part 1: General requirements
+iso2023isoa | ISO (2023) | ISO 5725-1:2023 Accuracy (trueness and precision) of measurement methods and results — Part 1: Gener
+itu2014recommendati | ITU (2014) | Recommendation ITU-R M.1371-5: Technical characteristics for an automatic identification system usin
+itu2014technical | International Telecommunication Union (ITU) (2014) | Technical characteristics for an automatic identification system using time division multiple access
+itwgb2013iii | INSPIRE Thematic Working Group Buildings (2013) | D2.8.III.2 INSPIRE Data Specification on Buildings – Technical Guidelines
+itwge2013specificatio | INSPIRE Thematic Working Group Elevation (2013) | D2.8.II.1 Data Specification on Elevation — Technical Guidelines
+iverson2015landslide | Iverson, R. M., George, D. L., Allstadt, K.,  (2015) | Landslide mobility and hazards: implications of the 2014 Oso disaster
+jackson1986application | Jackson, D. R., Winebrenner, D. P., \& Ishima (1986) | Application of the composite roughness model to high-frequency bottom backscattering
+jakobsson2002effect | Jakobsson, M., Calder, B., \& Mayer, L. (2002) | On the effect of random errors in gridded bathymetric compilations
+jakobsson2012internationa | Jakobsson, M., Mayer, L., Coakley, B., et al. (2012) | The International Bathymetric Chart of the Arctic Ocean (IBCAO) Version 3.0
+jakobsson2020internationa | Jakobsson, M., Mayer, L. A., Bringensparr, C. (2020) | The International Bathymetric Chart of the Arctic Ocean Version 4.0
+jakobsson2024internationa | Jakobsson, M., Mohammad, R., Karlsson, M., et (2024) | The International Bathymetric Chart of the Arctic Ocean Version 5.0
+jalving2004toolbox | Jalving, B., Gade, K., Hagen, O. K., \& Vestg (2004) | A toolbox of aiding techniques for the HUGIN AUV integrated inertial navigation system
+james2012geomorphic | James, L. A., Hodgson, M. E., Ghoshal, S. \&  (2012) | Geomorphic change detection using historic maps and DEM differencing: The temporal dimension of geos
+james2012straightforw | James, M. R. \& Robson, S. (2012) | Straightforward reconstruction of 3D surfaces and topography with a camera: Accuracy and geoscience 
+james2014mitigating | James, M. R., \& Robson, S. (2014) | Mitigating systematic error in topographic models derived from UAV and ground‐based image networks
+james2017optimising | James, M. R., Robson, S., d'Oleire-Oltmanns,  (2017) | Optimising UAV topographic surveys processed with structure-from-motion: Ground control quality, qua
+james2017uncertainty | James, M. R., Robson, S., \& Smith, M. W. (2017) | 3-D uncertainty-based topographic change detection with structure-from-motion photogrammetry: Precis
+jarvis2008hole | Jarvis, A., Reuter, H. I., Nelson, A., \& Gue (2008) | Hole-filled SRTM for the globe, Version 4
+jaxaeorc2024alos | JAXA EORC (2024) | ALOS Global Digital Surface Model "ALOS World 3D – 30m (AW3D30)" Product Description
+jay1997interaction | Jay, D. A., \& Flinchem, E. P. (1997) | Interaction of fluctuating river flow with a barotropic tide: A demonstration of wavelet tidal analy
+jayne2001parameterizi | Jayne, S. R., \& St. Laurent, L. C. (2001) | Parameterizing tidal dissipation over rough topography
+jcgm2008evaluation | JCGM (2008) | Evaluation of Measurement Data — Guide to the Expression of Uncertainty in Measurement
+jcgm2008jcgm | JCGM (2008) | JCGM 100:2008 Evaluation of measurement data — Guide to the expression of uncertainty in measurement
+jcgm2008jcgma | JCGM (2008) | JCGM 101:2008 Supplement 1 — Propagation of distributions using a Monte Carlo method
+jcgm2012internationa | JCGM (2012) | International Vocabulary of Metrology — Basic and General Concepts and Associated Terms (VIM)
+jcgm2012jcgm | JCGM (2012) | JCGM 200:2012 International vocabulary of metrology — Basic and general concepts and associated term
+jekeli2001inertial | Jekeli, C. (2001) | Inertial Navigation Systems with Geodetic Applications
+jekeli2016geometric | Jekeli, C. (2016) | Geometric Reference Systems in Geodesy
+jenness2004calculating | Jenness, J. S. (2004) | Calculating landscape surface area from digital elevation models
+jenny2011terrain | Jenny, B., Jenny, H., \& Hurni, L. (2011) | Terrain generalization with multi-scale pyramids constrained by curvature
+jenny2021cartographic | Jenny, B., Heitzler, M., Singh, D., Farmakis- (2021) | Cartographic relief shading with neural networks
+jensen2007remote | Jensen, J. R. (2007) | Remote Sensing of the Environment: An Earth Resource Perspective
+jenson1988extracting | Jenson, S. K., \& Domingue, J. O. (1988) | Extracting topographic structure from digital elevation data for geographic information system analy
+johnson2008overview | Johnson, A. E., \& Montgomery, J. F. (2008) | Overview of terrain relative navigation approaches for precise lunar landing
+johnson2022mars | Johnson, A. E., et al. (2022) | Mars 2020 Lander Vision System flight performance
+johnsonroberso2010generation | Johnson-Roberson, M., Pizarro, O., Williams,  (2010) | Generation and visualization of large‐scale three‐dimensional reconstructions from underwater roboti
+jorc2012australasian | JORC (2012) | Australasian Code for Reporting of Exploration Results, Mineral Resources and Ore Reserves (The JORC
+jordt2016refractive | Jordt, A., Köser, K., \& Koch, R. (2016) | Refractive 3D reconstruction on underwater images
+journel1978mining | Journel, A. G., and C. J. Huijbregts (1978) | Mining Geostatistics
+jrc2013inspire | Joint Research Centre (2013) | D2.8.II.1 INSPIRE Data Specification on Elevation — Technical Guidelines
+julier2001counter | Julier, S. J., \& Uhlmann, J. K. (2001) | A counter example to the theory of simultaneous localization and map building
+jwa2009automatic | Jwa, Y., Sohn, G., \& Kim, H. B. (2009) | Automatic 3D powerline reconstruction using airborne lidar data
+jwa2012piecewise | Jwa, Y., \& Sohn, G. (2012) | A piecewise catenary curve model growing for 3D power line reconstruction
+kaasalainen2009radiometric | Kaasalainen, S., Krooks, A., Kukko, A., \& Ka (2009) | Radiometric calibration of terrestrial laser scanners with external reference targets
+kaess2012isam2 | Kaess, M., Johannsson, H., Roberts, R., Ila,  (2012) | iSAM2: Incremental smoothing and mapping using the Bayes tree
+kalman1960approach | Kalman, R. E. (1960) | A New Approach to Linear Filtering and Prediction Problems
+kang2017standard | Kang, H.-K., and Li, K.-J. (2017) | A standard indoor spatial data model—OGC IndoorGML and implementation approaches
+kaplan2017understandin | Kaplan, E. D., and C. J. Hegarty (eds.) (2017) | Understanding GPS/GNSS: Principles and Applications
+karney2011transverse | Karney, C. F. F. (2011) | Transverse Mercator with an accuracy of a few nanometers
+karney2013algorithms | Karney, C. F. F. (2013) | Algorithms for geodesics
+kashani2015review | Kashani, A., Olsen, M., Parrish, C., \& Wilso (2015) | A Review of LIDAR Radiometric Processing: From Ad Hoc Intensity Correction to Rigorous Radiometric C
+kay1998fundamentals | Kay, S. M. (1998) | Fundamentals of Statistical Signal Processing, Volume II: Detection Theory
+kazhdan2006poisson | Kazhdan, M., Bolitho, M., \& Hoppe, H. (2006) | Poisson surface reconstruction
+kazhdan2013screened | Kazhdan, M., \& Hoppe, H. (2013) | Screened poisson surface reconstruction
+keaton2014march | Keaton, J. R., Wartman, J., Anderson, S., Ben (2014) | The 22 March 2014 Oso Landslide, Snohomish County, Washington
+keay2000great | Keay, J. (2000) | The Great Arc: The Dramatic Tale of How India Was Mapped and Everest Was Named
+kennelly2014general | Kennelly, P. J., \& Stewart, A. J. (2014) | General sky models for illuminating terrains
+kerbl2023gaussian | Kerbl, B., Kopanas, G., Leimkuehler, T., \& D (2023) | 3D Gaussian Splatting for Real-Time Radiance Field Rendering
+kerr2018algorithm | Kerr, J. M., \& Purkis, S. (2018) | An algorithm for optically-deriving water depth from multispectral imagery in coral reef landscapes 
+keys1981cubic | Keys, R. G. (1981) | Cubic convolution interpolation for digital image processing
+kido2011trench | Kido, M., Osada, Y., Fujimoto, H., Hino, R.,  (2011) | Trench-normal variation in observed seafloor displacements associated with the 2011 Tohoku-Oki earth
+kienzle2004effect | Kienzle, S. (2004) | The effect of DEM raster resolution on first order, second order and compound terrain derivatives
+kiessling2003overhead | Kiessling, F., Nefzger, P., Nolasco, J. F., \ (2003) | Overhead Power Lines: Planning, Design, Construction
+kim2011global | Kim, S.-S., \& Wessel, P. (2011) | New global seamount census from altimetry-derived gravity data
+kim2013point | Kim, H. B., \& Sohn, G. (2013) | Point-based classification of power line corridor scene using random forests
+kim2018scan | Kim, G., \& Kim, A. (2018) | Scan Context: Egocentric Spatial Descriptor for Place Recognition Within 3D Point Cloud Map
+kinsey2006survey | Kinsey, J. C., Eustice, R. M., \& Whitcomb, L (2006) | A survey of underwater vehicle navigation: Recent advances and new challenges
+kinzel2013mapping | Kinzel, P. J., Legleiter, C. J., \& Nelson, J (2013) | Mapping river bathymetry with a small footprint green LiDAR: applications and challenges
+kirby1980definition | Kirby, R., Parker, W. R., \& van Oostrum, W.  (1980) | Definition of the seabed in navigation routes through mud areas
+kirby1986approximate | Kirby, J. T., \& Dalrymple, R. A. (1986) | An approximate model for nonlinear dispersion in monochromatic wave propagation models
+kirillov2023segment | Kirillov, A., Mintun, E., Ravi, N., Mao, H.,  (2023) | Segment Anything
+kirk2003high | Kirk, R. L., Howington-Kraus, E., Redding, B. (2003) | High-resolution topomapping of candidate MER landing sites with Mars Orbiter Camera narrow-angle ima
+kirk2003photoclinome | Kirk, R. L., Barrett, J. M. \& Soderblom, L.  (2003) | Photoclinometry made simple…? ISPRS Working Group IV/9 Workshop "Advances in Planetary Mapping", Hou
+kirk2008ultrahigh | Kirk, R. L., E. Howington-Kraus, M. R. Rosiek (2008) | Ultrahigh resolution topographic mapping of Mars with MRO HiRISE stereo images: meter-scale slopes o
+kitchin2011code | Kitchin, R. and Dodge, M. (2011) | Code/Space: Software and Everyday Life
+kitchin2014revolution | Kitchin, R. (2014) | The Data Revolution: Big Data, Open Data, Data Infrastructures and Their Consequences
+kmoch2022area | Kmoch, A., Vasilyev, I., Virro, H., \& Uuemaa (2022) | Area and shape distortions in open-source discrete global grid systems
+knaapen2005sandwave | Knaapen, M. A. F. (2005) | Sandwave migration predictor based on shape information
+koenig2016identifying | Koenig, T. A., Bruce, J. L., O'Connor, J., Mc (2016) | Identifying and preserving high-water mark data
+koenker1978regression | Koenker, R., \& Bassett, G. (1978) | Regression Quantiles
+kokalj2017airborne | Kokalj, Ž., \& Hesse, R. (2017) | Airborne Laser Scanning Raster Data Visualization: A Guide to Good Practice
+kokalj2019why | Kokalj, Ž., \& Somrak, M. (2019) | Why not a single image? Combining visualizations to facilitate fieldwork and on-screen mapping
+kolbe2021ogc | Kolbe, T. H., Kutzner, T., Smyth, C. S., Nage (2021) | OGC City Geography Markup Language (CityGML) Part 1: Conceptual Model Standard
+kolle2021hessigheim | Kölle, M., Laupheimer, D., Schmohl, S., Haala (2021) | The Hessigheim 3D (H3D) benchmark on semantic segmentation of high-resolution 3D point clouds and te
+kou1993refractive | Kou, L., Labrie, D., \& Chylek, P. (1993) | Refractive indices of water and ice in the 065- to 25-μm spectral range
+kouba2001precise | Kouba, J., \& Héroux, P. (2001) | Precise Point Positioning Using IGS Orbit and Clock Products
+kovesi2015good | Kovesi, P. (2015) | Good colour maps: how to design them. arXiv:1509.03700.
+kraak2020cartography | Kraak, M.-J., \& Ormeling, F. (2020) | Cartography: Visualization of Geospatial Data
+krabill1984airborne | Krabill, W. B., Collins, J. G., Link, L. E.,  (1984) | Airborne laser topographic mapping results
+krabill1995accuracy | Krabill, W. B., Thomas, R. H., Martin, C. F., (1995) | Accuracy of airborne laser altimetry over the Greenland ice sheet
+kraus1998determinatio | Kraus, K., \& Pfeifer, N. (1998) | Determination of terrain models in wooded areas with airborne laser scanner data
+kraus2007photogrammet | Kraus, K. (2007) | Photogrammetry: Geometry from Images and Laser Scans
+kreemer2014geodetic | Kreemer, C., Blewitt, G., \& Klein, E. C. (2014) | A geodetic plate motion and Global Strain Rate Model
+krieger2007tandem | Krieger, G., Moreira, A., Fiedler, H., Hajnse (2007) | TanDEM-X: A Satellite Formation for High-Resolution SAR Interferometry
+kroodsma2018tracking | Kroodsma, D. A., Mayorga, J., Hochberg, T., M (2018) | Tracking the global footprint of fisheries
+kroon2007application | Kroon, A., Davidson, M. A., Aarninkhof, S. G. (2007) | Application of remote sensing video systems to coastline management problems
+kruger1912konforme | Krüger, L. (1912) | Konforme Abbildung des Erdellipsoids in der Ebene
+kubade2021afn | Kubade, A., Patel, D., Sharma, A. \& Rajan, K (2021) | AFN: Attentional feedback network based 3D terrain super-resolution
+kulp2018coastaldem | Kulp, S. A. \& Strauss, B. H. (2018) | CoastalDEM: A global coastal digital elevation model improved from SRTM using a neural network
+kulp2019triple | Kulp, S. A., Strauss, B. H. (2019) | New elevation data triple estimates of global vulnerability to sea-level rise and coastal flooding
+kummerle2011g2o | Kümmerle, R., Grisetti, G., Strasdat, H., Kon (2011) | g2o: a general framework for graph optimization
+kunze2018bagit | Kunze, J., Littman, J., Madden, E., Scancella (2018) | The BagIt File Packaging Format (V1.0)
+kutzner2020citygml | Kutzner, T., Chaturvedi, K., \& Kolbe, T. H. (2020) | CityGML 3.0: New Functions Open Up New Applications
+kwok2008icesat | Kwok, R., and G. F. Cunningham (2008) | ICESat over Arctic sea ice: estimation of snow depth and ice thickness
+kyllovunitedst2001california | Kyllo v. United States, 533 U.S. 27 (2001) | ; California v
+lafehr1991exact | LaFehr, T. R. (1991) | An exact solution for the gravity curvature (Bullard B) correction
+lague2013accurate | Lague, D., Brodu, N., \& Leroux, J. (2013) | Accurate 3D comparison of complex topography with terrestrial laser scanner: Application to the Rang
+lajaunie1997foliation | Lajaunie, C., Courrioux, G., \& Manuel, L. (1997) | Foliation fields and 3D cartography in geology: Principles of a method based on potential interpolat
+lakshminarayan2017simple | Lakshminarayanan, B., Pritzel, A. \& Blundell (2017) | Simple and scalable predictive uncertainty estimation using deep ensembles
+lamarche2018recommendati | Lamarche, G., \& Lurton, X. (2018) | Recommendations for improved and coherent acquisition and processing of backscatter data from seaflo
+landskron2018vmf3 | Landskron, D., \& Böhm, J. (2018) | VMF3/GPT3: refined discrete and empirical troposphere mapping functions
+lane1994developments | Lane, S. N., Chandler, J. H. \& Richards, K.  (1994) | Developments in monitoring and modelling small-scale river bed topography
+lane2003estimation | Lane, S. N., Westaway, R. M., \& Murray Hicks (2003) | Estimation of erosion and deposition volumes in a large, gravel‐bed, braided river using synoptic re
+lang2023high | Lang, N., Jetz, W., Schindler, K., and Wegner (2023) | A high-resolution canopy height model of the Earth
+langston1979structure | Langston, C. A. (1979) | Structure under Mount Rainier, Washington, inferred from teleseismic body waves
+larour2012continental | Larour, E., Seroussi, H., Morlighem, M., \& R (2012) | Continental scale, high order, high spatial resolution, ice sheet modeling using the Ice Sheet Syste
+larson2009can | Larson, K. M., Gutmann, E. D., Zavorotny, V.  (2009) | Can we measure snow depth with GPS receivers?
+larson2013accidental | Larson, K. M., Ray, R. D., Nievinski, F. G.,  (2013) | The Accidental Tide Gauge: A GPS Reflection Case Study From Kachemak Bay, Alaska
+larson2013coastal | Larson, K. M., Löfgren, J. S., \& Haas, R. (2013) | Coastal sea level measurements using a single geodetic GPS receiver
+larson2024gnssrefl | Larson, K. M. (2024) | Gnssrefl: an open source software package in python for GNSS interferometric reflectometry applicati
+laske2013update | Laske, G., Masters, G., Ma, Z., \& Pasyanos,  (2013) | Update on CRUST1.0 — A 1-degree global model of Earth's crust
+latypov2002estimating | Latypov, D. (2002) | Estimating relative lidar accuracy information from overlapping flight lines
+laura2017towards | Laura, J. R., T. M. Hare, L. R. Gaddis, R. L. (2017) | Towards a planetary spatial data infrastructure
+lay2005great | Lay, T., Kanamori, H., Ammon, C. J., Nettles, (2005) | The Great Sumatra-Andaman Earthquake of 26 December 2004
+lc2015premis | Library of Congress (2015) | PREMIS Data Dictionary for Preservation Metadata
+leberl1990radargrammet | Leberl, F. W. (1990) | Radargrammetric Image Processing
+lecours2015spatial | Lecours, V., Devillers, R., Schneider, D., Lu (2015) | Spatial scale and geographic context in benthic habitat mapping: review and future directions
+ledig2017photo | Ledig, C., Theis, L., Huszar, F., Caballero,  (2017) | Photo-Realistic Single Image Super-Resolution Using a Generative Adversarial Network
+ledoux2018val3dity | Ledoux, H. (2018) | val3dity: validation of 3D GIS primitives according to the international standards
+ledoux2019cityjson | Ledoux, H., Arroyo Ohori, K., Kumar, K., Duka (2019) | CityJSON: a compact and easy-to-use encoding of the CityGML data model
+ledoux20213dfier | Ledoux, H., Biljecki, F., Dukai, B., Kumar, K (2021) | 3dfier: automatic reconstruction of 3D city models
+ledoux2026computationa | Ledoux, H., Arroyo Ohori, K., Peters, R., and (2026) | Computational modelling of terrains
+lee1999hyperspectra | Lee, Z., Carder, K. L., Mobley, C. D., Stewar (1999) | Hyperspectral remote sensing for shallow waters: 2 Deriving bottom depths and water properties by op
+legleiter2009spectrally | Legleiter, C. J., D. A. Roberts, and R. L. La (2009) | Spectrally based remote sensing of river bathymetry
+leick2015gps | Leick, A., Rapoport, L., \& Tatarnikov, D. (2015) | GPS Satellite Surveying
+lepichon1968sea | Le Pichon, X. (1968) | Sea-floor spreading and continental drift
+leprince2007automatic | Leprince, S., Barbot, S., Ayoub, F. \& Avouac (2007) | Automatic and precise orthorectification, coregistration, and subpixel correlation of satellite imag
+lesaux20192019 | Le Saux, B., Yokoya, N., Hänsch, R., Brown, M (2019) | 2019 Data Fusion Contest [Technical Committees]
+levine2008review | Levine, J (2008) | A review of time and frequency transfer methods
+li2002tide | Li, R., Ma, R., \& Di, K. (2002) | Digital tide-coordinated shoreline
+li2002tidea | Li, R., Ma, R., \& Di, K. (2002) | Digital tide-coordinated shoreline
+lin2022super | Lin, X., Zhang, Q., Wang, H., Yao, C., Chen,  (2022) | A DEM super-resolution reconstruction network combining internal and external learning
+lindenberger2023lightglue | Lindenberger, P., Sarlin, P. E., \& Pollefeys (2023) | LightGlue: Local Feature Matching at Light Speed
+lindsay2015modelling | Lindsay, J. B., \& Dhun, K. (2015) | Modelling surface drainage patterns in altered landscapes using LiDAR
+lindsay2016efficient | Lindsay, J. B. (2016) | Efficient hybrid breaching-filling sink removal methods for flow path enforcement in digital elevati
+lindsay2016practice | Lindsay, J. B. (2016) | The practice of DEM stream burning revisited
+lindsay2016whitebox | Lindsay, J. B. (2016) | Whitebox GAT: A case study in geomorphometric analysis
+lindsay2019lidar | Lindsay, J. B., Francioni, A. \& Cockburn, J. (2019) | LiDAR DEM smoothing and the preservation of drainage features
+lindsey2019illuminating | Lindsey, N. J., Dawe, T. C., \& Ajo-Franklin, (2019) | Illuminating seafloor faults and ocean dynamics with dark fiber distributed acoustic sensing
+lipson2021raft | Lipson, L., Teed, Z., \& Deng, J. (2021) | RAFT-Stereo: Multilevel Recurrent Field Transforms for Stereo Matching
+liu2021performance | Liu, A., Cheng, X., \& Chen, Z. (2021) | Performance evaluation of GEDI and ICESat-2 laser altimeter data for terrain and canopy height retri
+longuethiggins1964radiation | Longuet-Higgins, M. S., \& Stewart, R. W. (1964) | Radiation stresses in water waves; a physical discussion, with applications
+lorensen1987marching | Lorensen, W. E., \& Cline, H. E. (1987) | Marching cubes: A high resolution 3D surface construction algorithm
+lourakis2009sba | Lourakis, M. I. A., \& Argyros, A. A. (2009) | SBA: A software package for generic sparse bundle adjustment
+lowe2004distinctive | Lowe, D. G. (2004) | Distinctive Image Features from Scale-Invariant Keypoints
+lu1997globally | Lu, F., \& Milios, E. (1997) | Globally Consistent Range Scan Alignment for Environment Mapping
+luedeling2007filling | Luedeling, E., Siebert, S., \& Buerkert, A. (2007) | Filling the voids in the SRTM elevation model — A TIN-based delta surface approach
+luetzenburg2021evaluation | Luetzenburg, G., Kroon, A., \& Bjørk, A. A. (2021) | Evaluation of the Apple iPhone 12 Pro LiDAR for an Application in Geosciences
+luhmann2019close | Luhmann, T., Robson, S., Kyle, S., \& Boehm,  (2019) | Close-Range Photogrammetry and 3D Imaging
+lundblad2006benthic | Lundblad, E. R., Wright, D. J., Miller, J., L (2006) | A Benthic Terrain Classification Scheme for American Samoa
+lupton2012visual | Lupton, T., \& Sukkarieh, S. (2012) | Visual-Inertial-Aided Navigation for High-Dynamic Motion in Built Environments Without Initial Condi
+lurton2010introduction | Lurton, X. (2010) | An Introduction to Underwater Acoustics
+lurton2010introductiona | Lurton, X. (2010) | An Introduction to Underwater Acoustics: Principles and Applications
+lurton2010measurement | Lurton, X., \& Augustin, J.-M. (2010) | A measurement quality factor for swath bathymetry sounders
+lurton2015backscatter | Lurton, X., \& Lamarche, G. (Eds.) (2015) | Backscatter measurements by seafloor-mapping sonars: Guidelines and recommendations
+lyons2020mapping | Lyons, M. B., Roelfsema, C. M., Kennedy, E. V (2020) | Mapping the world's coral reefs using a global multiscale earth observation framework
+lyzenga1978passive | Lyzenga, D. R. (1978) | Passive remote sensing techniques for mapping water depth and bottom features
+lyzenga1981remote | Lyzenga, D. R. (1981) | Remote sensing of bottom reflectance and water attenuation parameters in shallow water using aircraf
+lyzenga2006multispectra | Lyzenga, D. R., Malinas, N. P., \& Tanis, F.  (2006) | Multispectral bathymetry using a simple physically based algorithm
+macauley2006value | Macauley, M. K. (2006) | The value of information: Measuring the contribution of space-derived earth science data to resource
+maceachren2005visualizing | MacEachren, A. M., Robinson, A., Hopper, S.,  (2005) | Visualizing geospatial information uncertainty: what we know and what we need to know
+maceachren2012visual | MacEachren, A. M., Roth, R. E., O'Brien, J.,  (2012) | Visual semiotics \& uncertainty visualization: an empirical study
+macedo2023occlusion | Macedo, M. C. F., \& Apolinario, A. L. (2023) | Occlusion Handling in Augmented Reality: Past, Present and Future
+machado2009physiologica | Machado, G. M., Oliveira, M. M., \& Fernandes (2009) | A Physiologically-based Model for Simulation of Color Vision Deficiency
+maciver2019hypothesis | MacIver, D., Hatfield-Dodds, Z., \& Contribut (2019) | Hypothesis: A new approach to property-based testing
+mackenzie1981nine | Mackenzie, K. V. (1981) | Nine-term equation for sound speed in the oceans
+macmahan2001hydrographic | MacMahan, J. (2001) | Hydrographic Surveying from Personal Watercraft
+magnusson2009three | Magnusson, M. (2009) | The Three-Dimensional Normal-Distributions Transform — an Efficient Representation for Registration,
+mahdaviamiri2015survey | Mahdavi-Amiri, A., Alderson, T., \& Samavati, (2015) | A survey of digital earth
+maiman1960stimulated | Maiman, T. H. (1960) | Stimulated Optical Radiation in Ruby
+makinen2009permanent | Mäkinen, J., \& Ihde, J. (2009) | The permanent tide in height systems
+mallet2009full | Mallet, C., \& Bretar, F. (2009) | Full-waveform topographic lidar: State-of-the-art
+mandelbrot1967how | Mandelbrot, B. (1967) | How long is the coast of Britain? Statistical self-similarity and fractional dimension
+mandlburger2019feasibility | Mandlburger, G., \& Jutzi, B. (2019) | On the feasibility of water surface mapping with single photon LiDAR
+mandlburger2019through | Mandlburger, G. (2019) | Through-Water Dense Image Matching for Shallow Water Bathymetry
+mandlburger2020concept | Mandlburger, G., Pfennigbauer, M., Schwarz, R (2020) | Concept and Performance Evaluation of a Novel UAV-Borne Topo-Bathymetric LiDAR Sensor
+mandlburger2022review | Mandlburger, G. (2022) | A review of active and passive optical methods in hydrography
+mangelson2018pairwise | Mangelson, J. G., Dominic, D., Eustice, R. M. (2018) | Pairwise Consistent Measurement Set Maximization for Robust Multi-Robot Map Merging
+marini1973correction | Marini, J. W., \& Murray, C. W., Jr (1973) | Correction of laser range tracking data for atmospheric refraction at elevations above 10 degrees
+mark1992multidirecti | Mark, R. K. (1992) | Multidirectional, oblique-weighted, shaded-relief image of the Island of Hawaii
+marks2006evaluation | Marks, K. M., \& Smith, W. H. F. (2006) | An evaluation of publicly
+markus2017ice | Markus, T., Neumann, T., Martino, A., Abdalat (2017) | The Ice, Cloud, and land Elevation Satellite-2 (ICESat-2): Science requirements, concept, and implem
+marston2015improving | Marston, B. E., \& Jenny, B. (2015) | Improving the representation of major landforms in analytical relief shading
+massonnet1993displacement | Massonnet, D., Rossi, M., Carmona, C., Adragn (1993) | The displacement field of the Landers earthquake mapped by radar interferometry
+massonnet1998radar | Massonnet, D., \& Feigl, K. L. (1998) | Radar interferometry and its application to changes in the Earth's surface
+mastrogiuseppe2014bathymetry | Mastrogiuseppe, M., Poggiali, V., Hayes, A.,  (2014) | The bathymetry of a Titan sea
+matheron1963principles | Matheron, G. (1963) | Principles of geostatistics
+matheron1973intrinsic | Matheron, G. (1973) | The intrinsic random functions and their applications
+matikainen2016remote | Matikainen, L., Lehtomäki, M., Ahokas, E., Hy (2016) | Remote sensing methods for power line corridor surveys
+maune2018technologies | Maune, D. F., \& Nayegandhi, A. (Eds.) (2018) | Digital Elevation Model Technologies and Applications: The DEM Users Manual
+maurer2019acceleration | Maurer, J. M., Schaefer, J. M., Rupper, S., \ (2019) | Acceleration of ice loss across the Himalayas over the past 40 years
+mayer2006frontiers | Mayer, L. A. (2006) | Frontiers in Seafloor Mapping and Visualization
+mayer2018nippon | Mayer, L., Jakobsson, M., Allen, G., Dorschel (2018) | The Nippon Foundation—GEBCO Seabed 2030 Project: The Quest to See the World’s Oceans Completely Mapp
+mazarico2012orbit | Mazarico, E., Rowlands, D. D., Neumann, G. A. (2012) | Orbit determination of the Lunar Reconnaissance Orbiter
+mcanally2007management | McAnally, W. H., Friedrichs, C., Hamilton, D. (2007) | Management of Fluid Mud in Estuaries, Bays, and Lakes. I: Present State of Understanding on Characte
+mcanally2007managementa | McAnally, W. H., Teeter, A., Schoellhamer, D. (2007) | Management of Fluid Mud in Estuaries, Bays, and Lakes. II: Measurement, Modeling, and Management
+mccarthy2009time | McCarthy, D. D., \& Seidelmann, P. K. (2009) | Time ‐ From Earth Rotation to Atomic Physics
+mccauley1982subsurface | McCauley, J. F., Schaber, G. G., Breed, C. S. (1982) | Subsurface valleys and geoarcheology of the eastern Sahara revealed by Shuttle Radar
+mcglone2013manual | McGlone, J. C. (ed.) (2013) | Manual of Photogrammetry
+mcharg1969design | McHarg, I. L. (1969) | Design with Nature
+mckenzie1967north | McKenzie, D. P., \& Parker, R. L. (1967) | The North Pacific: an Example of Tectonics on a Sphere
+mclaughlin2006extracting | McLaughlin, R. A. (2006) | Extracting transmission lines from airborne LIDAR data
+medeiros2015adjusting | Medeiros, S., Hagen, S., Weishampel, J., \& A (2015) | Adjusting Lidar-Derived Digital Terrain Models in Coastal Marshes Based on Estimated Aboveground Bio
+meduna2008low | Meduna, D. K., Rock, S. M., \& McEwen, R. (2008) | Low-cost terrain relative navigation for long-range AUVs
+meduna2010closed | Meduna, D. K., Rock, S. M., \& McEwen, R. S. (2010) | Closed-loop terrain relative navigation for AUVs with non-inertial grade navigation sensors
+medwin1998fundamentals | Medwin, H., \& Clay, C. S. (1998) | Fundamentals of Acoustical Oceanography
+melzer2004extraction | Melzer, T., \& Briese, C. (2004) | Extraction and modeling of power lines from ALS point clouds
+mendes2004high | Mendes, V. B., \& Pavlis, E. C. (2004) | High‐accuracy zenith delay prediction at optical wavelengths
+meng2010ground | Meng, X., Currit, N., \& Zhao, K. (2010) | Ground filtering algorithms for airborne LiDAR data: A review of critical issues
+mesamingorance2020accuracy | Mesa-Mingorance, J. L., Ariza-López, F. J. (2020) | Accuracy assessment of digital elevation models (DEMs): A critical review of practices of the past t
+meyer2010introduction | Meyer, T. H. (2010) | Introduction to Geometrical and Physical Geodesy: Foundations of Geomatics
+meyer2017emag2v3 | Meyer, B., Saltus, R., \& Chulliat, A. (2017) | EMAG2v3: Earth Magnetic Anomaly Grid (2-arc-minute resolution), Version 3
+meyer2019importance | Meyer, H., Reudenbach, C., Wöllauer, S. \& Na (2019) | Importance of spatial predictor variable selection in machine learning applications – Moving from da
+meyer2021predicting | Meyer, H. \& Pebesma, E. (2021) | Predicting into unknown space? Estimating the area of applicability of spatial prediction models
+meyer2022machine | Meyer, H. \& Pebesma, E. (2022) | Machine learning-based global maps of ecological variables and the challenge of assessing them
+mikhail1976observations | Mikhail, E. M., and F. Ackermann (1976) | Observations and Least Squares
+mila2022nearest | Milà, C., Mateu, J., Pebesma, E. \& Meyer, H. (2022) | Nearest neighbour distance matching leave-one-out cross-validation for map validation
+mildenhall2020nerf | Mildenhall, B., Srinivasan, P. P., Tancik, M. (2020) | NeRF: Representing scenes as neural radiance fields for view synthesis
+miller1958terrain | Miller, C. L., and R. A. LaFlamme (1958) | The digital terrain model — theory and application
+mills1991internet | Mills, D. L. (1991) | Internet time synchronization: the network time protocol
+mills2010network | Mills, D. L., J. Martin, J. Burbank, and W. K (2010) | Network Time Protocol Version 4: Protocol and Algorithms Specification
+mills2014ellipsoidall | Mills, J., \& Dodd, D. (2014) | Ellipsoidally Referenced Surveying for Hydrography
+milne1983underwater | Milne, P. H. (1983) | Underwater Acoustic Positioning Systems
+misra2011global | Misra, P., \& Enge, P. (2011) | Global Positioning System: Signals, Measurements, and Performance
+mitas1999spatial | Mitas, L., \& Mitasova, H. (1999) | Spatial interpolation
+mitasova1993interpolatio | Mitášová, H., \& Mitáš, L. (1993) | Interpolation by regularized spline with tension: I. Theory and implementation
+mitasova2005simultaneous | Mitasova, H., Mitas, L., \& Harmon, R. S. (2005) | Simultaneous Spline Approximation and Topographic Analysis for Lidar Elevation Data in Open-Source G
+mitchell1977giras | Mitchell, W. B., Guptill, S. C., Anderson, K. (1977) | GIRAS; a geographic information retrieval and analysis system for handling land use and land cover d
+mitchell2019cards | Mitchell, M., Wu, S., Zaldivar, A., Barnes, P (2019) | Model cards for model reporting
+monmonier1996how | Monmonier, M. (1996) | How to Lie with Maps
+monmonier2002spying | Monmonier, M. (2002) | Spying with Maps: Surveillance Technologies and the Future of Privacy
+monserrat2014review | Monserrat, O., Crosetto, M., \& Luzi, G. (2014) | A review of ground-based SAR interferometry for deformation measurement
+montemerlo2002fastslam | Montemerlo, M., Thrun, S., Koller, D., \& Weg (2002) | FastSLAM: a factored solution to the simultaneous localization and mapping problem
+moon2001analysis | Moon, B., Jagadish, H. V., Faloutsos, C., \&  (2001) | Analysis of the clustering properties of the Hilbert space-filling curve
+moore2011topo | Moore, L. (2011) | US Topo — a new national map series
+moore2016generalized | Moore, T., \& Stouch, D. (2016) | A Generalized Extended Kalman Filter Implementation for the Robot Operating System
+moore2023sympy | Moore, Jason (2023) | Learn Multibody Dynamics, SymPy
+moreau2013prov | Moreau, L., Missier, P., et al. (2013) | PROV-DM: The PROV Data Model
+moreau2013provenance | Moreau, L., \& Groth, P. (2013) | Provenance: An Introduction to PROV
+moreau2013provenancea | Moreau, L. and Groth, P. (2013) | Provenance: An Introduction to PROV
+moreira2013tutorial | Moreira, A., Prats-Iraola, P., Younis, M., Kr (2013) | A tutorial on synthetic aperture radar
+morgan1968rises | Morgan, W. J. (1968) | Rises, trenches, great faults, and crustal blocks
+morgenstern2016funda | Morgenstern, N. R., S. G. Vick, C. B. Viotti, (2016) | Fundão Tailings Dam Review Panel: Report on the Immediate Causes of the Failure of the Fundão Dam
+moritz1980geodetic | Moritz, H. (1980) | Geodetic reference system 1980
+moritz2000geodetic | Moritz, H. (2000) | Geodetic Reference System 1980
+morlighem2011mass | Morlighem, M., E. Rignot, H. Seroussi, E. Lar (2011) | A mass conservation approach for mapping glacier ice thickness
+morlighem2017bedmachine | Morlighem, M., Williams, C. N., Rignot, E., A (2017) | BedMachine v3: Complete Bed Topography and Ocean Bathymetry Mapping of Greenland From Multibeam Echo
+morlighem2020deep | Morlighem, M., Rignot, E., Binder, T., Blanke (2020) | Deep glacial troughs and stabilizing ridges unveiled beneath the margins of the Antarctic ice sheet
+morton1966computer | Morton, G. M. (1966) | A Computer Oriented Geodetic Data Base and a New Technique in File Sequencing
+morton2005national | Morton, R. A. \& Miller, T. L. (2005) | National assessment of shoreline change: Part 2, Historical shoreline changes and associated coastal
+mountjoy2018earthquakes | Mountjoy, J. J., Howarth, J. D., Orpin, A. R. (2018) | Earthquakes drive large-scale submarine canyon development and sediment supply to deep-ocean basins
+moydevitry2019scalable | Moy de Vitry, M., Kramer, S., Wegner, J. D.,  (2019) | Scalable flood level trend monitoring with surveillance cameras using a deep convolutional neural ne
+mudd2014statistical | Mudd, S. M., Attal, M., Milodowski, D. T., Gr (2014) | A statistical framework to quantify spatial variation in channel gradients using the integral method
+muleropazmany2017unmanned | Mulero-Pázmány, M., Jenni-Eiermann, S., Streb (2017) | Unmanned aircraft systems as a new source of disturbance for wildlife: a systematic review
+muller1997isochrons | Müller, R. D., Roest, W. R., Royer, J., Gahag (1997) | Digital isochrons of the world's ocean floor
+muller1998ground | Muller, H. R., Conner, K. J., \& Johnson, S.  (1998) | Ground proximity warning system
+muller2008age | Müller, R. D., Sdrolias, M., Gaina, C., \& Ro (2008) | Age, spreading rates, and spreading asymmetry of the world's ocean crust
+muller2019global | Müller, R. D., Zahirovic, S., Williams, S. E. (2019) | A global plate model including lithospheric deformation along major rifts and orogens since the Tria
+muller2022gstools | Müller, S., Schüler, L., Zech, A., \& Heße, F (2022) | GSTools v1.3: a toolbox for geostatistical modelling in Python
+munk1966abyssal | Munk, W. H. (1966) | Abyssal recipes
+naerc2024reliability | North American Electric Reliability Corporati (2024) | Reliability Standard FAC-003-5: Transmission Vegetation Management
+nagy1966gravitationa | Nagy, D. (1966) | The gravitational attraction of a right rectangular prism
+nagy2000gravitationa | Nagy, D., Papp, G., \& Benedek, J. (2000) | The gravitational potential and its derivatives for the prism
+nationalacadem2018thriving | National Academies of Sciences, Engineering,  (2018) | Thriving on Our Changing Planet: A Decadal Strategy for Earth Observation from Space
+nayegandhi2009small | Nayegandhi, A., Brock, J. C., \& Wright, C. W (2009) | Small-footprint, waveform-resolving lidar estimation of submerged and sub-canopy topography in coast
+ndep2004guidelines | NDEP (2004) | Guidelines for Digital Elevation Data
+neal2012subgrid | Neal, J., Schumann, G., \& Bates, P. (2012) | A subgrid channel model for simulating river hydraulics and floodplain inundation over large and dat
+neal20192018 | Neal, C. A., Brantley, S. R., Antolik, L., et (2019) | The 2018 rift eruption and summit collapse of Kīlauea Volcano
+nebert2004developing | Nebert, D. D. (ed.) (2004) | Developing Spatial Data Infrastructures: The SDI Cookbook
+needham1962science | Needham, J. (1962) | Science and Civilisation in China
+nelson2001leap | Nelson, R. A., D. D. McCarthy, S. Malys, J. L (2001) | The leap second: its history and possible future
+nerc2010recommendati | NERC (2010) | Recommendation to Industry: Consideration of Actual Field Conditions in Determination of Facility Ra
+nesds2024processing | NASA Earth Science Data Systems (2024) | Data Processing Levels
+neteler2012grass | Neteler, M., Bowman, M. H., Landa, M., and Me (2012) | GRASS GIS: a multi-purpose open source GIS
+neuenschwander2019atl08 | Neuenschwander, A., \& Pitts, K. (2019) | The ATL08 land and vegetation product for the ICESat-2 Mission
+neuenschwander2020validation | Neuenschwander, A. L., Guenther, E., White, J (2020) | Validation of ICESat-2 terrain and canopy heights in boreal forests
+neumann2001crossover | Neumann, G. A., Rowlands, D. D., Lemoine, F.  (2001) | Crossover analysis of Mars Orbiter Laser Altimeter data
+neumann2019ice | Neumann, T. A., Martino, A. J., Markus, T., B (2019) | The Ice, Cloud, and Land Elevation Satellite – 2 mission: A global geolocated photon product derived
+newcombe2011kinectfusion | Newcombe, R. A., Fitzgibbon, A., Izadi, S., H (2011) | KinectFusion: Real-time dense surface mapping and tracking
+nex2014uav | Nex, F., \& Remondino, F. (2014) | UAV for 3D mapping applications: a review
+nga2000mil | National Geospatial-Intelligence Agency (2000) | MIL-PRF-89020B: Performance Specification, Digital Terrain Elevation Data (DTED)
+nga2014department | National Geospatial-Intelligence Agency (NGA) (2014) | Department of Defense World Geodetic System 1984: Its Definition and Relationships with Local Geodet
+ngadma1990datums | National Geospatial-Intelligence Agency / Def (1990) | Datums, Ellipsoids, Grids, and Grid Reference Systems
+ngs2017blueprint | National Geodetic Survey (2017) | Blueprint for 2022, Part 1: Geometric Coordinates
+ngs2017blueprinta | National Geodetic Survey (2017) | Blueprint for 2022, Part 2: Geopotential Coordinates
+ngs2019blueprint | National Geodetic Survey (2019) | Blueprint for 2022, Part 3: Working in the Modernized NSRS
+ngs2021blueprint | National Geodetic Survey (NGS) (2021) | Blueprint for the Modernized NSRS, Part 2: Geopotential Coordinates and Geopotential Datum
+niell1996global | Niell, A. E. (1996) | Global mapping functions for the atmosphere delay at radio wavelengths
+niemeyer2008geohash | Niemeyer, G. (2008) | Geohash. geohash.org (original public release; no formal publication).
+niemeyer2014contextual | Niemeyer, J., Rottensteiner, F. \& Soergel, U (2014) | Contextual classification of lidar data and building object detection in urban areas
+nilsson2015greenland | Nilsson, J., Vallelonga, P., Simonsen, S. B., (2015) | Greenland 2012 melt event effects on CryoSat‐2 radar altimetry
+nima2000department | NIMA (2000) | Department of Defense World Geodetic System 1984: Its Definition and Relationships with Local Geodet
+nissen2012three | Nissen, E., Krishnan, A. K., Arrowsmith, J. R (2012) | Three-dimensional surface displacements and rotations from differencing pre- and post-earthquake LiD
+nist2019deprecation | NIST \& NOAA (2019) | Deprecation of the United States (U.S.) survey foot
+nist2020deprecation | National Institute of Standards and Technolog (2020) | Deprecation of the United States (U
+nister2004efficient | Nister, D. (2004) | An efficient solution to the five-point relative pose problem
+niu2007accurate | Niu, X., Nassar, S., \& El-Sheimy, N. (2007) | An Accurate Land-Vehicle MEMS IMU/GPS Navigation System Using 3D Auxiliary Velocity Updates
+nmea2002nmea | National Marine Electronics Association (NMEA (2002) | NMEA 0183 Standard for Interfacing Marine Electronic Devices
+nn2019deprecation | NIST and NOAA (2019) | Deprecation of the United States (U.S.) survey foot
+nncei2022etopo | NOAA National Centers for Environmental Infor (2022) | ETOPO 2022 15 Arc-Second Global Relief Model
+nngs1997guidelines | NOAA National Geodetic Survey (1997) | Guidelines for Establishing GPS-Derived Ellipsoid Heights (Standards: 2 cm and 5 cm)
+nngs2008guidelines | NOAA National Geodetic Survey (2008) | Guidelines for Establishing GPS-Derived Orthometric Heights
+nnos2000tidal | NOAA National Ocean Service (2000) | Tidal Datums and Their Applications
+noaa2003computationa | NOAA (2003) | Computational Techniques for Tidal Datums Handbook
+noaa2020fpm | NOAA Office of Coast Survey (2020) | Field Procedures Manual (FPM)
+noaa2025hssd | NOAA Office of Coast Survey (2025) | NOS Hydrographic Surveys Specifications and Deliverables (HSSD)
+noaafpm2014field | National Oceanic and Atmospheric Administrati (2014) | Field Procedures Manual (FPM) for Hydrographic Surveying
+noaahssd2024nos | National Oceanic and Atmospheric Administrati (2024) | NOS Hydrographic Surveys Specifications and Deliverables (HSSD)
+noaancm2023nautical | National Oceanic and Atmospheric Administrati (2023) | Nautical Chart Manual
+noaangs2007buttermilk | National Oceanic and Atmospheric Administrati (2007) | Buttermilk: The Oldest Surviving Survey Mark in the United States (1833)
+noardo2020tools | Noardo, F., Harrie, L., Arroyo Ohori, K., Bil (2020) | Tools for BIM-GIS Integration (IFC Georeferencing and Conversions): Results from the GeoBIM Benchmar
+nobre2011height | Nobre, A. D., Cuartas, L. A., Hodnett, M., Re (2011) | Height Above the Nearest Drainage—a hydrologically relevant new terrain model
+nocs2014field | NOAA Office of Coast Survey (2014) | Field Procedures Manual
+nocs2024bluetopo | NOAA Office of Coast Survey (2024) | BlueTopo
+nocs2024bluetopoa | NOAA Office of Coast Survey (2024) | BlueTopo Specifications
+nocs2024hydrographic | NOAA Office of Coast Survey (2024) | Hydrographic Surveys Specifications and Deliverables
+noferini2005permanent | Noferini, L., Pieraccini, M., Mecatti, D., Lu (2005) | Permanent scatterers analysis for atmospheric correction in ground-based SAR interferometry
+noh2015automated | Noh, M. J., \& Howat, I. M. (2015) | Automated stereo-photogrammetric DEM generation at high latitudes: Surface Extraction with TIN-based
+nooner2016inflation | Nooner, S. L., \& Chadwick, W. W. (2016) | Inflation-predictable behavior and co-eruption deformation at Axial Seamount
+noscoops2000tidal | NOAA National Ocean Service (NOS CO-OPS) (2000) | Tidal Datums and Their Applications
+npds2024pds4 | NASA Planetary Data System (2024) | PDS4 Standards Reference
+nrc1994charting | National Research Council [NRC] (1994) | Charting a Course into the Digital Era: Guidance for NOAA's Nautical Charting Mission
+nrc2007floodplain | National Research Council [NRC] (2007) | Elevation Data for Floodplain Mapping
+nsset2002predicting | Næsset, E. (2002) | Predicting forest stand characteristics with airborne scanning laser using a practical two-stage pro
+ntsb1993grounding | National Transportation Safety Board (1993) | Grounding of the United Kingdom Passenger Vessel RMS Queen Elizabeth 2 near Cuttyhunk Island, Vineya
+nunez2018optimizing | Nuñez, J. R., Anderton, C. R., \& Renslow, R. (2018) | Optimizing colormaps with consideration for color vision deficiency to enable accurate interpretatio
+nuth2011registration | Nuth, C., \& Kääb, A. (2011) | Co-registration and bias corrections of satellite elevation data sets for quantifying glacier thickn
+nygren2005terrain | Nygren, I. (2005) | Terrain Navigation for Underwater Vehicles
+nyquist1928certain | Nyquist, H. (1928) | Certain topics in telegraph transmission theory
+ocallaghan1984extraction | O'Callaghan, J. F., \& Mark, D. M. (1984) | The extraction of drainage networks from digital elevation data
+odolinski2017low | Odolinski, R., \& Teunissen, P. J. G. (2017) | Low-cost, high-precision, single-frequency GPS–BDS RTK positioning
+offermans2015eloran | Offermans, G., Johannessen, E., Bartlett, S., (2015) | eLoran initial operational capability in the United Kingdom — first results
+ogc2007opengis | Open Geospatial Consortium (2007) | OpenGIS Catalogue Services Specification 2.0.2
+ogc2011opengis | Open Geospatial Consortium (2011) | OpenGIS Implementation Standard for Geographic Information — Simple Feature Access — Part 1: Common 
+ogc2017topic | Open Geospatial Consortium (2017) | Topic 21: Discrete Global Grid Systems Abstract Specification
+ogc2019ogc | OGC (2019) | OGC GeoTIFF Standard
+ogc2021ogc | Open Geospatial Consortium (2021) | OGC City Geography Markup Language (CityGML) Part 1: Conceptual Model Standard
+ogc2022ogc | OGC (2022) | OGC Two Dimensional Tile Matrix Set and Tile Set Metadata
+ogc2023cloud | Open Geospatial Consortium (2023) | Cloud Optimized GeoTIFF Standard
+ogc2023ogc | Open Geospatial Consortium (2023) | OGC Cloud Optimized GeoTIFF Standard
+ogc2023tiles | Open Geospatial Consortium (2023) | 3D Tiles Specification 1.1
+ogc2023tilesa | Open Geospatial Consortium (2023) | 3D Tiles Specification
+ogc2024ogc | Open Geospatial Consortium (2024) | OGC GeoPackage Encoding Standard
+ogccitygml302021ogc | Open Geospatial Consortium [OGC CityGML 3.0] (2021) | OGC City Geography Markup Language (CityGML) Part 1: Conceptual Model Standard, Version 3.0
+ogccog102023ogc | Open Geospatial Consortium [OGC COG 1.0] (2023) | OGC Cloud Optimized GeoTIFF Standard, Version 1.0
+ogcgeotiff112019ogc | Open Geospatial Consortium [OGC GeoTIFF 1.1] (2019) | OGC GeoTIFF Standard, Version 1.1
+ogg2020geomagnetic | Ogg, J. G. (2020) | Geomagnetic polarity time scale
+okada1985surface | Okada, Y. (1985) | Surface deformation due to shear and tensile faults in a half-space
+oksanen2005error | Oksanen, J., \& Sarjakoski, T. (2005) | Error propagation of DEM-based surface derivatives
+okyay2019airborne | Okyay, U., Telling, J., Glennie, C. L. \& Die (2019) | Airborne lidar change detection: An overview of Earth sciences applications
+olofsson2014good | Olofsson, P., Foody, G. M., Herold, M., Stehm (2014) | Good practices for estimating area and assessing accuracy of land change
+olson2011apriltag | Olson, E. (2011) | AprilTag: A robust and flexible visual fiducial system
+omb2023circular | Office of Management and Budget (2023) | Circular A-94: Guidelines and Discount Rates for Benefit-Cost Analysis of Federal Programs
+onsbag2010bathymetric | Open Navigation Surface Working Group [ONS BA (2010) | Bathymetric Attributed Grid (BAG) Format Specification
+onswg2022bathymetric | Open Navigation Surface Working Group (2022) | Bathymetric Attributed Grid (BAG) Format Specification Document
+osirisrexteam2019shape | Barnouin, O. S., Daly, M. G., Palmer, E. E.,  (2019) | Shape of (101955) Bennu indicative of a rubble pile with internal stiffness
+oskin2012near | Oskin, M. E., Arrowsmith, J. R., Hinojosa Cor (2012) | Near-field deformation from the El Mayor–Cucapah earthquake revealed by differential LIDAR
+owen1992ordnance | Owen, T., \& Pilbeam, E. (1992) | Ordnance Survey: Map Makers to Britain since 1791
+ozawa2011coseismic | Ozawa, S., Nishimura, T., Suito, H., Kobayash (2011) | Coseismic and postseismic slip of the 2011 magnitude-9 Tohoku-Oki earthquake
+padman2010seals | Padman, L., Costa, D. P., Bolmer, S. T., Goeb (2010) | Seals map bathymetry of the Antarctic continental shelf
+painter2016airborne | Painter, T. H., Berisford, D. F., Boardman, J (2016) | The Airborne Snow Observatory: Fusion of scanning lidar, imaging spectrometer, and physically-based 
+palmer2025global | Palmer, F. (2025) | A5: Global Pentagonal Geospatial Index
+pan2025global | Pan, L., Baráth, D., Pollefeys, M., \& Schönb (2025) | Global Structure-from-Motion Revisited
+parker1973rapid | Parker, R. L. (1973) | The Rapid Calculation of Potential Anomalies
+parker2003national | Parker, B., Milbert, D., Hess, K., \& Gill, S (2003) | National VDatum — The implementation of a national vertical datum transformation database
+parker2007tidal | Parker, B. B. (2007) | Tidal Analysis and Prediction
+parkinson1996global | Parkinson, B. W., Enge, P., Axelrad, P., \& S (1996) | Global Positioning System: Theory and Applications, Volume II
+parkinson1996globala | Parkinson, B. W., \& Spilker, J. J. (eds.) (1996) | Global Positioning System: Theory and Applications
+parrish2019validation | Parrish, C., Magruder, L., Neuenschwander, A. (2019) | Validation of ICESat-2 ATLAS Bathymetry and Analysis of ATLAS’s Bathymetric Mapping Performance
+parsons1977analysis | Parsons, B., \& Sclater, J. G. (1977) | An analysis of the variation of ocean floor bathymetry and heat flow with age
+part11998strapdown | Savage, P. G. [Part 1] (1998) | Strapdown Inertial Navigation Integration Algorithm Design Part 1: Attitude Algorithms
+part21998strapdown | Savage, P. G. [Part 2] (1998) | Strapdown Inertial Navigation Integration Algorithm Design Part 2: Velocity and Position Algorithms
+passalacqua2015analyzing | Passalacqua, P., Belmont, P., Staley, D. M.,  (2015) | Analyzing high resolution topography for advancing the understanding of mass and energy transfer thr
+patterson2011development | Patterson, T., \& Jenny, B. (2011) | The development and rationale of cross-blended hypsometric tints
+paull2014auv | Paull, L., Saeedi, S., Seto, M., \& Li, H. (2014) | AUV Navigation and Localization: A Review
+pavlis2012development | Pavlis, N. K., Holmes, S. A., Kenyon, S. C.,  (2012) | The development and evaluation of the Earth Gravitational Model 2008 (EGM2008)
+paziewski2020recent | Paziewski, J. (2020) | Recent advances and perspectives for positioning and applications with smartphone GNSS observations
+peano1890sur | Peano, G. (1890) | Sur une courbe, qui remplit toute une aire plane
+pearson2013introducing | Pearson, C., \& Snay, R. (2013) | Introducing HTDP 3.1 to transform coordinates across time and spatial reference frames
+pebesma2004multivariabl | Pebesma, E. J. (2004) | Multivariable geostatistics in S: the gstat package
+peeri2007increasing | Pe'eri, S., \& Philpot, W. (2007) | Increasing the Existence of Very Shallow-Water LIDAR Measurements Using the Red-Channel Waveforms
+peeri2014satellite | Pe'eri, S., Parrish, C., Azuike, C., Alexande (2014) | Satellite remote sensing as a reconnaissance tool for assessing nautical chart adequacy and complete
+pekel2016high | Pekel, J.-F., Cottam, A., Gorelick, N., \& Be (2016) | High-resolution mapping of global surface water and its long-term changes
+pelich2019large | Pelich, R., Chini, M., Hostache, R., Matgen,  (2019) | Large-scale automatic vessel monitoring based on dual-polarization Sentinel-1 and AIS data
+peltier2015space | Peltier, W. R., Argus, D. F., \& Drummond, R. (2015) | Space geodesy constrains ice age terminal deglaciation: The global ICE‐6G\_C (VM5a) model
+penna2013apparent | Penna, N. T., Featherstone, W. E., Gazeaux, J (2013) | The apparent British sea slope is caused by systematic errors in the levelling-based vertical datum
+perez2003poisson | Pérez, P., Gangnet, M., \& Blake, A. (2003) | Poisson image editing
+perona1990scale | Perona, P. \& Malik, J. (1990) | Scale-space and edge detection using anisotropic diffusion
+perron2008spectral | Perron, J. T., Kirchner, J. W., and Dietrich, (2008) | Spectral signatures of characteristic spatial scales and nonfractal structure in landscapes
+pesaresi2023ghs | Pesaresi, M., and Politis, P. (2023) | GHS-BUILT-H R2023A — GHS building height, derived from AW3D30, SRTM30, and Sentinel-2 composite (201
+peters2014voronoi | Peters, R., Ledoux, H., \& Meijers, M. (2014) | A Voronoi-Based Approach to Generating Depth-Contours for Hydrographic Charts
+peters2022automated | Peters, R., Dukai, B., Vitalis, S., van Liemp (2022) | Automated 3D reconstruction of LoD2 and LoD1 models for all 10 million buildings of the Netherlands
+petit2010iers | Petit, G., \& Luzum, B. (Eds.) (2010) | IERS Conventions (2010)
+peucker1975cartographic | Peucker, T. K., \& Chrisman, N. (1975) | Cartographic Data Structures
+peucker1975detection | Peucker, T. K., \& Douglas, D. H. (1975) | Detection of surface-specific points by local parallel processing of discrete terrain elevation data
+peucker1978triangulated | Peucker, T. K., Fowler, R. J., Little, J. J., (1978) | The triangulated irregular network
+pfeifer2001derivation | Pfeifer, N., Stadler, P., \& Briese, C. (2001) | Derivation of digital terrain models in the SCOP++ environment
+philpot2019airborne | Philpot, W. (Ed.) (2019) | Airborne Laser Hydrography II
+pianc2014harbour | World Association for Waterborne Transport In (2014) | Harbour Approach Channels—Design Guidelines (Report No. 121)
+picard2017geological | Picard, K., Brooke, B., \& Coffin, M. F. (2017) | Geological insights from Malaysia Airlines flight MH370 search
+picard2018malaysia | Picard, K., Brooke, B. P., Harris, P. T., Siw (2018) | Malaysia Airlines flight MH370 search data reveal geomorphology and seafloor processes in the remote
+pickles1995ground | Pickles, J. (ed.) (1995) | Ground Truth: The Social Implications of Geographic Information Systems
+pierce1948loran | Pierce, J. A., McKenzie, A. A., \& Woodward,  (1948) | Loran: Long Range Navigation
+pierzchaa2018mapping | Pierzchała, M., Giguère, P., \& Astrup, R. (2018) | Mapping forests using an unmanned ground vehicle with 3D LiDAR and graph-SLAM
+pike2000geomorphomet | Pike, R. J (2000) | Geomorphometry — diversity in quantitative surface analysis
+pike2009chapter | Pike, R. J., Evans, I. S., \& Hengl, T. (2009) | Chapter 1 Geomorphometry: A Brief Guide
+pingel2013improved | Pingel, T. J., Clarke, K. C., \& McBride, W.  (2013) | An improved simple morphological filter for the terrain classification of airborne LIDAR data
+pingel2014perceptually | Pingel, T. J., \& Clarke, K. C. (2014) | Perceptually shaded slope maps for the visualization of digital surface models
+piper19881929 | Piper, D. J. W., Shor, A. N., \& Hughes Clark (1988) | The 1929 "Grand Banks" earthquake, slump, and turbidity current
+pitman1966magnetic | Pitman, W. C., \& Heirtzler, J. R. (1966) | Magnetic Anomalies over the Pacific-Antarctic Ridge
+plafker1965tectonic | Plafker, G. (1965) | Tectonic deformation associated with the 1964 Alaska earthquake
+ploton2020spatial | Ploton, P., Mortier, F., Réjou-Méchain, M., B (2020) | Spatial validation reveals poor predictive performance of large-scale ecological mapping models
+poland1975land | Poland, J. F., Lofgren, B. E., Ireland, R. L. (1975) | Land subsidence in the San Joaquin Valley, California, as of 1972
+polidori2020quality | Polidori, L., El Hage, M. (2020) | Digital elevation model quality assessment methods: A critical review
+pope1997absorption | Pope, R. M., \& Fry, E. S. (1997) | Absorption spectrum (380–700 nm) of pure water II Integrating cavity measurements
+poppenga2010selective | Poppenga, S. K., Worstell, B. B., Stoker, J.  (2010) | Using selective drainage methods to extract continuous surface flow from 1-meter lidar-derived digit
+poppenga2016hydrologic | Poppenga, S. K., \& Worstell, B. B. (2016) | Hydrologic connectivity: quantitative assessments of hydrologic-enforced drainage structures in an e
+porter2018arcticdem | Porter, C., Morin, P., Howat, I., Noh, M.-J., (2018) | ArcticDEM. Harvard Dataverse, V1.
+porter2018arcticdema | Porter, C., Morin, P., Howat, I., et al. (2018) | ArcticDEM
+postnikov2002maps | Postnikov, A. V. (2002) | Maps for ordinary consumers versus maps for the military: double standards of map accuracy in Soviet
+potapov2021mapping | Potapov, P., Li, X., Hernandez-Serna, A., Tyu (2021) | Mapping global forest canopy height through integration of GEDI and Landsat data
+prescott2005maritime | Prescott, V. and Schofield, C. (2005) | The Maritime Political Boundaries of the World
+preusker2017global | Preusker, F., F. Scholten, K.-D. Matz, et al (2017) | The global meter-level shape model of comet 67P/Churyumov-Gerasimenko
+preusker2017toward | Preusker, F., A. Stark, J. Oberst, K.-D. Matz (2017) | Toward high-resolution global topography of Mercury from MESSENGER orbital stereo imaging: A prototy
+pritchard2025bedmap3 | Pritchard, H. D., Fretwell, P. T., Fremand, A (2025) | Bedmap3 updated ice bed, surface and thickness gridded datasets for Antarctica
+pronk2024deltadtm | Pronk, M., Hooijer, A., Eilander, D., Haag, A (2024) | DeltaDTM: A global coastal digital terrain model
+puente2013review | Puente, I., González-Jorge, H., Martínez-Sánc (2013) | Review of mobile mapping and surveying technologies
+pugh2014sea | Pugh, D., \& Woodworth, P. (2014) | Sea-Level Science: Understanding Tides, Surges, Tsunamis and Mean Sea-Level Changes
+purinton2021beyond | Purinton, B., \& Bookhagen, B. (2021) | Beyond vertical point accuracy: assessing inter-pixel consistency in 30 m global DEMs for the arid C
+purss2019datacubes | Purss, M. B. J., Peterson, P. R., Strobl, P., (2019) | Datacubes: a Discrete Global Grid Systems perspective
+qi2017pointnet | Qi, C. R., Su, H., Mo, K. \& Guibas, L. J. (2017) | PointNet: Deep learning on point sets for 3D classification and segmentation
+qi2017pointneta | Qi, C. R., Yi, L., Su, H. \& Guibas, L. J. (2017) | PointNet++: Deep hierarchical feature learning on point sets in a metric space
+qin2016change | Qin, R., Tian, J. \& Reinartz, P. (2016) | 3D change detection — Approaches and applications
+qin2018vins | Qin, T., Li, P., \& Shen, S. (2018) | VINS-Mono: A Robust and Versatile Monocular Visual-Inertial State Estimator
+qin2021opengf | Qin, N., Tan, W., Ma, L., Zhang, D., \& Li, J (2021) | OpenGF: An ultra-large-scale ground filtering dataset built upon open ALS point clouds around the wo
+quadros2008integration | Quadros, N. D., Collier, P. A., \& Fraser, C. (2008) | Integration of bathymetric and topographic LiDAR: a preliminary investigation
+quan1995empirical | Quan, X., \& Fry, E. S. (1995) | Empirical equation for the index of refraction of seawater
+quegan2019european | Quegan, S., Le Toan, T., Chave, J., Dall, J., (2019) | The European Space Agency BIOMASS mission: Measuring forest above-ground biomass from space
+raney1998delay | Raney, R. K. (1998) | The delay/Doppler radar altimeter
+rase2011creating | Rase, W. D. (2011) | Creating Physical 3D Maps Using Rapid Prototyping Techniques
+rauch1965maximum | Rauch, H. E., Tung, F., \& Striebel, C. T. (1965) | Maximum likelihood estimates of linear dynamic systems
+rebischung2016igs | Rebischung, P., Altamimi, Z., Ray, J., \& Gar (2016) | The IGS contribution to ITRF2014
+reed2000shore | Reed, M. W. (2000) | Shore and Sea Boundaries
+ref3gpp2024305 | 3GPP (2024) | TS 38.305: NG Radio Access Network (NG-RAN); Stage 2 functional specification of User Equipment (UE)
+rehder2016extending | Rehder, J., Nikolic, J., Schneider, T., Hinzm (2016) | Extending kalibr: Calibrating the extrinsics of multiple IMUs and of individual axes
+reichstein2019deep | Reichstein, M., Camps-Valls, G., Stevens, B., (2019) | Deep learning and process understanding for data-driven Earth system science
+reid1910mechanics | Reid, H. F. (1910) | The mechanics of the earthquake
+remondino2023critical | Remondino, F., Karami, A., Yan, Z., Mazzacca, (2023) | A critical analysis of NeRF-based 3D reconstruction
+renard1979sea | Renard, V., \& Allenou, J. P. (1979) | Sea Beam, multi-beam echo-sounding in "Jean Charcot": Description, evaluation and first results
+renslow2012manual | Renslow, M. S. (ed.) (2012) | Manual of Airborne Topographic Lidar
+reutebuch2003accuracy | Reutebuch, S. E., McGaughey, R. J., Andersen, (2003) | Accuracy of a high-resolution lidar terrain model under a conifer forest canopy
+reuter2007evaluation | Reuter, H. I., Nelson, A., \& Jarvis, A. (2007) | An evaluation of void‐filling interpolation methods for SRTM data
+rew1990netcdf | Rew, R., \& Davis, G. (1990) | NetCDF: an interface for scientific data access
+rice2011measuring | Rice, G., \& Riley, J. (2011) | Measuring the water level datum relative to the ellipsoid during hydrographic survey
+rignot2001penetration | Rignot, E., Echelmeyer, K., \& Krabill, W. (2001) | Penetration depth of interferometric synthetic‐aperture radar signals in snow and ice
+rinckes2014open | Rinckes, D., \& Bunge, P. (2014) | Open Location Code: An Open Source Standard for Addresses, Independent of Building Numbers and Stree
+ritter1997geotiff | Ritter, N., \& Ruth, M. (1997) | The GeoTiff data interchange standard for raster geographic images
+rizzoli2017characteriza | Rizzoli, P., Martone, M., Rott, H., \& Moreir (2017) | Characterization of snow facies on the Greenland Ice Sheet observed by TanDEM-X interferometric SAR 
+rizzoli2017generation | Rizzoli, P., Martone, M., Gonzalez, C., Weckl (2017) | Generation and performance assessment of the global TanDEM-X digital elevation model
+roatsch2012high | Roatsch, T., E. Kersten, K.-D. Matz, F. Preus (2012) | High resolution Vesta High Altitude Mapping Orbit (HAMO) Atlas derived from Dawn framing camera imag
+roatsch2016high | Roatsch, T., E. Kersten, K.-D. Matz, F. Preus (2016) | High-resolution Ceres High Altitude Mapping Orbit atlas derived from Dawn Framing Camera images
+roberts2017cross | Roberts, D. R., Bahn, V., Ciuti, S., Boyce, M (2017) | Cross‐validation strategies for data with temporal, spatial, hierarchical, or phylogenetic structure
+robertson2019report | Robertson, P. K., de Melo, L., Williams, D. J (2019) | Report of the Expert Panel on the Technical Causes of the Failure of Feijão Dam I
+robin2016hydrographic | Robin, C., Nudds, S., MacAulay, P., Godin, A. (2016) | Hydrographic Vertical Separation Surfaces (HyVSEPs) for the Tidal Waters of Canada
+robinson1995elements | Robinson, A. H., Morrison, J. L., Muehrcke, P (1995) | Elements of Cartography
+rocklin2015dask | Rocklin, M. (2015) | Dask: Parallel Computation with Blocked algorithms and Task Scheduling
+rodriguez1992theory | Rodríguez, E., \& Martin, J. M. (1992) | Theory and design of interferometric synthetic aperture radars
+rodriguez2006global | Rodríguez, E., Morris, C. S., \& Belz, J. E. (2006) | A global assessment of the SRTM performance
+rogers2018improving | Rogers, J. N., Parrish, C. E., Ward, L. G., \ (2018) | Improving salt marsh digital elevation model accuracy with full-waveform lidar and nonparametric pre
+rolstad2009spatially | Rolstad, C., Haug, T., \& Denby, B. (2009) | Spatially integrated geodetic glacier mass balance and its uncertainty based on geostatistical analy
+roman2007self | Roman, C., \& Singh, H. (2007) | A Self‐Consistent Bathymetric Mapping Algorithm
+rosen2000synthetic | Rosen, P. A., Hensley, S., Joughin, I. R., Li (2000) | Synthetic aperture radar interferometry
+rosen2012insar | Rosen, P. A., Gurrola, E., Sacco, G. F., \& Z (2012) | The InSAR Scientific Computing Environment
+rosen2021nasa | Rosen, P. A., \& Kumar, R. (2021) | NASA-ISRO SAR (NISAR) mission status
+rothacher2002estimation | Rothacher, M. (2002) | Estimation of station heights with GPS. In: Drewes, H., et al. (eds.), Vertical Reference Systems, I
+rothacher2010antex | Rothacher, M., \& Schmid, R. (2010) | ANTEX: The Exchange Format for Antenna Phase Center Variations, Version 1.4
+rothacher2010antexa | Rothacher, M., \& Schmid, R. (2010) | ANTEX: The Antenna Exchange Format, Version 1.4
+rottensteiner2014results | Rottensteiner, F., Sohn, G., Gerke, M., Wegne (2014) | Results of the ISPRS benchmark on urban object detection and 3D building reconstruction
+roussel2020lidr | Roussel, J.-R., Auty, D., Coops, N. C., Tompa (2020) | lidR: An R package for analysis of Airborne Laser Scanning (ALS) data
+roy2017space | Roy, K., \& Peltier, W. R. (2017) | Space-geodetic and water level gauge constraints on continental uplift and tilting over North Americ
+roy2018relative | Roy, K., \& Peltier, W. R. (2018) | Relative sea level in the Western Mediterranean basin: A regional test of the ICE-7G\_NA (VM7) model
+rtca2015276c | RTCA (2015) | DO-276C: User Requirements for Terrain and Obstacle Data
+rtca2015standards | RTCA (2015) | Standards for Processing Aeronautical Data
+rtca2015user | RTCA (2015) | User Requirements for Terrain and Obstacle Data
+rublee2011orb | Rublee, E., Rabaud, V., Konolige, K., \& Brad (2011) | ORB: An efficient alternative to SIFT or SURF
+rueger1996electronic | Rüeger, J. M. (1996) | Electronic Distance Measurement
+ruf2016ocean | Ruf, C. S., et al. (2016) | New ocean winds satellite mission to probe hurricanes and tropical convection
+ruggiero2005seasonal | Ruggiero, P., Kaminsky, G. M., Gelfenbaum, G. (2005) | Seasonal to Interannual Morphodynamics along a High-Energy Dissipative Littoral Cell
+ruggiero2009improving | Ruggiero, P. \& List, J. H. (2009) | Improving accuracy and statistical reliability of shoreline position and change rate estimates
+rupnik2017micmac | Rupnik, E., Daakir, M., \& Pierrot Deseillign (2017) | MicMac – a free, open-source solution for photogrammetry
+ryan2009global | Ryan, W. B. F., Carbotte, S. M., Coplan, J. O (2009) | Global Multi-Resolution Topography synthesis
+saastamoinen1972atmospheric | Saastamoinen, J. (1972) | Atmospheric Correction for the Troposphere and Stratosphere in Radio Ranging Satellites
+sagawa2019satellite | Sagawa, T., Yamashita, Y., Okumura, T., \& Ya (2019) | Satellite derived bathymetry using machine learning and multi-temporal satellite images
+sahr2003geodesic | Sahr, K., White, D., \& Kimerling, A. J. (2003) | Geodesic Discrete Global Grid Systems
+samet1984quadtree | Samet, H. (1984) | The quadtree and related hierarchical data structures
+sampson2015high | Sampson, C. C., Smith, A. M., Bates, P. D., N (2015) | A high-resolution global flood hazard model
+sanchez2016conventional | Sánchez, L., Čunderlík, R., Dayoub, N., Mikul (2016) | A conventional value for the geoid reference potential $$W\_{0}$$ W 0
+sandwell1997marine | Sandwell, D. T., \& Smith, W. H. F. (1997) | Marine gravity anomaly from Geosat and ERS 1 satellite altimetry
+sandwell2011open | Sandwell, D., Mellors, R., Tong, X., Wei, M., (2011) | Open radar interferometry software for mapping surface deformation
+sandwell2014global | Sandwell, D. T., Müller, R. D., Smith, W. H.  (2014) | New global marine gravity model from CryoSat-2 and Jason-1 reveals buried tectonic structure
+santerre1991impact | Santerre, R. (1991) | Impact of GPS satellite sky distribution
+santos2006relation | Santos, M. C., Vaníček, P., Featherstone, W.  (2006) | The relation between rigorous and Helmert's definitions of orthometric heights
+sanzablanedo2018accuracy | Sanz-Ablanedo, E., Chandler, J. H., Rodríguez (2018) | Accuracy of Unmanned Aerial Vehicle (UAV) and SfM Photogrammetry Survey as a Function of the Number 
+sappington2007quantifying | Sappington, J. M., Longshore, K. M., \& Thomp (2007) | Quantifying Landscape Ruggedness for Animal Habitat Analysis: A Case Study Using Bighorn Sheep in th
+sarlin2020superglue | Sarlin, P. E., DeTone, D., Malisiewicz, T., \ (2020) | SuperGlue: Learning Feature Matching With Graph Neural Networks
+sato2011displacement | Sato, M., Ishikawa, T., Ujihara, N., Yoshida, (2011) | Displacement Above the Hypocenter of the 2011 Tohoku-Oki Earthquake
+saunders1976conversion | Saunders, P. M., \& Fofonoff, N. P. (1976) | Conversion of pressure to depth in the ocean
+savage1973geodetic | Savage, J. C., \& Burford, R. O. (1973) | Geodetic determination of relative plate motion in central California
+savric2019equal | Šavrič, B., Patterson, T., \& Jenny, B. (2019) | The Equal Earth map projection
+scaramuzza2011visual | Scaramuzza, D., \& Fraundorfer, F. (2011) | Visual odometry [tutorial], Part I: The first 30 years and fundamentals
+scassa2013legal | Scassa, T. (2013) | Legal issues with volunteered geographic information
+schafer2014bringing | Schäfer, M., Strohmeier, M., Lenders, V., Mar (2014) | Bringing up OpenSky: A large-scale ADS-B sensor network for research
+schenk2001modeling | Schenk, T. (2001) | Modeling and Analyzing Systematic Errors in Airborne Laser Scanners
+schmid2007generation | Schmid, R., Steigenberger, P., Gendt, G., Ge, (2007) | Generation of a consistent absolute phase-center correction model for GPS receiver and satellite ant
+schmid2011vertical | Schmid, K. A., Hadley, B. C., \& Wijekoon, N. (2011) | Vertical accuracy and use of topographic LIDAR data in coastal marshes
+schofield2019islands | Schofield, C. and Freestone, D. (2019) | Islands awash amidst rising seas: sea level rise and insular status under the law of the sea
+schonberger2016pixelwise | Schönberger, J. L., Zheng, E., Frahm, J. M.,  (2016) | Pixelwise View Selection for Unstructured Multi-View Stereo
+schonberger2016structure | Schonberger, J. L., \& Frahm, J. M. (2016) | Structure-from-Motion Revisited
+schoof2007ice | Schoof, C. (2007) | Ice sheet grounding line dynamics: Steady states, stability, and hysteresis
+schumann2018need | Schumann, G. J.-P., \& Bates, P. D. (2018) | The need for a high-accuracy, open-access global DEM
+schutz2005overview | Schutz, B. E., Zwally, H. J., Shuman, C. A.,  (2005) | Overview of the ICESat Mission
+schutz2016potree | Schütz, M. (2016) | Potree: Rendering Large Point Clouds in Web Browsers
+schwanghart2014topotoolbox | Schwanghart, W. \& Scherler, D. (2014) | TopoToolbox 2 — MATLAB-based software for topographic analysis and modeling in Earth surface science
+schwarz1989north | Schwarz, C. R. (ed.) (1989) | North American Datum of 1983
+schwarz1993viasat | Schwarz, K. P., Martell, H. E., El-Sheimy, N. (1993) | VIASAT - A mobile highway survey system of high accuracy
+schwehr2007marine | Schwehr, K. D., \& McGillivary, P. A. (2007) | Marine Ship Automatic Identification System (AIS) for enhanced coastal security capabilities: An oil
+schwehr2013all | Schwehr, K., \& Schuyler, B. (2013) | All the Ships: Geospatial in Google Cloud
+schwehr2024gis | Schwehr, K., et al. (2024) | GIS History: Chronology of Geospatial, Geodetic, and Hydrographic Milestones
+scott20182016 | Scott, C. P., Arrowsmith, J. R., Nissen, E.,  (2018) | The M 7 2016 Kumamoto, Japan, Earthquake: 3‐D Deformation Along the Fault and Within the Damage Zone
+scus1955indian | Supreme Court of the United States (1955) | Indian Towing Co. v. United States
+seeber2003satellite | Seeber, G. (2003) | Satellite Geodesy
+seed2006investigatio | Seed, R. B., Bea, R. G., Abdelmalak, R. I., e (2006) | Investigation of the Performance of the New Orleans Flood Protection Systems in Hurricane Katrina on
+segal2009generalized | Segal, A., Haehnel, D., \& Thrun, S. (2009) | Generalized-ICP
+senet2001near | Senet, C. M., Seemann, J., \& Ziemer, F. (2001) | The near-surface current velocity determined from image sequences of the sea surface
+seton2013obituary | Seton, M., Williams, S., Zahirovic, S., and M (2013) | Obituary: Sandy Island (1876–2012)
+shalowitz1962shore | Shalowitz, A. L. (1962) | Shore and Sea Boundaries: With Special Reference to the Interpretation and Use of Coast and Geodetic
+shalowitz1964shore | Shalowitz, A. L., 1962 (1964) | Shore and Sea Boundaries
+shan2018topographic | Shan, J., \& Toth, C. K. (2018) | Topographic Laser Ranging and Scanning: Principles and Processing
+shan2020lio | Shan, T., Englot, B., Meyers, D., Wang, W., R (2020) | LIO-SAM: Tightly-coupled Lidar Inertial Odometry via Smoothing and Mapping
+shannon1948mathematical | Shannon, C. E. (1948) | A Mathematical Theory of Communication
+shannon1949communicatio | Shannon, C. E. (1949) | Communication in the presence of noise
+sharma2005ciede2000 | Sharma, G., Wu, W., \& Dalal, E. N. (2005) | The CIEDE2000 color-difference formula: Implementation notes, supplementary test data, and mathemati
+shean2016automated | Shean, D. E., Alexandrov, O., Moratto, Z. M., (2016) | An automated, open-source pipeline for mass production of digital elevation models (DEMs) from very-
+shepard1968two | Shepard, D. (1968) | A two-dimensional interpolation function for irregularly-spaced data
+shewchuk1996triangle | Shewchuk, J. R. (1996) | Triangle: engineering a 2D quality mesh generator and Delaunay triangulator
+shewchuk1997adaptive | Shewchuk, J. R. (1997) | Adaptive Precision Floating-Point Arithmetic and Fast Robust Geometric Predicates
+shin2005estimation | Shin, E.-H. (2005) | Estimation Techniques for Low-Cost Inertial Navigation
+shinkle2004rates | Shinkle, K. D., \& Dokka, R. K. (2004) | Rates of Vertical Displacement at Benchmarks in the Lower Mississippi Valley and the Northern Gulf C
+shirzaei2021measuring | Shirzaei, M., Freymueller, J., Törnqvist, T.  (2021) | Measuring, modelling and projecting coastal land subsidence
+shortridge2011spatial | Shortridge, A., \& Messina, J. (2011) | Spatial structure and landscape associations of SRTM error
+shugar2021massive | Shugar, D. H., Jacquemart, M., Shean, D., et  (2021) | A massive rock and ice avalanche caused the 2021 disaster at Chamoli, Indian Himalaya
+sibson1981brief | Sibson, R. (1981) | A brief description of natural neighbour interpolation
+simard2019mangrove | Simard, M., Fatoyinbo, L., Smetanka, C., Rive (2019) | Mangrove canopy height globally related to precipitation, temperature and cyclone frequency
+sirko2021continental | Sirko, W., Kashubin, S., Ritter, M., Annkah,  (2021) | Continental-scale building detection from high resolution satellite imagery. arXiv:2107.12283.
+sithole2004experimental | Sithole, G., \& Vosselman, G. (2004) | Experimental comparison of filter algorithms for bare-Earth extraction from airborne laser scanning 
+skaloud2006rigorous | Skaloud, J., \& Lichti, D. (2006) | Rigorous approach to bore-sight self-calibration in airborne laser scanning
+slater2006srtm | Slater, J. A., Garvey, G., Johnston, C., Haas (2006) | The SRTM data "finishing" process and products
+small2011flattening | Small, D. (2011) | Flattening Gamma: Radiometric Terrain Correction for SAR Imagery
+smith1953constants | Smith, E., \& Weintraub, S. (1953) | The Constants in the Equation for Atmospheric Refractive Index at Radio Frequencies
+smith1986representati | Smith, R. C., \& Cheeseman, P. (1986) | On the Representation and Estimation of Spatial Uncertainty
+smith1990estimating | Smith, R., Self, M., \& Cheeseman, P. (1990) | Estimating Uncertain Spatial Relationships in Robotics
+smith1990gridding | Smith, W. H. F., \& Wessel, P. (1990) | Gridding with continuous curvature splines in tension
+smith1994bathymetric | Smith, W. H. F., \& Sandwell, D. T. (1994) | Bathymetric prediction from dense satellite altimetry and sparse shipboard bathymetry
+smith1997global | Smith, W. H. F., \& Sandwell, D. T. (1997) | Global Sea Floor Topography from Satellite Altimetry and Ship Depth Soundings
+smith1997introduction | Smith, J. R. (1997) | Introduction to Geodesy: The History and Concepts of Modern Geodesy
+smith2001mars | Smith, D. E., Zuber, M. T., Frey, H. V., Garv (2001) | Mars Orbiter Laser Altimeter: Experiment summary after the first year of global mapping of Mars
+smith2003accuracy | Smith, B. \& Sandwell, D. (2003) | Accuracy and resolution of shuttle radar topography mission data
+smith2010initial | Smith, D. E., M. T. Zuber, G. A. Neumann, et  (2010) | Initial observations from the Lunar Orbiter Laser Altimeter (LOLA)
+smith2010lunar | Smith, D. E., Zuber, M. T., Jackson, G. B., C (2010) | The Lunar Orbiter Laser Altimeter Investigation on the Lunar Reconnaissance Orbiter Mission
+smith2013confirming | Smith, D. A., Holmes, S. A., Li, X., Guillaum (2013) | Confirming regional 1 cm differential geoid accuracy from airborne gravimetry: the Geoid Slope Valid
+smith2016software | Smith, A. M., Katz, D. S., and Niemeyer, K. E (2016) | Software citation principles
+smith2019land | Smith, B., Fricker, H. A., Holschuh, N., Gard (2019) | Land ice height-retrieval algorithm for NASA's ICESat-2 photon-counting laser altimeter
+smith2024mapping | Smith, J., Kast, A., Geraschenko, A., Morton, (2024) | Mapping the ionosphere with millions of phones
+snavely2006photo | Snavely, N., Seitz, S. M., \& Szeliski, R. (2006) | Photo tourism: Exploring photo collections in 3D
+snay1999htdp | Snay, R. A. (1999) | Using the HTDP software to transform spatial coordinates across time and between reference frames
+snay2008continuously | Snay, R. A., \& Soler, T. (2008) | Continuously Operating Reference Station (CORS): History, applications, and future enhancements
+snyder1987map | Snyder, J. P. (1987) | Map projections: A working manual
+snyder1992equal | Snyder, J. P. (1992) | An Equal-Area Map Projection For Polyhedral Globes
+snyder1993flattening | Snyder, J. P. (1993) | Flattening the Earth: Two Thousand Years of Map Projections
+snyder2012program | Snyder, G. I. (2012) | The 3D Elevation Program: summary of program direction
+sobel1995longitude | Sobel, D (1995) | Longitude: The True Story of a Lone Genius Who Solved the Greatest Scientific Problem of His Time
+sohn2012automatic | Sohn, G., Jwa, Y., \& Kim, H. B. (2012) | Automatic powerline scene classification and reconstruction using airborne lidar data
+soler1988coordinate | Soler, T., \& Hothem, L. D. (1988) | Coordinate systems used in geodesy: Basic definitions and concepts
+soler2004transforming | Soler, T., \& Snay, R. A. (2004) | Transforming Positions and Velocities between the International Terrestrial Reference Frame of 2000 
+soler2006accuracy | Soler, T., Michalak, P., Weston, N. D., Snay, (2006) | Accuracy of OPUS solutions for 1- to 4-h observing sessions
+soudarissanane2011scanning | Soudarissanane, S., Lindenbergh, R., Menenti, (2011) | Scanning geometry: Influencing factor on the quality of terrestrial laser scanning points
+southall2013final | Southall, B. L., Rowles, T., Gulland, F., Bai (2013) | Final report of the Independent Scientific Review Panel investigating potential contributing factors
+sowers1973settlement | Sowers, G. F (1973) | Settlement of waste disposal fills
+spiess1985suboceanic | Spiess, F. (1985) | Suboceanic Geodetic Measurements
+spilkerjr1996global | Spilker Jr., J. J., Axelrad, P., Parkinson, B (1996) | Global Positioning System: Theory and Applications, Volume I
+staccontributo2021spatiotempor | STAC Contributors (2021) | SpatioTemporal Asset Catalog (STAC) Specification
+stanaway2014realisation | Stanaway, R., C. A. Roberts, and G. Blick (2014) | Realisation of a geodetic datum using a gridded absolute deformation model (ADM)
+stein1992global | Stein, C. A., \& Stein, S. (1992) | A model for the global variation in oceanic depth and heat flow with lithospheric age
+steiniger20132012 | Steiniger, S. and Hunter, A. J. S. (2013) | The 2012 free and open source GIS software map — a guide to facilitate research, development, and ad
+stephenson1999mars | Stephenson, A. G., LaPiana, L. S., Mulville,  (1999) | Mars Climate Orbiter Mishap Investigation Board Phase I Report
+stewart2022torchgeo | Stewart, A. J., Robinson, C., Corley, I. A.,  (2022) | TorchGeo: deep learning with geospatial data
+stiles2009determining | Stiles, B. W., S. Hensley, Y. Gim, D. M. Bate (2009) | Determining Titan surface topography from Cassini SAR data
+stockdon2006empirical | Stockdon, H. F., Holman, R. A., Howd, P. A.,  (2006) | Empirical parameterization of setup, swash, and runup
+stoker2016evaluation | Stoker, J. M., Abdullah, Q. A., Nayegandhi, A (2016) | Evaluation of single photon and Geiger mode lidar for the 3D Elevation Program
+stoker2022accuracy | Stoker, J. M., and Miller, B. (2022) | The accuracy and consistency of 3D Elevation Program data: A systematic analysis
+strozzi2002glacier | Strozzi, T., Luckman, A., Murray, T., Wegmüll (2002) | Glacier motion estimation using SAR offset-tracking procedures
+strubell2019energy | Strubell, E., Ganesh, A., and McCallum, A. (2019) | Energy and policy considerations for deep learning in NLP
+stumpf2003determinatio | Stumpf, R. P., Holderied, K., \& Sinclair, M. (2003) | Determination of water depth with high‐resolution satellite imagery over variable bottom types
+sturm2012benchmark | Sturm, J., Engelhard, N., Endres, F., Burgard (2012) | A benchmark for the evaluation of RGB-D SLAM systems
+subarya2006plate | Subarya, C., Chlieh, M., Prawirodirdjo, L., A (2006) | Plate-boundary deformation associated with the great Sumatra–Andaman earthquake
+sugarbaker2014program | Sugarbaker, L. J., Constance, E. W., Heideman (2014) | The 3D Elevation Program initiative: A call for action
+sun2007fast | Sun, X., Rosin, P. L., Martin, R. R. \& Langb (2007) | Fast and effective feature-preserving mesh denoising
+sun2017icesat | Sun, X., Abshire, J. B., Borsa, A. A., Fricke (2017) | ICESAT/GLAS Altimetry Measurements: Received Signal Dynamic Range and Saturation Correction
+sun20211090 | Sun, J. (2021) | The 1090 Megahertz Riddle: A Guide to Decoding Mode S and ADS-B Signals
+sun2021loftr | Sun, J., Shen, Z., Wang, Y., Bao, H., \& Zhou (2021) | LoFTR: Detector-Free Local Feature Matching with Transformers
+sunderhauf2012switchable | Sunderhauf, N., \& Protzel, P. (2012) | Switchable constraints for robust pose graph SLAM
+swanson1974variability | Swanson, R. L. (1974) | Variability of Tidal Datums and Accuracy in Determining Datums from Short Series of Observations
+synolakis2008validation | Synolakis, C. E., Bernard, E. N., Titov, V. V (2008) | Validation and Verification of Tsunami Numerical Models
+szeliski2022computer | Szeliski, R. (2022) | Computer Vision: Algorithms and Applications
+tachikawa2011aster | Tachikawa, T., Kaku, M., Iwasaki, A., Gesch,  (2011) | ASTER Global Digital Elevation Model Version 2 — Summary of Validation Results
+tadono2014precise | Tadono, T., Ishida, H., Oda, F., Naito, S., M (2014) | Precise global DEM generation by ALOS PRISM
+tadono2016generation | Tadono, T., Nagai, H., Ishida, H., Oda, F., N (2016) | GENERATION OF THE 30 M-MESH GLOBAL DIGITAL SURFACE MODEL BY ALOS PRISM
+takaku2020updates | Takaku, J., Tadono, T., Doutsu, M., Ohgushi,  (2020) | Updates of "AW3D30" ALOS global digital surface model with other open access datasets
+takasu2009development | Takasu, T., \& Yasuda, N. (2009) | Development of the low-cost RTK-GPS receiver with an open source program package RTKLIB
+tanioka1996tsunami | Tanioka, Y., \& Satake, K. (1996) | Tsunami generation by horizontal displacement of ocean bottom
+tapley2004gravity | Tapley, B. D., Bettadpur, S., Watkins, M., \& (2004) | The gravity recovery and climate experiment: Mission overview and early results
+tarboton1997method | Tarboton, D. G. (1997) | A new method for the determination of flow directions and upslope areas in grid digital elevation mo
+tarolli2014high | Tarolli, P. (2014) | High-resolution topography for understanding Earth surface processes: Opportunities and challenges
+tavani2022smartphone | Tavani, S., Billi, A., Corradetti, A., Mercur (2022) | Smartphone assisted fieldwork: Towards the digital transition of geoscience fieldwork using LiDAR-eq
+telling2017review | Telling, J., Lyda, A., Hartzell, P., \& Glenn (2017) | Review of Earth science research using terrestrial laser scanning
+temme2009geostatistic | Temme, A. J. A. M., Heuvelink, G. B. M., Scho (2009) | Geostatistical simulation and error propagation in geomorphometry
+tenzer2005rigorous | Tenzer, R., Vaníček, P., Santos, M., Feathers (2005) | The rigorous determination of orthometric heights
+teunissen1995least | Teunissen, P. J. G. (1995) | The least-squares ambiguity decorrelation adjustment: a method for fast GPS integer ambiguity estima
+teunissen2000testing | Teunissen, P. J. G (2000) | Testing Theory: An Introduction
+teunissen2017springer | Teunissen, P. J. G., \& Montenbruck, O. (2017) | Springer Handbook of Global Navigation Satellite Systems
+thatcher2016creating | Thatcher, C. A., Brock, J. C., Danielson, J.  (2016) | Creating a Coastal National Elevation Database (CoNED) for science and conservation applications
+theastropycoll2022astropy | The Astropy Collaboration, Price-Whelan, A. M (2022) | The Astropy Project: Sustaining and Growing a Community-oriented Open-source Project and the Latest 
+theberge1989coast | Theberge, A. E. (1989) | The Coast Survey 1807–1867
+thomas2019kpconv | Thomas, H., Qi, C. R., Deschaud, J. E., Marco (2019) | KPConv: Flexible and Deformable Convolution for Point Clouds
+thomas2021space | Thomas, N., Pertiwi, A. P., Traganos, D., Lag (2021) | Space-borne cloud-native satellite-derived bathymetry (SDB) models using ICESat-2 and Sentinel-2
+thrun2005probabilisti | Thrun, S., Burgard, W., \& Fox, D. (2005) | Probabilistic Robotics
+thrun2006graphslam | Thrun, S., \& Montemerlo, M. (2006) | The GraphSLAM algorithm with applications to large-scale mapping of urban structures
+thyng2016true | Thyng, K., Greene, C., Hetland, R., Zimmerle, (2016) | True Colors of Oceanography: Guidelines for Effective and Accurate Colormap Selection
+tierney2021why | Tierney, A. (2021) | Why What3Words is not suitable for safety critical applications
+tinto2011progressive | Tinto, K. J., \& Bell, R. E. (2011) | Progressive unpinning of Thwaites Glacier from newly identified offshore ridge: Constraints from aer
+titov2005global | Titov, V., Rabinovich, A. B., Mofjeld, H. O., (2005) | The Global Reach of the 26 December 2004 Sumatra Tsunami
+titterton2004strapdown | Titterton, D., \& Weston, J. (2004) | Strapdown Inertial Navigation Technology
+tolan2024very | Tolan, J., Yang, H.-I., Nosarzewski, B., Coua (2024) | Very high resolution canopy height maps from RGB imagery using self-supervised vision transformer an
+tomasi1992shape | Tomasi, C., \& Kanade, T. (1992) | Shape and motion from image streams under orthography: a factorization method
+tomlinson1967introduction | Tomlinson, R. F. (1967) | An Introduction to the Geo-Information System of the Canada Land Inventory
+toorman1997modelling | Toorman, E. A. (1997) | Modelling the thixotropic behaviour of dense cohesive sediment suspensions
+torge2012geodesy | Torge, W., \& Müller, J. (2012) | Geodesy
+torge2023geodesy | Torge, Wolfgang and Müller, Jürgen and Pail,  (2023) | Geodesy (5th Edition)
+toth2016remote | Toth, C., \& Jóźków, G. (2016) | Remote sensing platforms and sensors: A survey
+toutin2000state | Toutin, T., \& Gray, L. (2000) | State-of-the-art of elevation extraction from satellite SAR data
+toutin2010impact | Toutin, T. (2010) | Impact of Radarsat-2 SAR ultrafine-mode parameters on stereo-radargrammetric DEMs
+tozer2019global | Tozer, B., Sandwell, D. T., Smith, W. H. F.,  (2019) | Global Bathymetry and Topography at 15 Arc Sec: SRTM15+
+treibitz2012flat | Treibitz, T., Schechner, Y., Kunz, C., \& Sin (2012) | Flat Refractive Geometry
+triggs2000bundle | Triggs, B., McLauchlan, P. F., Hartley, R. I. (2000) | Bundle Adjustment — A Modern Synthesis
+tse2004tin | Tse, R. O. C., and Gold, C. (2004) | TIN meets CAD—extending the TIN concept in GIS
+tsou2002operational | Tsou, M.-H. (2002) | An operational metadata framework for searching, indexing, and retrieving distributed geographic inf
+tucci2019monitoring | Tucci, G., A. Gebbia, A. Conti, L. Fiorini, a (2019) | Monitoring and computation of the volumes of stockpiles of bulk material by means of UAV photogramme
+tuck1966shallow | Tuck, E. O. (1966) | Shallow-water flows past slender bodies
+tuell2010overview | Tuell, G., Barbor, K., \& Wozencraft, J. (2010) | Overview of the coastal zone mapping and imaging lidar (CZMIL): a new multisensor airborne mapping s
+tuia2025artificial | Tuia, D., Schindler, K., Demir, B., Zhu, X. X (2025) | Artificial intelligence to advance Earth observation: A review of models, recent trends, and pathway
+uace2013hydrographic | US Army Corps of Engineers (2013) | Hydrographic Surveying
+uace2015photogrammet | US Army Corps of Engineers (2015) | Photogrammetric and LiDAR Mapping
+ubb1947united | U.S. Bureau of the Budget (1947) | United States National Map Accuracy Standards
+ucafc1971bardeleben | U.S. Court of Appeals for the Fifth Circuit (1971) | De Bardeleben Marine Corp. v. United States
+uepa1991cfr | US Environmental Protection Agency (1991) | 40 CFR Part 258 — Criteria for Municipal Solid Waste Landfills
+ufaa2009general | US Federal Aviation Administration (2009) | General Guidance and Specifications for Submission of Aeronautical Surveys to NGS: Field Data Collec
+ugao2010fema | US Government Accountability Office (2010) | FEMA Flood Maps: Some Standards and Processes in Place to Promote Map Accuracy and Outreach, but Opp
+ugs1992topographic | U.S. Geological Survey (1992) | Topographic Mapping
+ugs2024lidar | U.S. Geological Survey (2024) | Lidar Base Specification 2024 rev. A
+ugs2025lidar | U.S. Geological Survey (2025) | Lidar Base Specification 2025 rev. A
+uhe2025fathomdem | Uhe, P., Lucas, C., Hawker, L., Brine, M., Wi (2025) | FathomDEM: an improved global terrain map using a hybrid vision transformer model
+umbach1976hydrographic | Umbach, M. J. (1976) | Hydrographic Manual
+unesco2001convention | UNESCO (2001) | Convention on the Protection of the Underwater Cultural Heritage
+unitednations1982united | United Nations (1982) | United Nations Convention on the Law of the Sea (UNCLOS)
+universityofpr2017marine | University of Pretoria, Treasure, A., Roquet, (2017) | Marine Mammals Exploring the Oceans Pole to Pole: A Review of the MEOP Consortium
+upsotf2004final | U.S.–Canada Power System Outage Task Force (2004) | Final Report on the August 14, 2003 Blackout in the United States and Canada: Causes and Recommendat
+urick1983principles | Urick, R. J. (1983) | Principles of Underwater Sound
+usace1996risk | USACE (1996) | Risk-Based Analysis for Flood Damage Reduction Studies
+usace20131110 | USACE (2013) | EM 1110-2-1003 Hydrographic Surveying
+usace2013hydrographic | USACE (2013) | Hydrographic Surveying
+usace20151110 | USACE (2015) | EM 1110-1-1000 Photogrammetric and LiDAR Mapping
+usdepartmentof2010preserving | US Department of State, 2001/2009 statements  (2010) | Preserving navigational rights and freedoms: the right to conduct military activities in China's exc
+usdepartmentof2017fema | US Department of Homeland Security, Office of (2017) | FEMA Needs to Improve Management of Its Flood Mapping Programs
+usery2001all | Usery, L. E., \& Seong, J. C. (2001) | All Equal-Area Map Projections Are Created Equal, But Some Are More Equal Than Others
+usf2022gps | U.S. Space Force (2022) | IS-GPS-200N: Navstar GPS Space Segment/Navigation User Segment Interfaces
+usgs2024lidar | USGS (2024) | Lidar Base Specification 2024 rev. A
+usgs2025lbs | U.S. Geological Survey (2025) | Lidar Base Specification 2025 rev. A
+usgs2025lidar | USGS (2025) | Lidar Base Specification 2025 rev. A
+usnavy2005command | U.S. Navy (2005) | Command Investigation into the Grounding of USS San Francisco (SSN 711) on 8 January 2005
+usnavy2005commanda | US Navy (2005) | Command Investigation of the Apparent Submerged Grounding of USS San Francisco (SSN 711) Approximate
+usnavy2013command | U.S. Navy (2013) | Command Investigation into the Grounding of USS Guardian (MCM 5) on Tubbataha Reef, Republic of the 
+uuemaa2020vertical | Uuemaa, E., Ahi, S., Montibeller, B., Muru, M (2020) | Vertical accuracy of freely
+vaclavovic2015nut | Vaclavovic, P., \& Dousa, J. (2015) | G-Nut/Anubis: Open-Source Tool for Multi-GNSS Data Monitoring with a Multipath Detection for New Sig
+valavi2019blockcv | Valavi, R., Elith, J., Lahoz-Monfort, J. J. \ (2019) | blockCV: An R package for generating spatially or environmentally separated folds for k-fold cross-v
+vandam2001crustal | van Dam, T., Wahr, J., Milly, P. C. D., Shmak (2001) | Crustal displacements due to continental water loading
+vanicek1986geodesy | Vaníček, P., \& Krakiwsky, E. J. (1986) | Geodesy: The Concepts
+varney2020dales | Varney, N., Asari, V. K., \& Graehling, Q. (2020) | DALES: A large-scale aerial LiDAR data set for semantic segmentation
+vautherin2016photogrammet | Vautherin, J., Rutishauser, S., Schneider-Zap (2016) | PHOTOGRAMMETRIC ACCURACY AND MODELING OF ROLLING SHUTTER CAMERAS
+veach2011google | Veach, E., et al. (2011) | Google S2 Geometry Library
+veach2017geometry | Veach, E., et al. (2017) | S2 Geometry Library
+veregin1999quality | Veregin, H. (1999) | Data quality parameters
+verhoeven2009providing | Verhoeven, G. J. J. (2009) | Providing an archaeological bird's‐eye view – an overall picture of ground‐based means to execute lo
+vermeille2002direct | Vermeille, H. (2002) | Direct transformation from geocentric coordinates to geodetic coordinates
+vermeille2011analytical | Vermeille, H. (2011) | An analytical method to transform geocentric into geodetic coordinates
+veronneau2016canadian | Véronneau, M., \& Huang, J. (2016) | The Canadian Geodetic Vertical Datum of 2013 (CGVD2013)
+vestl2019nkg2016lu | Vestøl, O., Ågren, J., Steffen, H., Kierulf,  (2019) | NKG2016LU: a new land uplift model for Fennoscandia and the Baltic Region
+vickery2002acoustic | Vickery, K. (2002) | Acoustic positioning systems. A practical overview of current systems
+vine1963magnetic | Vine, F. J., \& Matthews, D. H. (1963) | Magnetic Anomalies Over Oceanic Ridges
+visvalingam1993line | Visvalingam, M., \& Whyatt, J. D. (1993) | Line generalisation by repeated elimination of points
+vizzo2023kiss | Vizzo, I., Guadagnino, T., Mersch, B., Wiesma (2023) | KISS-ICP: in defense of point-to-point ICP — simple, accurate, and robust registration if done the r
+voronoi1908nouvelles | Voronoi, G. (1908) | Nouvelles applications des paramètres continus à la théorie des formes quadratiques. Deuxième mémoir
+vos2017coastscan | Vos, S., Lindenbergh, R. \& de Vries, S. (2017) | CoastScan: Continuous monitoring of coastal change using terrestrial laser scanning
+vos2019coastsat | Vos, K., Splinter, K. D., Harley, M. D., Simm (2019) | CoastSat: A Google Earth Engine-enabled Python toolkit to extract shorelines from publicly available
+vosselman2000slope | Vosselman, G. (2000) | Slope based filtering of laser altimetry data
+vosselman2010airborne | Vosselman, G., \& Maas, H.-G. (eds.) (2010) | Airborne and Terrestrial Laser Scanning
+vovk2005algorithmic | Vovk, V., Gammerman, A. \& Shafer, G. (2005) | Algorithmic Learning in a Random World
+w3c2013prov | W3C (2013) | PROV-DM: The PROV Data Model
+w3c2023web | World Wide Web Consortium (W3C) (2023) | Web Content Accessibility Guidelines (WCAG) 2.2
+wadley1958electronic | Wadley, T. L. (1958) | Electronic principles of the Tellurometer
+wadoux2021spatial | Wadoux, A. M. J.-C., Heuvelink, G. B. M., de  (2021) | Spatial cross-validation is not the right way to evaluate map accuracy
+wagner2006gaussian | Wagner, W., Ullrich, A., Ducic, V., Melzer, T (2006) | Gaussian decomposition and calibration of a novel small-footprint full-waveform digitising airborne 
+wald2007topographic | Wald, D. J., Allen, T. I. (2007) | Topographic slope as a proxy for seismic site conditions and amplification
+wang2017geoid | Wang, Y. M., Becker, C., Mader, G., Martin, D (2017) | The Geoid Slope Validation Survey 2014 and GRAV-D airborne gravity enhanced geoid comparison results
+wang2019esrgan | Wang, X., Yu, K., Wu, S., Gu, J., Liu, Y., Do (2019) | ESRGAN: Enhanced Super-Resolution Generative Adversarial Networks
+wang2020intensity | Wang, H., Wang, C., \& Xie, L. (2020) | Intensity Scan Context: Coding Intensity and Geometry Relations for Loop Closure Detection
+wang2020lidar | Wang, Y., Sun, Z., Xu, C. Z., Sarma, S. E., Y (2020) | LiDAR Iris for Loop-Closure Detection
+wang2021colorado | Wang, Y. M., Sánchez, L., Ågren, J., Huang, J (2021) | Colorado geoid computation experiment: overview and summary
+ware2020information | Ware, C. (2020) | Information Visualization: Perception for Design
+warmerdam2008geospatial | Warmerdam, F. (2008) | The Geospatial Data Abstraction Library
+watanabe2014evidence | Watanabe, S., Sato, M., Fujita, M., Ishikawa, (2014) | Evidence of viscoelastic deformation following the 2011 Tohoku‐Oki earthquake revealed from seafloor
+watanabe2024268 | Watanabe, S., M. Hirabayashi, N. Hirata, et a (2024) | :268–272.
+watts2001isostasy | Watts, A. B. (2001) | Isostasy and Flexure of the Lithosphere
+weatherall2015bathymetric | Weatherall, P., Marks, K. M., Jakobsson, M.,  (2015) | A new digital bathymetric model of the world's oceans
+weber2005networked | Weber, G., Dettmering, D., \& Gebhard, H. (2005) | Networked transport of RTCM via Internet Protocol (NTRIP)
+wechsler2006quantifying | Wechsler, S. P., \& Kroll, C. N. (2006) | Quantifying DEM Uncertainty and its Effect on Topographic Parameters
+wechsler2007uncertaintie | Wechsler, S. P. (2007) | Uncertainties associated with digital elevation models for hydrologic applications: a review
+wehr1999airborne | Wehr, A., \& Lohr, U. (1999) | Airborne laser scanning—an introduction and overview
+weidner1995towards | Weidner, U., \& Förstner, W. (1995) | Towards automatic building extraction from high-resolution digital elevation models
+weinmann2015semantic | Weinmann, M., Jutzi, B., Hinz, S. \& Mallet,  (2015) | Semantic point cloud interpretation based on optimal neighborhoods, relevant features and efficient 
+wells1981fits | Wells, D. C., Greisen, E. W., \& Harten, R. H (1981) | FITS: A Flexible Image Transport System
+wells1994empirical | Wells, D. L. \& Coppersmith, K. J. (1994) | New empirical relationships among magnitude, rupture length, rupture width, rupture area, and surfac
+werner1997exterior | Werner, R., \& Scheeres, D. (1997) | Exterior gravitation of a polyhedron derived and compared with harmonic and mascon gravitation repre
+wernette2016automated | Wernette, P., Houser, C., \& Bishop, M. P. (2016) | An automated approach for extracting Barrier Island morphology from digital elevation models
+wessel1996global | Wessel, P., \& Smith, W. H. F. (1996) | A global, self-consistent, hierarchical, high-resolution shoreline database
+wessel2018accuracy | Wessel, B., Huber, M., Wohlfart, C., Marschal (2018) | Accuracy assessment of the global TanDEM-X Digital Elevation Model with GPS data
+wessel2019generic | Wessel, P., Luis, J. F., Uieda, L., Scharroo, (2019) | The Generic Mapping Tools Version 6
+westerink2008basin | Westerink, J. J., Luettich, R. A., Feyen, J.  (2008) | A Basin- to Channel-Scale Unstructured Grid Hurricane Storm Surge Model Applied to Southern Louisian
+westfeld2017analysis | Westfeld, P., Maas, H.-G., Richter, K., \& We (2017) | Analysis and correction of ocean wave pattern induced systematic coordinate errors in airborne LiDAR
+westoby2012structure | Westoby, M. J., Brasington, J., Glasser, N. F (2012) | ‘Structure-from-Motion’ photogrammetry: A low-cost, effective tool for geoscience applications
+wheaton2010accounting | Wheaton, J. M., Brasington, J., Darby, S. E., (2010) | Accounting for uncertainty in DEMs from repeat topographic surveys: improved sediment budgets
+whitcomb1999advances | Whitcomb, L. L., Yoerger, D. R., \& Singh, H. (1999) | Advances in Doppler-based navigation of underwater robotic vehicles
+wieczorek2018shtools | Wieczorek, M. A., \& Meschede, M. (2018) | SHTools: Tools for working with spherical harmonics
+wilkinson2007impact | Wilkinson, B. H. \& McElroy, B. J. (2007) | The impact of humans on continental erosion and sedimentation
+wilkinson2016fair | Wilkinson, M. D., Dumontier, M., Aalbersberg, (2016) | The FAIR Guiding Principles for scientific data management and stewardship
+williams2000mapping | Williams, P., \& Last, J. D. (2000) | Mapping the ASFs of the Northwest European Loran-C system
+williams2018optimising | Williams, J. G., Rosser, N. J., Hardy, R. J., (2018) | Optimising 4-D surface change detection: an approach for capturing rockfall magnitude–frequency
+williams2019distributed | Williams, E. F., Fernández-Ruiz, M. R., Magal (2019) | Distributed sensing of microseisms and teleseisms with submarine dark fibers
+wilson1965class | Wilson, J. T. (1965) | A New Class of Faults and their Bearing on Continental Drift
+wilson2000terrain | Wilson, J. P., \& Gallant, J. C. (Eds.) (2000) | Terrain Analysis: Principles and Applications
+wingham2006cryosat | Wingham, D. J., Francis, C. R., Baker, S., Bo (2006) | CryoSat: A mission to determine the fluctuations in Earth's land and marine ice fields
+winiwarter2021m3c2 | Winiwarter, L., Anders, K. \& Höfle, B. (2021) | M3C2-EP: Pushing the limits of 3D topographic point cloud change detection by error propagation
+wise2000assessing | Wise, S. (2000) | Assessing the quality for hydrological applications of digital elevation models derived from contour
+wolfl2019seafloor | Wölfl, A.-C., Snaith, H., Amirebrahimi, S., e (2019) | Seafloor mapping – the challenge of a truly global ocean bathymetry
+wolman1960magnitude | Wolman, M. G. \& Miller, J. P. (1960) | Magnitude and frequency of forces in geomorphic processes
+woodman2007introduction | Woodman, O. J. (2007) | An Introduction to Inertial Navigation
+woppelmann2016vertical | Wöppelmann, G. \& Marcos, M. (2016) | Vertical land motion as a key to understanding sea level change and variability
+wozencraft2005airborne | Wozencraft, J., \& Millar, D. (2005) | Airborne Lidar and Integrated Technologies for Coastal Mapping and Nautical Charting
+wright2002undersea | Wright, D. J. (Ed.) (2002) | Undersea with GIS
+wu2014critical | Wu, C. (2014) | Critical Configurations for Radial Distortion Self-Calibration
+wulder2012lidar | Wulder, M. A., White, J. C., Nelson, R. F., N (2012) | Lidar sampling for large-area forest characterization: A review
+wulder2012opening | Wulder, M. A., et al. (2012) | Opening the archive: How free data has enabled the science and monitoring promise of Landsat
+wulder2016global | Wulder, M. A., White, J. C., Loveland, T. R., (2016) | The global Landsat archive: status, consolidation, and direction
+wunderlich2005high | Wunderlich, J., Wendt, G., \& Müller, S. (2005) | High-resolution Echo-sounding and Detection of Embedded Archaeological Objects with Nonlinear Sub-bo
+wurpts2005years | Wurpts, R., \& Torn, P. (2005) | 15 years experience with fluid mud: Definition of the nautical bottom with rheological parameters
+wynn2014autonomous | Wynn, R. B., Huvenne, V. A. I., Le Bas, T. P. (2014) | Autonomous Underwater Vehicles (AUVs): Their past, present and future contributions to the advanceme
+xia2018dota | Xia, G.-S., Bai, X., Ding, J., Zhu, Z., Belon (2018) | DOTA: A large-scale dataset for object detection in aerial images
+xu2015nonlocal | Xu, Z., Wang, X., Chen, Z., Xiong, D., Ding,  (2015) | Nonlocal similarity based DEM super resolution
+xu2022fast | Xu, W., Cai, Y., He, D., Lin, J., \& Zhang, F (2022) | FAST-LIO2: Fast Direct LiDAR-Inertial Odometry
+yamazaki2017high | Yamazaki, D., Ikeshima, D., Tawatari, R., Yam (2017) | A high-accuracy map of global terrain elevations
+yamazaki2019merit | Yamazaki, D., Ikeshima, D., Sosa, J., Bates,  (2019) | MERIT Hydro: A high-resolution global hydrography map based on latest topography dataset
+yang2020graduated | Yang, H., Antonante, P., Tzoumas, V., \& Carl (2020) | Graduated Non-Convexity for Robust Spatial Perception: From Non-Minimal Solvers to Global Outlier Re
+yang2021teaser | Yang, H., Shi, J., \& Carlone, L. (2021) | TEASER: Fast and Certifiable Point Cloud Registration
+yao20183dcitydb | Yao, Z., Nagel, C., Kunde, F., Hudra, G., Wil (2018) | 3DCityDB - a 3D geodatabase solution for the management, analysis, and visualization of semantic 3D 
+yoeli1965analytical | Yoëli, P. (1965) | Analytical hill shading
+yokoyama2002visualizing | Yokoyama, R., Shirasawa, M., \& Pike, R. J. (2002) | Visualizing topography by openness: A new application of image processing to digital elevation model
+yu2019spatial | Yu, J., Zhang, Z., \& Sarwat, M. (2019) | Spatial data management in apache spark: the GeoSpark perspective and beyond
+yue2015fusion | Yue, L., Shen, H., Yuan, Q. \& Zhang, L. (2015) | Fusion of multi-scale DEMs using a regularized super-resolution method
+yue2017high | Yue, L., Shen, H., Zhang, L., Zheng, X., Zhan (2017) | High-quality seamless DEM generation blending SRTM-1, ASTER GDEM v2 and ICESat/GLAS observations
+yunjun2019small | Yunjun, Z., Fattahi, H., and Amelung, F. (2019) | Small baseline InSAR time series analysis: unwrapping error correction and noise reduction
+zabih1994non | Zabih, R., \& Woodfill, J. (1994) | Non-parametric local transforms for computing visual correspondence
+zafari2019survey | Zafari, F., Gkelias, A., \& Leung, K. K. (2019) | A survey of indoor localization systems and technologies
+zahs2022corresponden | Zahs, V., Winiwarter, L., Anders, K., et al. (2022) | Correspondence-driven plane-based M3C2 for lower uncertainty in 3D topographic change quantification
+zaksek2011sky | Zakšek, K., Oštir, K., \& Kokalj, Ž (2011) | Sky-View Factor as a Relief Visualization Technique
+zandbergen2008positional | Zandbergen, P. A. (2008) | Positional accuracy of spatial data: Non-normal distributions and a critique of the National Standar
+zdt2023zarr | Zarr Development Team (2023) | Zarr core specification version 3
+zebker1986topographic | Zebker, H. A., \& Goldstein, R. M. (1986) | Topographic mapping from interferometric synthetic aperture radar observations
+zebker1992decorrelatio | Zebker, H. A., \& Villasenor, J. (1992) | Decorrelation in interferometric radar echoes
+zellner1986bayesian | Zellner, A. (1986) | Bayesian Estimation and Prediction Using Asymmetric Loss Functions
+zemp2013reanalysing | Zemp, M., Thibert, E., Huss, M., Stumm, D., R (2013) | Reanalysing glacier mass balance measurement series
+zevenbergen1987quantitative | Zevenbergen, L. W., \& Thorne, C. R. (1987) | Quantitative analysis of land surface topography
+zhang1994grid | Zhang, W., Montgomery, D. R. (1994) | Digital elevation model grid size, landscape representation, and hydrologic simulations
+zhang2000flexible | Zhang, Z. (2000) | A flexible new technique for camera calibration
+zhang2003progressive | Zhang, K., Chen, S.-C., Whitman, D., Shyu, M. (2003) | A progressive morphological filter for removing nonground measurements from airborne LIDAR data
+zhang2010multi | Zhang, J. (2010) | Multi-source remote sensing data fusion: status and trends
+zhang2014loam | Zhang, J., \& Singh, S. (2014) | LOAM: Lidar Odometry and Mapping in Real-time
+zhang2016degeneracy | Zhang, J., Kaess, M., \& Singh, S. (2016) | On degeneracy of optimization-based state estimation problems
+zhang2016easy | Zhang, W., Qi, J., Wan, P., Wang, H., Xie, D. (2016) | An Easy-to-Use Airborne LiDAR Data Filtering Method Based on Cloth Simulation
+zhang2018tutorial | Zhang, Z., \& Scaramuzza, D. (2018) | A tutorial on quantitative trajectory evaluation for visual(-inertial) odometry
+zhao2021point | Zhao, H., Jiang, L., Jia, J., Torr, P. \& Kol (2021) | Point Transformer
+zhou2016efficient | Zhou, G., Sun, Z., \& Fu, S. (2016) | An efficient variant of the Priority-Flood algorithm for filling depressions in raster digital eleva
+zhu2000moho | Zhu, L., \& Kanamori, H. (2000) | Moho depth variation in southern California from teleseismic receiver functions
+zhu2014fully | Zhu, L., \& Hyyppä, J. (2014) | Fully-automated power line extraction from airborne laser scanning point clouds in forest areas
+zilkoski1992results | Zilkoski, D. B., Richards, J. H., \& Young, G (1992) | Results of the general adjustment of the North American Vertical Datum of 1988
+zilkoski1997guidelines | Zilkoski, D. B., D'Onofrio, J. D., \& Frakes, (1997) | Guidelines for Establishing GPS-Derived Ellipsoid Heights (Standards: 2 cm and 5 cm), Version 4.3
+zilkoski2008guidelines | Zilkoski, D. B., Carlson, E. E., \& Smith, C. (2008) | Guidelines for Establishing GPS-Derived Orthometric Heights
+zingerle2020combined | Zingerle, P., Pail, R., Gruber, T., \& Oikono (2020) | The combined global gravity field model XGM2019e
+zink2021tandem | Zink, M., Moreira, A., Hajnsek, I., Rizzoli,  (2021) | TanDEM-X: 10 years of formation flying bistatic SAR interferometry
+zlatanova2013problems | Zlatanova, S., Sithole, G., Nakagawa, M., and (2013) | Problems in indoor mapping and modelling
+zollmann2021visualizatio | Zollmann, S., Langlotz, T., Grasset, R., Lo,  (2021) | Visualization Techniques in Augmented Reality: A Taxonomy, Methods and Patterns
+zook2007creative | Zook, M. A. and Graham, M. (2007) | The creative reconstruction of the Internet: Google and the privatization of cyberspace and DigiPlac
+zoraster1992automated | Zoraster, S., \& Bayer, S. (1992) | Automated cartographic sounding selection
+zuber2013gravity | Zuber, M. T., Smith, D. E., Watkins, M. M., A (2013) | Gravity Field of the Moon from the Gravity Recovery and Interior Laboratory (GRAIL) Mission
+zumberge1997precise | Zumberge, J. F., Heflin, M. B., Jefferson, D. (1997) | Precise point positioning for the efficient and robust analysis of GPS data from large networks
+zwally2002icesat | Zwally, H. J., Schutz, B., Abdalati, W., Absh (2002) | ICESat's laser measurements of polar ice, atmosphere, ocean, and land

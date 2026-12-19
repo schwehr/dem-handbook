@@ -1,0 +1,18 @@
+/* Custom styles for The Digital Elevation Models Handbook */
+
+.quarto-title-meta {
+  margin-bottom: 1.5rem;
+}
+
+table {
+  font-size: 0.92rem;
+}
+
+.callout {
+  margin-top: 1.1rem;
+  margin-bottom: 1.1rem;
+}
+
+.MathJax {
+  font-size: 1.02em;
+}

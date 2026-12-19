@@ -1,0 +1,3 @@
+# Geostatistical Error Simulation and Downstream Uncertainty Propagation {#sec-ch39}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 8) -->

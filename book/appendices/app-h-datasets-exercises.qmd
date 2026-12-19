@@ -1,0 +1,3 @@
+# Benchmark Datasets, Synthetic Terrain Lab, Exercises, and Certification Pathways {#sec-app-h}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 13) -->

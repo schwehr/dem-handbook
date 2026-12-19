@@ -108,9 +108,17 @@ dmypy.json
 # Pyre type checker
 .pyre/
 
-# Jupyter Book
+# Jupyter Book / TeachBooks
 _build/
 .teachbooks/
+
+# Quarto
+_book/
+.quarto/
+_freeze/
+book/_book/
+book/.quarto/
+book/_freeze/
 
 # poetry files
 pyproject.toml

@@ -1,0 +1,3 @@
+# Bare-Earth Extraction, Bridges, Pipes, Wires, and Thin Structures {#sec-ch32}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 7) -->

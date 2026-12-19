@@ -1,0 +1,3 @@
+# Software Landscape by Operational Task {#sec-ch61}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 12) -->

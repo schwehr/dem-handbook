@@ -1,0 +1,3 @@
+# Metadata, Long-Term Archiving, and Discovery with STAC {#sec-ch44}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 9) -->

@@ -1,0 +1,3 @@
+# Interpolation, Gridding, and Grid Registration {#sec-ch31}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 7) -->

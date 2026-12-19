@@ -1,0 +1,3 @@
+# Chronological History of Elevation Mapping {#sec-app-c}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 13) -->

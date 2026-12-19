@@ -1,0 +1,3 @@
+# Names, Definitions, and Surface Semantics {#sec-ch04}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 1) -->

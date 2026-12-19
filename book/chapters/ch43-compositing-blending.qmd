@@ -1,0 +1,3 @@
+# Compositing, Blending, Overrides, and Seamless Mosaics {#sec-ch43}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 9) -->

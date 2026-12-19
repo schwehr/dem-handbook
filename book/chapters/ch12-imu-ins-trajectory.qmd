@@ -1,0 +1,3 @@
+# Inertial Navigation, Motion Sensing, and Trajectory Estimation {#sec-ch12}
+
+<!-- TODO_STAGE_PLACEHOLDER (Stage 3) -->
