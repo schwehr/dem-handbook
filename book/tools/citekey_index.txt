@@ -1494,3 +1494,7 @@ clare2023fast | Clare et al. (2023) Science study documenting submarine volcanic
 tay2022sea | Tay et al. (2022) Nature Sustainability InSAR analysis quantifying rapid land subsidence amplifying relative sea-level rise across major coastal cities including Jakarta and Lagos.
 ohenhen2026global | Ohenhen et al. (2026) Nature study mapping Sentinel-1 InSAR subsidence across 40 global river deltas, including the Nile Delta, Mekong, and Ganges-Brahmaputra-Meghna.
 zenk2024classifications | NOAA Technical Memorandum NOS NGS 92 (2024) on GNSS geodetic control surveys using OPUS Projects, superseding NOS NGS-58 and NOS NGS-59.
+shreve1972movement | Shreve (1972) subglacial hydraulic potential equation governing basal water routing and lake ceiling slope ratio.
+maussion2019open | Maussion et al. (2019) Open Global Glacier Model (OGGM) v1.1 flowline ice-thickness inversion framework.
+jenkins2010observations | Jenkins et al. (2010) Autosub AUV sub-ice-shelf cavity multibeam observations beneath Pine Island Glacier.
+wahlin2021pathways | Wahlin et al. (2021) AUV Ran sub-ice-shelf cavity bathymetry and warm-water pathway mapping beneath Thwaites Ice Shelf.

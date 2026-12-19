@@ -1,3 +1,387 @@
 # Planetary and Extraterrestrial Elevation Models {#sec-ch58}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 11) -->
+*This chapter extends the geodetic, optical, laser, radar, and validation frameworks of the preceding chapters beyond Earth, showing how elevation models are defined, controlled, and audited on worlds without oceans, GNSS, or spherical symmetry.*
+
+**In this chapter.** You will define body-fixed frames, reference figures, and equipotential vertical datums (Mars's areoid and the Moon's selenoid) without oceans, and prevent the $20\text{ km}$ shift caused by confusing planetocentric and planetographic latitude or East- versus West-positive longitude. You will trace how JPL SPICE kernels anchor observation geometry, how laser altimeter crossover adjustments (MOLA and LOLA) establish global control networks, and how USGS ISIS3, `usgscsm`, and NASA Ames Stereo Pipeline (ASP) remove pushbroom reaction-wheel jitter. You will apply multi-view shape-from-shading (SfS) to permanently shadowed lunar polar craters for Artemis, invert Cassini Ku-band radar echoes through Titan's hydrocarbon seas, and replace failing 2.5D grids and Brillouin-divergent harmonics with watertight polyhedral meshes and Roche dynamic elevation on irregular asteroids.
+
+## Reference Systems Off Earth
+
+Terrestrial surveys rely on GNSS, physical benchmarks, and a global ocean (@sec-ch07, @sec-ch08, @sec-ch09). Off Earth, all three vanish. Planetary coordinates begin with triennial conventions from the **IAU Working Group on Cartographic Coordinates and Rotational Elements (WGCCRE)** [@archinal2018report], which defines each body's spin-pole orientation $(\alpha_0, \delta_0)$, rotation rate, prime meridian (anchored to features such as Mars's Airy-0 crater or the lunar mean-Earth direction), and reference sphere or ellipsoid.
+
+### Body-Fixed Frames and JPL SPICE Geometry
+
+Without GNSS, every camera ray, laser shot, and radar echo is geolocated in 4D spacetime through NASA/JPL's **SPICE** kernel architecture [@acton1996ancillary]:
+
+- **SPK (Ephemeris):** Chebyshev trajectories giving 3D spacecraft and planet state vectors in the `J2000` inertial frame.
+- **PCK (Planetary Constants):** WGCCRE triaxial radii $(a, b, c)$, spin-pole orientation, and lunar physical librations.
+- **CK & FK (Pointing & Frames):** Attitude quaternions from star trackers/gyros (`CK`) and the frame graph $\mathbf{R}_{\text{inst}}^{\text{sc}} \to \mathbf{R}_{\text{sc}}^{\text{J2000}} \to \mathbf{R}_{\text{J2000}}^{\text{body}}$ (`FK`).
+- **IK (Instrument):** Calibrated focal length, pixel pitch, optical distortion, and pushbroom detector geometry.
+- **LSK & SCLK (Clocks):** Converts drifting spacecraft clock ticks into continuous Barycentric Dynamical Time (`TDB` / `ET`; @sec-ch06).
+- **DSK (Digital Shape):** Tiled terrain grids or 3D triangular meshes enabling SPICE ray-tracing of topographic occlusion and shadows.
+
+Across interplanetary ranges ($10^2\text{–}10^6\text{ km}$) at speeds of $2\text{–}40\text{ km}\cdot\text{s}^{-1}$, SPICE iteratively solves for light travel time $\tau = \|\mathbf{X}_{\text{surf}}(t_{\text{rx}} - \tau) - \mathbf{X}_{\text{sc}}(t_{\text{rx}})\| / c_0$ and stellar aberration (`LT+S`) before intersecting the ray with the target surface.
+
+### Planetocentric vs. Planetographic Coordinates and Longitude Sign
+
+Earth mapping uses geodetic latitude and East-positive longitude universally; planetary cartography splits along historical and modern lines [@archinal2018report]:
+
+- **Planetocentric latitude ($\varphi_c$):** Angle between the equatorial plane and the center-of-mass vector to the surface point.
+- **Planetographic latitude ($\varphi_g$):** Angle between the equatorial plane and the **outward ellipsoidal normal**, analogous to terrestrial geodetic latitude ([Notation Reference](../front-matter/notation.qmd)).
+
+On Mars's IAU 2015 ellipsoid ($a = 3{,}396.19\text{ km}$, $c = 3{,}376.20\text{ km}$, flattening $f = 0.005886$), $\varphi_g - \varphi_c$ peaks near $45^\circ$ at $0.338^\circ$, creating a **$20.0\text{ km}$ meridional ground offset** (@eq-ch58-lat-conv). Even at Jezero Crater ($\varphi_c = 18.38^\circ\text{ N}$), confusing them shifts coordinates by $0.203^\circ$ ($\approx 12.0\text{ km}$), larger than the entire $7.7\text{ km} \times 6.6\text{ km}$ Mars 2020 landing ellipse. Furthermore, while modern products use **planetocentric latitude and East-positive longitude** ($\lambda_E \in [0^\circ, 360^\circ)$), legacy Mariner/Viking Mars and Mercury maps use **planetographic latitude with West-positive longitude** ($\lambda_W = 360^\circ - \lambda_E$). Mixing spherical ($R = 3{,}396.19\text{ km}$) and ellipsoidal Mars projections without explicit CRS conversion likewise introduces up to $\sim 20\text{ km}$ latitude error [@hare2018interoperabi].
+
+### Vertical Datums Without Oceans: Areoid and Selenoid
+
+Before the 1990s, Mars's zero elevation tracked the $611.73\text{ Pa}$ triple-point pressure of water, which failed once Mars Global Surveyor (MGS) showed seasonal $\text{CO}_2$ frost condensation swings surface pressure by $30\%$. The modern Mars Orbiter Laser Altimeter (**MOLA**) datum is the **areoid** [@smith2001mars; @ardalan2010reference]: the gravitational-plus-rotational equipotential surface $W(r, \varphi_c, \lambda) = W_0$ ($W_0 = 12{,}654{,}875 \pm 69\text{ m}^2\cdot\text{s}^{-2}$) whose equatorial mean radius equals $3{,}396.0\text{ km}$. MOLA Mission Experiment Gridded Data Records (MEGDRs) evaluate gravity truncated at degree $N = 50$ and report $H = r_{\text{surf}} - r_{\text{areoid}}$ ($+z \uparrow$). Because uncompensated Tharsis volcanism warps the areoid $+1.8\text{ km}$ above the ellipsoid, Martian "geoid" undulations are roughly twenty times Earth's $\pm 100\text{ m}$ range.
+
+On the Moon, synchronous $27.32\text{-day}$ rotation yields tiny flattening ($f \approx 0.0012$). Although NASA's **GRAIL** mission mapped lunar gravity to degree $1{,}200$ [@zuber2013gravity], defining the **selenoid** ($-270\text{ m}$ to $+450\text{ m}$ undulations over mare mascons), standard lunar DEMs (LOLA, SLDEM2015, LROC NAC) reference heights to a $1{,}737.4\text{ km}$ sphere [@archinal2018report]. Mercury (MESSENGER) and Venus (Magellan) likewise use reference spheres ($2{,}439.7\text{ km}$ and $6{,}051.8\text{ km}$ IAU radii; $2{,}439.4\text{ km}$ and $6{,}051.0\text{ km}$ in specific legacy products).
+
+::: {.callout-warning title="Definitions That Bite: Elevation Without a Stated Datum and Latitude Type"}
+A Mars elevation without a vertical datum, reference figure, and latitude/longitude convention is ambiguous by kilometers vertically and tens of kilometers horizontally. MOLA MEGDR and USGS HiRISE DTMs reference the **MOLA areoid**, whereas raw Ames Stereo Pipeline `point2dem` outputs default to **radius minus the target sphere or ellipsoid** unless the areoid is subtracted. At Jezero Crater, the floor sits near $-2{,}600\text{ m}$ above the MOLA areoid, differing by hundreds of meters from ellipsoid heights (and $>1\text{ km}$ near Tharsis). Always attach explicit PROJ `IAU_2015` codes (e.g., `IAU_2015:49900` Mars planetocentric sphere vs. `49901` planetographic ellipsoid) and state any areoid separation applied.
+:::
+
+## Altimetry, Pushbroom Stereo, Photoclinometry, and Radar Bathymetry
+
+Planetary topography integrates four sensing modalities (@sec-ch16, @sec-ch17, @sec-ch20, @sec-ch21) adapted to GNSS denial, extreme lighting, and cryogenic seas.
+
+### Orbital Laser Altimetry and Crossover Geodesy
+
+Laser altimeters establish absolute geodetic control independent of solar illumination (@sec-ch17). **MOLA** (MGS, 1997–2001) fired a $1{,}064\text{ nm}$ laser at $10\text{ Hz}$ from $\sim 400\text{ km}$ altitude ($\sim 170\text{ m}$ footprint, $\sim 300\text{ m}$ spacing), returning $\sim 640\text{ million}$ shots [@smith2001mars]. **LOLA** on LRO (2009–) splits each $28\text{ Hz}$ pulse into five $\sim 5\text{ m}$ spots with $\sim 10\text{ cm}$ range precision across billions of lunar shots [@smith2010lunar; @smith2010initial]. MESSENGER's **MLA** mapped Mercury's northern hemisphere, while OSIRIS-REx's scanning **OLA** lidar mapped Bennu at $5\text{ cm}$ resolution [@barnouin2020terrain].
+
+Initial orbits from Deep Space Network (DSN) Doppler tracking carry $\pm 10\text{–}50\text{ m}$ radial error and $\sim 100\text{ m}$ horizontal uncertainty. Because polar orbits precess, ascending and descending tracks intersect at dense crossovers ($>800{,}000$ for MOLA; $>20\text{ million}$ for LOLA). Minimizing crossover height residuals via per-orbit radial and timing polynomials (@eq-ch58-crossover) reduced MOLA radial error to $<0.3\text{–}1.0\text{ m}$ [@neumann2001crossover] and, with GRAIL gravity, tightened LOLA orbit precision to $\sim 0.1\text{ m}$ vertically and $\sim 1\text{ m}$ horizontally [@mazarico2012orbit]. On tidally flexed bodies—Mercury (MLA, BepiColombo BELA), the Moon (LOLA), and Ganymede (JUICE GALA)—time-tagged crossovers also solve for the tidal Love number $h_2$, detecting subsurface oceans via periodic meter-scale shell flexing.
+
+### Pushbroom Stereo and Spacecraft Jitter Inversion
+
+Because altimetry tracks lie hundreds of meters to kilometers apart at low latitudes, meter-scale terrain relies on orbital stereo (@sec-ch20): Mars Express **HRSC** (nine-line single-pass stereo, $50\text{–}100\text{ m}$ DTMs; @gwinner2016high), MRO **CTX** ($\sim 6\text{ m/pixel}$, $18\text{–}24\text{ m}$ DEMs), MRO **HiRISE** ($0.25\text{–}0.30\text{ m/pixel}$, $1\text{–}2\text{ m}$ DTMs; @kirk2008ultrahigh), ExoMars **CaSSIS** ($4.6\text{ m/pixel}$ single-pass rotating stereo), **LROC NAC** ($0.5\text{–}2\text{ m/pixel}$, $2\text{–}5\text{ m}$ DTMs; @henriksen2017extracting), and Kaguya TC + LOLA (**SLDEM2015**, $60\text{ m}$; @barker2016lunar).
+
+Pushbroom sensors expose line-by-line ($\sim 100\,\mu\text{s}$), making them vulnerable to $10\text{–}100\text{ Hz}$ mechanical **jitter** from reaction wheels and cryo-coolers: a $5\,\mu\text{rad}$ oscillation at $300\text{ km}$ altitude shifts ground lines by $1.5\text{ m}$, stamping periodic "washboard" ripples across raw DEMs, while staggered TDI chips (HiRISE's 10 red CCDs) create seam steps if mis-modeled. Open pipelines suppress both [@beyer2018ames]: USGS ISIS3 `hijitreg` cross-correlates $\sim 48\text{-pixel}$ HiRISE chip overlaps to sample high-frequency attitude perturbations, while ASP's `jitter_solve` (via `usgscsm` models from `ale`) optimizes continuous B-spline attitude/position trajectories against dense disparity ties and MOLA/LOLA DEMs (`--heights-from-dem`), reducing ripples below $0.1\text{ pixel}$.
+
+### Artemis Lunar South-Pole Multi-View Shape-from-Shading
+
+With lunar obliquity at $1.54^\circ$, grazing polar sunlight casts deep shadows across **Artemis** south-pole targets (Shackleton, Faustini, Shoemaker), leaving Permanently Shadowed Regions (PSRs) below $40\text{ K}$ and breaking stereo matching across opposing solar azimuths. **Multi-view shape-from-shading (SfS)** recovers pixel-scale relief by inverting a calibrated **Lunar-Lambertian** or **Hapke** photometric model $\mathcal{R}(\nabla z, \hat{\mathbf{s}}_k, \hat{\mathbf{v}}_k)$ across multiple LROC NAC images under diverse solar azimuths, regularized by Laplacian smoothness and anchored at long wavelengths to LOLA (@eq-ch58-sfs; @alexandrov2018multiview). ASP's `sfs` refines $20\text{ m}$ LOLA grids into $0.5\text{–}1\text{ m}$ DEMs resolving meter-scale crater-rim hazards, though bright ejecta or dark albedo streaks can still masquerade as slopes [@kirk2003photoclinome].
+
+### Radar Altimetry, Subsurface Interfaces, and Titan Hydrocarbon Bathymetry
+
+Through Venus's sulfuric-acid clouds, **Magellan** (1990–1994) combined S-band SAR with a $10\text{–}30\text{ km}$-footprint nadir radar altimeter to map global $1\text{–}3\text{ km}$ topography [@ford1992venus]. On Mars, **MARSIS** ($1.3\text{–}5.5\text{ MHz}$) and **SHARAD** ($20\text{ MHz}$, $\sim 15\text{ m}$ ice range resolution) map subsurface polar ice-bedrock interfaces analogous to terrestrial radio-echo sounding (@sec-ch57).
+
+On Saturn's moon **Titan**, $94\text{ K}$ seas of liquid methane ($\text{CH}_4$) and ethane ($\text{C}_2\text{H}_6$) possess ultra-low dielectric loss tangent ($\tan\delta \approx 10^{-5}\text{–}10^{-4}$; attenuation $\sim 0.03\text{–}0.05\text{ dB}\cdot\text{m}^{-1}$). During Cassini's T91 (May 2013) and T104 flybys over **Ligeia Mare** and **Kraken Mare**, its Ku-band radar altimeter ($13.78\text{ GHz}$, $\lambda = 2.17\text{ cm}$, $4.25\text{ MHz}$ chirp) recorded a specular sea-surface echo (RMS roughness $<1\text{–}3\text{ mm}$, defining an equipotential datum) followed $\Delta\tau \approx 1.40\,\mu\text{s}$ later by a water-ice/tholin seabed echo [@mastrogiuseppe2014bathymetry]. Inverting @eq-ch58-titan-bathy with $\varepsilon' \approx 1.72$ revealed **$160\text{–}170\text{ m}$** depths in Ligeia Mare and $>300\text{ m}$ in Kraken Mare, complementing sparse SARTopo land strips [@stiles2009determining].
+
+```{mermaid}
+%%| label: fig-ch58-pipeline
+%%| fig-cap: "End-to-end planetary elevation workflow linking NAIF SPICE kernels, ISIS3/CSM calibration, ASP jitter inversion, MOLA/LOLA crossover alignment, and IAU_2015 COG/PDS4 export."
+flowchart LR
+    Kernels["NAIF SPICE Kernels (SPK, PCK, CK, IK, FK, LSK, SCLK)"] --> SpiceInit["USGS ISIS3 (spiceinit, cal) and ALE (usgscsm ISD)"]
+    SpiceInit --> Stereo["ASP Stereo and Jitter Solve (parallel_stereo, jitter_solve)"]
+    Alt["Altimetry Crossover Network (MOLA / LOLA PEDR)"] --> Align["Co-Registration and Constraint (pc_align, bundle_adjust)"]
+    Stereo --> Align
+    Align --> Grid["DEM Gridding (point2dem) or Polar SfS (sfs)"]
+    Areoid["Gravity Equipotential Grid (Areoid / Selenoid)"] --> Datum["Datum Reduction (r_surf - r_areoid)"]
+    Grid --> Datum
+    Datum --> Archive["PDS4 XML and Cloud-Optimized GeoTIFF (IAU_2015 CRS)"]
+```
+
+## Irregular Small Bodies and Roche Dynamic Elevation
+
+Small bodies—bilobate comet **67P/Churyumov-Gerasimenko** [@preusker2017global], elongated **433 Eros**, and spinning rubble piles **101955 Bennu** [@osirisrexteam2019shape] and **162173 Ryugu**—resist hydrostatic rounding, breaking two assumptions of planetary DEMs.
+
+### Failure of 2.5D Grids and the Brillouin Sphere Divergence
+
+First, overhangs and bilobate necks make radius $r(\varphi_c, \lambda)$ multi-valued: a radial ray from comet 67P's center of mass can pierce the surface three to five times. Second, exterior spherical harmonic series in $(R_{\text{ref}}/r)^{n+1}$ diverge mathematically inside the **Brillouin sphere** enclosing the body's farthest point. At 433 Eros ($34.4 \times 11.2 \times 11.2\text{ km}$, $R_{\text{Brillouin}} \approx 17.2\text{ km}$), equatorial waist depressions at $r \approx 5.5\text{ km}$ give $R_{\text{Brillouin}}/r \approx 3.13$, amplifying degree-16 terms by $(3.13)^{16} \approx 8.4 \times 10^7$.
+
+Small-body mapping therefore uses **watertight 3D polyhedral triangular meshes** ($\chi = V - E + F = 2$, stored in `.obj`, `.icq`, or NAIF `DSK` formats; @sec-ch40), built by **stereophotogrammetry (SPG)** [@roatsch2012high; @roatsch2016high] or **stereophotoclinometry (SPC)** [@gaskell2008characterizi], which couples slope, albedo, stereo height, and pose across local tangent-plane "maplets." On Bennu, cross-checking optical SPC against $3\text{ billion}$ returns from the $10\text{ kHz}$ OLA lidar showed $\pm 15\text{ cm}$ global radial agreement but $10\text{–}40\text{ cm}$ SPC smoothing inside shadowed boulder cavities [@barnouin2020terrain].
+
+### Effective Roche Potential and Dynamic Elevation
+
+On rapidly spinning rubble piles ($P_{\text{rot}} = 4.30\text{ hr}$ on Bennu), surface gravity is tiny ($\sim 10^{-5}\text{–}10^{-4}\text{ m}\cdot\text{s}^{-2}$) and centrifugal acceleration rivals self-gravity, so **the widest equatorial ridge can be the lowest energy state**. Regolith moves down the gradient of the **Effective Roche Geopotential $U(\mathbf{r})$**, pairing exact **Werner–Scheeres polyhedral gravity** [@werner1997exterior] (@eq-ch58-werner) with centrifugal potential. Scaling $U(\mathbf{r}) - U_{\text{ref}}$ by reference gravity $g_{\text{ref}}$ defines **dynamic elevation $H_{\text{dynamic}}$** and **geopotential slope $\theta_{\text{slope}}$** (@eq-ch58-dyn-height), separating stable regolith ($\theta_{\text{slope}} < 30^\circ\text{–}35^\circ$) from equatorward avalanches and centrifugal lofting ($\theta_{\text{slope}} > 90^\circ$).
+
+```{python}
+#| label: fig-ch58-geodesy-paradox
+#| fig-cap: "Two planetary geodetic traps: (a) meridional ground displacement on Mars vs. Earth when planetocentric and planetographic latitudes are confused; (b) geometric radius vs. Roche dynamic elevation on Bennu, showing poles stand +79 m dynamically uphill of the wider equatorial ridge."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.4), dpi=150)
+
+# Panel (a): Planetographic minus Planetocentric latitude offset and ground error
+phi_c_deg = np.linspace(0.0, 90.0, 361)
+phi_c = np.radians(phi_c_deg)
+
+a_mars, c_mars = 3396.19, 3376.20
+f_mars = (a_mars - c_mars) / a_mars
+phi_g_mars = np.arctan(np.tan(phi_c) / (1.0 - f_mars) ** 2)
+dphi_mars_deg = np.degrees(phi_g_mars - phi_c)
+ds_mars_km = 0.5 * (a_mars + c_mars) * (phi_g_mars - phi_c)
+
+a_earth, f_earth = 6378.137, 1.0 / 298.257223563
+phi_g_earth = np.arctan(np.tan(phi_c) / (1.0 - f_earth) ** 2)
+dphi_earth_deg = np.degrees(phi_g_earth - phi_c)
+
+ax1.plot(phi_c_deg, ds_mars_km, color="#b22222", lw=2.2, label="Mars shift (km)")
+ax1_twin = ax1.twinx()
+ax1_twin.plot(phi_c_deg, dphi_mars_deg, color="#b22222", ls="--", lw=1.2, alpha=0.65, label=r"Mars $\Delta\varphi$ (°)")
+ax1_twin.plot(phi_c_deg, dphi_earth_deg, color="#1f77b4", ls=":", lw=1.8, label=r"Earth $\Delta\varphi$ (°)")
+
+for lat_pt, name, xytext in [(45.0, "45° Peak\n(20.0 km)", (54.0, 15.6)),
+                             (18.38, "Jezero\n(12.0 km)", (27.0, 9.2))]:
+    lat_r = np.radians(lat_pt)
+    pg = np.arctan(np.tan(lat_r) / (1.0 - f_mars) ** 2)
+    ds = 0.5 * (a_mars + c_mars) * (pg - lat_r)
+    ax1.scatter([lat_pt], [ds], color="#b22222", zorder=5, s=36)
+    ax1.annotate(name, xy=(lat_pt, ds), xytext=xytext,
+                 fontsize=8.5, arrowprops=dict(arrowstyle="->", lw=0.9, color="#333333"))
+
+ax1.set_title("(a) Planetocentric vs. Planetographic Shift", fontsize=10.5, fontweight="bold")
+ax1.set_xlabel(r"Planetocentric Latitude $\varphi_c$ (°)")
+ax1.set_ylabel(r"Mars Meridional Offset $\Delta s$ (km)", color="#b22222")
+ax1_twin.set_ylabel(r"Latitude Offset $\varphi_g - \varphi_c$ (°)", color="#333333")
+ax1.set_xlim(0, 90)
+ax1.set_ylim(0, 23)
+ax1_twin.set_ylim(0, 0.39)
+ax1.grid(True, alpha=0.25)
+lines1, labels1 = ax1.get_legend_handles_labels()
+lines2, labels2 = ax1_twin.get_legend_handles_labels()
+ax1.legend(lines1 + lines2, labels1 + labels2, loc="upper right", fontsize=8, frameon=True)
+
+# Panel (b): Bennu geometric radius vs Roche dynamic elevation across latitude
+lat_b_deg = np.linspace(-90.0, 90.0, 361)
+lat_b = np.radians(lat_b_deg)
+gm_bennu = 4.892
+omega_bennu = 2.0 * np.pi / (4.296057 * 3600.0)
+r_eq, r_pole, r_0, j2 = 282.5, 249.4, 246.0, 0.0175
+r_surf = r_pole + (r_eq - r_pole) * np.cos(lat_b) ** 2
+p2 = 0.5 * (3.0 * np.sin(lat_b) ** 2 - 1.0)
+u_tot = (-(gm_bennu / r_surf) * (1.0 - j2 * (r_0 / r_surf) ** 2 * p2)
+         - 0.5 * (omega_bennu ** 2) * (r_surf * np.cos(lat_b)) ** 2)
+u_eq = u_tot[np.argmin(np.abs(lat_b_deg))]
+h_dyn = (u_tot - u_eq) / 6.0e-5
+dr_geom = r_surf - r_pole
+
+ax2.plot(lat_b_deg, h_dyn, color="#2b5c8f", lw=2.3, label=r"Dynamic Elevation $H_{\mathrm{dyn}}$ (m, ref=Eq)")
+ax2.plot(lat_b_deg, dr_geom, color="#d95f02", lw=2.0, ls="--", label=r"Geometric Radius $r - r_{\mathrm{pole}}$ (m)")
+ax2.axhline(0.0, color="#666666", lw=0.8, ls=":")
+ax2.annotate("Regolith flows equatorward\n(−79 m dynamic drop)", xy=(0.0, 0.5),
+             xytext=(-32.0, 46.0), fontsize=8.5, ha="center",
+             arrowprops=dict(arrowstyle="->", lw=1.0, color="#2b5c8f"))
+ax2.set_title("(b) Bennu: Geometric Radius vs. Dynamic Height", fontsize=10.5, fontweight="bold")
+ax2.set_xlabel("Body-Fixed Latitude (°)")
+ax2.set_ylabel("Height / Radial Offset (m)")
+ax2.set_xlim(-90, 90)
+ax2.set_ylim(-5, 89)
+ax2.grid(True, alpha=0.25)
+ax2.legend(loc="upper center", fontsize=8, frameon=True)
+
+plt.tight_layout()
+plt.show()
+```
+
+## Planetary Products, Control Networks, and Landing Certification
+
+Global and regional products form a nested hierarchy anchored to crossover-adjusted altimetry (@tbl-ch58-products).
+
+| Product | Body | Source | Typical Posting | Precision vs. Absolute Accuracy (Approx.) | Reference Datum & Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **MOLA MEGDR** | Mars | Laser altimetry | $1/128^\circ$ ($\approx 463\text{ m}$) | $\sim 0.4\text{ m}$ range; $\sim 1\text{ m}$ V / $\sim 100\text{ m}$ H at shots | MOLA areoid ($R_{\text{eq}} = 3{,}396.0\text{ km}$); gaps interpolated |
+| **HRSC DTMs** | Mars | 9-line stereo | $50\text{–}100\text{ m}$ | $\sim 10\text{ m}$ V good terrain; $30\text{–}70\text{ m}$ rough vs. MOLA | Adjusted to MOLA; near-global coverage |
+| **CTX DEMs** | Mars | Frame/line stereo | $18\text{–}24\text{ m}$ | Meters relative; $1\text{–}5\text{ m}$ V tied to MOLA | Ad hoc ASP / SOCET; jitter-prone if unmodeled |
+| **HiRISE DTMs** | Mars | Targeted stereo | $1\text{–}2\text{ m}$ | $\sim 0.25\text{ m}$ V relative; $1\text{–}2\text{ m}$ V / $10\text{–}100\text{ m}$ H | Tied to MOLA; certified for landing sites |
+| **LOLA LDEM** | Moon | 5-spot lidar | $1/256^\circ$ ($\approx 118\text{ m}$) | $\sim 0.1\text{ m}$ radial orbit; $\sim 1\text{ m}$ H at shots | $1{,}737.4\text{ km}$ sphere; polar grids $5\text{–}20\text{ m}$ |
+| **SLDEM2015** | Moon | LOLA + Kaguya TC | $1/512^\circ$ ($\approx 60\text{ m}$) | $\sim 3\text{–}4\text{ m}$ V vs. LOLA [@barker2016lunar] | $\pm 60^\circ$ latitude on $1{,}737.4\text{ km}$ sphere |
+| **LROC NAC DTMs** | Moon | Stereo / SfS | $2\text{–}5\text{ m}$ ($0.5\text{ m}$ SfS) | $\sim 1\text{–}2\text{ m}$ relative; tied to LOLA | Exploration and Artemis sites |
+| **MESSENGER DEM** | Mercury | MDIS + MLA | $665\text{ m}$ [@becker2016first] | $\sim 30\text{–}100\text{ m}$ V (MLA $\sim 1\text{ m}$ north) | $2{,}439.4\text{ km}$ sphere; MLA north only [@preusker2017toward] |
+| **Magellan GTDR** | Venus | Radar altimetry | $\sim 5\text{ km}$ grid | $\sim 50\text{–}100\text{ m}$ V ($10\text{–}30\text{ km}$ footprint) | $6{,}051.0\text{ km}$ sphere; local SAR stereo |
+| **Titan SARTopo** | Titan | Cassini Ku radar | $\sim 10\text{ km}$ strips | $\sim 100\text{ m}$ V land; $\sim 10\text{ m}$ sea depth | Hydrocarbon sea datum locally |
+| **Small-body meshes** | Vesta, 67P, Bennu | SPG / SPC / OLA | $5\text{ cm}$–$140\text{ m}$ facets | $\text{cm}$–$10\text{ m}$ relative; global shape $\sim\text{m}$ | Watertight 3D meshes (`OBJ`/`DSK`); Roche potential |
+
+: Major planetary elevation products, grid postings, and precision-versus-accuracy structure. {#tbl-ch58-products}
+
+### Bundle Adjustment, Control Networks, and Lander Ties
+
+Without GNSS benchmarks, stereo bundle adjustment leaves a free global datum (@sec-ch20, @sec-ch25). Planetary pipelines close it by constraining image networks to altimetry—inside USGS `jigsaw` control networks (such as ULCN 2005; @archinal2006unified; @laura2017towards) or ASP's `bundle_adjust --heights-from-dem` and `pc_align`. The sole independent ground-truth ties are landers and rovers localized by direct-to-Earth radio tracking and identified in orbital images (plus lunar retroreflectors ranged to centimeters), verifying absolute horizontal registration to meters or decameters and local relief against rover stereo meshes.
+
+::: {.callout-caution title="Case File: From Mars Polar Lander to Mars 2020 Terrain-Relative Navigation"}
+Mars Polar Lander (lost December 1999 to a touchdown-sensor software fault) predated global MOLA mapping and underscored the risk of kilometer-scale site ignorance. Subsequently, $1\text{ m}$ HiRISE DTMs became mandatory for certifying Phoenix (2008) [@kirk2008ultrahigh] and MSL (2012) [@golombek2012selection] against multi-meter lander-baseline slopes ($<25^\circ\text{–}30^\circ$) and shadow-derived rock abundance. On **Mars 2020**, orbital CTX/HiRISE maps flew onboard: the Lander Vision System executed real-time **Terrain-Relative Navigation (TRN)** during descent, achieving decameter map-relative localization to divert autonomously around mapped hazards [@johnson2008overview; @johnson2022mars].
+:::
+
+### Archival Formats and `IAU_2015` Interoperability
+
+NASA's **Planetary Data System (PDS)** migrated from ASCII-labeled **PDS3** arrays to XML-schema **PDS4** [@npds2024pds4]. Working cameras live in USGS **ISIS cubes** (`.cub`), while **GDAL** and **PROJ** (v8.2+) close the GIS interoperability gap [@hare2018interoperabi] via the **`IAU_2015`** authority (`IAU_2015:49900` Mars planetocentric sphere, `49901` Mars planetographic ellipsoid, `49910` Mars Equirectangular sphere in meters, `30100` Moon sphere). The bash workflow below produces an areoid-referenced Mars CTX COG:
+
+```bash
+# 1. Ingest CTX EDRs into ISIS3, attach SPICE, and calibrate
+for id in P02_001981_1823_XI_02N356W P03_002258_1817_XI_01N356W; do
+  mroctx2isis from=${id}.IMG to=${id}.cub && spiceinit from=${id}.cub
+  ctxcal from=${id}.cub to=${id}.cal.cub && ctxevenodd from=${id}.cal.cub to=${id}.lev1.cub
+done
+
+# 2. Bundle-adjust, correlate stereo, and grid in IAU_2015:49910
+bundle_adjust P02_001981_1823_XI_02N356W.lev1.cub P03_002258_1817_XI_01N356W.lev1.cub -o ba/run
+parallel_stereo P02_001981_1823_XI_02N356W.lev1.cub P03_002258_1817_XI_01N356W.lev1.cub \
+  --bundle-adjust-prefix ba/run --stereo-algorithm asp_mgm --subpixel-mode 9 st/run
+point2dem st/run-PC.tif --tr 20 --t_srs "IAU_2015:49910" -o dem/run
+
+# 3. Align to MOLA PEDR shots (lon, lat, radius_m) and subtract MOLA areoid
+pc_align --max-displacement 500 --csv-format "1:lon 2:lat 3:radius_m" \
+  --save-inv-transformed-reference-points dem/run-DEM.tif mola_pedr_site.csv -o align/run
+point2dem align/run-trans_reference.tif --tr 20 --t_srs "IAU_2015:49910" -o dem/run_mola
+gdalwarp -t_srs "IAU_2015:49910" -tr 20 20 \
+  -te $(gdalinfo -json dem/run_mola-DEM.tif | python3 -c \
+  "import json,sys;c=json.load(sys.stdin)['cornerCoordinates'];print(*c['lowerLeft'],*c['upperRight'])") \
+  mola_areoid_radius.tif areoid_20m.tif
+gdal_calc.py -A dem/run_mola-DEM.tif -B areoid_20m.tif --calc="A-B" --NoDataValue=-32768 --outfile=dem/site_ctx_areoid.tif
+gdal_translate -of COG dem/site_ctx_areoid.tif dem/site_ctx_areoid_cog.tif
+```
+
+## Mathematical Foundations
+
+**Planetocentric–Planetographic Latitude Transformation.** On an oblate spheroid with equatorial radius $a$, polar radius $c$, flattening $f = (a - c)/a$, and eccentricity squared $e^2 = 1 - c^2/a^2$, planetocentric $\varphi_c$ and planetographic $\varphi_g$ obey:
+$$
+\tan\varphi_c = \frac{c^2}{a^2}\tan\varphi_g = (1 - f)^2 \tan\varphi_g = (1 - e^2)\tan\varphi_g
+$$ {#eq-ch58-lat-conv}
+with $\varphi_g - \varphi_c \approx \frac{1}{2}e^2 \sin(2\varphi_c)$ peaking at $45^\circ$. Legacy West-positive longitude converts via $\lambda_E = (360^\circ - \lambda_W) \pmod{360^\circ}$.
+
+**Equipotential Areoid and Selenoid.** Expanding the rotating body's external potential $W(r, \varphi_c, \lambda)$ in normalized spherical harmonics $\bar{P}_{nm}$ up to degree $N_{\max}$ ($50$ for MOLA; $1{,}200$ for GRAIL):
+$$
+W(r, \varphi_c, \lambda) = \frac{GM}{r}\left[1 + \sum_{n=2}^{N_{\max}}\sum_{m=0}^{n}\left(\frac{R_{\text{ref}}}{r}\right)^n \bar{P}_{nm}(\sin\varphi_c)\left(\bar{C}_{nm}\cos m\lambda + \bar{S}_{nm}\sin m\lambda\right)\right] + \frac{1}{2}\omega^2 r^2 \cos^2\varphi_c
+$$ {#eq-ch58-areoid}
+Newton iteration on $W(r_{\text{areoid}}, \varphi_c, \lambda) = W_0$ (with $W_0$ fixed by equatorial mean radius $3{,}396.0\text{ km}$) yields $H = r_{\text{surf}} - r_{\text{areoid}}$.
+
+**Altimeter Crossover Inversion and Tidal Flexing.** At the intersection $\mathbf{x}_{ij}$ of orbits $i$ and $j$, observed heights $z_i, z_j$ differ by per-arc orbit errors $\delta r_k(t)$ and tidal displacement with Love number $h_2$:
+$$
+r_{ij} = \big[z_i(\mathbf{x}_{ij}, t_i) - \delta r_i(t_i) - h_2 \tfrac{V_{\text{tide}}(\mathbf{x}_{ij}, t_i)}{g_0}\big] - \big[z_j(\mathbf{x}_{ij}, t_j) - \delta r_j(t_j) - h_2 \tfrac{V_{\text{tide}}(\mathbf{x}_{ij}, t_j)}{g_0}\big]
+$$ {#eq-ch58-crossover}
+Minimizing $\sum_{(i,j)} w_{ij} r_{ij}^2 + \lambda_{\text{reg}}\sum_k \|\mathbf{p}_k\|^2$ recovers orbit polynomials $\mathbf{p}_k$ and $h_2$ [@neumann2001crossover; @mazarico2012orbit].
+
+**Multi-View Shape-from-Shading (SfS).** From $K$ calibrated images $I_{\text{obs}, k}$ with illumination/view geometry $\mathcal{R}_k(\nabla z)$ and altimetric anchor $z_{\text{alt}}$ [@alexandrov2018multiview]:
+$$
+J(z, A) = \iint_{\Omega} \left[ \sum_{k=1}^{K} \left(I_{\text{obs},k}(\mathbf{x}) - A(\mathbf{x})\,\mathcal{R}_k(\nabla z(\mathbf{x}))\right)^2 + \mu \|\nabla^2 z(\mathbf{x})\|_2^2 + \gamma \left(z(\mathbf{x}) - z_{\text{alt}}(\mathbf{x})\right)^2 \right] d\mathbf{x}
+$$ {#eq-ch58-sfs}
+
+**Cryogenic Radar Bathymetry Delay.** For liquid hydrocarbon permittivity $\varepsilon'$ ($\approx 1.72$) and seabed two-way echo delay $\Delta\tau$ [@mastrogiuseppe2014bathymetry]:
+$$
+d = \frac{c_0\,\Delta\tau}{2\sqrt{\varepsilon'}}
+$$ {#eq-ch58-titan-bathy}
+
+**Werner–Scheeres Polyhedral Potential, Roche Geopotential, and Dynamic Elevation.** Inside the Brillouin sphere, a closed homogeneous mesh of edges $e \in E$ and outward triangular facets $f \in F$ has exact gravitational potential energy $V_{\text{poly}}(\mathbf{r}) < 0$ [@werner1997exterior]:
+$$
+V_{\text{poly}}(\mathbf{r}) = -\frac{1}{2} G \rho_0 \left[ \sum_{e \in E} \left(\mathbf{r}_e^\top \mathbf{E}_e \mathbf{r}_e\right) L_e(\mathbf{r}) - \sum_{f \in F} \left(\mathbf{r}_f^\top \mathbf{F}_f \mathbf{r}_f\right) \omega_f(\mathbf{r}) \right]
+$$ {#eq-ch58-werner}
+where $\mathbf{F}_f = \hat{\mathbf{n}}_f \hat{\mathbf{n}}_f^\top$, $\mathbf{E}_e = \hat{\mathbf{n}}_{f_1}\hat{\mathbf{n}}_{e,f_1}^\top + \hat{\mathbf{n}}_{f_2}\hat{\mathbf{n}}_{e,f_2}^\top$, $L_e = \ln\big((r_1 + r_2 + l_e)/(r_1 + r_2 - l_e)\big)$, and $\omega_f(\mathbf{r})$ is the signed solid angle ($\sum_f \omega_f = 0$ outside, $+4\pi$ inside). Pairing $V_{\text{poly}}$ with negative centrifugal potential defines the **Effective Roche Geopotential** $U(\mathbf{r})$, **dynamic elevation** $H_{\text{dynamic}}$, and **geopotential slope** $\theta_{\text{slope}}$:
+$$
+U(\mathbf{r}) = V_{\text{poly}}(\mathbf{r}) - \frac{1}{2}\|\boldsymbol{\omega} \times \mathbf{r}\|^2, \qquad H_{\text{dynamic}}(\mathbf{r}) = \frac{U(\mathbf{r}) - U_{\text{ref}}}{g_{\text{ref}}}, \qquad \cos\theta_{\text{slope}} = \frac{\nabla U(\mathbf{r}_f) \cdot \hat{\mathbf{n}}_f}{\|\nabla U(\mathbf{r}_f)\|}
+$$ {#eq-ch58-dyn-height}
+where $\cos\theta_{\text{slope}} < 0$ ($\theta_{\text{slope}} > 90^\circ$) marks centrifugal mass shedding. (Note: geodetic texts often write $+U_{\text{WS}} = -V_{\text{poly}} > 0$; match potential signs consistently before adding centrifugal terms.)
+
+## Validation, Error Budgets, and Uncertainty
+
+Without GNSS checkpoints (@sec-ch46), planetary QA enforces a five-tier self-consistency protocol (@sec-ch47) separating **precision** (matching repeatability) from **accuracy** (absolute frame tie): (1) **held-out altimetry and inter-sensor differencing** (withhold $10\text{–}20\%$ of MOLA/LOLA tracks before `pc_align`; difference HiRISE vs. CTX/HRSC and SPC vs. OLA lidar); (2) **strip overlap and crossover RMS**; (3) **artefact screening** (`figure_of_merit` void masks, residual periodograms for jitter stripes, cross-seam profiles, SfS relief vs. albedo boundaries); (4) **lander and retroreflector radio ties**; and (5) **physical consistency** (areoid drainage routing, gravity admittance, and image epoch checks across mobile dunes or seasonal $\sim 1\text{–}2\text{ m}$ polar $\text{CO}_2$ frost).
+
+::: {.callout-important title="Uncertainty Budget: 1 m HiRISE Landing-Site DTM Tied to MOLA"}
+Representative $1\sigma$ vertical error structure for a $1\text{ m}$ HiRISE DTM ($0.3\text{ m/pixel}$, $20^\circ$ convergence, $\sim 5 \times 20\text{ km}$) tied to $\sim 40$ MOLA shots across six tracks on $2^\circ$ regional slope [@kirk2008ultrahigh]:
+
+| Error Component | Mechanism | Scale / Wavelength | $1\sigma$ Magnitude | Diagnostic |
+| :--- | :--- | :--- | :--- | :--- |
+| **Matching noise** | Stereo scatter ($\sigma_{\text{match}} \approx 0.3\text{ px}$) | $1\text{–}5\text{ m}$ | $0.25\text{ m}$ | Smooth-floor roughness |
+| **Jitter residual** | Unmodeled $10\text{–}100\text{ Hz}$ ripple | $20\text{–}1{,}000\text{ m}$ along-track | $0.2\text{–}1.0\text{ m}$ | Residual periodogram vs. CTX |
+| **CCD seam steps** | Residual TDI chip offsets | Along-track seams | $0.0\text{–}0.5\text{ m}$ | Cross-seam profiles |
+| **Interpolated voids** | Bland-terrain correlation failure | Patch scale | Undefined | Figure-of-merit mask |
+| **MOLA slope coupling** | $\sqrt{1^2 + (100\text{ m} \times \tan 2^\circ)^2} / \sqrt{6}$ | $5\text{–}20\text{ km}$ | $1.5\text{ m}$ | Held-out MOLA tracks |
+| **Residual tilt / datum** | $0.01^\circ$ tilt over $20\text{ km}$ + MOLA | Global / scene | $1.0\text{–}3.5\text{ m}$ | Lander radio tie |
+
+Hazard-slope users face rows 1–3; crater-depth users face rows 4–5; onboard EDL altimeters face row 6.
+:::
+
+::: {.callout-note title="Worked Example: Baseline Slope Noise, Titan Depth, and Bennu Dynamic Height"}
+**Part A (Slope noise vs. baseline).** With $\sigma_z = 0.25\text{ m}$ uncorrelated noise on a $1\text{ m}$ HiRISE grid, adjacent-cell differences give $\sigma_s = \sqrt{2}\,\sigma_z / 1\text{ m} = 0.354\text{ m/m}$ ($\arctan 0.354 = \mathbf{19.5^\circ}$)—falsely approaching a $25^\circ$ lander limit on flat ground. Computing slope across a $3\text{ m}$ lander footprint cuts noise $3\text{–}6\times$ to $\sim 3.4^\circ\text{–}6.7^\circ$.
+
+**Part B (Titan Ligeia Mare depth).** Cassini flyby T91 measured $\Delta\tau = 1.40\,\mu\text{s}$ between the liquid surface and seabed in $\text{CH}_4/\text{C}_2\text{H}_6$ ($\varepsilon' = 1.72$). By @eq-ch58-titan-bathy, $d = (2.99792 \times 10^8 \times 1.40 \times 10^{-6}) / (2\sqrt{1.72}) = \mathbf{160.0\text{ m}}$.
+
+**Part C (Bennu dynamic height).** With $GM = 4.892\text{ m}^3\cdot\text{s}^{-2}$, $P_{\text{rot}} = 4.296\text{ hr}$, $r_{\text{eq}} = 282.5\text{ m}$, $r_{\text{pole}} = 249.4\text{ m}$, and $J_2 \approx 0.0175$ at $R_0 = 246\text{ m}$, polar potential is $U_{\text{pole}} = -0.01928\text{ m}^2\cdot\text{s}^{-2}$ ($g_{\text{eff}} = 7.46 \times 10^{-5}\text{ m}\cdot\text{s}^{-2}$) while equatorial centrifugal acceleration ($\omega^2 r_{\text{eq}} = 4.66 \times 10^{-5}\text{ m}\cdot\text{s}^{-2}$) lowers $U_{\text{eq}}$ to $-0.02402\text{ m}^2\cdot\text{s}^{-2}$ ($g_{\text{eff}} = 1.59 \times 10^{-5}\text{ m}\cdot\text{s}^{-2}$). At $g_{\text{ref}} = 6.0 \times 10^{-5}\text{ m}\cdot\text{s}^{-2}$ (@eq-ch58-dyn-height), the pole lies **$\mathbf{+79.0\text{ m}}$ dynamically uphill** despite sitting $33.1\text{ m}$ closer to the center of mass.
+:::
+
+## Historical Evolution
+
+Planetary topography began in 1609–1610 when Galileo measured lunar mountains from terminator shadows—anticipating photoclinometry (@sec-app-c). Non-terrestrial frames evolved through William Herschel's 1785 galactic star-gauging ⟨H⟩ and Harlow Shapley's 1918 globular-cluster center ⟨H⟩, foreshadowing `J2000` barycentric geometry.
+
+Digital planetary mapping launched at JPL's Image Processing Laboratory (1962 ⟨H⟩), where Ranger 7 (1964) resolved sub-meter craters, Fred Billingsley coined "pixel" [@billingsley1965video], and **VICAR** (1966 ⟨H⟩) attached self-describing camera headers to imagery. Apollo 15–17 (1971–1972 ⟨H⟩) orbited the first planetary laser altimeters and metric cameras, while Mariner 9 and Viking built early Mars control networks. Archival longevity crystallized via **FITS** (1981 ⟨H⟩) and JPL NAIF's **SPICE** system (1982 ⟨H⟩) [@acton1996ancillary].
+
+**Magellan** (1990–1994) mapped cloud-shrouded Venus via S-band SAR and radar altimetry [@ford1992venus]. In 1996–1997, NASA Ames built the **Ames Stereo Pipeline (ASP)** ⟨H⟩ and **Ames Viz** ⟨H⟩ for Mars Pathfinder rover meshes [@beyer2018ames]. Global laser altimetry transformed planetary geodesy via **MOLA** (1997–2001) [@smith2001mars; @neumann2001crossover], **LOLA** (2009–) [@smith2010lunar], and **GRAIL** (2012) [@zuber2013gravity], powering HiRISE landing certification (2008–), Cassini's Titan bathymetry (2014) [@mastrogiuseppe2014bathymetry], OSIRIS-REx Bennu meshes (2018–2020) [@osirisrexteam2019shape], Mars 2020 onboard TRN (2021) [@johnson2022mars], and Artemis polar SfS [@alexandrov2018multiview].
+
+These methods returned to Earth: ASP linescan stereo now maps glaciers from declassified CORONA/KH-9 film and commercial WorldView/SkySat imagery [@dehecq2020automated; @shean2016automated; @bhushan2021automated], altimetry crossovers guide ICESat-2 and AUV SLAM (@sec-ch14, @sec-ch57), and PDS4 plus `IAU_2015` CRS codes set an archival standard for Earth observation (@sec-ch44).
+
+## Software Ecosystem
+
+Planetary DEM production spans open pipelines and specialized photogrammetric suites (@sec-app-f):
+
+- **USGS ISIS3, `ale`, & `usgscsm`:** PDS ingestion, calibration, `spiceinit`, `hijitreg`, `jigsaw` bundle adjustment, and JSON CSM export — *caveat:* requires multi-gigabyte kernel downloads and mission-specific builds.
+- **NASA Ames Stereo Pipeline (`ASP`)** [@beyer2018ames]: Open HPC stereo, `jitter_solve`, `pc_align`, `point2dem`, `sfs`, and `geodiff` — *caveat:* regularization and matching parameters require tuning per sensor.
+- **NAIF `CSPICE` / `SpiceyPy`:** Ephemeris, attitude, and `DSK` ray-tracing — *caveat:* kernel load order overrides earlier kernels silently; call `kclear()` between jobs.
+- **GDAL / PROJ (`IAU_2015`) & QGIS** [@warmerdam2008geospatial]: Reads/writes PDS3, PDS4, ISIS3, and `IAU_2015` COGs — *caveat:* areoid models and legacy longitude flags often remain free text outside standard CRS tags.
+- **Blender (`PlanetaryBlender` / HiRISE Importer):** True-scale solar-lighting inspection of `.IMG` DEMs and `.obj`/`DSK` meshes — *caveat:* rendering validator only, not a bundle solver.
+- **JMARS, NASA Solar System Treks, & Quickmap:** Free planetary GIS viewers — *caveat:* closed source with limited bulk export and CRS customization.
+- **BAE `SOCET SET` / `SOCET GXP`:** Interactive stereo workstation behind official HiRISE/LROC DTMs — *caveat:* costly commercial license requiring USGS CSM plugins.
+- **Gaskell `SPC` & JHUAPL `SBMT`:** Asteroid maplet photoclinometry and VTK Roche-slope analysis — *caveat:* institutional tools with non-standard `.icq` intermediate formats.
+- **Agisoft Metashape:** Commercial SfM for rover panoramas and close-range models — *caveat:* lacks native SPICE and `LT+S` aberration support.
+
+```python
+"""Compute Mars sub-spacecraft planetocentric/planetographic coordinates via SpiceyPy."""
+import numpy as np
+import spiceypy as spice
+
+
+def mars_geometry_report(utc_time: str, metakernel: str) -> dict[str, float]:
+    spice.furnsh(metakernel)
+    try:
+        et = spice.str2et(utc_time)
+        spoint, _, srfvec = spice.subpnt("NEAR POINT/ELLIPSOID", "MARS", et, "IAU_MARS", "LT+S", "MGS")
+        r_km, lon_rad, lat_c_rad = spice.reclat(spoint)
+        _, radii = spice.bodvrd("MARS", "RADII", 3)
+        _, lat_g_rad, alt_km = spice.recpgr("MARS", spoint, radii[0], (radii[0] - radii[2]) / radii[0])
+        _, _, phase, inc, emi = spice.ilumin("ELLIPSOID", "MARS", et, "IAU_MARS", "LT+S", "MGS", spoint)
+        return {
+            "lon_east_deg": float(np.degrees(lon_rad) % 360.0),
+            "lat_centric_deg": float(np.degrees(lat_c_rad)),
+            "lat_graphic_deg": float(np.degrees(lat_g_rad)),
+            "alt_ellipsoid_m": float(alt_km * 1e3),
+            "radius_km": float(r_km),
+            "incidence_deg": float(np.degrees(inc)),
+        }
+    finally:
+        spice.kclear()
+```
+
+## Standards and Guides
+
+Key standards governing planetary elevation products (full registry in @sec-app-d):
+
+- **IAU WGCCRE Reports** [@archinal2018report]: Authoritative spin poles, prime meridians, reference radii, and planetocentric/planetographic conventions.
+- **NASA PDS4 Standards Reference** [@npds2024pds4]: XML-schema archive standard with Cartography discipline dictionary, superseding PDS3 v3.8 (2009).
+- **NAIF SPICE Specifications** [@acton1996ancillary]: Kernel schemas (`SPK`, `PCK`, `CK`, `IK`, `FK`, `SCLK`, `LSK`, `DSK`) and `LT+S` frame rules.
+- **PROJ `IAU_2015` Authority & ISO 19111/19162:** Explicit machine-readable CRS codes for planetary bodies in GDAL and QGIS.
+- **USGS Astrogeology DTM & MAPSIT Guidelines** [@kirk2008ultrahigh; @laura2017towards]: Templates requiring separate precision, altimetric control residuals, `figure_of_merit` masks, and kernel lineage.
+- **Landing-Site Engineering Constraints** [@golombek2012selection; @johnson2022mars]: Quantitative slope-baseline, rock-abundance, and TRN accuracy specs.
+
+## Common Pitfalls
+
+- **Mixing Mars areoid and ellipsoid heights** $\to$ MOLA/USGS DTMs reference the areoid while raw ASP outputs default to sphere/ellipsoid radii $\to$ subtract an explicit areoid grid and check for smooth kilometer-scale offsets.
+- **Confusing planetocentric and planetographic latitudes** $\to$ Mars flattening creates a $0.338^\circ$ ($\sim 20\text{ km}$) ground shift at mid-latitudes $\to$ inspect PDS/ISIS labels and convert explicitly via `IAU_2015` codes.
+- **Ignoring West-positive longitude conventions** $\to$ legacy Mars/Mercury maps increase longitude westward while modern products increase eastward $\to$ verify `PositiveLongitudeDirection` to prevent mirroring across Airy-0.
+- **Equating $1\text{ m}$ HiRISE posting with $1\text{ m}$ absolute accuracy** $\to$ $0.25\text{ m}$ matching precision hides $1\text{–}3.5\text{ m}$ vertical and decameter horizontal MOLA-tie uncertainty $\to$ report precision and accuracy separately.
+- **Mistaking pushbroom jitter for geologic ripples** $\to$ $10\text{–}100\text{ Hz}$ reaction-wheel vibration stamps washboard waves into stereo DEMs $\to$ apply `hijitreg` or ASP `jitter_solve` and check residual periodograms.
+- **Reading SfS albedo artefacts as relief** $\to$ oblique-light reflectance changes hallucinate false slopes across dust or frost contacts $\to$ compare `sfs` outputs against stereo-only DEMs over albedo boundaries.
+- **Validating against the same altimetry used for alignment** $\to$ fitting all MOLA/LOLA tracks yields circular statistics $\to$ hold out $10\text{–}20\%$ of tracks before `pc_align` and report held-out residuals.
+- **Evaluating lander slopes at pixel baseline** $\to$ $0.25\text{ m}$ noise over $1\text{ m}$ spacing injects $\sim 19.5^\circ$ slope noise $\to$ compute engineering slopes over the physical lander footprint baseline.
+- **Using spherical harmonics inside the Brillouin sphere** $\to$ exterior $(R_{\text{ref}}/r)^{n+1}$ series diverge catastrophically on elongated asteroids like 433 Eros $\to$ use exact Werner–Scheeres polyhedral potentials.
+- **Using geometric radius as downhill on small bodies** $\to$ centrifugal force puts Bennu's wider equator $-79\text{ m}$ dynamically below its poles $\to$ map regolith stability with Roche dynamic elevation $H_{\text{dynamic}}$.
+- **Using predicted SPICE kernels or ignoring image epoch** $\to$ predicted orbits shift geometry and multi-year pairs alias moving dunes or seasonal $\text{CO}_2$ frost $\to$ use final reconstructed kernels and verify image dates.
+
+## Key Takeaways
+
+- **State the complete reference system:** Every off-Earth height requires body frame, sphere/ellipsoid radii, planetocentric vs. planetographic latitude, East vs. West longitude, vertical datum (areoid/selenoid/sphere), and SPICE kernel lineage, encoded via `IAU_2015` CRS codes.
+- **Altimetry crossovers anchor planetary geodesy:** Without GNSS, MOLA ($>8\times 10^5$ crossovers) and LOLA ($>2\times 10^7$ crossovers) reduce radial orbit error to decimeters and control all finer stereo products.
+- **Model pushbroom physics before interpreting fine relief:** `hijitreg` and ASP `jitter_solve` eliminate reaction-wheel washboard ripples and CCD seam offsets.
+- **Adapt sensing to extreme environments:** Multi-view SfS resolves meter-scale hazards inside shadowed Artemis polar craters, while Ku-band radar exploits liquid hydrocarbons' low loss tangent to sound $160\text{ m}$ seabed depths in Titan's Ligeia Mare.
+- **Use 3D polyhedra and Roche dynamic elevation on small bodies:** Overhangs and Brillouin divergence invalidate 2.5D rasters and harmonics; watertight meshes and Werner–Scheeres geopotentials govern slope stability.
+- **Separate precision from accuracy without circular checks:** Report matching precision, held-out altimetry residuals, lander radio ties, and `figure_of_merit` masks distinctly, and compute slopes at engineering baselines.
+- **Planetary rigor strengthens terrestrial mapping:** Crossover adjustment, open pipelines (ISIS3/ASP), and PDS4 provenance directly power Earth glacier stereo and GNSS-denied AUV SLAM.

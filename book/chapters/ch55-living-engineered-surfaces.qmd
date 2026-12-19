@@ -1,3 +1,403 @@
 # Living Surfaces and Engineered Earthworks: Forestry, Agriculture, Mining, and Landfills {#sec-ch55}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 11) -->
+*Part XI turns from urban infrastructure (@sec-ch54) to terrain that grows, floods, decays, or is excavated by machines before moving offshore to coasts, rivers, and polar seas (@sec-ch56 and @sec-ch57).*
+
+**In this chapter.** Over vegetated landscapes the first surface a sensor hits is alive, whereas on mines, construction sites, and landfills every vertical error becomes disputed tonnage, wasted airspace, or structural hazard. You will build and error-budget a Canopy Height Model ($\text{CHM} = \text{DSM} - \text{DTM}$), rank vegetation penetration across LiDAR, optical stereo, and X-, C-, L-, and P-band radar, and correct positive terrain bias in forests, crops, salt marshes, mangroves, and peatlands. You will evaluate spaceborne sampling missions (`GEDI`, `ICESat-2`) and machine-learned canopy maps as priors rather than measurements. On earthworks, you will compute prism, TIN, and end-area volumes, prove why base surfaces and bulk density dominate top-surface precision, diagnose Structure-from-Motion (SfM) doming and grid-versus-ground scale errors, and govern highwalls, Global Industry Standard on Tailings Management (`GISTM`) tailings dams, and anaerobic landfill settlement.
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): subaerial **elevation** ($z$, ellipsoidal height $h$, orthometric height $H$) is **positive upward ($\uparrow$)**, **water depth** ($d$) is **positive downward ($\downarrow$)** with $z = -d$ on a common vertical datum, terrestrial local tangent planes follow $\text{ENU}$, and airborne/marine trajectories follow $\text{NED}$ and $\text{FRD}$.
+
+## Forests, Canopy Height Models, and Biomass
+
+### Canopy Height Models and Sub-Canopy Ground Error
+
+A **Canopy Height Model ($\text{CHM}$)** equals $\text{DSM} - \text{DTM}$ per grid cell or normalized LiDAR return (@sec-ch30, @sec-ch32). When both come from one airborne LiDAR survey, first/highest returns yield the $\text{DSM}$ and ground-classified last returns yield the $\text{DTM}$ [@axelsson2000generation; @evans2007multiscale; @zhang2016easy]. The $\text{DTM}$ dominates $\text{CHM}$ error: canopy tops are sampled densely, whereas closed canopies starve the ground of pulses. At $8\text{ pulses}\cdot\text{m}^{-2}$ under $95\%$ summer broadleaf closure, ground returns drop to $\sim 0.4\text{ returns}\cdot\text{m}^{-2}$—and below $0.1\text{ returns}\cdot\text{m}^{-2}$ in dense conifer or tropical forest—forcing interpolation across hidden ridges and gullies with meter-scale slope error.
+
+Sub-canopy ground error combines positive bias (lowest hits striking understory, litter, or buttresses) with interpolation noise [@kraus1998determinatio; @reutebuch2003accuracy]. @hodgson2004accuracy found airborne LiDAR $\text{DTM}$ $\text{RMSE}$ rising from $\sim 0.2\text{ m}$ on pavement and short grass to $\sim 0.3\text{ m}$ in leaf-off deciduous forest, amplified by slope. Because vegetated errors are skewed, **ASPRS Positional Accuracy Standards Edition 2, v2 (2024)** [@asprs2024pas; @abdullah2023asprs] stratify Non-Vegetated Vertical Accuracy ($\text{NVA}$) from Vegetated Vertical Accuracy ($\text{VVA}$), reporting $\text{RMSE}_V$ directly with checkpoint error folded in quadrature—distinct from legacy Edition 1 / pre-2024 statistics ($1.96\times\text{RMSE}_V$ for $\text{NVA}$; $95\text{th}$-percentile error for $\text{VVA}$). **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs] mandates **leaf-off** acquisition in deciduous regions because leaf-off flights raise ground-return rates $3\text{–}10\times$; evergreen forests have no leaf-off window and retain larger $\text{VVA}$.
+
+### Sensor Penetration Physics and Global DSM Biases
+
+Elevation sensors probe distinct horizons inside vegetation (@fig-ch55-penetration-surfaces):
+
+1. **Small-footprint LiDAR ($1064$ or $1550\text{ nm}$):** Penetrates strictly through physical canopy gaps (@sec-ch17), decaying exponentially with Leaf Area Index $L$ (@eq-ch55-penetration).
+2. **Optical stereo and UAV SfM:** Passive imagery maps only the upper canopy envelope (@sec-ch20), requiring an external LiDAR $\text{DTM}$ to compute a $\text{CHM}$.
+3. **SAR interferometry (@sec-ch21):** Penetration increases with wavelength $\lambda$. **X-band** (`TanDEM-X`, $3\text{ cm}$) scatters from upper foliage [@krieger2007tandem]; **C-band** (`SRTM`, `Sentinel-1`, $5.6\text{ cm}$) sits roughly one-half to two-thirds up the canopy [@farr2007shuttle]; **L-band** (`ALOS-2`, `NISAR`, $24\text{ cm}$) reaches branches, trunks, and partial ground [@rosen2021nasa]; and **P-band** (ESA's `BIOMASS` mission, $69\text{ cm}$, launched April 2025) penetrates to sub-canopy terrain via polarimetric interferometry (`PolInSAR`) and tomography [@cloude1998polarimetric; @quegan2019european].
+
+Global radar and stereo $\text{DEM}$s (`SRTM`, `Copernicus DEM`, `AW3D30`) therefore embed meter-scale canopy bias. Statistical corrections (`MERIT` [@yamazaki2017high], `FABDEM` [@hawker2022global]; @sec-ch48) regress canopy height out of the $\text{DSM}$, leaving multi-meter residuals in tall tropical forests, mangroves, and steep terrain—useful priors, never substitutes for LiDAR $\text{DTM}$s.
+
+```{mermaid}
+%%| label: fig-ch55-penetration-surfaces
+%%| fig-cap: "Vertical scattering horizons across living surfaces: optical stereo and short-wavelength InSAR track upper canopy, whereas leaf-off LiDAR, P-band SAR, and RTK-GNSS rods reach mineral soil or marsh sediment."
+flowchart TB
+    TOP["Canopy Top (Optical Stereo / UAV SfM / LiDAR First Return)"] --> XBAND["Upper Crown: X-Band SAR (TanDEM-X, 3 cm)"]
+    XBAND --> CBAND["Mid-to-Upper Canopy: C-Band SAR (SRTM / Sentinel-1, 5.6 cm)"]
+    CBAND --> LBAND["Branches, Trunks & Partial Soil: L-Band SAR (NISAR, 24 cm)"]
+    LBAND --> PBAND["Sub-Canopy Ground: P-Band PolInSAR (BIOMASS, 69 cm)"]
+    PBAND --> VEG["Understory, Marsh Grass & Litter (+0.05 to +0.50 m LiDAR VVA Bias)"]
+    VEG --> BED["True Mineral Soil or Marsh Sediment (Leaf-Off LiDAR Last Return / RTK-GNSS Rod)"]
+```
+
+### Forest Structure, Spaceborne LiDAR, and ML Canopy Priors
+
+Forest inventories use the **area-based approach** [@nsset2002predicting; @wulder2012lidar], regressing plot biomass on LiDAR height percentiles ($p_{50}, p_{90}, p_{95}, p_{98}$), canopy cover above $2\text{ m}$, and stratum densities (typical plot biomass $\text{RMSE}$ $15\%\text{–}30\%$). Because percentile definitions differ across tools (first vs. all returns, ground inclusion), $p_{95}$ can shift $0.5\text{–}1.0\text{ m}$ on identical clouds.
+
+Spaceborne missions supply calibrated samples: NASA's **GEDI** [@dubayah2020global] records $25\text{ m}$ waveforms (`L2A` `RH25`–`RH100`, `L4A`/`L4B` biomass) and **ICESat-2** `ATLAS` provides $100\text{ m}$ photon-counting `ATL08` segments [@markus2017ice; @neuenschwander2019atl08]. Both suffer ground-finding failures on steep slopes and dense tropical canopies, and GEDI's $\sim 10\text{ m}$ geolocation error adds scatter against $1\text{ m}$ airborne $\text{CHM}$s [@adam2020accuracy; @liu2021performance]. Global gridded maps—`GLAD` ($30\text{ m}$ [@potapov2021mapping]), `ETH` ($10\text{ m}$ with uncertainty [@lang2023high]), and `Meta/WRI` ($1\text{ m}$ Maxar RGB vision transformer [@tolan2024very])—are **priors with structured errors**: nominal $1\text{ m}$ spacing reflects optical inputs rather than independent elevation content, saturating above $\sim 30\text{–}35\text{ m}$, underpredicting edges, and degrading outside training biomes [@ploton2020spatial; @meyer2022machine].
+
+The same LiDAR cloud also parameterizes **floodplain roughness** (@sec-ch52) and **riparian banks** (@sec-ch33): cell $p_{95}$ and stratum cover map to Manning's $n$ ($\sim 0.03\text{–}0.04$ grass, $\sim 0.10$ dense $0.5\text{–}2\text{ m}$ shrub, $0.08\text{–}0.12$ open forest), though leaf-off data understate summer drag and overhanging crowns hide bank edges by meters.
+
+::: {.callout-note title="Worked Example: Correlated CHM Error Budget and Stand-Level Propagation"}
+A leaf-on UAV SfM $\text{DSM}$ ($\sigma_S = 0.30\text{ m}$ on canopy) is differenced against a leaf-off LiDAR $\text{DTM}$ ($\text{VVA}$ $95\text{th}$-percentile $0.35\text{ m}$, $\sigma_T \approx 0.18\text{ m}$, positive RTK bias $b_T = +0.10\text{ m}$). Where $\text{DSM} = 123.40\text{ m}$ and $\text{DTM} = 105.20\text{ m}$:
+
+1. **Bias-corrected height:** Raw $\text{CHM} = 18.20\text{ m}$; since the $\text{DTM}$ sits $+0.10\text{ m}$ high, corrected $\text{CHM} = 18.20 + 0.10 = \mathbf{18.30\text{ m}}$ (@eq-ch55-chm).
+2. **Independent vs. co-registered error:** Independent terms give $\sigma_{\text{CHM}} = \sqrt{0.30^2 + 0.18^2} = \mathbf{0.35\text{ m}}$; co-registering SfM to the $\text{DTM}$ on open ground cancels shared datum error ($\rho > 0$).
+3. **Datum mismatch:** An unreconciled $0.20\text{ m}$ datum offset survives averaging across $n = 1{,}000$ cells ($\sim 0.01\text{ m}$ random noise), injecting a $2\%$ height bias on a $10\text{ m}$ stand and a **$3\%\text{–}4\%$ systematic estate biomass error** under allometric exponent $\sim 1.5\text{–}2.0$.
+:::
+
+Diagnose sparse-ground zones and benchmark a `lidR` [@roussel2020lidr] $\text{CHM}$ against GEDI footprints:
+
+```r
+library(lidR); library(terra); library(sf)
+las <- classify_ground(readLAS("forest_tile.laz", select = "xyzrnc"), csf())
+dtm <- rasterize_terrain(las, res = 1, algorithm = tin())
+chm <- rasterize_canopy(normalize_height(las, dtm), res = 1, algorithm = p2r(0.2, na.fill = tin()))
+gd <- rasterize_density(filter_ground(las), res = 10)
+cat("Low-density (<0.2/m2) fraction:", mean(values(gd) < 0.2, na.rm = TRUE), "\n")
+
+gedi <- st_read("gedi_l2a_tile.gpkg") |> subset(quality_flag == 1 & degrade_flag == 0)
+gedi$chm_p98 <- terra::extract(chm, vect(st_buffer(gedi, 12.5)),
+                               fun = function(v) quantile(v, 0.98, na.rm = TRUE))[, 2]
+d <- na.omit(gedi$rh98 - gedi$chm_p98)
+cat(sprintf("n=%d  bias=%.2f m  RMSE=%.2f m\n", length(d), mean(d), sqrt(mean(d^2))))
+```
+
+## Agriculture, Grasslands, Wetlands, and Seasonal Surfaces
+
+### Croplands: Canopy, Tillage Micro-Relief, and Engineered Grade
+
+Croplands superimpose three elevation signals at three scales (@sec-ch35):
+
+1. **Seasonal crop canopy:** Crops grow from bare soil to $0.5\text{ m}$ (soy, wheat), $1\text{ m}$ (rapeseed), and $2\text{–}3\text{ m}$ (maize, sugarcane) before harvest. Temperate leaf-off flights yield bare-soil $\text{DTM}$s; conversely, precision agronomy uses a planting-date UAV SfM $\text{DSM}$ as the $\text{DTM}$ to track centimeter crop height across repeat flights.
+2. **Tillage micro-relief:** Ploughing and ridging create furrows of $0.10\text{–}0.30\text{ m}$ amplitude at $0.5\text{–}1.0\text{ m}$ wavelength that alias on $1\text{ m}$ grids. Erosion $\text{DoD}$s (@sec-ch36) must match tillage state or filter furrows, since one cultivation pass shifts more local relief than annual sheet erosion.
+3. **Engineered grade:** Surface irrigation land levelling grades fields to $0.1\%\text{–}0.2\%$ run slope ($0\%$ cross-slope) within $\pm 0.01\text{–}0.02\text{ m}$ tolerances under **USDA NRCS Standards 464** and **462** using RTK-guided scrapers, while subsurface drainage tiles lie at $0.1\%\text{–}0.5\%$ grade and $0.8\text{–}1.2\text{ m}$ depth—invisible post-installation. Design surveys require centimeter RTK grids ($10\text{–}30\text{ m}$) or $2\text{–}5\text{ cm}$ UAV surfaces tied to site benchmarks; broader wetness/erosion zoning (@sec-ch52) uses filtered $1\text{–}5\text{ m}$ LiDAR $\text{DTM}$s.
+
+### Grasslands, Shrubs, and Permafrost
+
+Herbaceous cover ($0.1\text{–}0.5\text{ m}$) imposes a **$+0.05\text{–}0.30\text{ m}$** positive LiDAR $\text{DTM}$ bias (@tbl-ch55-veg-bias) that varies with growth and mowing—exceeding sub-decimeter geomorphic change claims unless verified by mineral-soil RTK at every epoch. In tundra and permafrost (@sec-ch57), seasonal frost heave/thaw settlement ($0.03\text{–}0.20\text{ m}$) and thermokarst collapse ($0.1\text{–}5\text{ m}$) compound shrub biases, demanding strictly thaw-phase-matched campaigns.
+
+### Tidal Marshes, Mangroves, and Peatlands
+
+Wetlands magnify vegetation bias because dense stems obscure flat, soft sediment whose elevation within the tidal frame determines survival:
+
+* **Salt-marsh LiDAR bias and correction:** @hladik2012accuracy showed Georgia salt-marsh LiDAR $\text{DTM}$s sat $+0.05\text{–}0.15\text{ m}$ above RTK sediment points in short-form grass and $+0.10\text{–}0.25\text{ m}$ in tall *Spartina alterniflora* (cf. @schmid2011vertical). **Class-specific bias correction** from multispectral strata and RTK points, biomass regression [@medeiros2015adjusting; @buffington2016statistical], or full-waveform modeling [@rogers2018improving] is mandatory because a marsh's **elevation capital** above $\text{MHW}$ or $\text{MSL}$ is typically only $0.10\text{–}0.50\text{ m}$.
+* **Tidal datums and SETs:** Converting orthometric LiDAR heights into local tidal datums ($\text{MHW}$, $\text{MHHW}$) via VDatum [@parker2003national] or local gauges adds $0.05\text{–}0.15\text{ m}$ uncertainty (@sec-ch09). Because airborne LiDAR cannot resolve millimeter-per-year accretion (@sec-ch35), **Rod Surface Elevation Tables (SETs)** [@cahoon2002high] supply benchmark rates while corrected LiDAR maps spatial extent.
+* **Mangroves and peatlands:** `SRTM` and `Copernicus DEM` track mangrove crowns up to $20\text{–}60\text{ m}$ above tidal mud [@simard2019mangrove], and `FABDEM` retains multi-meter residuals, severely underestimating coastal flood exposure [@minderhoud2019mekong; @pronk2024deltadtm]. Meanwhile, intact bogs exhibit seasonal centimeter-scale **"bog breathing"**, separated from irreversible drainage subsidence ($> 1\text{ cm}\cdot\text{yr}^{-1}$) using intermittent `SBAS` `InSAR` [@alshammari2020use].
+
+| Living Surface Class | Typical Positive Bias (LiDAR / DSM) | Typical Dispersion ($\sigma$) | Dominant Physical Mechanism |
+| :--- | :--- | :--- | :--- |
+| Pavement, bare tilled soil | $\approx 0.00\text{ m}$ | $0.03\text{–}0.07\text{ m}$ | Ranging noise, GNSS/INS trajectory |
+| Short or mown grass | $+0.02\text{–}0.08\text{ m}$ | $0.05\text{ m}$ | Dense blade-tip returns |
+| Tall grass, stubble, heather | $+0.05\text{–}0.30\text{ m}$ | $0.05\text{–}0.15\text{ m}$ | Dense low returns masking soil |
+| Salt marsh (short-form) | $+0.05\text{–}0.15\text{ m}$ | $0.08\text{ m}$ | Stems and wrack on soft mud |
+| Salt marsh (tall *Spartina*) | $+0.10\text{–}0.25\text{ m}$ | $0.10\text{ m}$ | Vertical canopy attenuation |
+| Deciduous forest (leaf-off) | $+0.05\text{–}0.15\text{ m}$ | $0.10\text{–}0.25\text{ m}$ | Litter, sparse slope ground hits |
+| Conifer / evergreen forest | $+0.10\text{–}0.50\text{ m}$ | $0.20\text{–}0.50\text{ m}$ | Interpolation across sparse ground |
+| Mangrove / tropical (LiDAR) | $+0.20\text{–}1.00\text{ m}$ | $0.30\text{–}1.00\text{ m}$ | Canopy closure, prop roots |
+| Mangrove (SRTM / Copernicus) | $+5\text{ to }+25\text{ m}$ | — | Radar phase center near canopy top |
+
+: Indicative positive biases and $1\sigma$ scatter relative to RTK mineral-soil truth (leaf-off LiDAR at $4\text{–}8\text{ pulses}\cdot\text{m}^{-2}$ unless noted; measure locally). {#tbl-ch55-veg-bias}
+
+### Seasonal Snow Differencing and Phenology Calendars
+
+Snowpack depth equals snow-on $\text{DSM}$ minus snow-free $\text{DTM}$ [@deems2013lidar]. The **Airborne Snow Observatory (ASO)** [@painter2016airborne] flies late-summer bare-earth baselines and winter/spring snow surveys at $3\text{ m}$ posting with decimeter pixel uncertainty. Co-registration must lock onto snow-free rock, and summer grass/shrub bias in the baseline $\text{DTM}$ maps directly into snow-depth error unless corrected per class. Scheduling around phenological windows—leaf-off/snow-free ($4\text{–}8\text{ weeks}$ wide in temperate seasons, driving flight cost in @sec-ch28), bare soil, and thaw minima—keeps biological growth separated from ground change (@sec-ch35, @sec-ch36).
+
+## Earthwork Volumetrics, Base Surfaces, and Site Surveys
+
+### Prism, TIN, and End-Area Volume Computation
+
+Earthwork volume integrates $z_{\text{top}}(x,y) - z_{\text{base}}(x,y)$ over footprint $\Omega$ (@eq-ch55-prism-vol) via three discretizations (@tbl-ch55-vol-methods): (1) **grid prism (DoD)** on a common registered raster (@sec-ch31), suited to mine budgets though prone to edge-cell quantization on small piles; (2) **merged TIN prism**, honoring breaklines (toes, crests) exactly as preferred for stamped quantities, despite minor triangulation-flip ambiguity on steep faces; and (3) **average end-area** versus **prismoidal** cross-sections spaced $L$ apart along corridors (@eq-ch55-endarea), where end-area overestimates tapering frustums by up to $50\%$ yet remains embedded in civil contracts.
+
+| Method | Honors Breaklines | Common Grid | Typical Use | Dominant Error |
+| :--- | :--- | :--- | :--- | :--- |
+| Grid prism (DoD) | No (unless burned) | Yes | Mine budgets, landfill DoDs | Edge quantization, resampling |
+| Merged TIN prism | Yes | No | Stamped stockpile & pay items | Triangulation flips on steep faces |
+| Average end-area | Via section lines | No | Highways, legacy contracts | Overestimates tapering features |
+| Prismoidal | Via section lines | No | Precision corridor earthworks | Sparse section spacing |
+
+: Comparison of surface-to-surface earthwork volume methods. {#tbl-ch55-vol-methods}
+
+### Base-Surface Dominance, Toe Semantics, and Density
+
+Volumetric portals advertise top-surface precision, yet **base-surface error** and **bulk density** govern inventory uncertainty. Four base definitions rank in descending defensibility: (1) an archived **pre-placement bare-pad survey** tied to site control; (2) an as-built-checked **design pad** (pads settle and accumulate $0.1\text{–}0.3\text{ m}$ of unrecoverable **floor material**, causing book-to-physical write-downs at clearance); (3) **toe-line interpolation** across the pile perimeter (biased on slopes); and (4) a **constant elevation plane**. Since $\partial V / \partial \delta_b = -A$ (@eq-ch55-prism-vol), a $0.10\text{ m}$ base bias under an $8{,}000\text{ m}^2$ ($50{,}000\text{ m}^3$) pile shifts volume by $800\text{ m}^3$ ($1.6\%$). Within the footprint, mask transients (@sec-ch27): a $40\text{ t}$ haul truck adds $60\text{–}80\text{ m}^3$, ponded water counts as rock, hygroscopic coal swells after rain, and dust/steam create aerial noise or voids.
+
+Volumes convert to paid tonnes via $M = \rho_b V$. In-place bulk density $\rho_b$ (sand-cone `ASTM D1556`, nuclear gauge `ASTM D6938`, or weighed trucks) scatters **$3\%\text{–}10\%$ ($1\sigma$)** within one pile, and contracts must distinguish **bank**, **loose** ($1.2\text{–}1.3\times$ bank), and **compacted** ($0.90\text{–}0.95\times$ bank) states.
+
+::: {.callout-warning title="Definitions That Bite: Toe Lines, Base Surfaces, and Floor Material"}
+A stockpile **toe line** is the closed contact polygon bounding the volume integral—distinct from a highwall geotechnical toe. Visually digitized orthomosaic toes pull *outside* true contact due to washed fines, while DSM slope-break detectors pull *inside*; on a $350\text{ m}$ perimeter with $6\text{ m}$ edges, a $1\text{–}2\text{ m}$ planimetric shift alters volume by **$2{,}000\text{–}4{,}000\text{ m}^3$**. Always document the base surface origin, toe rule, and assumed floor thickness.
+:::
+
+Compare a pre-placement pad against toe-line interpolation with `PDAL` [@butler2021pdal], `GDAL` [@warmerdam2008geospatial], and Python:
+
+```bash
+pdal translate site.laz top.tif --filters.range.limits="Classification[2:2]" \
+  --writers.gdal.resolution=0.25 --writers.gdal.output_type="idw"
+gdalwarp -cutline toe.gpkg -crop_to_cutline -dstnodata -9999 top.tif top_clip.tif
+grid=$(gdalinfo -json top_clip.tif | python3 -c "import json,sys;d=json.load(sys.stdin);c=d['cornerCoordinates'];w,h=d['size'];print(f'-te {c[\"lowerLeft\"][0]} {c[\"lowerLeft\"][1]} {c[\"upperRight\"][0]} {c[\"upperRight\"][1]} -ts {w} {h}')")
+gdalwarp -cutline toe.gpkg -dstnodata -9999 -t_srs EPSG:32610 $grid pad_preplacement.tif base_pad.tif
+```
+
+```python
+import numpy as np, rasterio
+from scipy.interpolate import griddata
+with rasterio.open("top_clip.tif") as t, rasterio.open("base_pad.tif") as b:
+    top, base_pad = t.read(1, masked=True), b.read(1, masked=True)
+    area = abs(t.res[0] * t.res[1])
+m = np.ma.getmaskarray(top)
+edge = (m ^ np.roll(m, 1, 0)) | (m ^ np.roll(m, -1, 0)) | (m ^ np.roll(m, 1, 1)) | (m ^ np.roll(m, -1, 1))
+yy, xx = np.nonzero(edge & ~m)
+base_toe = griddata((yy, xx), top[yy, xx], tuple(np.indices(top.shape)), method="linear")
+for lbl, base in [("pre-placement pad", base_pad), ("toe interpolation", base_toe)]:
+    d = np.ma.masked_invalid(top - base)
+    print(f"{lbl:20s}: V = {(d.filled(0)*area).sum():9.0f} m3, dV/dz_base = {-(~d.mask).sum()*area:.0f} m3/m")
+```
+
+### Survey Modalities, SfM Doming, and Cadences
+
+* **UAV SfM:** Flights at $60\text{–}120\text{ m}$ yield $2\text{–}4\text{ cm}$ `GSD` over $20\text{–}80\text{ ha}$ [@bemis2014ground; @hugenholtz2015earthwork; @carrivick2016structure; @tucci2019monitoring]. Even with RTK/PPK tagging, nadir-only parallel strips suffer **SfM doming** [@james2014mitigating; @james2017uncertainty] (@eq-ch55-sfm-dome)—radial distortion $\Delta k_1$ bowing flat sites by $0.10\text{–}0.30\text{ m}$ ($800\text{–}2{,}400\text{ m}^3$ bias on $8{,}000\text{ m}^2$). Break correlation with $10^\circ\text{–}20^\circ$ convergent obliques, crossed grids, and on-pile `GCP`s.
+* **TLS and Mobile Scanners (`MMS`):** `TLS` gives millimeter-to-centimeter range precision on highwalls and covered sheds (@sec-ch17), limited by occlusion; `MMS` on haul trucks suffers GNSS masking in deep pits below $30^\circ\text{–}40^\circ$ elevation, requiring scan-to-scan control (@sec-ch12).
+* **Machine Control:** Blade-envelope as-builts (`LandXML` / `IFC4`) track real-time progress but miss post-pass settlement and inherit site localization biases wholesale—requiring independent check surveys.
+* **Satellite Stereo and InSAR:** Tri-stereo (`WorldView`, `Pléiades`, $0.5\text{–}2\text{ m}$, $1\text{–}3\text{ m}$ vertical accuracy, @sec-ch20) audits remote mines; `Sentinel-1` and X-band `InSAR` (@sec-ch21) track millimeter-scale dam and dewatering creep.
+
+### Licensure, Resource Reporting, and Grid-versus-Ground Pay Quantities
+
+Several U.S. state boards classify fee-based UAV volumetrics as regulated land surveying requiring a **licensed surveyor** signature covering datum, calibration (`ISO 17123`), surface definitions, and uncertainty (@sec-ch59, @sec-ch60). Mining filings under **JORC (2012)** [@jorc2012australasian] and **NI 43-101 / CIM (2014)** [@cim2014cim] require Competent/Qualified Person review of pit topography and stockpile density (`JORC Table 1`).
+
+Civil pay quantities face three chronic traps: (1) **grid versus ground coordinates** (@sec-ch08)—at $1{,}500\text{ m}$ elevation on State Plane, Combined Scale Factor $\text{CSF} \approx 0.9997$ scales areas/volumes by $\sim 600\text{ ppm}$ ($300\text{ m}^3$ per $500{,}000\text{ m}^3$) and shifts unscaled ground files by meters [@dennis2016ground], requiring explicit **Low-Distortion Projections (`LDP`)**; (2) unit parity after the **December 31, 2022 retirement of the U.S. Survey Foot** [@nist2019deprecation] ($1\text{ ft} = 0.3048\text{ m}$ exact; $1\text{ yd}^3 = 0.764555\text{ m}^3$) and neat-line rounding; and (3) legacy datum shifts (`NGVD 29` permit contours vs. `NAVD 88` / `NAPGD2022`, @sec-ch09).
+
+## Open-Pit Mining, Tailings Storage Facilities, and Landfills
+
+### Open-Pit Highwalls, Underground Stopes, and Reclamation
+
+Open pits lower benches $15\text{–}40\text{ m}\cdot\text{yr}^{-1}$, reconciling monthly UAV surveys against truck counts and block models [@esposito2017application]. On near-vertical or overhanging highwalls, 2.5D raster $\text{DoD}$s collapse benches into single pixels; compute 3D normal retreat via `M3C2` [@lague2013accurate] or wall-parallel projections (@sec-ch34, @sec-ch36). Active wall safety couples **slope stability radar** (sub-millimeter line-of-sight alarms [@casagli2010monitoring; @monserrat2014review]) with `TLS` catch-bench audits, while dewatering subsidence is tracked by `InSAR`. Underground, shaft-transferred control feeds boom-mounted **Cavity Monitoring Systems (`CMS`)** in stopes and handheld **SLAM** drives closed on surveyed loops (@sec-ch14). At closure, **SMCRA (1977)** Approximate Original Contour (`AOC`) bonds face legacy $5\text{-ft}$ map uncertainties, whereas **geomorphic reclamation** (`GeoFluv` [@bugosh2019evaluating]) restores natural sinuous drainage validated by slope and drainage-density distributions.
+
+### Tailings Storage Facilities and GISTM
+
+Tailings Storage Facilities (`TSF`s) require monitoring three observables: (1) **crest elevation** after every raise; (2) **freeboard** (minimum crest minus pond water level in one datum); and (3) **embankment deformation** via piezometers, prisms, continuous GNSS, slope radar, and satellite `InSAR` [@ferretti2001permanent; @berardino2002algorithm]. Wet tailings beaches distort optical SfM via specular water, so total storage pairs beach surveys with `USV` or drone-dropped pond bathymetry. Following Mount Polley (2014), Fundão (2015) [@morgenstern2016funda], and Brumadinho (2019) [@robertson2019report], the **Global Industry Standard on Tailings Management (`GISTM`, 2020)** [@icmm2020global] mandates an Engineer of Record, continuous monitoring with binding trigger action levels, and public disclosure alongside **ICOLD Bulletin 158**.
+
+::: {.callout-caution title="Case File: Salt-Marsh Elevation Capital and the Brumadinho Tailings Collapse"}
+**1. Salt-Marsh Bias and Sea-Level Verdict:** 2000s coastal assessments placed uncorrected LiDAR marsh platforms near $\text{MHHW}$, implying decades of resilience. Field RTK studies [@hladik2012accuracy] proved LiDAR sat $+0.10\text{–}0.25\text{ m}$ above mineral mud in dominant *Spartina* zones, demoting platforms to vulnerable low marsh and advancing projected drowning by decades.
+
+**2. Brumadinho Dam I (25 January 2019):** Vale's inactive upstream-raised iron-tailings Dam I liquefied, releasing $\sim 10\text{ million m}^3$ and killing $\sim 270$ people [@robertson2019report]. Retrospective `Sentinel-1` and `TerraSAR-X` `InSAR` [@gama2020deformations; @holden2020brumadinho; @grebby2021advanced] revealed millimeters-to-centimeters-per-year creep accelerating months before failure. Inactive dams are never static: displacement rate is the safety observable, and alarms require binding evacuation authority.
+:::
+
+### Municipal Solid Waste Landfills and Methane Settlement
+
+Under **RCRA Subtitle D (`40 CFR Part 258`)** [@uepa1991cfr], Municipal Solid Waste (`MSW`) landfills certify annual **remaining permitted airspace** between current waste and permitted final contours. Active faces rise $0.5\text{–}3.0\text{ m}\cdot\text{month}^{-1}$ under compactor passes ($0.7\text{–}1.0\text{ t}\cdot\text{m}^{-3}$) and $0.15\text{–}0.30\text{ m}$ daily covers, tracked via the **Airspace Utilization Factor (`AUF`)** (scale-ticket tonnes per cubic meter consumed).
+
+Post-closure, waste subsides **$10\%\text{–}30\%$ of thickness** ($-6\text{ to }-12\text{ m}$ on a $40\text{ m}$ cell) over $20\text{–}40\text{ yr}$ from mechanical compression, creep [@sowers1973settlement], and **anaerobic methanogenic biodegradation** ($\text{organic solids} \to \text{CH}_4 + \text{CO}_2 + \text{leachate}$, @eq-ch55-landfill-settlement). Uncorrected site-wide $\text{DoD}$s conflate new tipping with recovered settlement airspace, inflating $\text{AUF}$. Differential settlement also ruptures gas headers, reverses cap drainage grades, and triggers subsurface fires (whose steam ruins SfM), requiring biennial cap audits and closed-cell `InSAR` monitoring.
+
+## Mathematical Foundations
+
+Key governing equations follow (see [Notation Reference](../front-matter/notation.qmd) and @sec-app-b):
+
+**CHM bias and correlated variance.** For $\text{CHM} = \text{DSM} - \text{DTM}$ with surface biases $b_S, b_T$, standard deviations $\sigma_S, \sigma_T$, and correlation $\rho$:
+
+$$
+b_{\text{CHM}} = b_S - b_T, \qquad \sigma_{\text{CHM}}^2 = \sigma_S^2 + \sigma_T^2 - 2\rho\,\sigma_S\sigma_T.
+$$ {#eq-ch55-chm}
+
+**Beer–Lambert canopy penetration.** With Leaf Area Index $L$ and extinction coefficient $k \approx 0.5$, gap transmission probability decays as:
+
+$$
+P_g \approx e^{-kL}.
+$$ {#eq-ch55-penetration}
+
+**Class-specific marsh correction and seasonal trend decomposition.** With $n_c$ RTK points in class $c$, $\hat{b}_c = \frac{1}{n_c}\sum_i (z_i^{\text{lidar}} - z_i^{\text{RTK}})$ leaves variance $\sigma_c^2 + \sigma_{\text{RTK}}^2 + \sigma_c^2/n_c$ ($n_c \ge 30$ keeps calibration spread $< 2\text{ cm}$ for $\sigma_c \approx 0.10\text{ m}$). Over $N$ evenly spaced epochs spanning $T\text{ yr}$ ($\omega = 2\pi\text{ yr}^{-1}$), secular trend $v$ separates from seasonal oscillation as:
+
+$$
+z(t) = z_0 + v t + A\cos(\omega t - \phi) + \epsilon(t), \qquad \sigma_v \approx \sigma_\epsilon \sqrt{\frac{12}{N T^2}}.
+$$ {#eq-ch55-marsh-seasonal}
+
+**Prism volumes and base sensitivity.** On grid cells $a_i$ or merged TIN triangles $t$ (area $A_t$, vertex differences $d_1, d_2, d_3$):
+
+$$
+V = \iint_\Omega \left[z_{\text{top}}(x,y) - z_{\text{base}}(x,y)\right]\,dA = \sum_i a_i (z_{\text{top},i} - z_{\text{base},i}) = \sum_t A_t\,\frac{d_1 + d_2 + d_3}{3}, \qquad \frac{\partial V}{\partial \delta_b} = -A.
+$$ {#eq-ch55-prism-vol}
+
+**End-area and prismoidal volumes.** Between sections $A_1, A_2$ spaced $L$ apart with mid-section $A_m$ (widths $w_1, w_2$, depths $d_1, d_2$):
+
+$$
+V_{\text{EA}} = \frac{L(A_1 + A_2)}{2}, \qquad V_{\text{P}} = \frac{L(A_1 + 4A_m + A_2)}{6}, \qquad V_{\text{EA}} - V_{\text{P}} = \frac{L(w_1 - w_2)(d_1 - d_2)}{6}.
+$$ {#eq-ch55-endarea}
+
+**Spatially correlated volume and tonnage uncertainty [@rolstad2009spatially; @anderson2019uncertainty].** With difference variance $\sigma_d^2$, correlation range $L_{\text{corr}}$ ($n_{\text{eff}} \approx A/(\pi L_{\text{corr}}^2)$, or nested variograms in @sec-ch36), systematic bias $\sigma_b$, and bulk density $\rho_b$ ($M = \rho_b V$):
+
+$$
+\sigma_V^2 \approx A^2 \left(\frac{\sigma_d^2}{n_{\text{eff}}} + \sigma_b^2\right), \qquad \left(\frac{\sigma_M}{M}\right)^2 = \left(\frac{\sigma_V}{V}\right)^2 + \left(\frac{\sigma_{\rho_b}}{\rho_b}\right)^2.
+$$ {#eq-ch55-vol-uncertainty}
+
+**SfM doming [@james2014mitigating].** Unconstrained radial distortion error $\Delta k_1$ at height $H$ and focal length $f$ induces quadratic bowing with radius $r$:
+
+$$
+\delta z(r) \approx c\,\Delta k_1\,\frac{H\,r^2}{f^2}.
+$$ {#eq-ch55-sfm-dome}
+
+**Landfill mechanical and methanogenic settlement [@sowers1973settlement].** For thickness $H_0$, primary strain $\epsilon_p$ at $t_p$, creep index $C_\alpha$, and biodegradation strain $\epsilon_{\text{bio}}$ with decay rate $k_{\text{bio}}$ starting at $t_{\text{bio}}$:
+
+$$
+\Delta z_{\text{landfill}}(t) = -H_0 \left[ \epsilon_p + C_\alpha \log_{10}\!\left(\frac{t}{t_p}\right) + \epsilon_{\text{bio}}\left(1 - e^{-k_{\text{bio}}\max(0,\, t - t_{\text{bio}})}\right) \right], \qquad t \ge t_p.
+$$ {#eq-ch55-landfill-settlement}
+
+## Validation, Error Budgets, and Uncertainty
+
+Rigorous validation combines independent physical ground truth with spatial residual diagnostics (@sec-ch46, @sec-ch47):
+
+1. **Living-surface RTK and density audits:** Survey $\ge 30$ RTK checkpoints per class along transects with the rod resting on **mineral soil**, recording vegetation class, height, and phenology within days of flight. Report $\text{NVA}$ and $\text{VVA}$ per class as $\text{RMSE}_V$ [@asprs2024pas], paired with per-class mean bias and $95\text{th}$-percentile error. Flag $\text{DTM}$ cells below $0.1\text{–}0.2\text{ ground returns}\cdot\text{m}^{-2}$ and cross-check landscape profiles against slope-filtered `GEDI L2A` / `ICESat-2 ATL08`.
+2. **Engineered-surface control and doming diagnostics:** Maintain $\ge 3\text{–}5$ independent monuments outside active earthworks, excluding check points from SfM adjustment and machine-control calibrations. Plot check residuals versus block radius to detect quadratic doming (@eq-ch55-sfm-dome) above $\sim 0.01\text{ m}$ per $100\text{ m}$.
+3. **Stable-area DoDs, base audits, and pad closure:** Difference consecutive surveys on unchanged haul roads or bedrock to measure inter-survey datum bias ($< 0.02\text{–}0.03\text{ m}$ UAV; $< 0.01\text{ m}$ `TLS`) and semivariogram parameters ($\sigma_d, L_{\text{corr}}$). Compute volumes across at least two candidate bases, document density/moisture tests, and re-survey cleared pads to close floor-material estimates (@fig-ch55-budgets-settlement).
+
+```{python}
+#| label: fig-ch55-budgets-settlement
+#| fig-cap: "Quantitative uncertainty and temporal dynamics (seed 42). (a) Relative 1-sigma uncertainty breakdown for a 50,000 m^3 (80,000 t) UAV stockpile survey: short-range noise (0.16%) is dwarfed by base/floor error (0.86%), toe delineation (0.70%), and bulk density (5.00%). (b) Cumulative 30-year landfill cap settlement for H0 = 40 m (@eq-ch55-landfill-settlement) with 10-90% Monte Carlo parameter bands (200 draws) on conventional MSW."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.4), dpi=150)
+
+labels = [
+    "Short-range noise\n(sigma=0.05 m, L=10 m)",
+    "Residual SfM dome\n(0.04 m offset)",
+    "Toe delineation\n(+/-1 m on 350 m)",
+    "Base pad + floor\n(0.02 & 0.05 m)",
+    "Geometric RSS\n(all volume terms)",
+    "Bulk density\n(1.60 +/- 0.08 t/m3)",
+    "Combined tonnage\n(mass uncertainty)"
+]
+V_pile = 50000.0
+A_pile = 8000.0
+v_noise = A_pile * 0.05 / np.sqrt(25.0)
+v_dome = A_pile * 0.04
+v_toe = 350.0 * 1.0 * 2.0 * 0.5
+v_base = A_pile * np.hypot(0.02, 0.05)
+v_equip = 20.0
+v_rss = np.sqrt(v_noise**2 + v_dome**2 + v_base**2 + v_toe**2 + v_equip**2)
+pct_rho = (0.08 / 1.60) * 100.0
+pct_ton = np.hypot(v_rss / V_pile * 100.0, pct_rho)
+vals_pct = [
+    v_noise / V_pile * 100.0,
+    v_dome / V_pile * 100.0,
+    v_toe / V_pile * 100.0,
+    v_base / V_pile * 100.0,
+    v_rss / V_pile * 100.0,
+    pct_rho,
+    pct_ton,
+]
+colors = ["#4e79a7", "#4e79a7", "#4e79a7", "#e15759", "#2b5c8f", "#f28e2b", "#b07aa1"]
+
+y_pos = np.arange(len(labels))
+bars = ax1.barh(y_pos, vals_pct, color=colors, edgecolor="#333333", linewidth=0.6)
+ax1.set_yticks(y_pos)
+ax1.set_yticklabels(labels, fontsize=8.0)
+ax1.invert_yaxis()
+ax1.set_xlabel("Relative 1-sigma Uncertainty (% of 50,000 m^3 / 80,000 t)")
+ax1.set_title("(a) Stockpile Volume vs. Tonnage Error Budget")
+ax1.set_xlim(0, 6.2)
+ax1.grid(True, axis="x", linestyle=":", alpha=0.45)
+for bar, v in zip(bars, vals_pct):
+    ax1.text(v + 0.1, bar.get_y() + bar.get_height() / 2, f"{v:.2f}%", va="center", fontsize=8.0)
+
+t = np.linspace(0.5, 30.0, 200)
+tp = 0.5
+H0 = 40.0
+dz_inert = -H0 * (0.015 + 0.004 * np.log10(t / tp))
+dz_msw = -H0 * (0.05 + 0.03 * np.log10(t / tp) + 0.14 * (1.0 - np.exp(-0.12 * np.maximum(0.0, t - 1.0))))
+dz_bio = -H0 * (0.05 + 0.035 * np.log10(t / tp) + 0.18 * (1.0 - np.exp(-0.32 * np.maximum(0.0, t - 0.5))))
+
+eps_bio_mc = rng.normal(0.14, 0.02, 200)[:, None]
+k_bio_mc = np.clip(rng.normal(0.12, 0.025, 200), 0.05, 0.25)[:, None]
+dz_msw_mc = -H0 * (0.05 + 0.03 * np.log10(t[None, :] / tp) + eps_bio_mc * (1.0 - np.exp(-k_bio_mc * np.maximum(0.0, t[None, :] - 1.0))))
+p10, p90 = np.percentile(dz_msw_mc, [10, 90], axis=0)
+
+ax2.fill_between(t, p10, p90, color="#e15759", alpha=0.16, label="MSW 10-90% parameter spread")
+ax2.plot(t, dz_inert, "--", color="#4e79a7", lw=1.7, label="Inert C&D fill (minimal decay)")
+ax2.plot(t, dz_msw, "-", color="#e15759", lw=2.0, label="Conventional MSW (CH4 decay k=0.12/yr)")
+ax2.plot(t, dz_bio, "-.", color="#59a14f", lw=1.8, label="Bioreactor MSW (k=0.32/yr)")
+ax2.axhline(0.0, color="#666666", lw=0.7)
+ax2.set_xlabel("Years After Waste Placement (yr)")
+ax2.set_ylabel("Cumulative Cap Settlement dz (m, +z up)")
+ax2.set_title("(b) Post-Closure Landfill Settlement (H0 = 40 m)")
+ax2.set_xlim(0, 30)
+ax2.set_ylim(-14.5, 0.5)
+ax2.legend(fontsize=7.6, loc="lower left")
+ax2.grid(True, linestyle=":", alpha=0.45)
+
+fig.tight_layout()
+plt.show()
+```
+
+::: {.callout-important title="Uncertainty Budget: 50,000 m^3 UAV Stockpile Inventory and Tonnage"}
+Propagated $1\sigma$ budget for an $8{,}000\text{ m}^2$ aggregate pile ($6.25\text{ m}$ mean thickness, $350\text{ m}$ perimeter) surveyed by oblique UAV SfM with GCPs and a pre-placement RTK pad (one $70\text{ m}^3$ loader removed, residual $20\text{ m}^3$):
+
+| Budget Component | Magnitude ($1\sigma$ or Offset) | Volume Equivalent ($1\sigma$) | Verification Method |
+| :--- | :--- | :--- | :--- |
+| Short-range SfM noise | $\sigma_d = 0.05\text{ m}$, $L_{\text{corr}} = 10\text{ m}$ ($n_{\text{eff}} \approx 25$) | $80\text{ m}^3$ ($0.16\%$) | Check points; stable-area DoD $\sigma$ |
+| Residual SfM dome/tilt | $0.04\text{ m}$ systematic offset | $320\text{ m}^3$ ($0.64\%$) | Residual-vs-radius plot; stable DoD |
+| Base pad + floor material | $0.02\text{ m}$ RTK + $0.05 \pm 0.05\text{ m}$ floor | $431\text{ m}^3$ ($0.86\%$) | Re-survey pad when cleared |
+| Toe delineation | $\pm 1.0\text{ m}$ plan on $2\text{ m}$ edge ($0.5$ taper) | $350\text{ m}^3$ ($0.70\%$) | Independent second digitization |
+| Excluded equipment | $1$ loader ($70\text{ m}^3$) masked | $20\text{ m}^3$ ($0.04\%$) | Classification mask audit |
+| **Combined geometric RSS** | — | **$646\text{ m}^3$ ($1.29\%$; $2.5\%$ at $95\%$)** | **RSS of independent terms** |
+| Bulk density ($\rho_b$) | $1.60 \pm 0.08\text{ t}\cdot\text{m}^{-3}$ ($5.0\%$) | $\approx 2{,}500\text{ m}^3$-eq. | $12$ sand-cone tests + moisture |
+| **Reportable tonnage ($95\%$)** | **$79{,}400 \pm 8{,}000\text{ t}$** (after $-400\text{ m}^3$ floor) | **$5.16\%$ ($1\sigma$)** | **Combined $\text{RSS}$ (@eq-ch55-vol-uncertainty)** |
+:::
+
+## Historical Evolution
+
+Forestry mensuration evolved from manual clinometers to profiling airborne lasers in the 1980s and scanning airborne LiDAR ⟨H⟩ [@schwehr2024gis] in the 1990s; @nsset2002predicting turned plot regressions into Nordic national inventories. Spaceborne vegetation ranging began with `ICESat` `GLAS` ($2003\text{–}2009$, $70\text{ m}$ footprints) [@schutz2005overview] and matured with `GEDI` [@dubayah2020global] and `ICESat-2` [@neuenschwander2019atl08] ($2018$), complemented by `SRTM` ($2000$) ⟨H⟩, `TanDEM-X` ($2010$), ESA `BIOMASS` ($2025$), and machine-learned canopy maps [@potapov2021mapping; @lang2023high; @tolan2024very]. Wetlands shifted from uncorrected 2000s LiDAR to class-corrected RTK/`SET` frameworks [@hladik2012accuracy; @cahoon2002high], while agriculture progressed from 1970s laser levelling to RTK and UAV crop monitoring.
+
+Earthwork surveying preceded modern geodesy: nineteenth-century canal engineers chained cross-sections and codified average end-area rules. Total stations (1970s) and RTK-GNSS (1990s) accelerated TIN stockpiles; `TLS` and slope radar entered mines in the 2000s; commodity UAV SfM (~2013) introduced weekly site surfaces alongside doming and licensing rules; and current sites integrate rim scanners, machine control, `GISTM` `InSAR` dam monitoring, and autonomous drones (full timeline in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis).
+
+## Software Ecosystem
+
+Practitioners combine open-source libraries and commercial suites (full catalog in @sec-app-f):
+
+* **`lidR` (R) and `FUSION/LDV` (USFS):** [@roussel2020lidr] Ground filtering, $\text{CHM}$s, area-based forest metrics, and tree segmentation. *Caveat:* Default height percentiles (`p95`/`p98`) differ across tools unless harmonized.
+* **`PDAL`, `GDAL`, `CloudCompare`, and `WhiteboxTools`:** [@butler2021pdal; @warmerdam2008geospatial; @lindsay2016whitebox] Point classification, common-grid volumes, `M3C2` wall retreat, and gully metrics. *Caveat:* `CloudCompare` 2.5D volumes depend on user-chosen grid and base choices that must be logged.
+* **`rGEDI`, `icepyx`, `SlideRule`, and `xdem`:** [@glaciohack2024xdem] Spaceborne LiDAR access, stable-terrain co-registration, and correlated $N_{\text{eff}}$ uncertainty. *Caveat:* Unfiltered steep-slope `GEDI` footprints inflate $\text{CHM}$ scatter.
+* **`OpenDroneMap` (`WebODM`) and `MicMac`:** [@rupnik2017micmac] Open-source UAV SfM. *Caveat:* Nadir-only self-calibration domes without oblique frames.
+* **`MintPy`, `ISCE2`, and `SNAP`:** [@yunjun2019small] `InSAR` time series for peatlands, dewatering, and `TSF`s. *Caveat:* Active waste faces lose coherence, restricting tracking to closed caps or rock embankments.
+* **Commercial suites (`TerraScan`, `Trimble Business Center` / `FieldLevel`, `Propeller`, `Pix4D`, `Metashape`, `Carlson`, `Natural Regrade`, `Maptek PointStudio`, `GroundProbe`/`IBIS`):** Production ground classification, land levelling, `TIN`/end-area quantities, `GeoFluv` reclamation, and slope radar. *Caveat:* Default portal toe-interpolated bases hide base uncertainty.
+
+## Standards and Guides
+
+Key specifications and reporting codes include (master registry in @sec-app-d):
+
+* **USGS Lidar Base Specification 2025 rev. A (2025) & ASPRS Positional Accuracy Standards Ed. 2, v2 (2024):** [@usgs2025lbs; @asprs2024pas] Leaf-off rules, `LAS 1.4 R15` classes [@asprs2019las], and $\text{NVA}$/$\text{VVA}$ $\text{RMSE}_V$ reporting.
+* **JORC Code (2012) & NI 43-101 / CIM (2014):** [@jorc2012australasian; @cim2014cim] Mineral resource reporting requiring Competent/Qualified Person verification of topographic control.
+* **GISTM (2020) & ICOLD Bulletin 158 (2018):** [@icmm2020global] Tailings monitoring, Engineer of Record governance, and trigger levels.
+* **US EPA `40 CFR Part 258` (RCRA Subtitle D) & SMCRA (`30 CFR Ch. VII`):** [@uepa1991cfr] Annual landfill airspace certification and coal `AOC` reclamation bonds.
+* **USDA NRCS Standards 464 & 462; USACE `EM 1110-1-1000` & `1110-2-1003`:** [@usace20151110; @usace20131110] Land levelling, precision forming, and federal earthwork/dredging pay rules.
+* **ISO 17123, ASTM `D1556`/`D6938`, LandXML 1.2, IFC4 (`ISO 16739-1`), & NIST U.S. Survey Foot Deprecation:** [@iso2018industry; @nist2019deprecation] Instrument testing, density, BIM georeferencing, and International Foot parity.
+
+## Common Pitfalls
+
+* **Treating leaf-on LiDAR $\text{DTM}$s or `FABDEM` priors as bare earth** $\to$ dense canopy starves ground hits or leaves multi-meter ML residuals $\to$ require leaf-off flights, map ground density, and validate locally.
+* **Ignoring $+0.05\text{–}0.30\text{ m}$ grass, crop, or marsh LiDAR bias** $\to$ seasonal growth imitates ground change or overstates marsh elevation capital $\to$ calibrate with mineral-soil RTK transects ($\ge 30\text{ pts/class}$) tied to tidal datums.
+* **Treating $1\text{ m}$ ML canopy maps as $1\text{ m}$ measurements** $\to$ models saturate above $\sim 30\text{–}35\text{ m}$ and degrade outside training biomes $\to$ use as priors calibrated to local LiDAR.
+* **Reporting stockpile volumes without base uncertainty or pad closure** $\to$ $0.1\text{–}0.3\text{ m}$ floor material drives inventory write-downs $\to$ archive pre-placement RTK pad surveys and compare multiple bases.
+* **Flying nadir-only UAV SfM with sparse perimeter control** $\to$ radial distortion induces $0.1\text{–}0.3\text{ m}$ vertical doming $\to$ add $10^\circ\text{–}20^\circ$ obliques, crest `GCP`s, and radius-residual plots.
+* **Counting trucks, ponded water, or wet-swollen coal as solid stock** $\to$ unclassified $\text{DSM}$s and dry-density factors misstate tonnes $\to$ mask transients and pair surveys with moisture tests.
+* **Mixing grid/ground scale factors ($\text{CSF}$) or legacy datums (`NGVD 29` vs. `NAVD 88`)** $\to$ $\sim 600\text{ ppm}$ volume shifts and decimeter airspace errors $\to$ specify projection, $\text{CSF}$, and datum epoch in every contract.
+* **Using machine-control as-builts as independent checks** $\to$ shared site calibration hides systematic offsets $\to$ audit with independent monuments.
+* **Computing pit highwall change with 2.5D raster $\text{DoD}$s** $\to$ vertical faces collapse to single cells $\to$ use 3D `M3C2` normal distances or wall-parallel projections.
+* **Crediting landfill anaerobic settlement as waste compaction (`AUF`)** $\to$ $-6\text{ to }-12\text{ m}$ post-closure decay offsets active lifts in site-wide $\text{DoD}$s $\to$ isolate cell ages with settlement plates or @eq-ch55-landfill-settlement.
+* **Assuming inactive tailings dams are static** $\to$ pre-failure creep accelerates invisibly without displacement tracking $\to$ enforce continuous `InSAR`, GNSS, and radar surveillance under `GISTM`.
+
+## Key Takeaways
+
+* Every vegetated $\text{DTM}$ sits above mineral soil by a class- and season-dependent bias; measure it with RTK transects, report $\text{NVA}$ and $\text{VVA}$ separately, and align acquisitions to phenology calendars.
+* Penetration ranks sensor fidelity beneath canopy—gap-passing LiDAR, P-band, L-band, C/X-band, optical stereo (none)—making the sparse $\text{DTM}$ the weak link in $\text{CHM}$s while global $\text{DSM}$s remain canopy-biased by meters.
+* Marsh, mangrove, and peatland elevations demand centimeter accuracy in local tidal or hydrological frames via class-specific RTK corrections, tidal separation uncertainty, and seasonal oscillation decomposition.
+* Croplands mix seasonal canopy, tillage micro-relief, and centimeter-tolerance drainage and levelling grades; match acquisition timing and filtering to the target scale.
+* In earthworks, the **base surface** (floor material, toe line) and **bulk density** ($3\%\text{–}10\%$ scatter) dwarf top-surface noise; correlated long-wavelength errors govern $\sigma_V$.
+* Defeat UAV SfM doming with convergent obliques and on-pile control, verify with independent check points and stable-area $\text{DoD}$s, and harmonize $\text{CSF}$ and vertical datums across design and permit surfaces.
+* Open-pit highwalls require 3D normal differencing (`M3C2`) and slope radar, tailings dams require continuous `InSAR`/GNSS surveillance under `GISTM`, and landfills require separating tipping from anaerobic $\text{CH}_4$ settlement.

@@ -1,3 +1,383 @@
 # Navigation, Charting, Aviation, and Autonomous Robotics {#sec-ch53}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 11) -->
+*Part XI turns from the hydrologic and hazard constraints of @sec-ch52 to safety-critical navigation and control—extending the cartographic production rules of @sec-ch51 and non-GNSS positioning physics of @sec-ch13 into marine, aviation, UAS, automotive, and robotic decision loops.*
+
+**In this chapter.** A general-purpose DEM estimates the mean surface; a navigation product bounds that surface in the dangerous direction and delivers explicit uncertainty to a bridge, cockpit, or planner. You will interpret nautical charts as shoal-biased, tidal-datum-referenced surfaces under IHO S-57, S-101, S-102 Edition 3.0.0, and CATZOC, and compute probabilistic under-keel clearance (UKC) budgets incorporating IHO S-44 Edition 6.2.0 Total Vertical Uncertainty. You will specify ICAO Annex 15 / PANS-AIM electronic Terrain and Obstacle Data (eTOD) for Areas 1–4, apply RTCA DO-200B integrity and 14 CFR Part 77 obstruction geometry, and resolve the EGM96-versus-ellipsoid altitude trap in TAWS/EGPWS. You will disambiguate the four operational meanings of drone "400 ft AGL," analyze TERCOM and Bayesian particle-filter Terrain-Relative Navigation (TRN/BAN) via the Fisher Information Matrix, and budget grade, superelevation, traversability, and perception-to-map latency for HD maps and legged robots.
+
+## The Safety-Envelope Inversion: Navigation Surfaces vs. General DEMs
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): subaerial **elevation** ($z$, ellipsoidal height $h$, orthometric height $H$) is **positive upward ($\uparrow$)**, **bathymetric depth** ($d$) is **positive downward ($\downarrow$)** with $z = -d$ on a shared zero, terrestrial local frames use **East–North–Up ($\text{ENU}$)**, and marine/aerospace vehicles use **North–East–Down ($\text{NED}$)** with **Forward–Right–Down ($\text{FRD}$)** body axes.
+
+A scientific DTM minimizes average error against bare earth. In navigation, central estimators fail catastrophically whenever rough relief is aggregated: a $30\text{ m}$ cell averaging $18\text{ m}$ deep can conceal an $8\text{ m}$ pinnacle; a $90\text{ m}$ aviation cell averaging $1{,}100\text{ m}$ can under-report a $1{,}240\text{ m}$ ridge; and a bare-earth DTM under $30\text{ m}$ pines misleads a low-flying drone about canopy clearance. Navigation therefore inverts estimation from **mean accuracy** to **asymmetric safety bounding** (@fig-ch53-nav-paradigms):
+
+- **Marine:** Report the **shoalest** (minimum $+d \downarrow$) depth per footprint, truncate printed values shallower, generalize contours seaward, and propagate survey and tide uncertainties into UKC margins.
+- **Aviation and UAS:** Report the **highest** (maximum $+z \uparrow$) terrain and obstacle per cell, apply ceiling rounding, certify processing under RTCA DO-200B [@rtca2015standards], and track temporary hazards via Notice to Airmen (NOTAM) bulletins.
+- **Robotics and autonomous vehicles:** Treat the elevation map as a **probabilistic sensor** inside a control loop—attaching cell variance $\sigma_z^2$, monitoring construction discrepancies, and bounding perception-to-map latency $\tau_{\text{lat}}$.
+
+```{mermaid}
+%%| label: fig-ch53-nav-paradigms
+%%| fig-cap: "Asymmetric safety-envelope inversion: marine charts bound minimum depth (+d down), aviation databases bound maximum obstacle height (+z up), and robotics / TRN feed probabilistic variance and latency bounds into controllers."
+flowchart LR
+    DEM["Source Point Clouds & Surveys"] -->|"General GIS"| MEAN["Unbiased Mean Surface (Min RMSE)"]
+    DEM -->|"Marine (S-101 / S-102)"| MAR["Shoalest Depth (+d down) + S-44 TVU + S-104 Tide -> UKC Go/No-Go"]
+    DEM -->|"Aviation (eTOD / TAWS)"| AERO["Maximum Elevation (+z up) + EGM96 + DO-200B -> Look-Ahead Pull-Up"]
+    DEM -->|"TRN / BAN & Robotics"| ROB["Belief Grid (z, sigma_z^2) + Grad(z) Fisher Info + Latency Bound -> Control"]
+```
+
+## Marine Navigation: ENCs, S-101/S-102, CATZOC, and Under-Keel Clearance
+
+Nautical charts flip both the vertical sign and statistical philosophy of terrestrial DEMs: every depth is a **shoal-biased**, **datum-referenced**, **uncertainty-tagged** lower bound on water depth (@sec-ch51).
+
+### Chart Datums, Shoalest-Point Selection, and S-101
+
+Charted depths reference a low-water **chart datum** chosen so actual water rarely falls below zero (@sec-ch09): **Lowest Astronomical Tide (LAT)** internationally (lowest harmonic level over an $18.61\text{-yr}$ lunar nodal cycle) and **Mean Lower Low Water (MLLW)** in the United States. Both vary locally by meters along coasts and link to GNSS ellipsoidal heights ($h$) or land datums ($H$) through separation ($\text{SEP}$) grids such as NOAA VDatum [@parker2003national] or national equivalents [@robin2016hydrographic]. Available water equals charted depth $D_c$ ($+d \downarrow$) plus tide height $T$ above datum ($+z \uparrow$).
+
+**Electronic Navigational Charts (ENCs)** in **IHO S-57** Edition 3.1 [@iho2000iho] partition water into gap-free depth areas (`DEPARE`), soundings (`SOUNDG`), obstructions (`OBSTRN`), wrecks (`WRECKS`), and quality zones (`M_QUAL`), displayed under **S-52** on type-approved Electronic Chart Display and Information Systems (**ECDIS**) [@imo2006revised]. Soundings are compiled via **shoal-biased selection** [@zoraster1992automated]—no omitted sounding may be shoaler than the nearest retained sounding within legible radius—truncated shallower, and bounded by seaward-only smoothed isobaths [@peters2014voronoi; @iho2026s4]. Under **IHO S-100** Edition 5.2.0 [@iho2024s100], **S-101** succeeds S-57 with explicit survey metadata and dual-fuel ECDIS compatibility.
+
+### Dynamic Bathymetry: S-102, S-104, S-111, and S-44 Ed. 6.2.0
+
+Static contour ladders waste channel width when a vessel's safety depth sits between contour intervals. Gridded navigation surfaces deliver survey-resolution bathymetry to the bridge. While **BAG v2.0.1** [@calder2005open; @onswg2022bathymetric] exchanges positive-up elevation ($+z \uparrow$) with `CUBE` [@calder2007cube] uncertainty (@sec-ch42), **IHO S-102 Edition 3.0.0** (operational December 2024; validated via **S-158:102** Ed. 1.0.0 [@iho2024s102; @iho2025s158]) delivers HDF5 `BathymetryCoverage` grids (**positive-down depth** $+d \downarrow$, fill `1000000.0`) with $95\%$ `uncertainty` and `QualityOfBathymetryCoverage`. Navigation products populate nodes by shoal-biased rules rather than means. Overlaid in ECDIS with **S-104** (forecast tide/surge grids) and **S-111** (surface currents), S-102 yields a **dynamic chart** computing live water depth $D_c(\mathbf{x}) + T(\mathbf{x}, t)$ and a time-varying safety contour for vessel draft and motion.
+
+Upstream survey limits follow **IHO S-44 Edition 6.2.0** (October 2024) [@iho2024s44] (@tbl-ch53-s44). Crucially, **feature detection**—proving $100\%\text{–}200\%$ coverage resolves $0.5\text{–}2.0\text{ m}$ hazards—separates chart-grade from scientific surveys: single-beam lines can satisfy TVU along-track yet miss a boulder between passes.
+
+| IHO S-44 Ed. 6.2.0 Order | $a_{\text{IHO}}$ ($\text{m}$) | $b_{\text{IHO}}$ | $\text{THU}_{\max}$ ($95\%$, $\text{m}$) | Cubic Feature Detection | Typical Application |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| **Exclusive** | $0.15$ | $0.0075$ | $1.0$ | $0.5\text{ m}$ ($200\%$ coverage) | Critical UKC berths, locks |
+| **Special** | $0.25$ | $0.0075$ | $2.0$ | $1.0\text{ m}$ ($100\%$ search) | Harbors, approach channels |
+| **Order 1a** | $0.50$ | $0.013$ | $5.0 + 0.05\,d$ | $2.0\text{ m}$ ($\le 40\text{ m}$); $10\%\,d$ ($> 40\text{ m}$) | Coastal shipping $< 100\text{ m}$ |
+| **Order 1b** | $0.50$ | $0.013$ | $5.0 + 0.05\,d$ | Not required | Low-hazard coastal waters |
+| **Order 2** | $1.00$ | $0.023$ | $20.0 + 0.10\,d$ | Not required | Deep ocean ($> 200\text{ m}$) |
+
+: IHO S-44 Edition 6.2.0 survey orders ($95\%$ confidence; $\text{TVU}_{\max}(d) = \sqrt{a_{\text{IHO}}^2 + (b_{\text{IHO}}\,d)^2}$) [@iho2024s44]. {#tbl-ch53-s44}
+
+### Under-Keel Clearance, CATZOC Allowances, and Autonomous Vessels
+
+On S-57 ENCs, **Category of Zone of Confidence (CATZOC)** (`M_QUAL`, detailed in **IHO S-67** [@iho2020mariners]) encodes $95\%$ depth allowances: $\pm(0.50 + 0.01\,d)\text{ m}$ for **A1** ($\pm(5.0 + 0.05\,d)\text{ m}$ horizontal, full search), $\pm(1.00 + 0.02\,d)\text{ m}$ for **A2** ($\pm 20\text{ m}$) and **B** ($\pm 50\text{ m}$, no full search), $\pm(2.00 + 0.05\,d)\text{ m}$ for **C** ($\pm 500\text{ m}$), and **D** / **U** (worse / unassessed). S-101 replaces codes with explicit `QualityOfBathymetricData` attributes.
+
+In mobile estuaries, **survey currency** governs safety: monthly **condition surveys** under NOAA HSSD [@noaa2025hssd] or USACE EM 1110-2-1003 [@usace20131110] establish reach **controlling depths** while **Notices to Mariners** bridge editions. **Autonomous surface vessels (ASVs)** ingest CATZOC and S-102 uncertainty directly into route planners as hard probabilistic UKC constraints.
+
+::: {.callout-note title="Worked Example: Under-Keel Clearance Budget with S-44 Ed. 6.2.0 TVU and CATZOC"}
+A bulk carrier (static draft $d_s = 14.00\text{ m}$) transits a channel charted at $D_c = 15.50\text{ m}$ below MLLW, surveyed three months prior to **S-44 Ed. 6.2.0 Special Order** ($a_{\text{IHO}} = 0.25\text{ m}, b_{\text{IHO}} = 0.0075$) [@iho2024s44]. Datum separation ($\text{SEP}$) uncertainty is $0.15\text{ m}$ ($95\%$), tide is $T = +1.20\text{ m}$ (S-104 uncertainty $0.15\text{ m}$ at $95\%$), speed $10\text{ kn}$ induces **squat** [@barrass2004ship; @tuck1966shallow] $s = 0.90\text{ m}$ ($\pm 0.30\text{ m}$ at $95\%$), heel is $0.20\text{ m}$, wave motion is $0.30\text{ m}$, and draft error is $\pm 0.10\text{ m}$ ($95\%$).
+
+- **Nominal clearance:** Available depth is $15.50 + 1.20 = 16.70\text{ m}$; required is $14.00 + 0.90 + 0.20 + 0.30 = 15.40\text{ m}$; thus $c_{\text{nom}} = 1.30\text{ m}$.
+- **S-44 Special Order budget (@eq-ch53-ukc):** Survey $\text{TVU}_{95\%}(15.50) = \sqrt{0.25^2 + (0.0075 \times 15.50)^2} = 0.276\text{ m}$. Quadrature sum at $95\%$ gives $U_{95\%} = \sqrt{0.276^2 + 0.150^2 + 0.150^2 + 0.300^2 + 0.100^2} = 0.470\text{ m}$ ($\sigma_{\text{total}} = 0.240\text{ m}$). Net clearance is $\text{UKC}_{\text{net}} = 1.300 - 0.470 = 0.830\text{ m}$ ($P(\text{touch}) = \Phi(-1.300/0.240) = 3.0 \times 10^{-8}$)—*if* no shoaling occurred since survey.
+- **CATZOC B comparison:** Replacing Special Order with CATZOC B ($1.00 + 0.02 \times 15.50 = 1.310\text{ m}$) yields $U_{95\%} = 1.364\text{ m}$ and **$\text{UKC}_{\text{net}} = -0.064\text{ m}$** ($P(\text{touch}) \approx 3.1\%$), barring transit without a fresh survey.
+:::
+
+## Aviation: eTOD, TAWS, Obstacle Surfaces, and Data Integrity
+
+Aviation mirrors hydrography in reverse: every cell bounds the **maximum** terrain or obstacle height, backed by assurance that no hazard above threshold was omitted.
+
+### ICAO Annex 15, Annex 4, and eTOD Areas 1–4
+
+**ICAO Annex 15** [@icao2018annex] and **PANS-AIM (Doc 10066)** [@icao2018procedures] specify **electronic Terrain and Obstacle Data (eTOD)** across four statutory areas (@tbl-ch53-etod), supported by **Doc 9881** [@icao2010guidelines] and **Annex 4** charting rules.
+
+| eTOD Area | Coverage Footprint | Post Spacing | Terrain Vert. ($90\%$) | Obstacle Vert. ($90\%$) | Obstacle Horiz. ($90\%$) | Integrity |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **Area 1** | Entire State territory | $3''$ ($\approx 90\text{ m}$) | $30\text{ m}$ | $30\text{ m}$ | $50\text{ m}$ | Routine ($10^{-3}$) |
+| **Area 2** | Terminal area ($\sim 45\text{ km}$ ARP radius) | $1''$ ($\approx 30\text{ m}$) | $3\text{ m}$ | $3\text{ m}$ | $5\text{ m}$ | Essential ($10^{-5}$) |
+| **Area 3** | Aerodrome movement area | $0.6''$ ($\approx 20\text{ m}$) | $0.5\text{ m}$ | $0.5\text{ m}$ | $0.5\text{ m}$ | Essential ($10^{-5}$) |
+| **Area 4** | CAT II/III precision approach | $0.3''$ ($\approx 9\text{ m}$) | $1\text{ m}$ | $1\text{ m}$ | $2.5\text{ m}$ | Essential ($10^{-5}$) |
+
+: ICAO Annex 15 / PANS-AIM Doc 10066 eTOD requirements [@icao2018annex; @icao2018procedures]. Confirm against current State AIP amendments before database compilation. {#tbl-ch53-etod}
+
+Integrity bounds undetected data corruption at $10^{-3}$ (routine, Area 1) and $10^{-5}$ (essential, Areas 2–4); the $10^{-8}$ (critical) tier applies to aerodrome/runway threshold elevations and precision nav-aid coordinates rather than eTOD grids. Vertically, eTOD uses Mean Sea Level (**EGM96** globally), whereas GNSS outputs **WGS 84 ellipsoidal height $h$**. Because geoid undulation $N$ spans $-106\text{ to }+85\text{ m}$ ([Notation Reference](../front-matter/notation.qmd)), comparing uncorrected $h$ against EGM96 terrain $H$ causes nuisance alerts where $N < 0$ and **undetected terrain impact** where $N > 0$ (@fig-ch53-ukc-etod, panel b).
+
+### TAWS/EGPWS, RTCA DO-200B, and Process Certification
+
+Early **GPWS** [@bateman1976aircraft] looked straight down with radar altimeters, failing against sheer cliffs. Honeywell's **EGPWS** [@muller1998ground]—mandated as **TAWS** (`14 CFR 91.223`, 2005)—paired GNSS/barometric position with a global cell-maximum DEM ($15''\text{–}30''$ en-route) and 28-day AIRAC obstacle updates to project look-ahead envelopes ($40\text{–}60\text{ s}$ `"TERRAIN AHEAD"`; $20\text{–}30\text{ s}$ `"PULL UP!"`), cutting airliner CFIT fatalities by $>95\%$. **RTCA DO-276C / ED-98C** [@rtca2015276c] defines data attributes, while **RTCA DO-200B / ED-76A** [@rtca2015standards] certifies the entire processing pipeline—CRCs, transformations, and provenance (@sec-ch44)—under aviation-authority Letters of Acceptance. Aeronautical **MEFs** and **MORAs** similarly round maximum terrain $+300\text{ ft}$ or obstacles $+100\text{ ft}$ up to the next $100\text{ ft}$ (@sec-ch51).
+
+### 14 CFR Part 77 Surfaces, AC 150/5300-18B, and Low-Level Wire Hazards
+
+Airport obstruction surveys follow **FAA AC 150/5300-18B** [@ufaa2009general] and **14 CFR Part 77** imaginary surfaces: primary, approach (up to $50{:}1$), transitional ($7{:}1$), horizontal ($150\text{ ft}$ above airfield), and conical ($20{:}1$ for $4{,}000\text{ ft}$), plus notice above $200\text{ ft}$ ($61.0\text{ m}$) AGL or $100{:}1$ near runways. For helicopters (HEMS) and patrol flights, **power lines and guyed masts** are invisible in $30\text{ m}$ DEMs (@sec-ch32; [@matikainen2016remote]); DO-276C infers spans between towers, making dedicated wire databases plus onboard LiDAR/radar essential.
+
+## Drones and Small UAS: 400 ft AGL Above What?
+
+U.S. **14 CFR Part 107.51** limits small UAS to $400\text{ ft}$ ($121.9\text{ m}$) **AGL** (or within $400\text{ ft}$ of a structure up to $400\text{ ft}$ above its top), and EASA **(EU) 2019/947** [@euasa2019commission] caps Open flights at $120\text{ m}$ above Earth's closest point—yet neither defines which surface is "ground."
+
+::: {.callout-warning title="Definitions That Bite: Four Operational Meanings of Drone AGL"}
+Document which of four incompatible AGL definitions the autopilot, mission planner, and airspace service enforce:
+
+1. **Launch-relative barometric QFE ($h_{\text{baro}} - h_{\text{takeoff}}$):** Assumes flat ground and drifts $\sim 8.3\text{ m}\cdot\text{hPa}^{-1}$ with weather pressure and $0.35\%\cdot\text{K}^{-1}$ with temperature (@sec-ch13).
+2. **Height above bare-earth DTM ($z_{\text{ac}} - z_{\text{DTM}}$):** Legal literally, yet $120\text{ m}$ above a DTM over $30\text{ m}$ trees leaves only $90\text{ m}$ canopy clearance (and a $40\text{ m}$ mapping pass hits treetops).
+3. **Height above reflective DSM ($z_{\text{ac}} - z_{\text{DSM}}$):** Bounds canopy and rooftops, though coarse posts still miss thin antennas and wires.
+4. **Structure-offset ceiling (Part 107.51):** Adds $400\text{ ft}$ above a tower or building within $400\text{ ft}$ radius, diverging from terrain grids.
+:::
+
+ArduPilot and PX4 terrain following default to **SRTM $30\text{–}90\text{ m}$ tiles** unless a rangefinder is fitted. Over sharp ridges, $4\text{–}10\text{ m}$ vertical error plus $30\text{ m}$ smoothing clips crests by tens of meters, compounded by pressure drops (@sec-ch13). Moreover, **LAANC / U-space** authorizations evaluate ceilings against agency DEMs, creating compliance mismatches when the drone loads a different surface. For **BVLOS** corridors under **JARUS SORA**, operators routinely fly corridor LiDAR surveys beforehand to build a current DSM capturing wires and masts.
+
+## Terrain-Referenced Navigation: TERCOM, BAN, and Particle Filters
+
+Where GNSS is blocked underwater, jammed, or absent off-planet, vehicles invert mapping by localizing against a prior DEM (@sec-ch13).
+
+### From TERCOM Correlation to Bayesian Particle-Filter TRN and BAN
+
+**TERCOM** [@golden1980terrain] correlated radar-altimeter minus barometric profiles along a track against DEM strips to reset INS drift; **SITAN** [@hostetler1983nonlinear] linearized updates inside Kalman filters. Modern **Terrain-Relative Navigation (TRN)** and subsea **Bathymetric-Aided Navigation (BAN)** [@nygren2005terrain; @meduna2010closed] run continuous **Bayesian particle filters** [@bergman1999recursive; @thrun2005probabilisti] (@eq-ch53-trn), carrying multi-modal ridge hypotheses until asymmetric relief collapses the swarm to $1\text{–}3$ DEM cells.
+
+### The Flat-Terrain Trap, Unmodeled Biases, and Planetary TRN
+
+Horizontal observability comes solely from terrain gradients via the **Fisher Information Matrix** $\mathbf{J}_{\text{TRN}} \propto \nabla z\,\nabla z^\top$. Over abyssal plains or salt flats ($\nabla z \to \mathbf{0}$), Fisher Information vanishes and INS/DVL drift resumes unchecked. Mission planners pre-compute **terrain-informativeness maps** from $\mathbf{J}_{\text{TRN}}$ eigenvalues to route through high-gradient corridors.
+
+::: {.callout-tip title="Rule of Thumb: Terrain Informativeness Before Trusting TRN"}
+Never deploy TRN or BAN on vertical RMSE alone. Because Cramér–Rao horizontal spread scales as $\sigma_{\text{eff}} / (\|\nabla z\|_2 \sqrt{N_{\text{ind}}})$, a $30\text{ m}$ DEM ($\sigma_z = 5\text{ m}$) yields horizontal uncertainty above $100\text{ m}$ ($1\sigma$) on slopes below $1.3\%$ ($N_{\text{ind}} = 16$). Worse, **unmodeled vertical bias** (tide, barometer, or geoid offset) does not average out with $N_{\text{ind}}$ and locks particles onto the wrong contour.
+:::
+
+On 18 February 2021, **Mars 2020 *Perseverance*** demonstrated planetary TRN using its **Lander Vision System (LVS)** [@johnson2008overview; @johnson2022mars] to match descent images against an onboard HiRISE orthomosaic, orbital DEM, and $\sim 1\text{ m}$ hazard map (@sec-ch58)—converging within a few meters (versus a $40\text{ m}$ target) to divert from Jezero Crater hazards because orbital and hazard frames shared tight relative registration.
+
+## Autonomous Ground Vehicles and Mobile Robotics
+
+Road and off-road autonomy turn maps into lane-level vectors and sub-second robot-centric belief grids.
+
+### Road HD Maps: Grade, Superelevation, Localization, and Safety Cases
+
+Automated driving **HD maps** (HERE, TomTom, Mobileye REM) store 3D lane polylines with centimeter-to-decimeter relative accuracy plus longitudinal **grade** and **superelevation (bank)**—essential because an IMU unaware of a $6\%$ bank misreads gravity projection as slip, and truck powertrains optimize torque over multi-kilometer grades. General DEMs fail on bridges, tunnels, and stacked interchanges (@sec-ch54), requiring road-network $Z$-profiles from mobile LiDAR/GNSS/INS vans.
+
+For GNSS-denied urban localization, live LiDAR scans align to prior point-cloud or voxel maps via **ICP** [@besl1992method; @segal2009generalized; @vizzo2023kiss] or **NDT** [@biber2003normal; @magnusson2009three] (@sec-ch14). Because lane shifts and repaving ($+5\text{ cm}$) invalidate priors overnight, **ISO 26262** and **UL 4600** safety cases mandate live map–sensor disagreement detection and graceful fallback.
+
+### Robot Elevation Maps, Traversability Layers, and Control Latency
+
+Rough-terrain robots maintain a scrolling, **robot-centric 2.5D probabilistic elevation map** ($0.02\text{–}0.20\text{ m}$ cells) via **GridMap** / ROS `elevation_mapping` [@fankhauser2016universal], fusing depth sensors with odometry uncertainty so distant cells carry larger variance $\sigma_{z,ij}^2$ [@thrun2005probabilisti]; volumetric **OctoMap** [@hornung2013octomap] handles overhangs and multi-story structures (@sec-ch34). Planners derive **traversability layers** from local slope, step height, and plane-fit roughness. For **legged robots**, stride-level footstep planning requires **perception-to-map latency $\tau_{\text{lat}} \le 20\text{–}40\text{ ms}$**: a $200\text{ ms}$ stale map shifts terrain laterally by $v\,\tau_{\text{lat}}$, injecting $v\,\tau_{\text{lat}}\tan\alpha$ vertical error on slopes (@fig-ch53-trn-latency, panel b).
+
+## Certification, Liability, and Transient Hazards
+
+Navigation data carries statutory custody (@sec-ch59). Under **SOLAS Chapter V**, hydrographic offices maintain official charts; admiralty precedent [@scus1955indian; @ucafc1971bardeleben] and groundings—*QE2* (1992, uncharted pinnacle) [@ntsb1993grounding], *USS San Francisco* (2005, unmapped seamount) [@usnavy2005command], and *USS Guardian* (2013, reef discrepancy) [@usnavy2013command]—link survey pedigree directly to liability. Aviation suppliers hold DO-200B Letters of Acceptance, and autonomous fleets defend UL 4600 safety cases.
+
+Most accidents trace to **new or transient objects** post-dating the survey (@sec-ch27): offshore wind turbines, scour pits, cables, cranes, and work zones. Safety relies on unbroken **lineage**, **delivered uncertainty** (CATZOC, eTOD integrity, cell variance), and bounded **currency latency** (@tbl-ch53-currency).
+
+| Domain | Baseline Product | Rapid-Update Mechanism | Latency (Appearance $\to$ Product) | Dominant Unmapped Hazard |
+| :--- | :--- | :--- | :--- | :--- |
+| **Marine** | ENC (`S-57`/`S-101`), `S-102` | Notices to Mariners, condition surveys | Days–weeks (ports); years (offshore) | Shoaling, wrecks, wind farms |
+| **Aviation** | eTOD (`Annex 15`), TAWS DB | 28-day AIRAC cycle + NOTAMs | Hours (NOTAM); $28\text{ d}$ (DB) | Cranes, turbines, wires |
+| **Drones / UAS** | DSM/DTM, LAANC/U-space | Corridor LiDAR, onboard sensors | Real-time (onboard); months (tiles) | Canopy growth, guyed masts, lines |
+| **HD Maps & Robots** | Vector HD map, `GridMap` | Fleet change detection, live fusion | $10\text{–}40\text{ ms}$ (local); hours–days (cloud) | Work-zone barriers, repaving |
+
+: Currency mechanisms, update latencies, and unmapped hazards across navigation domains. {#tbl-ch53-currency}
+
+## Mathematical Foundations
+
+**Probabilistic UKC and Grounding Risk.** With charted depth $D_c$ ($+d \downarrow$), tide $T$ ($+z \uparrow$), static draft $d_s$, squat $s(v)$, heel $h_{\text{heel}}$, wave allowance $w$, and independent $1\sigma$ terms $\sigma_D = \text{TVU}_{95\%}/1.9600$, datum separation $\sigma_{\text{SEP}}$, $\sigma_T, \sigma_s, \sigma_d$ [@pianc2014harbour]:
+
+$$
+c_{\text{nom}} = (D_c + T) - (d_s + s(v) + h_{\text{heel}} + w), \qquad \sigma_{\text{total}} = \sqrt{\sigma_D^2 + \sigma_{\text{SEP}}^2 + \sigma_T^2 + \sigma_s^2 + \sigma_d^2},
+$$
+$$
+\text{UKC}_{\text{net}} = c_{\text{nom}} - 1.9600\,\sigma_{\text{total}}, \qquad P(\text{touch}) = \Phi\!\left(-\frac{c_{\text{nom}}}{\sigma_{\text{total}}}\right),
+$$ {#eq-ch53-ukc}
+
+replacing $c_{\text{nom}}$ by $c_{\text{nom}} - \Delta d_{\text{shoal}}$ if unmodeled shoaling $\Delta d_{\text{shoal}} > 0$ occurred.
+
+**Shoal-Biased Sounding Selection and S-44 Compliance.** From dense positive-down soundings $S = \{(\mathbf{p}_i, d_i)\}$ and radius $r$, retained soundings $T \subseteq S$ [@zoraster1992automated] and S-44 Ed. 6.2.0 TVU [@iho2024s44] obey:
+
+$$
+\forall\, s \in S \setminus T,\;\exists\, t \in T : \|\mathbf{p}_s - \mathbf{p}_t\|_2 \le r \;\wedge\; d_t \le d_s, \qquad \text{TVU}_{\max}(d) = \sqrt{a_{\text{IHO}}^2 + (b_{\text{IHO}}\,d)^2}.
+$$ {#eq-ch53-shoal}
+
+**eTOD Geoid Conversion and Part 77 Penetration.** With GNSS ellipsoidal height $h_{\text{GNSS}}$, EGM96 undulation $N_{\text{EGM96}}$, Part 77 surface $H_{\text{surf}}(x, y)$, and obstacle $\sigma_z = \text{LE90}/1.6449$:
+
+$$
+H_{\text{ac}} = h_{\text{GNSS}} - N_{\text{EGM96}}, \qquad \Delta H = H_{\text{ac}} - H_{\text{eTOD}}, \qquad P(\text{penetrate}) = \Phi\!\left(\frac{H_{\text{obs}} - H_{\text{surf}}(x, y)}{\sigma_z}\right).
+$$ {#eq-ch53-etod}
+
+**Bayesian TRN/BAN and Fisher Information.** For $M$ measurements $y_m$ (noise $\sigma_m$), DEM predictions $\hat{y}_{k,m}$ (noise $\sigma_{\text{DEM}}$, bias $b_{\text{bias}}$), Fisher Information $\mathbf{J}_{\text{TRN}}$, and independent sample count $N_{\text{ind}}$ [@bergman1999recursive; @nygren2005terrain]:
+
+$$
+w_k^{(t)} \propto w_k^{(t-1)} \exp\!\left(-\frac{1}{2}\sum_{m=1}^M \frac{\big(y_m - \hat{y}_{k,m} - b_{\text{bias}}\big)^2}{\sigma_m^2 + \sigma_{\text{DEM}}^2}\right), \qquad \mathbf{J}_{\text{TRN}} = \frac{1}{\sigma_m^2 + \sigma_{\text{DEM}}^2}\sum_{m=1}^M \nabla z_m \nabla z_m^\top, \qquad \sigma_{xy} \gtrsim \frac{\sqrt{\sigma_m^2 + \sigma_{\text{DEM}}^2}}{\|\nabla z\|_2 \sqrt{N_{\text{ind}}}}.
+$$ {#eq-ch53-trn}
+
+**Robot Traversability and Latency-Coupled Error.** From local slope $\alpha_{ij}$, step height $\Delta z_{\text{step},ij}$, roughness $r_{ij}$, speed $v$, and mapping latency $\tau_{\text{lat}}$ [@fankhauser2016universal]:
+
+$$
+T_{ij} = 1 - \operatorname{clip}\!\left(w_\alpha \frac{\alpha_{ij}}{\alpha_{\text{crit}}} + w_s \frac{\Delta z_{\text{step},ij}}{\Delta z_{\text{crit}}} + w_r \frac{r_{ij}}{r_{\text{crit}}},\; 0,\; 1\right), \qquad \sigma_{z,\text{eff}}(\tau_{\text{lat}}) = \sqrt{\sigma_{\text{sensor}}^2 + \sigma_{\text{pose}}^2 + (v\,\tau_{\text{lat}}\tan\alpha)^2}.
+$$ {#eq-ch53-latency}
+
+```{python}
+#| label: fig-ch53-ukc-etod
+#| fig-cap: "Safety-critical vertical margins: (a) grounding probability P(touch) across S-44 Ed. 6.2.0 Special Order, 0.60 m unmodeled shoaling, CATZOC A1, and CATZOC B at charted depth 15.5 m; (b) CFIT hazard when comparing WGS 84 GNSS height (1,430 m) directly against EGM96 eTOD terrain (1,400 m) across a +45 m geoid undulation."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.stats import norm
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.3), constrained_layout=True)
+
+c_nom = np.linspace(0.1, 2.5, 300)
+sig_other = np.sqrt((0.15 / 1.96)**2 + (0.15 / 1.96)**2 + (0.30 / 1.96)**2 + (0.10 / 1.96)**2)
+sig_spec = np.hypot(0.276 / 1.96, sig_other)
+sig_a1 = np.hypot(0.655 / 1.96, sig_other)
+sig_b = np.hypot(1.310 / 1.96, sig_other)
+
+ax1.semilogy(c_nom, norm.cdf(-c_nom / sig_spec), color="#1b9e77", lw=2.2, label="S-44 Special Order (0.28 m TVU)")
+ax1.semilogy(c_nom, norm.cdf(-(c_nom - 0.60) / sig_spec), color="#d95f02", lw=2.0, ls="--", label="Special Order + 0.60 m shoaling")
+ax1.semilogy(c_nom, norm.cdf(-c_nom / sig_a1), color="#7570b3", lw=1.8, ls="-.", label="CATZOC A1 (0.66 m allow.)")
+ax1.semilogy(c_nom, norm.cdf(-c_nom / sig_b), color="#e7298a", lw=2.0, ls=":", label="CATZOC B (1.31 m allow.)")
+ax1.axvline(1.30, color="0.3", ls="--", lw=1.1)
+ax1.axhline(1e-4, color="#b2182b", ls=":", lw=1.2)
+ax1.text(1.34, 2.5e-7, "Worked case\n$c_{\\mathrm{nom}}=1.30$ m", fontsize=8.0, color="0.2")
+ax1.text(0.14, 1.6e-4, "Target $P=10^{-4}$", fontsize=8.0, color="#b2182b")
+ax1.set(xlabel="Nominal UKC $c_{\\mathrm{nom}}$ (m)", ylabel="Grounding Probability $P(\\mathrm{touch})$",
+        title="(a) Probabilistic UKC Risk ($D_c = 15.5$ m)", xlim=(0.1, 2.5), ylim=(1e-9, 0.6))
+ax1.grid(True, which="both", alpha=0.25)
+ax1.legend(loc="lower left", fontsize=7.6, frameon=True)
+
+x_km = np.linspace(0.0, 20.0, 300)
+H_ridge = 900.0 + 500.0 * np.exp(-((x_km - 12.0) / 2.8)**2)
+N_geoid = 45.0
+h_ridge = H_ridge + N_geoid
+h_ac = np.full_like(x_km, 1430.0)
+H_ac = h_ac - N_geoid
+
+ax2.fill_between(x_km, 850.0, H_ridge, color="#8c6d46", alpha=0.35, label="eTOD Terrain $H$ (EGM96)")
+ax2.plot(x_km, h_ridge, color="#555555", ls="--", lw=1.6, label="Ellipsoidal $h = H + N$ ($N=+45$ m)")
+ax2.plot(x_km, h_ac, color="#1b9e77", lw=2.1, label="GNSS Altitude $h_{\\mathrm{GNSS}}=1{,}430$ m")
+ax2.plot(x_km, H_ac, color="#d62728", lw=2.1, ls="-.", label="True $H_{\\mathrm{ac}}=h-N$ ($1{,}385$ m)")
+ax2.fill_between(x_km, H_ac, H_ridge, where=(H_ac < H_ridge), color="#d62728", alpha=0.35, label="CFIT Impact ($-15$ m)")
+ax2.set(xlabel="Approach Distance (km)", ylabel="Vertical Coordinate ($+z\\uparrow$, m)",
+        title="(b) TAWS / eTOD Geoid Datum Mismatch ($N=+45$ m)", xlim=(0.0, 20.0), ylim=(850.0, 1520.0))
+ax2.grid(True, alpha=0.25)
+ax2.legend(loc="upper left", fontsize=7.4, frameon=True)
+plt.show()
+```
+
+```{python}
+#| label: fig-ch53-trn-latency
+#| fig-cap: "DEMs inside control loops (seed 42): (a) TRN/BAN Cramer-Rao horizontal error vs. terrain slope with Monte Carlo particle spreads, showing the flat-terrain trap below 1% slope; (b) footstep elevation error vs. perception-to-map latency on a 20 deg slope."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.3), constrained_layout=True)
+
+slopes = np.logspace(np.log10(0.002), np.log10(0.50), 250)
+N_ind = 16.0
+sig_auv = np.hypot(0.25, 0.15) / (slopes * np.sqrt(N_ind))
+sig_orb = np.hypot(5.0, 2.0) / (slopes * np.sqrt(N_ind))
+sample_slopes = np.array([0.006, 0.015, 0.04, 0.10, 0.25])
+mc_std = [np.std(rng.normal(0.0, np.hypot(0.25, 0.15) / (s * np.sqrt(N_ind)), size=500)) for s in sample_slopes]
+
+ax1.loglog(slopes, sig_orb, color="#d95f02", lw=2.0, ls="--", label="30 m / Orbital TRN ($\\sigma_z=5$ m, $N=16$)")
+ax1.loglog(slopes, sig_auv, color="#1b9e77", lw=2.2, label="AUV 2 m BAN ($\\sigma_z=0.29$ m, $N=16$)")
+ax1.scatter(sample_slopes, mc_std, color="#2b4c6f", s=34, zorder=5, label="Particle Spread ($1\\sigma$)")
+ax1.axvspan(0.002, 0.01, color="0.85", alpha=0.55, label="Flat-Terrain Trap ($\\mathbf{J}_{\\mathrm{TRN}}\\to 0$)")
+ax1.set(xlabel="Terrain Slope $\\|\\nabla z\\|_2$ (m/m)", ylabel="Horizontal Uncertainty $\\sigma_{xy}$ (m, $1\\sigma$)",
+        title="(a) TRN / BAN Cramer-Rao Bound vs. Slope", xlim=(0.002, 0.50), ylim=(0.08, 1.0e3))
+ax1.grid(True, which="both", alpha=0.25)
+ax1.legend(loc="upper right", fontsize=7.5, frameon=True)
+
+tau_ms = np.linspace(0.0, 300.0, 200)
+tau_s = tau_ms / 1000.0
+alpha = np.radians(20.0)
+sig_base = np.hypot(0.015, 0.020)
+ez_leg = np.sqrt(sig_base**2 + (1.5 * tau_s * np.tan(alpha))**2) * 100.0
+ez_ugv = np.sqrt(sig_base**2 + (5.0 * tau_s * np.tan(alpha))**2) * 100.0
+
+ax2.plot(tau_ms, ez_leg, color="#1b9e77", lw=2.2, label="Legged robot ($v=1.5$ m/s, $\\alpha=20^\\circ$)")
+ax2.plot(tau_ms, ez_ugv, color="#d95f02", lw=2.2, ls="--", label="Off-road UGV ($v=5.0$ m/s, $\\alpha=20^\\circ$)")
+ax2.axhline(5.0, color="#2b4c6f", ls=":", lw=1.4, label="5 cm foothold clearance limit")
+ax2.axvspan(0.0, 40.0, color="#1b9e77", alpha=0.12, label="Target latency ($\\leq 40$ ms)")
+ax2.set(xlabel="Perception-to-Map Latency $\\tau_{\\mathrm{lat}}$ (ms)", ylabel="Footstep Vertical Error (cm, $1\\sigma$)",
+        title="(b) Robot Elevation-Map Error vs. Latency", xlim=(0.0, 300.0), ylim=(0.0, 58.0))
+ax2.grid(True, alpha=0.25)
+ax2.legend(loc="upper left", fontsize=7.5, frameon=True)
+plt.show()
+```
+
+## Validation, Error Budgets, and Uncertainty
+
+Validating navigation DEMs asks not "what is the mean RMSE," but "what is the probability of under-reporting a hazard or misleading a controller?" (@sec-ch46):
+
+- **Marine:** Audit S-44 Ed. 6.2.0 TVU/THU crosslines (@sec-ch19), verify **feature-detection** coverage everywhere, run **S-158:102** [@iho2025s158] plus shoal-bias checks ensuring zero nodes exceed shoalest source soundings, quantify datum $\text{SEP}$ uncertainty ($0.10\text{–}0.30\text{ m}$ at $95\%$), and audit survey age against shoaling rates.
+- **Aviation:** Validate Area 1–4 $90\%$ vertical accuracy against checkpoints, verify obstacle **completeness** against newer imagery/DSMs, check EGM96-versus-ellipsoid ties at runway thresholds, and verify end-to-end **DO-200B** CRC integrity.
+- **UAS, HD maps, TRN, and robots:** Document the UAS AGL reference surface; validate HD-map grade/bank against GNSS/INS drive-throughs; calibrate `GridMap` $1\sigma$ empirical coverage and measure $\tau_{\text{lat}}$; and validate TRN DEM registration, bias, and terrain-informativeness maps.
+
+The verification check below compares an **IHO S-102 Ed. 3.0.0** grid (`BathymetryCoverage`, $+d \downarrow$ with fill `1000000.0`) against cleaned MLLW source soundings to detect mean-gridding leakage:
+
+```python
+import h5py, laspy, numpy as np
+from scipy.stats import binned_statistic_2d
+
+src = laspy.read("soundings_mllw.laz")
+x, y, d = src.x, src.y, -src.z  # positive-down depth (+d down)
+with h5py.File("channel_s102.h5", "r") as f:
+    cov = f["BathymetryCoverage/BathymetryCoverage.01"]
+    vals = cov["Group_001/values"]
+    depth = vals["depth"][:].astype(float)
+    unc = vals["uncertainty"][:].astype(float)
+    x0, y0 = float(cov.attrs["gridOriginLongitude"]), float(cov.attrs["gridOriginLatitude"])
+    dx, dy = float(cov.attrs["gridSpacingLongitudinal"]), float(cov.attrs["gridSpacingLatitudinal"])
+
+valid = np.isfinite(depth) & (depth < 1e5)
+depth = np.where(valid, depth, np.nan)
+ny, nx = depth.shape
+shoalest, *_ = binned_statistic_2d(
+    x, y, d, statistic="min", bins=[nx, ny],
+    range=[[x0 - 0.5 * dx, x0 + (nx - 0.5) * dx], [y0 - 0.5 * dy, y0 + (ny - 0.5) * dy]],
+)
+print("Shoal-bias violations:", int(np.nansum((depth - shoalest.T) > 0.0)),
+      "Median uncertainty (m):", round(float(np.nanmedian(np.where(unc < 1e5, unc, np.nan))), 3))
+```
+
+::: {.callout-important title="Uncertainty Budget: Harbor UKC vs. Legged Robot Latency"}
+Closed-loop error budgets across @eq-ch53-ukc and @eq-ch53-latency follow:
+
+| Domain & Term | $1\sigma$ | $95\%$ Bound | Mechanism & Controlling Mitigation |
+| :--- | :---: | :---: | :--- |
+| **UKC: S-44 Special Order ($15.5\text{ m}$)** | $0.141\text{ m}$ | $0.276\text{ m}$ | Survey TVU (vs. $1.310\text{ m}$ for CATZOC B) |
+| **UKC: Datum + S-104 + Squat + Draft** | $0.194\text{ m}$ | $0.381\text{ m}$ | VDatum SEP, S-104 tide, hull squat; total $U_{95\%} = 0.470\text{ m}$ |
+| **UKC: Shoaling since survey** | $0 \to \infty$ | $0 \to \infty$ | Sedimentation rate $\times$ age; enforce condition surveys |
+| **Robot: Sensor + VIO pose** | $0.025\text{ m}$ | $0.049\text{ m}$ | $\sqrt{0.015^2 + 0.020^2}$ on $0.04\text{ m}$ grid |
+| **Robot: $\tau_{\text{lat}} = 20\text{ ms}$ ($1.5\text{ m/s}, 20^\circ$)** | $0.011\text{ m}$ | $0.021\text{ m}$ | Total $\sigma_{z,\text{eff}} = 0.027\text{ m}$ ($2.7\text{ cm}$) |
+| **Robot: $\tau_{\text{lat}} = 200\text{ ms}$ ($1.5\text{ m/s}, 20^\circ$)** | $0.109\text{ m}$ | $0.214\text{ m}$ | Total $\sigma_{z,\text{eff}} = 0.112\text{ m}$ ($36.5\text{ cm}$ for $5\text{ m/s}$ UGV) |
+
+At $200\text{ ms}$ latency, a $1.5\text{ m}\cdot\text{s}^{-1}$ quadruped incurs $11.2\text{ cm}$ ($1\sigma$) vertical error on a $20^\circ$ slope—over $4\times$ its static budget—requiring $\tau_{\text{lat}} \le 40\text{ ms}$.
+:::
+
+## Historical Evolution
+
+Navigation DEMs grew from manual worst-case records into real-time probabilistic sensors (@sec-app-c; `⟨H⟩` from @schwehr2024gis):
+
+- **Marine:** Lead-line surveys fixed shoal-biased selection before echo sounders (1920s) and **multibeam sonar** (SeaBeam, 1977 `⟨H⟩`) enabled full-seafloor search. **IHO S-57** (1996) and IMO ECDIS mandates [@imo2006revised] (2012–2018) digitized bridge charts, while **S-100** (Ed. 5.2.0, 2024) and **S-102** Ed. 3.0.0 [@iho2024s102] deliver shoal-biased bathymetric grids and node uncertainty.
+- **Aviation and TRN:** Radar-altimeter **GPWS** (1970s) [@bateman1976aircraft] evolved into Honeywell **EGPWS** (1996) [@muller1998ground] and **ICAO Annex 15** eTOD mandates (2004; PANS-AIM 2018) [@icao2018annex; @icao2018procedures]. Cruise-missile **TERCOM** [@golden1980terrain] and Bayesian TRN [@bergman1999recursive] matured into AUV BAN [@nygren2005terrain; @meduna2010closed] and **Mars 2020 LVS** (2021) [@johnson2022mars].
+- **Robotics:** Occupancy grids gave way to probabilistic robotics [@thrun2005probabilisti], **OctoMap** (2013 [@hornung2013octomap]), **GridMap** traversability (2016 [@fankhauser2016universal]), and **UL 4600** HD-map safety cases.
+
+## Software Ecosystem
+
+Domain tools span charting, avionics, and robotics (full catalog in @sec-app-f):
+
+- **OpenCPN & GDAL/OGR (`S57`, `S102`):** Open-source ENC viewer and raster/vector converter [@warmerdam2008geospatial]. *Caveat:* OpenCPN lacks SOLAS type approval; GDAL S-57 is read-only.
+- **NOAA `s100py` & PDAL:** Python S-102/S-104/S-111 HDF5 library and point-cloud pipelines [@butler2021pdal]. *Caveat:* Shoal-bias rules must be explicitly scripted and verified.
+- **MB-System & CARIS / QPS:** Bathymetric adjustment (`mbnavadjust` [@caress1996improved]), CUBE [@calder2007cube], and BAG/S-102 export. *Caveat:* Default CUBE smoothing requires shoal overrides for sharp pinnacles.
+- **ROS / ROS 2 (`grid_map`, `elevation_mapping`, `OctoMap`, `KISS-ICP`, `FAST-LIO2`):** Real-time 2.5D/3D mapping and LiDAR odometry [@fankhauser2016universal; @hornung2013octomap; @vizzo2023kiss; @xu2022fast]. *Caveat:* Uncalibrated odometry covariances produce overconfident traversability cells.
+- **ArduPilot, PX4, & Mission Planner:** UAS terrain-following autopilots. *Caveat:* Default SRTM caches omit canopy, wires, and towers.
+- **Type-Approved ECDIS, Aviation DBs, & HD Maps:** IEC 61174 ECDIS, Jeppesen/Honeywell/Garmin DO-200B databases, and HERE/TomTom/Mobileye HD maps. *Caveat:* Proprietary buffers require auditing raw datum and epoch tags.
+
+## Standards and Guides
+
+Key standards governing navigation elevation surfaces (master registry in @sec-app-d):
+
+- **IHO S-44 Ed. 6.2.0 (Oct 2024):** Survey orders, TVU/THU, and cubic feature detection [@iho2024s44].
+- **IHO S-100 Ed. 5.2.0, S-101, S-102 Ed. 3.0.0, S-158:102 Ed. 1.0.0, S-4 Ed. 4.10.0, S-57, S-67:** Hydrographic framework, ENC, bathymetric grids, validation, charting, and CATZOC [@iho2024s100; @iho2024s102; @iho2025s158; @iho2026s4; @iho2000iho; @iho2020mariners].
+- **IMO MSC.232(82), NOAA HSSD (2025+), USACE EM 1110-2-1003, & PIANC WG 121:** ECDIS, condition surveys, and probabilistic UKC [@imo2006revised; @noaa2025hssd; @usace20131110; @pianc2014harbour].
+- **ICAO Annex 15, Annex 4, PANS-AIM Doc 10066, Doc 9881, RTCA DO-276C, & DO-200B:** eTOD Areas 1–4, data requirements, and process integrity [@icao2018annex; @icao2018procedures; @icao2010guidelines; @rtca2015276c; @rtca2015standards].
+- **FAA AC 150/5300-18B, 14 CFR Part 77, Part 107.51, 91.223, & EASA (EU) 2019/947:** Airport obstructions, TAWS, and UAS $400\text{ ft}$ ($120\text{ m}$) AGL [@ufaa2009general; @euasa2019commission].
+- **ISO 26262 & UL 4600:** Automotive functional safety and autonomous map safety cases.
+
+## Common Pitfalls
+
+- **Serving a mean-gridded DEM on a chart** $\to$ averaging hides shoal pinnacles $\to$ enforce shoal-biased selection and verify zero deeper-than-source nodes.
+- **Computing UKC without survey, datum, or tide uncertainty** $\to$ treats depth as exact $\to$ propagate S-44 Ed. 6.2.0 TVU (or CATZOC), VDatum $\text{SEP}$, S-104, and squat into $\text{UKC}_{\text{net}}$.
+- **Ignoring survey age in shoaling channels** $\to$ sedimentation exceeds instrument TVU within weeks $\to$ enforce condition-survey age limits in UKC policy.
+- **Comparing WGS 84 GNSS height against EGM96 eTOD/TAWS terrain** $\to$ injects up to $\pm 100\text{ m}$ geoid error $\to$ apply $H = h - N$ and verify at airfield benchmarks.
+- **Terrain-following drones on a bare-earth DTM or SRTM tile** $\to$ ignores canopy, sharp crests, and pressure drift $\to$ use a current DSM, rangefinder, and documented AGL definition.
+- **Omitting wires and guyed masts from BVLOS/HEMS databases** $\to$ thin catenaries drop out of $30\text{ m}$ DEMs $\to$ pair corridor LiDAR DSMs with wire databases and onboard sensors.
+- **Running TRN/BAN over flat terrain without Fisher gating** $\to$ $\mathbf{J}_{\text{TRN}} \to \mathbf{0}$ leaves drift unconstrained while bias shifts fixes $\to$ pre-compute terrain-informativeness maps and co-estimate bias.
+- **Deriving road grade from a general DSM/DTM** $\to$ bridges, tunnels, and canopy corrupt centerline slopes $\to$ use HD-map 3D lane $Z$-profiles with live change detection.
+- **Deploying uncalibrated robot map variances or $200\text{ ms}$ latency** $\to$ overconfident cells and lag cause foothold trips $\to$ calibrate $1\sigma$ coverage and cap $\tau_{\text{lat}} \le 40\text{ ms}$.
+- **Burying uncertainty inside offline metadata XML** $\to$ planners act on nominal values alone $\to$ deliver CATZOC, eTOD integrity, and cell variance directly to the decision interface.
+
+## Key Takeaways
+
+- Navigation elevation products invert DEM estimation: they bound **worst-case hazards** (shoalest depth $+d \downarrow$, highest obstacle $+z \uparrow$, or calibrated variance $\sigma_z^2$) rather than minimizing average error.
+- Marine safety links **LAT/MLLW datums**, shoal-biased **S-101 / S-102 Ed. 3.0.0** surfaces, **S-44 Ed. 6.2.0** feature detection, and **S-104** water levels into probabilistic UKC where **survey currency** often dominates.
+- Aviation **eTOD Areas 1–4** codify resolution, $90\%$ accuracy, and integrity ($10^{-3}\text{–}10^{-5}$; $10^{-8}$ critical applies to threshold/nav-aid points), **DO-200B** certifies the processing chain, and **EGM96-vs.-WGS 84** conversion prevents CFIT altitude mismatches.
+- Drone **400 ft ($120\text{ m}$) AGL** admits four incompatible surfaces (barometric QFE, DTM, DSM, structure radius); state the active surface and epoch in every flight plan.
+- **TRN, BAN, HD maps, and robot elevation maps** operate as active sensors governed by Fisher Information ($\nabla z$), bias, construction staleness, and latency ($\tau_{\text{lat}}$).
+- Unbroken **lineage**, rapid **currency** (Notices to Mariners, AIRAC/NOTAMs, fleet updates), and **delivered uncertainty** govern every safe go/no-go decision.

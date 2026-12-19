@@ -1,3 +1,371 @@
 # Hydrologic, Hydraulic, and Natural Hazard Constraints {#sec-ch52}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 11) -->
+*Part XI opens with the domain that punishes elevation errors fastest: gravity-driven water, sediment, rock, snow, and lava flows, building on the sensor physics of Parts IV–V and the hydro-conditioning and error-propagation tools of @sec-ch33 and @sec-ch39.*
+
+**In this chapter.** Gravity-driven hazards amplify subtle elevation defects along flow paths, embankments, and steep headwalls. You will match hydrologic, hydraulic, and terrain-proxy model families—1D, 2D shallow-water, coupled 1D–2D urban, lumped/distributed hydrology, and Height Above Nearest Drainage (HAND)—to the grid spacing and vertical accuracy each solver exploits. You will diagnose why Digital Surface Models (DSMs), unbreached culverts, smoothed levee crowns, missing sub-aqueous channel bathymetry, and mismatched tidal datums cause large errors on decimeter-accurate LiDAR grids. You will apply D8, D$\infty$, Priority-Flood, and least-cost breaching consistently; control resolution bias in Topographic Wetness Index (TWI), Stream Power Index (SPI), and cold-air pooling indices; consolidate DEM requirements across seven natural hazards (floods, tsunamis, landslides, debris flows, rockfall, avalanches, and lava flows); and propagate spatially correlated DEM error into probabilistic inundation maps.
+
+Vertical coordinates follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z$, $H$, $z_b$) is **positive upward ($\uparrow$)** in meters, whereas **bathymetric depth** ($d$) is **positive downward ($\downarrow$)**, with $z = -d$ on a shared vertical zero.
+
+## Hydrologic and Hydraulic Model Families
+
+Every water model embeds a terrain surface, yet what "terrain" means—and which errors corrupt outputs—differs across solver families (@fig-ch52-model-ontology, @tbl-ch52-model-families).
+
+```{mermaid}
+%%| label: fig-ch52-model-ontology
+%%| fig-cap: "Matching elevation surface ontologies and conditioning rules to hydrologic, hydraulic, and natural-hazard model families."
+flowchart TD
+    Cloud["Classified Point Cloud / Topobathy Survey"]
+    DTM["Bare-Earth DTM (+z up)"]
+    TopoBathy["Seamless Topobathy DTM (Land + Channel Bed)"]
+    Enforced["Hydro-Enforced DTM (Culverts Breached, Crests Kept)"]
+    Cond["Hydro-Conditioned Grid (Priority-Flood / Breached)"]
+    DSM["Surface / Snow DSM (+z up)"]
+
+    Cloud --> DTM
+    Cloud --> DSM
+    DTM --> TopoBathy
+    DTM --> Enforced
+    Enforced --> Cond
+
+    TopoBathy --> Hyd2D["2D Shallow-Water & Tsunami Solvers (HEC-RAS 2D, SFINCS)"]
+    Enforced --> Urban["Coupled 1D-2D Urban & Levee Models (TUFLOW, InfoWorks)"]
+    Cond --> Hydro["Catchment Hydrology & Proxies (WRF-Hydro, HAND, TWI)"]
+    DTM --> GeoHaz["Slope & Runout Hazards (Landslide FS, Debris Flow, Rockfall)"]
+    DSM --> SnowLava["Snow-Surface Avalanche & Recent-Epoch Lava Routing"]
+```
+
+### Hydraulic Solvers (1D, 2D, Sub-Grid, and Coupled 1D–2D)
+
+Hydraulic models solve for water depth $h(x,y,t)$ and velocity $(u,v)$ over bed $z_b(x,y)$:
+
+- **One-dimensional (1D)** codes (HEC-RAS 1D, MIKE 11, Flood Modeller) represent channels via sequential perpendicular cross-sections; the DEM supplies overbank profiles.
+- **Two-dimensional (2D)** codes (HEC-RAS 2D, LISFLOOD-FP, TUFLOW, MIKE 21, Delft3D FM, SFINCS, ANUGA) solve the shallow-water equations (SWE) or diffusive-wave and local-inertial approximations [@bates2000simple; @bates2010simple; @bates2022flood] directly on grid cells or mesh faces. **Sub-grid** formulations [@neal2012subgrid] embed fine LiDAR bed elevation and channel conveyance tables inside coarser compute cells ($5\text{–}30\text{ m}$).
+- **Coupled 1D–2D** models route channels or storm sewers in 1D while exchanging water across banks or street inlets onto a 2D surface mesh.
+
+@horritt2001effects and @horritt2002evaluation showed that beyond modest spacing, finer 2D grids improve predictions only when they capture new hydraulic controls—banks, embankments, levees, or ditches—whereas small vertical errors at those controls strongly alter extent. A lowland 2D model rewards a $1\text{–}5\text{ m}$ bare-earth Digital Terrain Model (DTM) at USGS Quality Level 2 (QL2) or better ($\text{RMSE}_V \le 10\text{ cm}$ [@usgs2025lbs]) with intact barriers and open culverts, even when computed on a $5\text{–}30\text{ m}$ sub-grid mesh, and fails on a $0.5\text{ m}$ grid that leaves a bridge deck across the channel.
+
+### Distributed Hydrology and Terrain-Only Proxies
+
+Lumped and semi-distributed hydrologic models (HEC-HMS, SWAT) use $10\text{–}30\text{ m}$ DEMs to delineate subbasins and flow lengths; distributed models (WRF-Hydro, MIKE SHE, GSSHA) route overland flow on $30\text{–}250\text{ m}$ grids. Both tolerate decimeter datum shifts yet fail on **topological errors**: a false $0.5\text{ m}$ ridge across a flat divide or an unbreached culvert redirects entire catchments.
+
+Terrain proxies omit hydrodynamic physics. **Height Above Nearest Drainage (HAND)** [@nobre2011height] assigns each cell its elevation above the stream cell it drains to, enabling rapid continental flood mapping with synthetic rating curves (e.g., US National Water Model). However, HAND ignores backwater, levee protection, and bridge constrictions, overpredicting behind levees and underpredicting upstream of bottlenecks.
+
+| Model Family | Representative Codes | DEM Role | Sweet-Spot Spacing | Target Accuracy | Fatal DEM Artefact |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **1D hydraulics** | HEC-RAS 1D, MIKE 11, Flood Modeller | Overbank cross-sections | $1\text{–}5\text{ m}$ | $\le 0.15\text{ m}$ at banks | Section cut across bridge deck |
+| **2D hydraulics** | HEC-RAS 2D, LISFLOOD-FP, SFINCS, Delft3D FM | Cell bed + sub-grid tables | $1\text{–}5\text{ m}$ source; $5\text{–}30\text{ m}$ mesh | $\le 0.10\text{–}0.15\text{ m}$ $\text{RMSE}_V$ | Missing culvert; smoothed levee gap |
+| **Coupled 1D–2D urban** | InfoWorks ICM, MIKE+, TUFLOW, SWMM-2D | Street curbs, gutters, inlets | $0.25\text{–}2\text{ m}$ | $\le 0.02\text{–}0.05\text{ m}$ at curbs | Curb smoothed out; invert datum shift |
+| **Lumped / semi-dist. hydrology** | HEC-HMS, SWAT | Subbasins, flow lengths | $10\text{–}30\text{ m}$ | Topological continuity | Basin leak across false divide |
+| **Distributed hydrology** | WRF-Hydro, MIKE SHE, GSSHA | Overland cell routing | $30\text{–}250\text{ m}$ | Topological continuity | Flat-area routing noise or sinks |
+| **Terrain proxies** | HAND, GeoFlood | Height above stream | $1\text{–}30\text{ m}$ | Relative to channel | Hydro-flattened river at bank level |
+
+: Matching model families to DEM resolution, accuracy, and critical artefacts [@horritt2002evaluation; @nobre2011height; @bates2022flood]. {#tbl-ch52-model-families}
+
+## Surface Ontology, Thin Features, and Culvert Breaching
+
+### Bare-Earth DTMs Versus Global Surface Models
+
+Running flow equations on a **Digital Surface Model (DSM)** (@sec-ch04; @sec-ch32) turns riparian forests into $20\text{ m}$ walls and houses into dams. Global products—SRTM, ASTER GDEM, AW3D30, and Copernicus GLO-30—are DSMs carrying $3\text{–}15\text{ m}$ canopy and urban biases (@sec-ch48), limiting early global flood engines [@sampson2015high; @hawker2018perspectives; @schumann2018need; @minderhoud2019mekong]. Machine-learned terrain products—MERIT Hydro [@yamazaki2019merit], FABDEM [@hawker2022global], DeltaDTM [@pronk2024deltadtm], and FathomDEM [@uhe2025fathomdem]—strip vegetation and building offsets globally, though meter-scale correlated residuals persist under dense cover.
+
+Starting from a bare-earth LiDAR DTM, buildings are reintroduced deliberately via: (1) **block-out** (raising or excluding footprints, accurate for masonry but wrong for stilted structures); (2) **porosity** (scaling cell storage and face conveyance on $10\text{–}30\text{ m}$ meshes); or (3) **high roughness** (elevated Manning's $n \approx 0.1\text{–}1.0\,\text{s}\cdot\text{m}^{-1/3}$ inside footprints).
+
+### Thin Hydraulic Barriers and Invisible Crossings
+
+Hydraulic controls are often narrower than grid cells. A $3\text{–}4\text{ m}$ levee crest crisp at $1\text{ m}$ becomes a jagged ridge at $5\text{ m}$ and averages down by $0.3\text{–}0.5\text{ m}$ at $10\text{ m}$, causing premature overtopping; $0.3\text{ m}$ floodwalls vanish in nearly all airborne grids. Conversely, **bridge decks** left in ground classes and **culverts** beneath road embankments appear continuous from above, creating $5\text{–}15\text{ m}$ "digital dams" that pond water upstream [@poppenga2016hydrologic]. Rather than uniform fine gridding, enforce levee and road crowns with **3D crest breaklines** checked against ground surveys (e.g., the US National Levee Database), and open drainage crossings via masked **hydro-enforcement** cuts or explicit 1D culvert links inside 2D meshes.
+
+::: {.callout-warning title="Definitions That Bite: Hydro-Flattening, Hydro-Enforcement, and Hydro-Conditioning"}
+Under **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs] (@sec-ch33), three routinely conflated terms serve incompatible purposes:
+
+- **Hydro-flattening** holds lakes ($\ge 2\text{ acres}$) flat and double-line rivers ($\ge 30\text{ m}$ wide) flat across-channel and monotonic downstream for cartography while leaving road embankments intact.
+- **Hydro-enforcement** cuts masked drainage openings at verified culverts and bridge constrictions [@poppenga2016hydrologic].
+- **Hydro-conditioning** alters an entire working grid (filling, breaching, resolving flats) so flow algorithms reach outlets, whether or not filled sinks represent real wetlands or sinkholes.
+
+Never archive conditioned routing grids as bare earth, and never route directly over an un-enforced hydro-flattened DTM.
+:::
+
+### Depression Removal and Flow-Routing Sensitivity
+
+Because DTMs mix real closed basins (karst, prairie potholes, detention ponds, quarries) with spurious sinks (noise, bridge shadows, culverts), conditioning choices alter drainage topology:
+
+- **Priority-Flood filling** [@barnes2014priority] sweeps inward from domain edges via a min-priority queue in $O(n \log n)$ time, raising every sink to spill height—robust, yet erasing real detention storage and inflating upstream valleys to road-embankment height.
+- **Least-cost breaching and hybrid breach-then-fill** [@lindsay2015modelling; @lindsay2016efficient] carve minimal trenches across obstructions up to distance/cost thresholds before filling residual broad pits, modifying orders of magnitude fewer cells on LiDAR DTMs.
+- **Stream burning** lowers mapped stream lines into terrain; useful on coarse ($30\text{–}90\text{ m}$) DEMs, burning $1{:}24{,}000$ streams ($\pm 12\text{ m}$ at $90\%$ NMAS horizontal accuracy) onto a $1\text{ m}$ LiDAR DTM carves false hillside channels [@lindsay2016practice].
+
+After conditioning, **D8** [@ocallaghan1984extraction] sends all flow to the single steepest neighbor (clean stream networks, $45^\circ$ hillslope streaking), **$\text{D}\infty$** [@tarboton1997method] splits flow across two bracketing neighbors on eight triangular facets, and **multiple flow direction (MFD)** weights all downslope neighbors. Channel initiation depends on the flow-accumulation threshold $A_c$, which shifts with grid spacing as fine LiDAR grids resolve furrows and road crowns absent at $30\text{ m}$; calibrate $A_c$ against mapped channel heads and report it alongside the network.
+
+```python
+import whitebox
+
+wbt = whitebox.WhiteboxTools()
+wbt.set_working_dir("/data/floodplain")
+
+# Hybrid least-cost breach-then-fill (Lindsay 2016); always report thresholds
+wbt.breach_depressions_least_cost(
+    "dtm_1m.tif", "dtm_breached.tif", dist=50.0, max_cost=2.0, fill=True
+)
+wbt.fill_depressions("dtm_1m.tif", "dtm_filled.tif")
+wbt.subtract("dtm_breached.tif", "dtm_1m.tif", "delta_breach.tif")
+wbt.subtract("dtm_filled.tif", "dtm_1m.tif", "delta_fill.tif")
+
+# D8 channel network (0.5 km^2 threshold) and D-infinity SCA for terrain indices
+wbt.d8_pointer("dtm_breached.tif", "d8_ptr.tif")
+wbt.d8_flow_accumulation("dtm_breached.tif", "facc_area.tif", out_type="catchment area")
+wbt.extract_streams("facc_area.tif", "streams.tif", threshold=500000.0)
+wbt.d_inf_flow_accumulation(
+    "dtm_breached.tif", "sca_dinf.tif", out_type="specific contributing area"
+)
+```
+
+## Sub-Aqueous Channel Conveyance and Coastal Boundary Datums
+
+Near-infrared ($1064\text{ nm}$ / $1550\text{ nm}$) topographic LiDAR stops at the water skin (@sec-ch17; @sec-ch33), leaving hydro-flattened rivers as flat ribbons at acquisition-day stage. Missing a $40\text{ m} \times 3\text{ m}$ channel removes $120\text{ m}^2$ of section ($\approx 180\text{ m}^3\cdot\text{s}^{-1}$ at $1.5\text{ m}\cdot\text{s}^{-1}$), spilling frequent flows onto floodplains prematurely. Four remedies restore conveyance: (1) splice **measured bathymetry** from sonar (@sec-ch19), ADCP transects, RTK wading surveys, or $532\text{ nm}$ bathymetric LiDAR (@sec-ch18); (2) carve **synthetic channels** from hydraulic geometry ($w \propto Q^b$, $d \propto Q^f$) or bankfull conveyance—explicitly labeled synthetic; (3) retain **1D surveyed cross-sections** coupled to a 2D floodplain; or (4) use **sub-grid channel** attributes [@neal2012subgrid]. For reservoirs, repeat bathymetric surveys update elevation–area–capacity curves against sedimentation ($\sim 0.5\text{–}1\%\text{ yr}^{-1}$ capacity loss globally; @sec-ch55).
+
+At coastal boundaries, forcing tidal levels (MLLW, MHHW, LAT) directly onto an orthometric DTM (NAVD 88, ODN, NAP—transitioning in the US to **NAPGD2022**, final public beta released September 15, 2026, legacy NSRS deadline January 13, 2027) injects $0.5\text{–}1.5\text{ m}$ datum bias (@sec-ch09). Transforming via NOAA VDatum [@parker2003national] removes mean bias while leaving $5\text{–}20\text{ cm}$ estuarine conversion uncertainty in the budget.
+
+## Terrain Indices and Topoclimatic Derivatives
+
+Derived terrain indices inherit grid spacing, routing, and vertical noise [@wilson2000terrain; @wechsler2007uncertaintie]:
+
+- **TWI and SPI:** In $\mathrm{TWI} = \ln(a/\tan\beta)$ [@beven1979physically] and $\mathrm{SPI} = a\tan\beta$, coarsening $\Delta x$ increases specific catchment area $a$ (merging divides) while reducing $\tan\beta$, shifting TWI upward and invalidating thresholds calibrated at another spacing [@zhang1994grid]. Hydro-flattened flats drive $\tan\beta \to 0$, requiring a slope floor ($\tan\beta_{\min} \approx 10^{-4}\text{–}10^{-3}$). Because $5\text{–}10\text{ cm}$ noise on $1\text{ m}$ LiDAR inflates slopes on gentle terrain, compute slope-based indices (TWI, SPI, RUSLE $LS$) on a DTM smoothed to $5\text{–}10\text{ m}$ while extracting networks and barriers at full resolution.
+- **HAND:** Raising the channel-initiation threshold $A_c$ trims headwater tributaries and shifts $\mathrm{HAND}$ [@nobre2011height] upward valley-wide.
+- **Cold-air drainage and pooling:** Clear, calm nocturnal drainage fills topographic bowls, sinkholes, and valley constrictions with cold air, decoupling local minima by $5\text{–}10^\circ\text{C}$ (@sec-ch01). Modeling frost pockets or thermal refugia requires $1\text{–}5\text{ m}$ DTMs with **unfilled** closed depressions—blind Priority-Flood erases cold-air traps—paired with canopy DSMs for sky-view radiative cooling [@dozier1990rapid].
+- **Divide stability:** On steep mountains, catchments match within a few percent across $1\text{–}30\text{ m}$ DEMs; on flat plains, $1\text{ m}$ divide changes move boundaries kilometers. Always delineate critical pour points on two independent DEMs and inspect discrepancies.
+
+## Urban Pluvial Drainage and Multi-Valued Geometry
+
+Urban stormwater follows $10\text{–}15\text{ cm}$ street curbs, road crowns, building thresholds, and storm-drain inlets in coupled **1D sewer–2D surface** engines (InfoWorks ICM, MIKE+, TUFLOW, SWMM-2D). QL2 airborne LiDAR ($\text{RMSE}_V \le 10\text{ cm}$) cannot resolve $15\text{ cm}$ curbs cleanly; practitioners fuse mobile laser scanning (MLS) along streets with airborne LiDAR ($\Delta x \le 0.10\text{–}0.50\text{ m}$, $\sigma_z \le 2\text{–}5\text{ cm}$), enforce curb breaklines, or encode sub-grid curb storage inside $2\text{–}5\text{ m}$ cells. Multi-valued overpasses violate 2.5D grid topology (@sec-ch34; @sec-ch54): remove overpass decks so underpasses—where fatal ponding concentrates—remain open, and unify legacy pipe invert datums with the DTM.
+
+## Consolidated Natural Hazard DEM Constraints
+
+Different gravity-driven hazards demand distinct surface ontologies, resolutions, and acquisition epochs (@tbl-ch52-hazard-matrix):
+
+- **Riverine and coastal floods:** Hydro-enforced bare-earth DTMs plus bathymetry on unified orthometric/tidal datums. @kulp2019triple showed stripping vegetation/building bias from SRTM roughly tripled estimated global population below high-tide lines; @gesch2018best proved the minimum sea-level increment resolvable at $95\%$ confidence is $\approx 2\,\text{LE95}$.
+- **Tsunamis:** Seamless topobathymetric DEMs (e.g., NOAA CUDEM [@amante2023continuously]) linking shelf bathymetry to coastal dunes and seawalls without shoreline datum steps (@sec-ch33) [@titov2005global; @synolakis2008validation]. Horizontal fault slip on steep submarine slopes adds uplift $u_x\partial z_b/\partial x + u_y\partial z_b/\partial y$ [@tanioka1996tsunami], making offshore gradients and $1\text{–}5\text{ m}$ seawall breaklines critical.
+- **Landslides:** Infinite-slope Mohr–Coulomb stability [@montgomery1994physically] depends nonlinearly on headwall slope $\beta$ and wetness $a/\sin\beta$; grids $\ge 10\text{–}30\text{ m}$ flatten hollows and inflate $FS > 1$ falsely, whereas $0.5\text{–}2\text{ m}$ sub-canopy LiDAR DTMs reveal prehistoric failure scarps [@iverson2015landslide].
+- **Debris flows:** Depth-averaged Voellmy runout solvers (RAMMS, D-Claw) [@voellmy1955uber] require $0.5\text{–}5\text{ m}$ bare-earth DTMs resolving $0.5\text{ m}$ alluvial-fan avulsion channels, plus multi-temporal differencing (@sec-ch36) for entrainment budgets [@wheaton2010accounting].
+- **Rockfall:** Three-dimensional ballistic rebound depends on sub-meter ledges, talus blocks, and overhanging faces erased by 2.5D grids, demanding $\Delta x \le 0.25\text{–}0.5\text{ m}$ TLS/UAV point clouds or 3D surface meshes [@williams2018optimising].
+- **Snow and rock–ice avalanches:** Voellmy dynamics run over winter **snow-surface DSMs** (or bare DTMs plus snow depth [@deems2013lidar; @painter2016airborne]) because snowpack fills gullies and alters release slopes; massive rock–ice events (e.g., 2021 Chamoli [@shugar2021massive]) require rapid post-event stereo DEMs for valley-blockage volume.
+- **Volcanic lava flows and lahars:** Bingham/cooling-crust routing (MAGFLOW, DOWNFLOW) exhibits acute **epoch sensitivity**: dome inflation [@mogi1958relations], tephra cones, and prior lava lobes [@neal20192018] reshape divides within hours to days, requiring rapid satellite stereo or UAV updates ($1\text{–}10\text{ m}$) so simulated flows enter the right valleys.
+
+| Hazard Domain | Required Surface Ontology | Target Spacing ($\Delta x$) | Target $\text{RMSE}_V$ | Key Controlling Features | Primary Failure Mode |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Flooding** | Hydro-enforced DTM + bathy | $1\text{–}5\text{ m}$ ($5\text{–}30\text{ m}$ mesh) | $\le 0.05\text{–}0.15\text{ m}$ | Levees, culverts, $\tan\beta$, tidal tie | Digital dams; smoothed levees; datum bias |
+| **Tsunami runup** | Seamless topobathy DTM | $10\text{–}30\text{ m}$ shelf; $1\text{–}5\text{ m}$ land | $\le 0.10\text{–}0.25\text{ m}$ land | Slope $\nabla z_b$, seawalls, dunes | White-ribbon datum step; missing seawalls |
+| **Landslide** | Sub-canopy bare-earth DTM | $0.5\text{–}2\text{ m}$ | $\le 0.10\text{–}0.20\text{ m}$ | Headwall $\beta$, curvature, $a/\sin\beta$ | Coarse grid flattens hollows ($FS > 1$) |
+| **Debris flow** | Bare-earth DTM + DoD | $0.5\text{–}5\text{ m}$ | $\le 0.10\text{–}0.25\text{ m}$ | Fan avulsion channels, levees | Smoothed fan channels misroute flow |
+| **Rockfall** | 3D mesh / ultra-dense DTM | $\le 0.25\text{–}0.5\text{ m}$ | $\le 0.03\text{–}0.10\text{ m}$ | Overhangs, ledges, talus blocks | 2.5D grid erases overhangs and deflectors |
+| **Snow avalanche** | Winter snow DSM (or DTM + snow) | $1\text{–}5\text{ m}$ | $\le 0.10\text{–}0.30\text{ m}$ | Filled gullies, snow slope, shelter | Bare DTM misses snow-filled traps |
+| **Lava / lahar** | Current-epoch DSM/DTM | $1\text{–}10\text{ m}$ | $\le 0.25\text{–}1.0\text{ m}$ | Active vents, cooled lobes, craters | Outdated DEM routes lava to wrong basin |
+
+: Consolidated DEM constraints across seven natural hazard domains [@montgomery1994physically; @voellmy1955uber; @tanioka1996tsunami; @iverson2015landslide; @williams2018optimising; @shugar2021massive; @neal20192018]. {#tbl-ch52-hazard-matrix}
+
+## Mathematical Foundations
+
+### Two-Dimensional Shallow-Water Equations
+
+On bed $z_b(x,y)$ ($\text{m}$, $+z \uparrow$) with depth $h(x,y,t) \ge 0$, stage $\eta = z_b + h$, and velocity $(u,v)$, depth-averaged conservation of mass and $x$-momentum read:
+
+$$
+\frac{\partial h}{\partial t} + \frac{\partial (hu)}{\partial x} + \frac{\partial (hv)}{\partial y} = 0, \qquad
+\frac{\partial (hu)}{\partial t} + \frac{\partial}{\partial x}\!\left(hu^2 + \frac{1}{2}gh^2\right) + \frac{\partial (huv)}{\partial y} = -gh\frac{\partial z_b}{\partial x} - \frac{g n^2 u \sqrt{u^2 + v^2}}{h^{1/3}},
+$$ {#eq-ch52-swe}
+
+with $y$-momentum symmetric in $v$, gravity $g \approx 9.80665\,\text{m}\cdot\text{s}^{-2}$, and Manning's $n$ ($\text{s}\cdot\text{m}^{-1/3}$). Bed error $\delta z_b$ perturbs both the slope force $-gh\,\partial z_b/\partial x$ (amplifying gradient noise) and conveyance $h^{5/3}$. Dropping convective acceleration yields the diffusive-wave model; retaining $\partial(hu)/\partial t$ gives the local-inertial scheme [@bates2010simple].
+
+### Flood-Edge Slope Amplification and Weir Overtopping
+
+On a planar floodplain of transverse slope $\tan\beta > 0$, vertical error $\delta z_b$ shifts the flood margin horizontally by $\delta x$, while levee overtopping across crest $z_{\text{crest}}$ of length $L_{\text{crest}}$ follows the broad-crested weir equation ($C_w \approx 1.6\text{–}1.8\,\text{m}^{1/2}\cdot\text{s}^{-1}$):
+
+$$
+\delta x = -\frac{\delta z_b}{\tan\beta}, \qquad
+Q_{\text{weir}} = C_w L_{\text{crest}}\,\left(\eta - z_{\text{crest}}\right)^{3/2} \quad (\eta > z_{\text{crest}}).
+$$ {#eq-ch52-flood-shift}
+
+At $\tan\beta = 0.001$ ($1{:}1000$), $\delta z_b = -0.50\text{ m}$ pushes the boundary outward $+500\text{ m}$, whereas smoothing a levee crown below $\eta$ injects nonlinear discharge proportional to $(\eta - z_{\text{crest}})^{3/2}$.
+
+### Flow Routing and Terrain Indices
+
+For cell $(i,j)$ and neighbors $k = 1,\dots,8$ at center distance $d_k$ ($\Delta x$ cardinal, $\Delta x\sqrt{2}$ diagonal), **D8** assigns all flow to $\arg\max_k (z_{i,j} - z_k)/d_k$ [@ocallaghan1984extraction], whereas **$\text{D}\infty$** [@tarboton1997method] splits flow proportionally between the two bounding neighbors of the steepest triangular facet (@eq-ch33-dinf). With upslope contributing area $A_{\text{up}}$ per contour width $\ell$, specific catchment area $a = A_{\text{up}}/\ell$ ($\text{m}$), and slope floor $\tan\beta_{\min}$:
+
+$$
+\mathrm{TWI} = \ln\!\left(\frac{a}{\max(\tan\beta,\ \tan\beta_{\min})}\right), \qquad
+\mathrm{SPI} = a\,\tan\beta.
+$$ {#eq-ch52-indices}
+
+### Slope Stability, Voellmy Basal Drag, and Tsunami Uplift
+
+Infinite-slope Mohr–Coulomb equilibrium [@montgomery1994physically] and Voellmy granular-fluid basal stress [@voellmy1955uber] take the forms:
+
+$$
+FS(x,y) = \frac{c' + \left[\gamma_s z_s - m(x,y)\,\gamma_w z_s\right]\cos^2\beta\,\tan\phi'}{\gamma_s z_s \sin\beta\,\cos\beta}, \qquad
+\tau_f = \mu\,\rho g h\cos\beta + \frac{\rho g \|\mathbf{u}\|^2}{\xi},
+$$ {#eq-ch52-hazards}
+
+where $c'$ is effective cohesion ($\text{Pa}$), $\phi'$ is friction angle, $z_s$ is soil depth ($\text{m}$), $\gamma_s, \gamma_w$ are soil/water unit weights ($\text{N}\cdot\text{m}^{-3}$), $m = \min\left(\frac{q_{\text{rain}}\,a}{T_{\text{soil}}\sin\beta}, 1\right)$ is relative saturation, $\mu$ is dry friction, and $\xi$ ($\text{m}\cdot\text{s}^{-2}$) is Voellmy drag. For tsunamis over sloping seabed $z_b$, horizontal slip adds uplift $\Delta z_{\text{eff}} = \Delta z_{\text{co}} + u_x\,\partial z_b/\partial x + u_y\,\partial z_b/\partial y$ [@tanioka1996tsunami].
+
+### Correlated Inundation-Area Uncertainty
+
+Along a flood edge of length $L$ with local slope $\tan\beta$, DEM variance $\sigma_z^2$, and water-surface variance $\sigma_\eta^2$, local edge variance is $\sigma_x^2 = (\sigma_z^2 + \sigma_\eta^2)/\tan^2\beta$. With correlation range $r$ yielding $\sim L/r$ independent edge segments, area uncertainty scales with $\sqrt{r}$ rather than pixel size $\Delta x$:
+
+$$
+\sigma_{A,\text{corr}} \approx \sigma_x \sqrt{L\,r} = \sqrt{\frac{r}{\Delta x}}\,\sigma_{A,\text{white}}.
+$$ {#eq-ch52-corr-area}
+
+## Validation, Error Budgets, and Uncertainty
+
+Most hazard modeling failures originate in verifiable terrain defects before a solver runs. Execute six pre-model checks: (1) difference DTM against DSM to confirm canopy and bridge decks are absent; (2) verify vertical datum ties and tidal conversion $\sigma_{\text{datum}}$; (3) test independent check points stratified by land cover under **ASPRS Positional Accuracy Standards Ed. 2 (2023; v2 2024)** [@asprs2024pas], reporting $\text{RMSE}_V$ and $\text{RMSE}_H$ across NVA/VVA classes with checkpoint error in quadrature (noting $1.96\times\text{RMSE}_V$ NVA and 95th-percentile VVA as legacy Edition 1 metrics); (4) audit every culvert/bridge opening and surveyed levee crest; (5) inspect conditioning difference maps $\Delta z_{\text{cond}} = z_{\text{cond}} - z_{\text{raw}}$ for pits $> 0.3\text{ m}$; and (6) verify epoch against recent imagery.
+
+Post-model validation compares predicted outlines against post-event imagery and wrack lines via Critical Success Index $F = A_{\text{hit}} / (A_{\text{hit}} + A_{\text{miss}} + A_{\text{false}})$ and high-water mark (HWM) $\text{RMSE}$. Residuals clustered at roads point to missing enforcement; forest-margin residuals point to VVA bias; reach-wide offsets implicate discharge or roughness.
+
+### Propagating Spatially Correlated DEM Error
+
+A deterministic edge from a DEM with $\sigma_z > 0$ hides an undecided transition band. Propagating spatially correlated Gaussian fields matched to check-point semivariograms (@sec-ch39; @wechsler2007uncertaintie) produces inundation probability $P(x,y) = \frac{1}{N}\sum_{i=1}^N W_i(x,y)$. Independent white-noise perturbations instead build spurious pixel ridges that choke shallow 4-connected hydraulic paths, biasing mean flooded area low and collapsing area spread (@fig-ch52-flood-uncertainty).
+
+```{python}
+#| label: fig-ch52-flood-uncertainty
+#| fig-cap: "Probabilistic flood inundation on a 1:500 alluvial floodplain (seed 42, sigma_z = 0.15 m, N = 150 connected realizations): (a) spatially correlated DEM error (r approx 150 m) yields coherent lobe uncertainty (16.8 ha undecided band) and unbiased mean extent (42.3 ha vs. 42.6 ha deterministic); (b) independent per-cell white noise chokes shallow paths with spurious noise ridges, shrinking the uncertain band (11.4 ha) and biasing mean extent downward (40.3 ha); (c) connected flooded area distributions showing white noise collapsing area spread from 1.75 ha to 0.17 ha."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.ndimage import gaussian_filter, label
+
+rng = np.random.default_rng(42)
+dx = 5.0
+nx, ny = 240, 160
+x = np.arange(nx) * dx
+y = np.arange(ny) * dx
+X, Y = np.meshgrid(x, y)
+
+z_channel = -1.5 * np.exp(-((X - 30.0) / 35.0) ** 2)
+z_swale = 0.18 * np.sin(2.0 * np.pi * Y / 420.0) * np.exp(-((X - 550.0) / 350.0) ** 2)
+z_base = z_channel + 0.002 * np.maximum(X - 80.0, 0.0) + z_swale
+eta = 0.90
+
+def connected_wet(z_grid, stage):
+    labeled, _ = label(z_grid <= stage)
+    seeds = np.unique(labeled[:, 0])
+    return np.isin(labeled, seeds[seeds > 0])
+
+det_mask = connected_wet(z_base, eta)
+det_ha = det_mask.sum() * (dx * dx) / 1e4
+
+N, sigma_z, sigma_px = 150, 0.15, 10.0
+prob_corr = np.zeros_like(z_base)
+prob_white = np.zeros_like(z_base)
+areas_corr = np.empty(N)
+areas_white = np.empty(N)
+
+for i in range(N):
+    eps_c = gaussian_filter(rng.standard_normal((ny, nx)), sigma=sigma_px, mode="reflect")
+    eps_c *= sigma_z / np.std(eps_c)
+    mc = connected_wet(z_base + eps_c, eta)
+    prob_corr += mc
+    areas_corr[i] = mc.sum() * (dx * dx) / 1e4
+
+    eps_w = rng.normal(0.0, sigma_z, size=(ny, nx))
+    mw = connected_wet(z_base + eps_w, eta)
+    prob_white += mw
+    areas_white[i] = mw.sum() * (dx * dx) / 1e4
+
+prob_corr /= N
+prob_white /= N
+band_corr = np.sum((prob_corr > 0.05) & (prob_corr < 0.95)) * (dx * dx) / 1e4
+band_white = np.sum((prob_white > 0.05) & (prob_white < 0.95)) * (dx * dx) / 1e4
+
+fig, axes = plt.subplots(1, 3, figsize=(11.8, 3.9), constrained_layout=True)
+for ax, grid, ttl, band in [
+    (axes[0], prob_corr, "(a) Correlated Error ($r \\approx 150\\,\\mathrm{m}$)", band_corr),
+    (axes[1], prob_white, "(b) Independent Pixel Noise", band_white),
+]:
+    im = ax.imshow(grid, extent=[0, nx * dx, 0, ny * dx], origin="lower", cmap="Blues", vmin=0.0, vmax=1.0, aspect="auto")
+    ax.contour(X, Y, det_mask.astype(float), levels=[0.5], colors="#c0392b", linewidths=1.5)
+    ax.set_title(f"{ttl}\n0.05 < P < 0.95: {band:.1f} ha", fontsize=9.5)
+    ax.set_xlabel("Easting x (m)")
+axes[0].set_ylabel("Northing y (m)")
+axes[0].plot([], [], color="#c0392b", lw=1.5, label="Deterministic edge")
+axes[0].legend(fontsize=7.5, loc="upper right")
+
+cbar = fig.colorbar(im, ax=axes[:2], location="bottom", fraction=0.06, pad=0.14)
+cbar.set_label("Inundation Probability P(wet)")
+
+axes[2].hist(areas_corr, bins=15, alpha=0.65, color="#2471a3", label=f"Correlated ($\\sigma_A={areas_corr.std():.2f}$ ha)")
+axes[2].hist(areas_white, bins=10, alpha=0.75, color="#d35400", label=f"White noise ($\\sigma_A={areas_white.std():.2f}$ ha)")
+axes[2].axvline(det_ha, color="#c0392b", ls="--", lw=1.7, label=f"Deterministic ({det_ha:.1f} ha)")
+axes[2].set_ylim(0, 42)
+axes[2].set_title("(c) Connected Flooded Area", fontsize=9.5)
+axes[2].set_xlabel("Inundated Area (ha)")
+axes[2].set_ylabel("Realizations (N = 150)")
+axes[2].legend(fontsize=7.5, loc="upper left")
+axes[2].grid(True, alpha=0.25)
+plt.show()
+```
+
+::: {.callout-note title="Worked Example: Reach-Scale Correlated Flood Uncertainty"}
+A $12\text{ km}$ lowland 2D flood model uses a $2\text{ m}$ LiDAR DTM ($60\%$ pasture at $\text{RMSE}_V = 0.08\text{ m}$; $40\%$ woodland at legacy VVA $95\%$ of $0.25\text{ m}$, $\sigma_z \approx 0.13\text{ m}$). Check-point residuals follow an exponential semivariogram ($r = 150\text{ m}$, nugget $\sigma_{\text{nugget}} = 0.017\text{ m}$), and stage uncertainty is $\sigma_\eta = 0.20\text{ m}$. Across $N = 200$ realizations combining correlated DEM fields, nugget noise, and reach-wide stage shifts $\eta_i \sim \mathcal{N}(0, 0.20^2)$:
+
+- Deterministic extent is $9.4\text{ km}^2$; median extent ($P \ge 0.5$) is $9.6\text{ km}^2$.
+- The undecided zone ($0.05 < P < 0.95$) spans $2.1\text{ km}^2$ ($22\%$ of deterministic area) on a $1{:}800$ back-slope, matching $\sqrt{0.08^2 + 0.20^2}\times 800 \approx 172\text{ m}$ (@eq-ch52-flood-shift).
+- Independent per-cell noise collapses the undecided band to $0.6\text{ km}^2$ and ponds $3\%$ of cells spuriously (@eq-ch52-corr-area).
+:::
+
+::: {.callout-caution title="Case File: Levee Crest Averaging and Coastal Bias Amplification"}
+Resampling a $0.5\text{ m}$ LiDAR DTM onto a $10\text{ m}$ grid by simple cell averaging blends a $3.0\text{ m}$ levee crown ($z_{\text{crest}} = 25.00\text{ m}$, $3{:}1$ slopes) with $3.5\text{ m}$ of flank on each side, lowering the gridded crest by $\Delta z \approx -0.41\text{ m}$ to $24.59\text{ m}$. A flood peaking safely at $\eta = 24.85\text{ m}$ ($15\text{ cm}$ below the true crown) produces $0.26\text{ m}$ of false overtopping head and injects $Q_{\text{false}} = 1.7 \times 500 \times (0.26)^{3/2} \approx 113\,\text{m}^3\cdot\text{s}^{-1}$ over a $500\text{ m}$ reach (@eq-ch52-flood-shift). Along flat coasts ($\tan\beta = 0.001$), uncorrected SRTM DSM canopy/building offsets shifted high-tide inundation lines hundreds of meters inland, explaining why CoastalDEM roughly tripled global coastal population exposure [@kulp2019triple].
+:::
+
+::: {.callout-important title="Uncertainty Budget: Lowland 2D LiDAR Flood Model"}
+Representative $1\sigma$ error sources for a decimeter-class LiDAR flood model (measure project residuals directly):
+
+| Error Component | Typical $1\sigma$ or Bias | Enters Model As | Mitigation & Control |
+| :--- | :--- | :--- | :--- |
+| **DTM, open ground (NVA)** | $0.05\text{–}0.10\text{ m}$ $\text{RMSE}_V$ | Bed elevation ($r = 50\text{–}300\text{ m}$) | USGS QL2/QL1 LiDAR; check points |
+| **DTM, woods / marsh (VVA)** | $0.10\text{–}0.25\text{ m}$ $1\sigma$, $+$ bias | Land-cover correlated bed | Leaf-off flight; marsh biomass adjustment |
+| **Channel bathymetry (measured)** | $0.10\text{–}0.30\text{ m}$ | Conveyance ($h^{5/3}$) | Sonar / ADCP / $532\text{ nm}$ LiDAR datum tie |
+| **Channel bathymetry (synthetic)** | $0.50\text{–}1.50\text{ m}$ | Conveyance | Label synthetic; calibrate bankfull area |
+| **Levee crest (DTM vs. survey)** | $0.10\text{–}0.30\text{ m}$; gaps | Weir head $(\eta - z_{\text{crest}})^{3/2}$ | Crest breaklines; ground survey |
+| **Culvert / bridge enforcement** | Binary (open/closed) | Connectivity / backwater | Structure inventory; field verification |
+| **Tidal datum conversion (VDatum)** | $0.05\text{–}0.20\text{ m}$ | Boundary stage | VDatum / national SEP grid; carry $\sigma_{\text{datum}}$ |
+| **Manning's roughness $n$** | $\pm 30\text{–}50\%$ of $n$ ($1\sigma$ spread) | Friction slope $n^2/h^{4/3}$ | HWM calibration; LiDAR-derived $n$ |
+
+On a $1{:}1000$ plain, each $0.10\text{ m}$ of vertical uncertainty shifts the edge $100\text{ m}$; terrain error is rarely the largest calibrated term, yet it is the cheapest to verify and costliest to neglect.
+:::
+
+## Historical Evolution
+
+Early floodplain studies relied on 1D step-backwater codes (HEC-2 ⟨H⟩, then HEC-RAS) built from surveyed cross-sections, while early contour-derived 30 m grids exhibited terracing artefacts that routing tools filled blindly [@jenson1988extracting]. Raster 2D modeling matured around 2000 as LISFLOOD-FP [@bates2000simple] and resolution benchmarks [@horritt2001effects; @horritt2002evaluation] proved barrier controls outrank uniform cell size.
+
+The Shuttle Radar Topography Mission (SRTM; 2000 acquisition ⟨H⟩, 2003/2014–2015 releases) launched global flood modeling [@sampson2015high] while exposing DSM canopy bias across deltas [@hawker2018perspectives; @schumann2018need; @kulp2019triple]. National LiDAR programs—the Netherlands' AHN (begun 1996 ⟨H⟩), England's Environment Agency (1998 onward; National LiDAR Programme completed 2023), and USGS 3DEP (2013 ⟨H⟩)—shifted practice to decimeter bare-earth DTMs, moving the bottleneck to culvert enforcement [@poppenga2016hydrologic], sub-aqueous bathymetry, and fast Priority-Flood/breaching [@barnes2014priority; @lindsay2016efficient]. The 2020s brought ML-corrected global terrain models [@hawker2022global; @pronk2024deltadtm; @uhe2025fathomdem], GPU reduced-complexity ensembles, and probabilistic national flood maps (@sec-app-c).
+
+## Software Ecosystem
+
+- **Open-source solvers:** **LISFLOOD-FP** (sub-grid raster 2D [@neal2012subgrid]; caveat: needs external levee breaklines and bathymetry); **SFINCS** (reduced-complexity coastal/fluvial ensembles; caveat: drops convective terms in steep chutes); **ANUGA** (unstructured SWE; caveat: tiny sliver triangles shrink timesteps).
+- **Free & commercial hydraulics:** **HEC-RAS / HEC-HMS** (USACE regulatory standards; caveat: unedited bridge decks block 2D flow); **SWMM** (public-domain 1D urban pipe solver); **TUFLOW** (quadtree/sub-grid 2D; caveat: license overhead); **MIKE+ / MIKE 21 / MIKE SHE**, **Delft3D FM**, and **InfoWorks ICM** (caveat: municipal pipe invert datums require careful checks).
+- **Conditioning & datums:** **WhiteboxTools** [@lindsay2016whitebox] (`BreachDepressionsLeastCost`, `DInfFlowAccumulation`; caveat: loose breach thresholds remove real basins); **RichDEM** [@barnes2014priority] (Priority-Flood; caveat: single-node RAM limits); **TauDEM** [@tarboton1997method] (MPI $\text{D}\infty$; caveat: requires pre-conditioned pits); **GRASS GIS** [@neteler2012grass] (`r.watershed`; caveat: `r.carve` alters terrain permanently); **TopoToolbox** [@schwanghart2014topotoolbox] (MATLAB dependency); **GDAL** [@warmerdam2008geospatial], **PDAL** [@butler2021pdal], and **NOAA VDatum** [@parker2003national] (caveat: uncertainty spikes in upper estuaries). See @sec-app-f.
+
+## Standards and Guides
+
+- **FEMA *Guidelines and Standards for Flood Risk Analysis and Mapping: Elevation Guidance* (November 2022)** [@fema2022guidelines]: Requires USGS 3DEP QL2 or better ($\text{RMSE}_V \le 10\text{ cm}$ open terrain) in NAVD 88 for NFIP FIRMs, surveyed channel geometry, and field Elevation Certificates [@fema2023national] (U.S. Survey Foot retired December 31, 2022; International Foot $= 0.3048\text{ m}$ exact).
+- **USGS *Lidar Base Specification* 2025 rev. A (June 2025)** [@usgs2025lbs] & **ASPRS *Positional Accuracy Standards* Ed. 2 v2 (2024)** [@asprs2024pas]: Define QL0–QL2 tolerances, LAS 1.4 R15 classes (9, 17, 20 [@asprs2019las]), hydro-flattening vs. enforcement, and $\text{RMSE}_V/\text{RMSE}_H$ NVA/VVA testing.
+- **USACE EM 1110-2-1619 (1996)** [@usace1996risk] & **44 CFR 65.10:** Risk-based stage distributions and NFIP levee accreditation ($3\text{ ft} \approx 0.9\text{ m}$ surveyed freeboard).
+- **EU Floods Directive (2007/60/EC)** [@epc2007directivea] & **IHO S-44 Ed. 6.2.0 (October 2024):** Six-year hazard mapping cycles (paired nationally with UK EA / AHN LiDAR) and sub-aqueous TVU/THU orders. See @sec-app-d.
+
+## Common Pitfalls
+
+- **Running flood or landslide models on a DSM labeled "DEM" $\to$** SRTM, AW3D30, and Copernicus GLO-30 include $3\text{–}15\text{ m}$ canopy/building bias $\to$ Verify against canopy-height layers; use LiDAR DTMs or FABDEM/DeltaDTM and propagate residuals.
+- **Filling real detention basins, potholes, or sinkholes $\to$** Blind Priority-Flood destroys natural storage and cold-air pooling traps $\to$ Audit fill depths against wetland maps; breach road crossings and whitelist real basins.
+- **Leaving bridge decks or unbreached culverts in hydraulic DTMs $\to$** Aerial sensors capture road tops as $5\text{–}15\text{ m}$ digital dams $\to$ Audit stream terminations at roads and enforce structure inventories.
+- **Grid-averaging across levees or floodwalls $\to$** Smears $3\text{ m}$ crests down by $0.3\text{–}0.5\text{ m}$, triggering false overtopping $\to$ Enforce crest breaklines against surveyed levee profiles.
+- **Treating hydro-flattened NIR rivers as beds $\to$** Omits submerged channel conveyance $\to$ Splice measured bathymetry or explicitly labeled synthetic/sub-grid channels.
+- **Mixing tidal boundary datums with orthometric DTMs $\to$** Unconverted MLLW/MHHW shifts coastal surge by $0.5\text{–}1.5\text{ m}$ $\to$ Transform with VDatum/SEP grids and propagate $\sigma_{\text{datum}}$.
+- **Mapping deterministic edges on $1{:}1000$ plains from coarse DEMs $\to$** $0.5\text{ m}$ error spans $500\text{ m}$ horizontally $\to$ Publish inundation probabilities and respect @gesch2018best's $\approx 2\,\text{LE95}$ threshold.
+- **Perturbing Monte Carlo DEMs with independent white noise $\to$** Noise ridges block shallow paths and collapse area spread by $\sqrt{r/\Delta x}$ $\to$ Sample correlated error fields from check-point semivariograms.
+- **Comparing TWI, SPI, or catchment area across resolutions $\to$** Coarsening raises $a$ and shrinks $\tan\beta$ $\to$ Compute gradients on $5\text{–}10\text{ m}$ smoothed DTMs, keep barriers sharp, and state grid spacing.
+- **Routing lava or debris flows over outdated DEMs $\to$** New cones, lava lobes, and fan channels divert flows $\to$ Require rapid same-epoch stereo/UAV updates before hazard runs.
+- **Omitting $10\text{–}15\text{ cm}$ street curbs and underpasses in urban models $\to$** Regional $1\text{–}2\text{ m}$ grids spill street flow and cap underpasses $\to$ Fuse mobile LiDAR curb breaklines, remove overpass decks, and verify pipe invert datums.
+
+## Key Takeaways
+
+- Hazard solvers depend on linear barriers, buried openings, and slope extrema rather than average pixel RMSE; a coarser DTM with enforced culverts and levee breaklines outperforms a finer DTM that bridges a crossing.
+- Separate **hydro-flattening** (cartography), **hydro-enforcement** (culvert/bridge openings), and **hydro-conditioning** (ephemeral routing), favoring hybrid least-cost breaching over blind pit filling on LiDAR terrain.
+- NIR LiDAR stops at the water surface; restore channel conveyance via measured bathymetry or explicitly labeled synthetic/sub-grid channels, and convert tidal coastal boundaries onto the DTM datum.
+- Terrain indices ($\text{TWI}$, $\text{SPI}$, $\text{HAND}$) and slope-stability factors ($FS$) shift with spacing and routing; smooth micro-noise for hillslope gradients while keeping crisp barriers and unfilled basins for cold-air pooling.
+- Natural hazards require matched ontologies: hydro-enforced DTMs for floods, seamless topobathymetry for tsunamis, $0.5\text{–}2\text{ m}$ sub-canopy DTMs for landslides/debris flows, 3D meshes for rockfall, winter snow DSMs for avalanches, and current-epoch DEMs for lava flows.
+- Propagate spatially correlated DEM error via Monte Carlo ensembles on flat floodplains ($\delta x = -\delta z / \tan\beta$) to report probabilistic inundation bands alongside regulatory deterministic outlines.

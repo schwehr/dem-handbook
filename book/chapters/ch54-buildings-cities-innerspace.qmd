@@ -1,3 +1,401 @@
 # Buildings, Cities, Transportation Crossings, and Innerspace {#sec-ch54}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 11) -->
+*Part XI turns from hydrologic hazards (@sec-ch52) and navigation systems (@sec-ch53) to the built environment, where "the surface" is a stack of surfaces, building height depends on convention, and navigable cavities beneath overpasses, inside buildings, and underground break single-valued terrain assumptions.*
+
+**In this chapter.** You will specify and audit elevation models across cities, multi-level transportation corridors, and indoor or subterranean **innerspace**. You will distinguish **2D**, **2.5D** (in all three conflicting senses), **2.75D/2.8D**, **layered 2.5D**, **3D solid**, and **4D** building representations; reconcile top height references (**HAG**, **MSL**/datum elevation, eave, ridge, mean, percentile) and base definitions (minimum/**lowest adjacent grade**, median/mean/**grade plane**, **footprint centroid**, buffer percentile, **terrain intersection curve**, stilts, basements); and trace how bare-earth **DTM** filtering shifts building bottoms. You will interpret **CityGML 3.0**, **CityJSON 2.0**, **IndoorGML 2.0**, **IFC 4.3**, and **ASCE 38-22**; resolve spaghetti junctions and roads under buildings using **Multi-Horizon Elevation Grids (`MHEG`)** and 3D graphs; counter near-infrared glass leakage and tunnel **SLAM** drift; and validate city models with `val3dity` and stratified uncertainty budgets.
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): subaerial **elevation** ($z, h, H$) is **positive upward ($\uparrow$)**, **depth** ($d = -z$) is **positive downward ($\downarrow$)**, and mobile trajectories distinguish Forward–Right–Down ($\text{FRD}$) body frames from North–East–Down ($\text{NED}$) and East–North–Up ($\text{ENU}$) tangent frames.
+
+## Defining a Building: Footprints, Dimensionality, Tops, and Bottoms
+
+Every building dataset embodies an implicit ontology; discrepancies in footprint rule, dimensionality, top height reference, or ground base alter counts, volumes, and heights by meters—far exceeding sensor noise.
+
+### Footprint Rules, Minimum Size, and Ambiguous Structures
+
+Three footprint conventions govern urban mapping:
+
+1. **Roof outline:** Outer roof projection from orthoimagery, stereo DSMs, or **ASPRS LAS 1.4 – R15** `Class 6` (Building) LiDAR [@asprs2019las; @usgs2025lbs], including $0.3\text{–}1.0\text{ m}$ overhanging eaves. A $10\text{ m} \times 10\text{ m}$ house with $0.5\text{ m}$ eaves measures $100\text{ m}^2$ at the walls versus $121\text{ m}^2$ at the roof outline—a $21\%$ area bias from definition alone.
+2. **Wall base (ground-contact outline):** Cadastral or ground-survey outlines such as the Dutch **BAG** register [@peters2022automated], inset from roof eaves.
+3. **Cadastral parcel footprint:** Splits row houses along legal party walls or merges attached garages visible as separate roofs in imagery.
+
+Minimum mapping sizes ($10\text{–}25\text{ m}^2$ in national specs; none in OpenStreetMap) and inclusion rules for carports, canopies, greenhouses, ruins, tanks, mobile homes, and active construction sites drive cross-dataset omission and commission errors (@sec-ch37).
+
+### Dimensionality: 2D, 2.5D, 2.75D, Layered 2.5D, 3D, and 4D
+
+Classify building products by geometric capability rather than portal labels (@tbl-ch54-dimensionality).
+
+| Label | Stored geometry | Represents | Cannot represent | Typical products |
+|---|---|---|---|---|
+| **2D** | Footprint polygon $(x, y)$ | Plan position, area | Any elevation or height | Cadastral and traced footprints |
+| **2D + attribute** | Polygon + scalar (`height`, `levels`) | Extruded prism at render | Roof shape; height convention | OSM `height` / `building:levels` |
+| **2.5D field** | Single $z = f(x, y)$ grid or TIN | Roof envelope heightfield | Vertical walls (smeared), overhangs | DSM, nDSM/DHM, height rasters |
+| **2.5D vector** | Planar polygon with vertex $Z$ | Outline at elevation | Vertical faces; multi-$Z$ at $(x, y)$ | **CityGML** LoD0; `PolygonZ` |
+| **2.75D / 2.8D** | Connected 2-manifold mesh | Vertical walls, overhangs, arcades | Closed building interiors/volumes | Textured photogrammetric meshes |
+| **Layered 2.5D** | $K$ labelled height surfaces | Stacked decks, road under building | Arbitrary 3D topology | Multi-horizon grids (`MHEG`) |
+| **3D (volumetric)** | Closed B-Rep solids, voxels, CSG | Interior/exterior volume, base face | Nothing geometrically; validity costly | **CityGML** / **CityJSON** LoD1–3; **IFC** |
+| **4D** | Any representation at epoch $t$ | Construction, demolition, alteration | — | Versioned city models |
+
+: Building dimensionality taxonomy by geometric capability [@ledoux2026computationa; @groger2005how; @tse2004tin]. {#tbl-ch54-dimensionality}
+
+**"2.5D"** carries three conflicting meanings: a single-valued heightfield $z = f(x, y)$ to terrain modelers (@sec-ch40), planar `PolygonZ` vectors with 2D predicates to GIS engines (@sec-ch41), or extruded footprint prisms (**CityGML LoD0**; @groger2012citygml) to city modelers. **"2.75D"** [@tse2004tin]—also called **"2.8D"** [@groger2005how] and formalized by @ledoux2026computationa—denotes a single 2-manifold exterior skin not restricted to planar projection, permitting vertical walls, cantilevered eaves, and tunnel mouths without individual building interiors or closed bottoms.
+
+**Dimensionality and Level of Detail (LoD) are independent axes.** An LoD1 block is a 3D solid holding only 2D-plus-one-number content; in the 16-sub-level refinement of @biljecki2016improved, **LoD1.3** steps roofs monotonically without overhangs, whereas **LoD2.3** mandates overhangs $> 0.2\text{ m}$ so roof edges and wall footprints sit at distinct $(x, y)$ coordinates. Ask three diagnostic questions of any "3D" dataset: can it hold two elevations at one $(x, y)$? Does each building carry a bottom face? Does it model interiors?
+
+### The Top: Height References (HAG, MSL, Eave, Ridge, and Percentiles)
+
+A building vertical metric separates relative **height above ground (HAG)** ($\Delta z = z_{\text{top}} - z_{\text{base}}$) from absolute **datum elevation** ($H$ above **MSL**/orthometric datum or ellipsoidal height $h$; @sec-ch09), alongside explicit top references and rooftop inclusion rules (@tbl-ch54-height-defs). Switching LoD1 references shifts heights by meters and neighborhood block volumes by $\pm 30\%$ [@biljecki2014height].
+
+| Source / Standard | Top reference ($z_{\text{top}}$) | Base reference ($z_{\text{base}}$) | Datum / encoding note |
+|---|---|---|---|
+| **INSPIRE** / **CityGML 3.0** [@itwgb2013iii; @kolbe2021ogc] | 16 codes (`lowestEave`, `generalEave`, `generalRoof`, `highestRoofEdge`, `topOfConstruction`, `highestPoint`) | `lowestGroundPoint`, `highestGroundPoint`, `generalGround`, `entrancePoint`, `lowestFloorAboveGround`, `bottomOfConstruction` | `Height` pairs explicit `(highReference, lowReference)` + `status` |
+| **Dutch 3D BAG** [@peters2022automated] | Roof `min`, `50p`, `70p`, `max` percentiles; ridge | `5p` ground within $4\text{ m}$ buffer | **NAP** orthometric elevations; user subtracts |
+| **OSM Simple 3D Buildings** | Structural roof top (no antennas/spires) | Lowest ground contact | `roof:height` splits facade; `min_height` for stilts |
+| **International Building Code** [@icc20242024] | Mean height of highest roof surface | **Grade plane**: mean finished wall grade | Local zoning ordinances vary widely |
+| **CTBUH Criteria** | Architectural top (spires yes, masts no), occupied floor, or tip | Lowest open-air pedestrian entrance | Three official heights per tower |
+| **Aviation Obstacles** [@icao2018annex] | Highest attached mast, crane, or spire | Ground (`AGL`/`HAG`) and `MSL` datum | Both `AGL` height and `MSL` elevation (@sec-ch53) |
+| **Storey Count Proxy** | `building:levels` $\times \approx 3.0\text{ m}$ | Ground floor | $\pm 1\text{ storey}$ spread; commercial $4.0\text{–}4.5\text{ m}$ |
+| **nDSM Zonal Statistic** | `max`, `mean`, `median`, or percentile of $\text{DSM}-\text{DTM}$ | Interpolated DTM inside/along footprint | Must state statistic and edge erosion |
+| **Global Gridded** [@pesaresi2023ghs] | Cell-mean net (built) or gross (cell) height | Implied by source DSM/DTM fusion | Area-averaged proxy, not per-building height |
+
+: Top and base building height references across geospatial, architectural, aviation, and gridded standards. {#tbl-ch54-height-defs}
+
+::: {.callout-warning title="Definitions That Bite: Five Incompatible Meanings of 'Building Height'"}
+"Building height" for one structure means `levels * 3 m` in census tables, `70p roof - 5p ground` in 3D city models, `eave - entrance` in tax rolls, `mean roof - grade plane` in building codes, and `antenna tip above MSL` in aviation obstacle files. Reconcile `(highReference, lowReference, datum)` before differencing, and expect $1\text{–}3\text{ m}$ residual spread across translations.
+:::
+
+### The Bottom: Ground Contact, Adjacent Grades, Basements, and Terrain Curves
+
+Building bases fall into four geometric classes:
+
+1. **On-surface DTM samples:** **Minimum / Lowest Adjacent Grade (LAG)** (`lowestGroundPoint`; @fema2023national) prevents floating downhill walls; **highest adjacent grade** (`highestGroundPoint`) sits $\text{slope} \times \text{span}$ higher ($1.2\text{ m}$ across a $12\text{ m}$ house on a $10\%$ slope; $10\text{ m}$ on a $100\text{ m}$ warehouse); **median / mean / grade plane** (`generalGround`; @icc20242024 uses lowest points within $1.83\text{ m}$ [$6\text{ ft}$]); **footprint-centroid DTM** (equals perimeter mean on planar slopes, but samples interpolated void cells); and **buffer percentile** (`5p` in $4\text{ m}$ collar in 3D BAG) or surveyed **entrance threshold** (`entrancePoint`).
+2. **Terrain Intersection Curve (`TIC`):** CityGML's 3D contact polyline (with courtyard rings) following sloped terrain so models neither hover nor sink [@groger2012citygml; @kolbe2021ogc].
+3. **Above ground:** `lowestFloorAboveGround` or OSM `min_height` for buildings on *pilotis* or air-rights decks.
+4. **Below ground:** `bottomOfConstruction` (basement floor) or foundation underside; FEMA flood insurance defines *lowest floor* inclusive of basements ($\sim 2.5\text{ m}$ below LiDAR visibility; @fema2023national).
+
+Closing an LoD1/LoD2 solid with a horizontal base at minimum ground adds a buried earth wedge of volume $\frac{1}{2} s D_s A$ (@eq-ch54-volume) on sloped terrain.
+
+::: {.callout-note title="Worked Example: One Gabled House, Seven Heights, and a 7.3 m Spread"}
+A $10\text{ m} \times 12\text{ m}$ gabled house ($A = 120\text{ m}^2$) on a $10\%$ slope spans $100.0\text{ m}$ (downhill LAG) to $100.6\text{ m}$ (centroid/grade plane) to $101.2\text{ m}$ (uphill), with uphill entrance $101.4\text{ m}$, basement $98.9\text{ m}$, $4\text{ m}$-buffer `5p` ground $99.7\text{ m}$, eaves $106.6\text{ m}$, mid-roof (`mean`/`50p`) $108.6\text{ m}$, `70p` roof $109.4\text{ m}$, ridge $110.6\text{ m}$, and chimney $111.4\text{ m}$. True enclosed above-ground volume is $120(106.6-100.6) + \frac{1}{2}(4.0)(120) = 960\text{ m}^3$; a flat $100.0\text{ m}$ base embeds a $72\text{ m}^3$ earth wedge.
+
+| Definition pair | Arithmetic ($\text{m}$) | HAG ($\text{m}$) | LoD1 Volume ($\text{m}^3$) | Bias vs. $960\text{ m}^3$ |
+|---|---|---|---|---|
+| Eave above entrance | $106.6 - 101.4$ | $5.2$ | $624$ | $-35\%$ |
+| Mean roof above grade plane (IBC) | $108.6 - 100.6$ | $8.0$ | $960$ | $0\%$ |
+| `50p` roof above footprint centroid | $108.6 - 100.6$ | $8.0$ | $960$ | $0\%$ |
+| `70p` roof above `5p` ground buffer (3D BAG) | $109.4 - 99.7$ | $9.7$ | $1{,}164$ | $+21\%$ |
+| Ridge above LAG (OSM / min ground) | $110.6 - 100.0$ | $10.6$ | $1{,}272$ | $+33\%$ |
+| Highest point above LAG (obstacle HAG) | $111.4 - 100.0$ | $11.4$ | $1{,}368$ | $+43\%$ |
+| Chimney top to basement floor | $111.4 - 98.9$ | $12.5$ | $1{,}500$ | $+56\%$ |
+
+Height spans **$7.3\text{ m}$** ($4.8\text{ m}$ from top choice, $2.5\text{ m}$ from bottom choice) despite centimeter-accurate geometry.
+:::
+
+## Semantic City Models: LoDs, National Programs, and Photogrammetric Meshes
+
+**OGC CityGML 3.0** [@kolbe2021ogc; @ogccitygml302021ogc; @kutzner2020citygml], succeeding CityGML 2.0 [@groger2012citygml; @groger2012ogc], models semantic city objects (`Building`, `Bridge`, `Tunnel`, `Transportation`, `ReliefFeature`) across **LoD0** (footprints), **LoD1** (prisms), **LoD2** (roof geometry with `RoofSurface`/`WallSurface`/`GroundSurface`), and **LoD3** (exterior openings; CityGML 2.0's indoor LoD4 became cross-LoD interior `Space` in 3.0). @biljecki2016improved refined these into 16 sub-levels (`LoD0.0`–`LoD3.3`). **CityJSON 2.0** [@ledoux2019cityjson] provides compact JSON interchange (`cjio`), paired with **3DCityDB** [@yao20183dcitydb] for relational storage.
+
+Automated national pipelines fuse LiDAR and cadastral footprints at scale [@haala2010update; @rottensteiner2014results; @huang2022city3d]. The Dutch **3D BAG** [@peters2022automated] reconstructs LoD1.2, LoD1.3, and LoD2.2 solids for $\sim 10\text{ million}$ buildings using `roofer` / `3dfier` [@ledoux20213dfier], delivering multiple height percentiles and per-building RMSE; German `AdV` states and Swiss `swissBUILDINGS3D 3.0` provide similar nationwide LoD1/LoD2 coverage. Fitting roof facets via RANSAC [@fischler1981random] requires adequate point density ($2\text{ pts}\cdot\text{m}^{-2}$ yields $\sim 100$ points on a $6\text{ m} \times 8\text{ m}$ gable but only $\sim 10$ on a dormer) and fails on footprint–LiDAR epoch mismatches, dark/steep roofs, overhanging trees (@sec-ch32), and misaligned party walls. By contrast, **photogrammetric meshes** streamed via **OGC 3D Tiles 1.1** [@ogc2023tiles] deliver 2.75D visual realism without object boundaries or valid building solids.
+
+## Bare-Earth DTMs in Cities: Ground Under Buildings and DTM-Induced Bottom Shifts
+
+Ground filtering in cities (@sec-ch32) interpolates across footprints—reliable for detached houses on flat lots, fragile elsewhere. Narrow **courtyards** sit in LiDAR shadow cones ($h_{\text{bldg}}\tan\theta_{\text{scan}}$; @sec-ch34) and are bridged across outer streets; **retaining walls** get smoothed into ramps or stripped; **cuttings** are kept only if steep rays hit the floor; **viaducts** (`Class 17`; @usgs2025lbs) vanish for hydrology while breaking road continuity; and **$100\text{–}200\text{ m}$ podiums** force wide interpolations meters away from interior slabs.
+
+Conceptually, **"ground under a building"** means either pre-construction **natural ground** (erased by grading), **ground-floor slab** (needed for flood loss), or **basement floor** (needed for utilities)—whereas DTMs provide only an interpolated street-level continuation. Making a DTM shifts building bottoms in five ways: (1) filter tolerances around shrubs, porches, and parked cars shift perimeter elevation; (2) open-to-sky **light wells and garage ramps** classify as ground, dragging `LAG` down by $2.5\text{–}4\text{ m}$ (low percentiles mitigate isolated points, not wide ramps); (3) basements, *pilotis*, and natural grade cannot be recovered from current DTMs; (4) flood simulations must re-insert buildings as impermeable blocks or porosity (@sec-ch52); and (5) **HAG and DTMs travel together**—moving HAG values from `DTM_A` to `DTM_B` shifts every roof by $\Delta z_{\text{DTM}}$, so always store datum-referenced roof elevations alongside HAG and link models to terrains via `TIC` curves.
+
+::: {.callout-tip title="Rule of Thumb: Interpolated Ground Accuracy Beneath Urban Footprints"}
+In $2\text{–}8\text{ pts}\cdot\text{m}^{-2}$ airborne LiDAR DTMs, interpolated ground sits within $\pm 0.3\text{ m}$ ($95\%$ spread) of surveyed thresholds for detached homes on $< 5\%$ slopes, $\pm 1.0\text{ m}$ for row-house blocks, and degrades by several meters under $100\text{ m}+$ podiums, terraced retaining walls, and buildings over buried cuttings. Audit against surveyed thresholds stratified by slope and width.
+:::
+
+## Transportation Crossings, Multi-Level Interchanges, and Roads Under Buildings
+
+Grade-separated "spaghetti junctions" stack three to five highway ramps, surface streets, rail decks, and drainage canals at identical $(x, y)$ coordinates. Likewise, air-rights buildings span active expressways (New York's Bridge Apartments over I-95; Tokyo's Gate Tower Building enclosing the Hanshin Expressway; Boston's I-93 Central Artery beneath downtown towers), skybridges connect towers overhead, and suspension bridges and transmission lines cross dredged shipping channels.
+
+### Three 2.5D Failure Modes and Staircase Tearing
+
+Single-valued $z = f(x, y)$ grids break across stacked infrastructure in three ways (@fig-ch54-25d-breakdown):
+
+1. **Bare-Earth DTM Trap (Broken Networks):** Stripping `Class 17` bridge decks preserves river/canal flow but drops every elevated highway into $15\text{–}30\text{ m}$ chasms, breaking autonomous routing and vehicle grade profiles.
+2. **DSM Trap (Artificial Dams):** Keeping top decks fills underlying air columns with virtual solid earth, damming lower roads and sunken railways in urban flood models (@sec-ch52).
+3. **Ortho-DEM "Wavy Bridge" Paradox and Staircase Tearing:** Rectifying off-nadir imagery ($\theta_i = 20^\circ$) over a bridge-stripped DTM displaces a $+28\text{ m}$ deck laterally by $\Delta r = \Delta z\tan\theta_i = 10.19\text{ m}$ into the river. True orthophotos therefore require an **Ortho-DEM** with 3D bridge breaklines distinct from the **Hydro-DTM**. Where merging ramps cross in one grid cell, point gridding oscillates between $+5\%$ and $-4\%$ decks, creating $2\text{–}10\text{ m}$ **staircase tearing**.
+
+```{mermaid}
+%%| label: fig-ch54-25d-breakdown
+%%| fig-cap: "Why single-valued 2.5D models fail across multi-level transportation crossings, air-rights buildings, and innerspace, and how multi-horizon stacks and 3D topological networks resolve them."
+flowchart TD
+    Real["Multi-Level Reality (Stacked Ramps, Road Under Building, Tunnel)"] --> Single25{"Force into Single 2.5D Grid?"}
+    Single25 -->|"Bare-Earth DTM"| Trap1["Bridge Stripped: Routing Broken and Wavy Ortho-Bridges"]
+    Single25 -->|"Surface DSM"| Trap2["Deck Kept: Virtual Dam Blocks Lower Road and Floods"]
+    Single25 -->|"Multi-Surface Architecture"| Sol["Co-Registered Multi-Model Stack"]
+    Sol --> MHEG["Multi-Horizon Elevation Grid (Floor and Soffit Pairs)"]
+    Sol --> Net3D["3D Vector Network (LineStringZ and Topological Layer)"]
+    Sol --> BRep["Semantic 3D Solids (CityGML 3.0 / IFC / IndoorGML 2.0)"]
+```
+
+### Engineering Solutions: Network Z-Levels, 3D Polylines, and MHEG
+
+Three complementary architectures resolve stacked crossings (@tbl-ch54-crossing-arch):
+
+- **Network Z-levels:** Routing graphs (OSM `layer=*`, `bridge`, `tunnel`, `maxheight`; Overture Maps `transportation`; CityGML 3.0 `Transportation`) store `LineStringZ` centerlines with stacking order and zero planar nodes at grade-separated crossings.
+- **3D road polylines and layered rasters:** HD maps (@sec-ch53) and national schemas (`TOP10NL`, `swissTLM3D`) store measured 3D road edges for per-level navigable grids alongside separate hydrology DTMs.
+- **Multi-Horizon Elevation Grids (`MHEG`) and Vertical Clearances:** Each cell $(i, j)$ stores ordered floor/deck and ceiling/soffit intervals (@eq-ch54-mheg). In coastal **TBDEMs** and **IHO S-57/S-101** charts (@sec-ch53, @sec-ch56), the grid preserves the dredged seafloor ($d = 18.0\text{ m}$ below MLLW, $z = -18.0\text{ m}$) for ship draft and surge models, while bridges and overhead wires sit as 3D **Vertical Clearance (`VERCLR` / `VERCSA`)** vectors referenced to **MHW** or **HAT** including thermal sag (@sec-ch32).
+
+#### Worked Example: Underpass Flood Trap vs. Overpass Clearance
+
+At a 4-tier interchange cell, a depressed arterial lies at $z_{\text{floor},0} = +4.20\text{ m}$ (NAVD 88) beneath a rail bridge (soffit $z_{\text{ceil},0} = +8.65\text{ m}$, deck $z_{\text{floor},1} = +9.80\text{ m}$) and an upper flyover (soffit $z_{\text{ceil},1} = +16.10\text{ m}$, deck $z_{\text{floor},2} = +17.90\text{ m}$). Safe vehicle clearance on Horizon 0 is $\Delta H_{\text{clear},0} = 8.65 - 4.20 = 4.45\text{ m}$ ($14\text{ ft } 7\text{ in}$), dropping to $4.35\text{ m}$ if unmilled resurfacing adds $0.10\text{ m}$ of asphalt. If stormwater pumps fail and flood stage reaches $H_w = +6.00\text{ m}$, the `MHEG` predicts $1.80\text{ m}$ of standing water on Horizon 0 while proving Horizons 1 and 2 ($+9.80\text{ m}$, $+17.90\text{ m}$) remain dry ($H_w < z_{\text{ceil},0} < z_{\text{floor},1}$) for evacuation.
+
+| Architecture | Hydrology intact? | Overpass routing? | Vertical clearance ($\Delta H$)? | Complexity |
+|---|---|---|---|---|
+| **2.5D Bare-Earth DTM** | Yes (with culvert breach) | **No** (bridges stripped) | No | Lowest ($1$ band) |
+| **2.5D DSM** | **No** (bridges dam flow) | Top deck only | No | Lowest ($1$ band) |
+| **DTM + 3D Vector Graph** | Yes | **Yes** (`LineStringZ` + `layer`) | **Yes** (`maxheight` attribute) | Moderate |
+| **Multi-Horizon Grid (`MHEG`)** | **Yes** (Horizon 0/1) | **Yes** (Horizons $1\dots K$) | **Yes** ($z_{\text{ceil},k}-z_{\text{floor},k}$) | High ($2K$ bands) |
+| **Full 3D B-Rep (`CityGML`/`IFC`)** | **Yes** (3D conduits) | **Yes** (3D deck solids) | **Yes** (3D clash check) | Highest |
+
+: Comparison of elevation architectures across stacked transportation crossings. {#tbl-ch54-crossing-arch}
+
+## Innerspace: Indoors, Subterranean Cavities, Glass Leakage, and BIM–GIS Registration
+
+**Innerspace** spans hollow 3D cavities inside buildings and beneath terrain—multi-storey garages, covered train sheds, highway and subsea tunnels, karst sinkholes, lava tubes, sea caves, and mines—where exterior geometry and sensor physics break down.
+
+### The Exterior–Innerspace Portal and Natural Cavities
+
+Crossing the portal creates three structural edge cases: (1) **semi-open parking decks and train sheds**, contiguous with streets via stacked ramps erased in DTMs and capped in DSMs; (2) **tunnel portals**, where road grades dive beneath retained mountain ridges modeled as **CityGML 3.0** `Tunnel` or **IFC 4.3** `IfcTunnel` solids [@kutzner2020citygml; @iso2018industry]; and (3) **karst caves, lava tubes (@sec-ch58), and wave-cut sea caves**, where ignoring a $25\text{ m}$ sea cave beneath a $30\text{ m}$ bluff hides imminent cliff collapse and demands boat-LiDAR plus multibeam sonar fusion into 3D meshes or **TSDFs** (@sec-ch34, @sec-ch40).
+
+### Optical Physics of Architectural Glazing: Skylight Craters
+
+Clean soda-lime glass ($n_{\text{glass}} \approx 1.507$ at $1064\text{ nm}$) yields only $\approx 4.1\%$ single-face normal **Fresnel reflectance** (@eq-ch54-fresnel). Absent dust or Low-E metallic coatings, specular skylight returns miss off-nadir LiDAR receivers while $80\%\text{–}90\%$ of pulse energy transmits inside to scatter off lobbies and escalators—punching $20\text{–}60\text{ m}$ **"skylight bomb craters"** into roof DSMs or leaking indoor floors into `Class 2` ground, compounded by Snell lateral offsets and group-index range stretching $\Delta R_{\text{glass}}$ (@eq-ch54-fresnel). Mitigate by enforcing building footprints on last-return ground filters and inspecting waveform echo widths.
+
+### Subterranean Positioning Degeneracy in Tunnels and Mines
+
+Because rock blocks GNSS within centimeters, tunnels and mines rely on **SLAM** (@sec-ch14) and **TLS**, confronting clutter, glass, dynamic occupants, and missing absolute frames [@zlatanova2013problems]. In long straight bores, **axial observability collapse** [@zhang2016degeneracy] occurs because every lining normal is orthogonal to tunnel axis $\hat{\mathbf{u}}_{\text{axis}}$ ($\hat{\mathbf{n}}_k \cdot \hat{\mathbf{u}}_{\text{axis}} \approx 0$), leaving the point-to-plane ICP Hessian singular along $\hat{\mathbf{u}}_{\text{axis}}$. Initial pitch misalignment and vertical IMU biases then accumulate **quadratically** with distance $s$ (@eq-ch54-slam-drift), drifting $0.5\text{–}3.0\text{ m}$ vertically over $2\text{ km}$ unless constrained by total-station traverses through portals or optically plumbed ventilation shafts with gyro-theodolites.
+
+### Indoor Models (`IndoorGML 2.0`, `IFC 4.3`) and Geodetic BIM–GIS Registration
+
+**OGC IndoorGML 2.0 Part 1** (2025; building on 1.1, @kang2017standard) represents navigable interiors via primal **cells**, a dual **node–relation graph**, and **layered spaces**. **ISO 16739-1 (`IFC 4.3`)** [@iso2018industry] models components (`IfcWall`, `IfcSlab`, `IfcTunnel`) via `SweptSolid`/CSG in a flat Euclidean local frame (`IfcSite`). Integrating `IFC` into GIS DTMs fails [@noardo2020tools] when omitting three transformations (@sec-ch08, @sec-ch09): (1) ground-to-grid **Combined Scale Factor (`CSF`)**, (2) flat CAD plane vs. Earth curvature divergence $D^2/(2R_\oplus)$ ($7.8\text{ cm}$ at $1\text{ km}$; $31.4\text{ cm}$ at $2\text{ km}$), and (3) floor numbering (`0` vs `1`) relative to an external vertical datum. Register indoor SLAM/BIM maps to outdoor datums using **$\ge 3$ well-separated 3D tie points** (door thresholds, facade targets, traversed monuments); a single threshold fixes vertical offset only.
+
+::: {.callout-caution title="Case File: Viaduct–Tunnel Abutment Overshoot in Denver BIM Integration"}
+Importing a $L_{\text{ground}} = 600.000\text{ m}$ ground-meter `.ifc` transit viaduct/tunnel at Denver ($h = 1650.0\text{ m}$, $R_\oplus = 6\,371\,000\text{ m}$) into a State Plane GIS DTM ($k = 0.99996000$) using `IfcMapConversion.Scale = 1.0` omits an elevation factor of $0.99974108$ and $\text{CSF} = 0.99970109$ (@eq-ch54-csf). The $600.000\text{ m}$ BIM span maps to only $599.8207\text{ m}$ on the projected grid, causing the eastern BIM abutment to **overshoot the LiDAR-surveyed pier by $179.3\text{ mm}$**, while the flat CAD plane rises **$28.3\text{ mm}$ above** the curved orthometric DTM. Setting `IfcMapConversion` with `Scale = 0.99970109` resolves the clash.
+:::
+
+### Underground Utilities (`ASCE 38-22`) and Subsurface Voxels
+
+Under **ASCE 38-22** [@asce2022standard], subsurface utilities carry explicit **Quality Levels**: **QL-D** (unverified records), **QL-C** (surveyed surface features correlated to records), **QL-B** (geophysical EM/GPR horizontal designation), and **QL-A** (vacuum-excavated test holes surveyed in 3D, typically $\pm 15\text{ mm}$). Because street regrading invalidates historical depth-of-cover notes, **QL-A** deliverables should store datum-referenced **invert elevations** rather than depth below shifting pavement. Deeper borehole voxel models (e.g., Dutch GeoTOP) and underground mines (@sec-ch55) carry meter-to-decameter stratigraphic uncertainty.
+
+## Urban Dynamics, Application Surface Matrix, and Governance
+
+DSM differencing (@sec-ch36) detects urban construction and demolition above $0.5\text{–}1.0\text{ m}$ LiDAR thresholds, but captures transient **cranes**, **scaffolding**, **tents**, and **bleachers** (@sec-ch27). Likewise, **rooftop PV panels** ($+0.1\text{–}0.5\text{ m}$, altered reflectance), **HVAC**, **green roofs** (@sec-ch35), and **masts** create apparent height changes unless classified separately or tracked via multi-percentile roof attributes. Selecting the wrong urban surface wastes simulation effort (@tbl-ch54-apps; @biljecki2015applications)—notably baking trees inseparably into one DSM or mixing ridge- and eave-referenced LoD1 volumes (biasing population/floor-space estimates by $20\%\text{–}40\%$).
+
+| Application | Required surface | Vegetation handling | Precision target | Common wrong choice |
+|---|---|---|---|---|
+| **Rooftop solar** | LoD2 planes / dense DSM + equipment | Keep (shading) | $0.2\text{ m}$; slope/aspect | LoD1 flat blocks |
+| **Wind / CFD** | DSM or LoD1/2 + roughness | Porous drag volume | $1.0\text{ m}$ height | Bare-earth DTM |
+| **Noise mapping** | DTM + building polygons | Exclude / absorptive | $0.5\text{–}1.0\text{ m}$ | DSM with hedge "walls" |
+| **5G / RF planning** | DSM + clutter classes | Keep (attenuation) | $1.0\text{–}2.0\text{ m}$ | DTM + building heights |
+| **Shadow & sunlight** | DSM or LoD2 pitched roofs | Keep (seasonal) | $0.5\text{ m}$ | LoD1 prisms |
+| **Pluvial flood** (@sec-ch52) | Hydro-DTM + blocked buildings | Exclude / roughness | $0.1\text{ m}$ ground/curb | Raw DSM (dammed bridges) |
+| **Population / floor space** | LoD1/LoD2 solids $\div$ storey height | Exclude | Consistent reference | Mixed eave/ridge heights |
+| **Urban heat / sky-view** | Full DSM | Keep (canopy shade) | $1.0\text{ m}$ | Bare-earth DTM |
+
+: Surface and vegetation specifications across urban applications [@biljecki2015applications]. {#tbl-ch54-apps}
+
+High-detail LoD3 facades, street-level meshes, and IndoorGML/BIM layouts expose private interiors and security sites (often flattened or redacted in public releases; @sec-ch59). Under **GDPR** [@epc2016regulation], dwelling-level geometry joined to addresses constitutes personal data, and open city models (CC BY 3D BAG, German state LoD2, `swissBUILDINGS3D`) often carry distinct licenses from source LiDAR and cadastral data.
+
+## Mathematical Foundations
+
+**RANSAC roof-plane fitting.** Sampling 3-point triplets from roof points $\{\mathbf{p}_i\}_{i=1}^n$ to fit $\mathbf{n}\cdot\mathbf{p}=d$ within threshold $\tau \approx 0.10\text{–}0.20\text{ m}$ [@fischler1981random] reaches confidence $p$ for inlier fraction $w$ in ($N_{\text{iter}} = 169$ for $w = 0.30, p = 0.99$):
+
+$$
+N_{\text{iter}} = \left\lceil \frac{\ln(1 - p)}{\ln(1 - w^3)} \right\rceil
+$$ {#eq-ch54-ransac}
+
+**LoD1 volume sensitivity and slope wedge.** For footprint area $A$, base $z_b$, $q$-th percentile roof height $z_{(q)}$, gable rise $\Delta = z_{\text{ridge}} - z_{\text{eave}}$, eave height $H_{\text{eave}} = z_{\text{eave}} - z_b$, and flat-base solid on slope $s$ over depth $D_s$:
+
+$$
+\frac{V_{\text{ridge}}}{V_{\text{eave}}} = 1 + \frac{\Delta}{H_{\text{eave}}}, \qquad V_{\text{wedge}} = \frac{1}{2}\,s\,D_s\,A
+$$ {#eq-ch54-volume}
+
+**3D solid validity and volume.** For ISO 19107 closed, orientable 2-manifold shells validated by `val3dity` [@ledoux2018val3dity] (face centroids $\mathbf{c}_f$, outward unit normals $\mathbf{n}_f$, areas $A_f$), exact solid volume follows the divergence theorem:
+
+$$
+V = \frac{1}{3} \sum_{f} (\mathbf{c}_f \cdot \mathbf{n}_f)\,A_f
+$$ {#eq-ch54-divergence}
+
+**Multi-Horizon Elevation Grids (`MHEG`).** Non-crossing vertical intervals $\{(z_{\text{floor},k}, z_{\text{ceil},k}, \text{class}_k)\}_{k=0}^K$ enforce:
+
+$$
+z_{\text{floor},0} < z_{\text{ceil},0} \le z_{\text{floor},1} < \dots \le z_{\text{floor},K}, \qquad \Delta H_{\text{clear},k} = z_{\text{ceil},k} - z_{\text{floor},k}
+$$ {#eq-ch54-mheg}
+
+**Glass Fresnel reflectance and path delay.** For air ($n_{\text{air}} \approx 1.0003$; @ciddor1996refractive) to soda-lime glass ($n_{\text{glass}} \approx 1.507$ at $1064\text{ nm}$) of thickness $t_g$, refracted angle $\theta_g$, and group index $n_{g,\text{glass}}$:
+
+$$
+R_{\text{Fresnel}}(0^\circ) = \left(\frac{n_{\text{glass}} - n_{\text{air}}}{n_{\text{glass}} + n_{\text{air}}}\right)^2 \approx 0.0409, \qquad \Delta R_{\text{glass}} = \left(n_{g,\text{glass}} - 1\right)\frac{t_g}{\cos\theta_g}
+$$ {#eq-ch54-fresnel}
+
+**Subterranean SLAM drift.** Along distance $s = vt$ under axial ICP degeneracy, initial pitch $\theta_{\text{pitch},0}$, gyro bias $b_g$, and vertical accelerometer bias $b_a$ induce quadratic elevation drift:
+
+$$
+\delta z(s) \approx \theta_{\text{pitch},0}\,s + \left(\frac{b_g}{2v} + \frac{b_a}{2v^2}\right)s^2
+$$ {#eq-ch54-slam-drift}
+
+**BIM-to-GIS Combined Scale Factor and curvature.** With projection scale $k(\varphi, \lambda)$, ellipsoidal height $h$, Earth radius $R_\oplus \approx 6\,371\,000\text{ m}$, and horizontal span $D$:
+
+$$
+\text{CSF} = k(\varphi, \lambda)\,\frac{R_\oplus}{R_\oplus + h}, \qquad \Delta s_{\text{grid}} = \text{CSF}\cdot\Delta s_{\text{ground}}, \qquad \Delta H_{\text{curv}} \approx \frac{D^2}{2 R_\oplus}
+$$ {#eq-ch54-csf}
+
+## Validation, Error Budgets, and Uncertainty
+
+Report urban model uncertainty across four separable regimes (@fig-ch54-height-volume-sensitivity):
+
+1. **Definitional error:** Reconcile footprint and height/base codes first; a bimodal height-residual histogram centered on the local eave-to-ridge difference signals mismatched top references.
+2. **Measurement error:** Airborne LiDAR roof precision is $\sigma_z \approx 0.05\text{–}0.10\text{ m}$ ($1\sigma$, $\ge 4\text{ pts}\cdot\text{m}^{-2}$), whereas hillside HAG error is governed by interpolated ground beneath buildings; report $\text{RMSE}_V$ and $\text{RMSE}_H$ against surveyed thresholds stratified by slope and footprint area under ASPRS Positional Accuracy Standards Edition 2 v2 [@asprs2024pas; @abdullah2023asprs] (@sec-ch46), treating 95th-percentile residuals (and $1.96\times\text{RMSE}_V$ NVA) as supplementary or legacy Edition 1 (2014/2015) statistics.
+3. **Reconstruction and ISO 19107 validity:** Track per-building roof-plane residual RMSE ($0.1\text{–}0.5\text{ m}$ in LoD2), object $\text{IoU} \ge 0.5$ precision/recall, and **`val3dity`** topological pass rates ($> 99\%$ in repaired national models; lower in raw CAD/BIM) [@ledoux2018val3dity].
+4. **Temporal currency and innerspace ties:** At $1\%\text{–}3\%$ annual urban turnover, report the epoch-verified fraction against a current DSM. Report 3D residuals across $\ge 3$ indoor–outdoor tie points, and preserve **ASCE 38-22** Quality Levels instead of invented `QL-D` sigmas.
+
+```{python}
+#| label: fig-ch54-height-volume-sensitivity
+#| fig-cap: "Definitional and geodetic sensitivity in built-environment elevation models. (a) Height and LoD1 block volume spread across seven standard top/base definitions for one 10 m × 12 m gabled house on a 10% slope. (b) Cumulative horizontal BIM overshoot without Combined Scale Factor (CSF), Earth curvature divergence, and uncorrected subterranean SLAM pitch/gyro drift across 2 km corridors."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+defs = [
+    ("Eave / Entrance", 101.4, 106.6),
+    ("Mean Roof / Grade Plane", 100.6, 108.6),
+    ("50p Roof / Footprint Centroid", 100.6, 108.6),
+    ("70p Roof / 5p Ground Buffer", 99.7, 109.4),
+    ("Ridge / LAG (Min Ground)", 100.0, 110.6),
+    ("Highest Pt / LAG", 100.0, 111.4),
+    ("Top / Basement Floor", 98.9, 111.4),
+]
+labels = [d[0] for d in defs]
+heights = np.array([d[2] - d[1] for d in defs])
+area = 120.0
+v_true = 960.0
+vols = area * heights
+
+s = np.linspace(0.0, 2000.0, 401)
+r_earth = 6_371_000.0
+csf_denver = 0.99996000 * (r_earth / (r_earth + 1650.0))
+overshoot_mm = (1.0 - csf_denver) * s * 1000.0
+curv_mm = (s ** 2 / (2.0 * r_earth)) * 1000.0
+theta0 = 0.0004
+bg = np.deg2rad(0.15) / 3600.0
+v_trolley = 1.5
+slam_mm = (theta0 * s + (bg / (2.0 * v_trolley)) * s ** 2) * 1000.0
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.4), constrained_layout=True)
+
+y_pos = np.arange(len(labels))
+colors = ["#4c78a8", "#72b7b2", "#72b7b2", "#54a24b", "#e45756", "#b279a2", "#9d755d"]
+bars = ax1.barh(y_pos, heights, color=colors, edgecolor="#222222", linewidth=0.6)
+ax1.set_yticks(y_pos)
+ax1.set_yticklabels(labels, fontsize=8.5)
+ax1.invert_yaxis()
+ax1.set_xlabel("Reported Building Height (m)")
+ax1.set_xlim(0.0, 20.5)
+ax1.grid(axis="x", linestyle=":", alpha=0.5)
+for bar, h_val, vol in zip(bars, heights, vols):
+    rel = (vol - v_true) / v_true * 100.0
+    ax1.text(
+        h_val + 0.25,
+        bar.get_y() + bar.get_height() / 2.0,
+        f"{h_val:.1f} m ({vol:.0f} m³, {rel:+.0f}%)",
+        va="center",
+        fontsize=7.8,
+    )
+ax1.set_title("(a) One Gabled House (10 × 12 m, 10% Slope)", fontsize=9.5)
+
+ax2.plot(s, overshoot_mm, label="BIM CSF omission (h = 1650 m)", color="#e45756", linewidth=2.0)
+ax2.plot(s, curv_mm, label="Earth curvature divergence", color="#4c78a8", linewidth=2.0, linestyle="--")
+ax2.plot(s, slam_mm, label="Uncorrected SLAM pitch/gyro drift", color="#54a24b", linewidth=2.0)
+ax2.axhline(50.0, color="#666666", linestyle=":", linewidth=1.0, label="50 mm structural tie tolerance")
+ax2.set_xlabel("Corridor or Tunnel Length (m)")
+ax2.set_ylabel("Cumulative Misalignment (mm)")
+ax2.set_yscale("log")
+ax2.set_ylim(1.0, 20000.0)
+ax2.grid(True, which="both", linestyle=":", alpha=0.45)
+ax2.legend(fontsize=7.6, loc="upper left")
+ax2.set_title("(b) BIM–GIS Scale, Curvature, and SLAM Drift", fontsize=9.5)
+
+plt.show()
+```
+
+::: {.callout-important title="Uncertainty Budget: National LoD2 Building Height Above Ground"}
+Representative error budget for a two-storey gabled house ($\ge 4\text{ pts}\cdot\text{m}^{-2}$ airborne LiDAR):
+
+| Component | Magnitude | Behavior / mitigation |
+|---|---|---|
+| LiDAR roof-point height error | $0.05\text{–}0.10\text{ m}$ ($1\sigma$) | Random sensor noise on planar roofs |
+| Roof-plane fit / percentile sampling | $0.05\text{–}0.20\text{ m}$ ($\text{RMSE}$) | Sensitive to dormers and dark roofs |
+| Ground reference (DTM interpolation) | $0.1\text{–}0.3\text{ m}$ level; $0.5\text{–}2.0\text{ m}$ slope | Dominates hillsides; test against thresholds |
+| Height-reference convention | $0\text{ m}$ (stated) to $4.0\text{ m}$ (unstated) | Definitional; store `(highReference, lowReference)` |
+| Epoch mismatch (storey / demolition) | $0\text{ m}$ or $\ge 3.0\text{ m}$ | Binary per building; audit against current DSM |
+:::
+
+Validate CityJSON tiles and inspect LoD1 volume sensitivity with `val3dity` and `cjio`:
+
+```bash
+val3dity tile.city.json --report report.json
+cjio tile.city.json subset --exclude --cotype Bridge save tile_buildings.city.json
+```
+
+```python
+import json, numpy as np
+cm = json.load(open("tile_buildings.city.json"))
+vols = []
+for obj in cm["CityObjects"].values():
+    if obj["type"] not in ("Building", "BuildingPart") or obj.get("children"):
+        continue
+    a = obj.get("attributes", {})
+    pa = cm["CityObjects"].get((obj.get("parents") or [None])[0], {}).get("attributes", {})
+    hg = a.get("b3_h_maaiveld", pa.get("b3_h_maaiveld"))
+    h50, hmax = a.get("b3_h_dak_50p"), a.get("b3_h_max", a.get("b3_h_dak_max"))
+    area = a.get("b3_opp_grond", pa.get("b3_opp_grond"))
+    if None not in (hg, h50, hmax, area) and h50 > hg:
+        vols.append((area * (h50 - hg), area * (hmax - hg)))
+v = np.asarray(vols)
+print(f"n={len(v)}; median max/p50 volume ratio={np.median(v[:, 1] / v[:, 0]):.2f}")
+```
+
+## Historical Evolution
+
+Urban 3D inventories began on paper with **Sanborn fire-insurance maps** (from 1867), recording footprints, storeys, and roof types at $1:600$ scale across North American cities `⟨H⟩` [@schwehr2024gis]. Analytical stereo-plotters added eave and ridge elevations, manual 1990s CAD city models gave way to automated **airborne LiDAR building reconstruction** [@haala2010update], and OGC adopted **CityGML** (1.0 in 2008; 2.0 in 2012, @groger2012ogc; 3.0 in 2021, @kolbe2021ogc) alongside **CityJSON** [@ledoux2019cityjson] and national automated pipelines such as the Dutch **3D BAG** [@peters2022automated]. Oblique-imagery **photogrammetric meshes** entered consumer globes in 2012, while indoor mapping evolved from unreferenced CAD to handheld **SLAM** (c. 2013) and **IndoorGML** (1.0 in 2014; 2.0 Part 1 in 2025; @kang2017standard), formalizing height-reference semantics in the 2010s [@biljecki2014height; @biljecki2016improved]. See @sec-app-c for the full chronology.
+
+## Software Ecosystem
+
+- **Open source:** `roofer`, `geoflow`, and `3dfier` [@ledoux20213dfier] automate LoD1/LoD2 generation (caveat: require epoch-matched footprints); **City3D** [@huang2022city3d] reconstructs polygonal LoD2 roofs (caveat: degrades under sparse density or canopy); **`val3dity`** [@ledoux2018val3dity] checks ISO 19107 solids (caveat: strict planarity flags slightly warped CAD faces); **`cjio`** manipulates CityJSON (caveat: pair with `citygml-tools` for XML); **3DCityDB** [@yao20183dcitydb] stores CityGML in PostGIS (caveat: CityGML 3.0 support varies by release); **PDAL** [@butler2021pdal] and **lidR** [@roussel2020lidr] compute nDSMs (caveat: 2.5D grids drop under-deck lanes); **IfcOpenShell** converts IFC (caveat: CSG tessellation needs manifold repair); **py3dtiles** builds 3D Tiles (caveat: preserve batch tables for semantics).
+- **Free or commercial:** **Google Earth** / **Apple Maps** 3D stream meshes (caveat: view-only); **ArcGIS Pro 3D / CityEngine** and **Bentley OpenCities** manage city twins (caveat: proprietary rule schemas); **ContextCapture / iTwin** and **Agisoft Metashape** generate MVS meshes (caveat: no building semantics); **NavVis**, **Leica BLK2GO**, and **FARO** run indoor SLAM (caveat: require external total-station ties). See @sec-app-f.
+
+## Standards and Guides
+
+- **OGC CityGML 3.0** [@kolbe2021ogc; @ogccitygml302021ogc], **CityGML 2.0** [@groger2012ogc], and **CityJSON 2.0** [@ledoux2019cityjson] — LoDs, `Height` references, `TIC`, `Tunnel`, `Transportation`.
+- **OGC IndoorGML 1.1 / 2.0 Part 1 (2025)** [@kang2017standard] and **ISO 16739-1:2024 (`IFC 4.3`)** [@iso2018industry] — indoor cellular graphs and BIM `IfcMapConversion`.
+- **ASCE 38-22** [@asce2022standard] & **ASCE 75-22** — utility Quality Levels `QL-A`–`QL-D`.
+- **ISO 19107**, **INSPIRE Buildings v3.0** [@itwgb2013iii], **2024 IBC** [@icc20242024], **FEMA Elevation Certificate** [@fema2023national], **CTBUH Criteria**, and **OSM Simple 3D Buildings**.
+- **USGS LBS 2025 rev. A** [@usgs2025lbs], **ASPRS LAS 1.4 – R15** [@asprs2019las], **ASPRS PAS Ed. 2 v2** [@asprs2024pas], **IHO S-44 Ed. 6.2.0 / S-102 Ed. 3.0.0** [@iho2024s44; @iho2024s102], and **ICAO Annex 15** [@icao2018annex]. See @sec-app-d.
+
+## Common Pitfalls
+
+- **Comparing building heights with mismatched reference points** $\to$ eave, ridge, mean, and percentile values diverge by meters $\to$ translate to one `(highReference, lowReference)` pair and check residual histograms for bimodality.
+- **Trusting "2.5D" or "3D" product labels** $\to$ covers footprint scalars, heightfields, and 2.75D meshes alike $\to$ check for multi-$z$ support, bottom faces, and interiors.
+- **Porting HAG across unaligned DTMs** $\to$ roof elevations inherit $\Delta z_{\text{DTM}}$ $\to$ store datum-referenced roof elevations alongside HAG and enforce `TIC` terrain ties.
+- **Leaving sunken garage ramps or light wells in `LAG` bottoms** $\to$ drops building base $3\text{ m}$ below street grade $\to$ compare `LAG` against highest adjacent grade and use buffer low percentiles.
+- **Interpolating urban DTMs across wide podiums or retaining walls** $\to$ bridges voids or smears steps $\to$ validate against surveyed doorway thresholds stratified by slope and width.
+- **Routing or flood-modeling interchanges from a DTM/DSM pair** $\to$ DTMs sever bridges while DSMs dam underpasses $\to$ separate **Hydro-DTM**, **Ortho-DEM**, `MHEG`, and `LineStringZ` graphs.
+- **Leaving glass skylights unfiltered in urban LiDAR DSMs** $\to$ `~4.1%` Fresnel reflection punches $20\text{–}60\text{ m}$ roof craters $\to$ constrain last returns with footprints and echo widths.
+- **Importing `IFC` BIM into GIS with `Scale = 1.0`** $\to$ missing `CSF` and curvature cause decimeter-to-meter portal clashes $\to$ populate `IfcMapConversion` with exact `CSF` and origin.
+- **Running unconstrained SLAM through long tunnels** $\to$ axial ICP degeneracy yields quadratic pitch/gyro drift ($\sim 1\text{–}3\text{ m}$ per $2\text{ km}$) $\to$ tie factor graphs to total-station traverses and $\ge 3$ benchmarks.
+- **Treating `ASCE 38-22` `QL-D` depths as surveyed truth** $\to$ historic cover ignores regrading $\to$ carry Quality Levels and log datum-referenced invert elevations upon excavation.
+- **Counting rooftop PV, HVAC, or cranes as building growth** $\to$ DSM differencing lacks semantics $\to$ classify rooftop equipment and enforce minimum area/height filters.
+
+## Key Takeaways
+
+- Define every building product by **footprint rule** (wall base vs roof outline), **dimensionality** (2D, 2.5D, 2.75D, layered 2.5D, 3D solid), **top height reference**, and **base definition**—definitional spread routinely dwarfs sensor noise.
+- **DTMs dictate building bottoms:** Ground-filter collars, open-to-sky ramps, and footprint interpolation alter heights; test urban DTMs against door thresholds and store datum-referenced roof elevations alongside HAG.
+- **CityGML 3.0**, **CityJSON 2.0**, and the **16 Biljecki LoD sub-levels** turn blocks into auditable models; publishing multiple roof/ground percentiles (the **3D BAG** pattern) serves diverse urban applications from one source.
+- **Multi-level crossings and air-rights buildings break 2.5D grids:** Maintain separate **Hydro-DTMs**, **Ortho-DEMs**, **Multi-Horizon Elevation Grids (`MHEG`)**, and **3D topological road graphs**.
+- **Innerspace requires explicit physics and geodesy:** Filter near-infrared glazing craters, anchor tunnel **SLAM** with total-station traverses, register **IndoorGML 2.0** / **IFC 4.3** models with $\ge 3$ ties and exact `CSF` scaling, and tag utilities with **ASCE 38-22** Quality Levels.
+- **Validate per building, per solid, and per epoch:** Stratify height RMSE by slope and roof type, enforce ISO 19107 solid validity with `val3dity`, and audit epoch currency against current DSMs.

@@ -1,3 +1,363 @@
 # Cryospheric and Subglacial Bed Topography {#sec-ch57}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 11) -->
+*Continuing Part XI's domain deep dives after aquatic surfaces (@sec-ch56) and preceding planetary elevation (@sec-ch58), this chapter addresses ice-sheet surfaces, sea ice, floating ice shelves, subglacial bedrock, and sub-shelf ocean cavities.*
+
+**In this chapter.** You will configure polar stereographic grids and dynamic sea-level reductions for moving and floating ice. You will distinguish optical/laser surface DEMs (`ArcticDEM`, `REMA`, `ICESat-2`) from microwave phase centers (`TanDEM-X`, `CryoSat-2`) and quantify X-, C-, and Ku-band firn penetration biases and melt-lens jumps. You will convert laser total freeboard and radar ice freeboard into sea-ice and ice-shelf thickness via hydrostatic buoyancy, propagate snow-depth and firn-air uncertainties, and map grounding lines via tidal flexure. Finally, you will trace how airborne radio-echo sounding (`RES`) and mass-conservation inversion (`BedMachine`) eliminate artificial kriged bedrock dams, apply Shreve's hydraulic potential to subglacial lakes, and combine airborne Bouguer gravity, seismics, and autonomous underwater vehicles (`AUVs`) to map sub-ice-shelf cavities.
+
+## Cryospheric Surface Regimes, Datums, and Elevation Models
+
+Vertical coordinates follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z$, ellipsoidal height $h$, orthometric height $H_{\text{ortho}}$) is **positive upward ($\uparrow$)**, whereas **depth** and **submerged ice draft** ($d = -z$) are **positive downward ($\downarrow$)** below sea level or the designated datum. Note that ice thickness $H$ (scalar column thickness $\ge 0$) is always positive. Regional polar products use conformal Polar Stereographic projections (`EPSG:3413` Arctic North, standard parallel $70^\circ\text{N}$; `EPSG:3031` Antarctic South, standard parallel $71^\circ\text{S}$) or `EASE-Grid 2.0` equal-area grids [@brodzik2012ease] to avoid high-latitude Web Mercator distortion (@sec-ch08).
+
+Over ice sheets, glaciers, and frozen oceans, surface elevation $z_{\text{surf}}(x, y, t)$ is a time-evolving observable ($\partial z/\partial t \ne 0$) shaped by snowfall, firn compaction, surface melt, ice-flow divergence, basal melt, and solid-earth **glacial isostatic adjustment (GIA)** (@sec-ch10, @sec-ch35) [@peltier2015space]. Raw ellipsoidal satellite heights $h_{\text{sat}}(t)$ over floating ice must be reduced to **freeboard** above instantaneous local sea level by subtracting geoid undulation $N$, Mean Dynamic Topography ($\text{MDT}$), ocean + load + solid-earth tides $\Delta z_{\text{tide}}(t)$, and the atmospheric **Inverse Barometer Effect** $\Delta z_{\text{IBE}}(t)$ (@sec-ch09).
+
+### Optical Stereophotogrammetry and Laser Altimetry
+
+- **Optical stereo (`ArcticDEM`, `REMA`, and mountain glaciers):** Built from sub-meter WorldView/GeoEye stereopairs using `SETSM` [@noh2015automated; @porter2018arcticdem; @howat2019reference] or NASA `ASP` [@shean2016automated], `ArcticDEM` and `REMA` deliver $2\text{ m}$ timestamped strips ($\pm 1\text{ s}$) and laser-registered mosaics. Strips carry meter-scale absolute offsets until co-registered; optical stereo maps the true air–snow interface but fails in polar night, cloud cover, and featureless interior snow. Over Earth's $\sim 220{,}000$ mountain glaciers, `ASTER MMASTER` [@girod2017mmaster], spy-film archives [@maurer2019acceleration], and SkySat triplets [@bhushan2021automated] resolve decadal thinning once aligned on stable rock [@hugonnet2021accelerated].
+- **Laser altimetry (`ICESat`, `ICESat-2`, `ATM`):** NASA's `ICESat GLAS` ($1064\text{ nm}$, $70\text{ m}$ footprints) [@zwally2002icesat; @schutz2005overview; @sun2017icesat], **ICESat-2 ATLAS** ($532\text{ nm}$ six-beam photon counter, $0.7\text{ m}$ photon spacing) [@markus2017ice; @neumann2019ice], and airborne `ATM` [@krabill1995accuracy] provide unbiased surface control. `ATL06` achieves $<3\text{ cm}$ precision over flat ice [@brunt2019assessment; @smith2019land] with negligible snow penetration, anchoring optical mosaics and radar bias audits.
+- **Swath radar altimetry (`CryoSat-2 SARIn`):** Over steep, crevassed margins where pulse-limited altimeters lose lock, ESA's `CryoSat-2 SIRAL` ($13.575\text{ GHz}$ Ku-band) [@wingham2006cryosat] uses dual-antenna **SAR Interferometric (`SARIn`)** swath processing [@gray2013interferomet] to geolocate across-track points of closest approach (`POCA`) at $\sim 300\text{ m}$ posting through cloud and winter darkness.
+
+### Sea Ice Is Not Terrain
+
+Winter polar imagery and altimetry capture a ridged, meter-high ocean cover—**sea ice** ($0.5\text{–}5\text{ m}$ thick)—that drifts kilometers per day and melts back each summer. Compositing winter sea ice into coastal DEMs or land masks injects phantom $+1\text{ to }+3\text{ m}$ barriers across straits (@sec-ch56). Sea-ice elevation serves solely to derive **freeboard** and thickness, never static terrain.
+
+## Radar Firn Penetration Bias and Melt-Horizon Jumps
+
+Microwave sensors penetrate clouds and polar darkness, but they also penetrate dry snow and firn (@sec-ch21). Differencing a microwave DEM against an optical or laser DEM—or across a melt transition—introduces multi-meter biases that dominate mass-balance budgets unless explicitly corrected (@fig-ch57-sensing-physics).
+
+```{mermaid}
+%%| label: fig-ch57-sensing-physics
+%%| fig-cap: "Physical pathways linking cryospheric surface sensing (optical/laser interface vs. microwave firn penetration and melt-lens jumps), floating hydrostatic thickness conversion, airborne radio-echo sounding, BedMachine mass-conservation inversion, and sub-ice-shelf cavity mapping."
+flowchart LR
+    subgraph Surface["Surface Sensing Physics"]
+        Opt["Optical Stereo and 532 nm Laser (ArcticDEM, REMA, ICESat-2 ATL06)"] -->|"True air-snow interface"| Zsurf["Surface Elevation z_surf"]
+        Rad["Microwave Radar (TanDEM-X, CryoSat-2, Sentinel-1)"] -->|"Dry firn penetration 1 to 15 m"| Zrad["Subsurface Phase Center z_radar"]
+        Melt["Melt Event (>0.5% liquid water)"] -->|"Upward jump +2 to +6 m"| Zrad
+    end
+
+    subgraph Floating["Floating Ice Hydrostatics"]
+        Zsurf -->|"Subtract geoid, MDT, tide, IBE"| Free["Freeboard h_f (or F_t, F_i)"]
+        Free -->|"Sea ice: snow + rho_w/(rho_w - rho_si)"| Hsi["Sea-Ice Thickness H_si"]
+        Free -->|"Ice shelf: firn air h_air + Archimedes"| Hsh["Shelf Thickness H and Draft"]
+    end
+
+    subgraph Bed["Subglacial and Cavity Mapping"]
+        RES["Airborne RES (1 to 195 MHz)"] -->|"Flight lines 5 to 20 km apart"| MC["BedMachine Mass Conservation (ISSM)"]
+        InSAR["InSAR Velocity v_bar + SMB + dH/dt"] --> MC
+        Zsurf -->|"z_bed = z_surf - H"| MC
+        Grav["Airborne Gravity, Seismics, AUVs (Autosub, Ran)"] -->|"Conductive seawater blocks RES"| Cav["Sub-Ice-Shelf Cavity Bathymetry"]
+    end
+```
+
+### Dielectric Penetration in Dry Cold Firn
+
+Below $0^\circ\text{C}$, polar snow and **firn** (multi-year compacted snow with density $\rho \approx 300\text{–}800\text{ kg}\cdot\text{m}^{-3}$ above the $\sim 50\text{–}100\text{ m}$ pore close-off depth) form a low-loss air–ice dielectric mixture whose imaginary permittivity is tiny ($\epsilon'' \approx 10^{-4}\text{–}10^{-3}$). Incident microwaves penetrate downward and scatter volumetrically off snow grains, density strata, and buried refrozen ice lenses [@hoen2000penetration; @rignot2001penetration]. The retrieved radar elevation $z_{\text{radar}}$ marks the interferometric or retracked **phase center** of that volume distribution, sitting systematically below the physical snow surface $z_{\text{true}}$ by:
+
+- **X-band ($9.6\text{ GHz}$, `TanDEM-X`):** Typically **$1\text{–}4\text{ m}$** in alpine and maritime firn [@dehecq2016changes], reaching **$4\text{–}8\text{ m}$** (locally up to $\sim 10\text{ m}$) in cold, dry percolation and dry-snow interior zones of Greenland and Antarctica [@rizzoli2017characteriza; @abdullahi2019estimating].
+- **Ku-band ($13.6\text{ GHz}$, `CryoSat-2`, `ENVISAT`):** Typically **$2\text{–}8\text{ m}$** in dry polar firn depending on waveform retracking threshold and snow-grain stratigraphy [@nilsson2015greenland].
+- **C-band ($5.4\text{ GHz}$, `SRTM`, `Sentinel-1`):** Typically **$5\text{–}15\text{ m}$** in cold dry firn [@rignot2001penetration], while warming wet ablation zones reduce penetration toward zero.
+
+### The Summer Melt-Spike Trap and Volume-to-Mass Conversion
+
+Because liquid water has high dielectric permittivity and loss ($\epsilon' > 80$ for bulk water), adding just **$0.5\%$ liquid water by volume** to a cold snowpack spikes effective permittivity from $\epsilon' \approx 1.5$ to $>5$ and raises $\epsilon''$ by roughly three orders of magnitude. Microwave attenuation collapses from meters to centimeters, snapping radar scattering instantaneously from deep volume scatter to pure surface reflection. When that meltwater refreezes into a dense, shallow ice crust (as during Greenland's extreme July 2012 melt event), `CryoSat-2` Ku-band and `TanDEM-X` X-band elevations jump upward by **$+2\text{ to }+5\text{ m}$ overnight** [@nilsson2015greenland]. Differencing a pre-melt winter radar DEM against a post-melt radar DEM—or subtracting a winter `TanDEM-X` DEM from a summer `ArcticDEM` optical strip—creates a multi-meter **phantom inflation** signal that misreads real mass loss as massive thickening.
+
+Mitigation requires restricting change detection to **like-with-like seasonal and sensor pairs**, modeling penetration bias empirically against concurrent `ICESat-2` crossovers [@abdullahi2019estimating; @berthier2023measuring], and masking melt events via passive microwave brightness temperatures. Even after elevation change $\Delta z$ is isolated, converting geodetic volume change $\Delta V$ to mass change $\Delta M = \bar{\rho}\,\Delta V$ requires accounting for firn density: over multi-year periods where firn profiles remain near steady state (Sorge's law), @huss2013density recommends a volume-to-mass conversion density of **$850 \pm 60\text{ kg}\cdot\text{m}^{-3}$** rather than pure glacier ice ($917\text{ kg}\cdot\text{m}^{-3}$), dropping toward $500\text{–}600\text{ kg}\cdot\text{m}^{-3}$ over short seasonal intervals dominated by surface snow [@zemp2013reanalysing].
+
+## Sea-Ice and Ice-Shelf Hydrostatic Freeboard
+
+Over floating sea ice and ice shelves, satellites measure only the emergent **freeboard** above local sea level; converting that few-percent protrusion into total ice thickness relies on Archimedes hydrostatic equilibrium and amplifies every freeboard, snow, and density error by an order of magnitude.
+
+### Sea-Ice Total Freeboard vs. Radar Freeboard
+
+Sea-ice altimetry tracks two distinct physical interfaces relative to instantaneous sea surface height found in open water leads [@kwok2008icesat]:
+
+1. **Laser total freeboard ($F_t$):** Green laser pulses (`ICESat-2`) reflect off the upper **air–snow interface**, measuring $F_t = F_i + h_s$, where $h_s$ is snow depth and $F_i$ is true ice freeboard.
+2. **Radar freeboard ($F_r$):** Ku-band radar (`CryoSat-2`) penetrates cold dry snow to scatter primarily near the **snow–ice interface**, though brine wicking, snow wetness, and stratigraphy can shift the retracked horizon upward into the snowpack. Because radar waves slow in snow ($c_s = c_0 / \sqrt{\epsilon_s} \approx 0.78\,c_0$ at $\rho_s = 320\text{ kg}\cdot\text{m}^{-3}$), a propagation-delay correction $\delta h_{\text{path}} = h_s(c_0/c_s - 1) \approx 0.28\,h_s$ must be added to convert apparent radar freeboard $F_r$ into geometric ice freeboard $F_i = F_r + \delta h_{\text{path}}$.
+
+With seawater density $\rho_w \approx 1{,}024\text{ kg}\cdot\text{m}^{-3}$, bulk sea-ice density $\rho_{\text{si}} \approx 917\text{ kg}\cdot\text{m}^{-3}$ (first-year) or $\sim 882\text{ kg}\cdot\text{m}^{-3}$ (multi-year), and snow density $\rho_s \approx 320\text{ kg}\cdot\text{m}^{-3}$, the hydrostatic buoyancy ratio $\rho_w / (\rho_w - \rho_{\text{si}})$ equals **$9.57$** (for $\rho_{\text{si}} = 917\text{ kg}\cdot\text{m}^{-3}$). A $5\text{ cm}$ freeboard error therefore produces a **$0.48\text{ m}$ thickness error**, and a $10\text{ cm}$ error in climatological snow depth $h_s$ produces a **$0.30\text{ m}$ (radar)** or **$0.66\text{ m}$ (laser)** thickness bias. Co-located `Cryo2Ice` (`ICESat-2` + `CryoSat-2`) tracks directly difference $F_t - F_i$ to retrieve snow depth $h_s$ empirically.
+
+### Floating Ice Shelves, Firn Air Content, and Grounding Lines
+
+Roughly $75\%$ of Antarctica's ice sheet drains into floating **ice shelves** hundreds of meters thick. Because the upper $50\text{–}100\text{ m}$ consists of porous firn whose density grades from $\sim 350\text{ kg}\cdot\text{m}^{-3}$ to solid bubble-free ice ($\rho_{\text{ice}} = 917\text{ kg}\cdot\text{m}^{-3}$), hydrostatic inversion must subtract the column-integrated **firn air content** $h_{\text{air}}$ (typically $10\text{–}25\text{ m}$ equivalent air thickness from a firn densification model) [@griggs2011antarctic; @fricker2001distribution]. With seawater density $\rho_w \approx 1{,}028\text{ kg}\cdot\text{m}^{-3}$, the hydrostatic multiplier $\rho_w / (\rho_w - \rho_{\text{ice}}) \approx \mathbf{9.261}$ and firn-air sensitivity $\rho_{\text{ice}} / (\rho_w - \rho_{\text{ice}}) \approx \mathbf{8.261}$ dictate that omitting $h_{\text{air}} = 15\text{ m}$ overestimates ice-shelf thickness—and crushes the underlying ocean cavity—by **$123.9\text{ m}$** (@fig-ch57-freeboard-penetration a).
+
+Ice shelves oscillate vertically by $1\text{–}3\text{ m}$ with ocean tides and by $\sim 0.01\text{ m}\cdot\text{hPa}^{-1}$ with atmospheric pressure (`IBE`). Differencing two ice-shelf DEMs without removing ocean tide, load tide, and `IBE` injects multi-meter spurious thickness signals. Conversely, mapping that kilometer-wide **tidal flexure zone** with quadruple-difference differential InSAR (`DInSAR`) or repeat-track `ICESat-2` altimetry provides the most accurate delineation of the **grounding line**—the boundary separating grounded ice from the floating shelf, whose stability depends critically on whether the underlying bed slopes downward inland (**Marine Ice Sheet Instability, `MISI`**) [@schoof2007ice].
+
+::: {.callout-warning title="Definitions That Bite: Total Freeboard, Ice Freeboard, and Firn Air Content"}
+1. **Total Freeboard ($F_t$) vs. Radar/Ice Freeboard ($F_r, F_i$):** Laser altimeters report height to the *snow top* ($F_t$), whereas Ku-band radar altimeters target the *snow–ice interface* ($F_r$, requiring snow-speed path correction $\delta h_{\text{path}} \approx 0.28\,h_s$ to reach $F_i$). Inserting $F_t$ into an ice-freeboard equation—or $F_r$ without $\delta h_{\text{path}}$—biases sea-ice thickness by decimeters to over a meter.
+2. **Firn Air Content ($h_{\text{air}}$):** On ice shelves, $h_{\text{air}}$ is the equivalent vertical column of *pure air* inside porous firn ($10\text{–}25\text{ m}$), **not** total firn layer thickness ($50\text{–}100\text{ m}$). Confusing the two corrupts hydrostatic shelf thickness by hundreds of meters.
+:::
+
+## Subglacial Bed Topography: Radio-Echo Sounding and BedMachine
+
+Subglacial bedrock lies hidden beneath up to $4.8\text{ km}$ of ice. Satellite optical, laser, and imaging radar sensors cannot penetrate kilometers of glacial ice; reconstructing the subglacial continent requires airborne ice-penetrating radar paired with continuum-physics inversion (@fig-ch57-bedmachine-cavity).
+
+### Airborne Radio-Echo Sounding (RES) and Subglacial Lakes
+
+Airborne **Radio-Echo Sounding (`RES`)** transmits VHF/UHF pulses ($1\text{–}195\text{ MHz}$, e.g., `CReSIS MCoRDS` at $195\text{ MHz}$, `BAS PASIN` at $150\text{ MHz}$, `AWI UWB`) from aircraft wings; higher frequencies ($>500\text{ MHz}$) suffer excessive dielectric attenuation in warm basal ice, whereas $<1\text{ MHz}$ antennas exceed aircraft dimensions. In cold bubble-free ice ($\epsilon_{\text{ice}} \approx 3.17 \pm 0.05$), electromagnetic waves travel at:
+
+$$c_{\text{ice}} = \frac{c_0}{\sqrt{\epsilon_{\text{ice}}}} \approx 1.684 \times 10^8\text{ m}\cdot\text{s}^{-1} = 168.4\text{ m}\cdot\mu\text{s}^{-1}$$
+
+Because waves traverse the upper low-density firn faster ($c_{\text{firn}} \approx 190\text{–}240\text{ m}\cdot\mu\text{s}^{-1}$), radar processors apply a firn travel-time speedup correction (typically adding $\sim 10\text{ m}$ to the constant-velocity thickness estimate, or equivalently correcting travel time for faster surface propagation) and execute 2D/3D SAR focusing and hyperbolic migration to collapse wide-beam ($30^\circ\text{–}60^\circ$) off-nadir bedrock diffraction hyperbolas.
+
+Across basal meltwater bodies, `RES` detects over $600$ subglacial lakes (from tectonic Lake Vostok to actively draining coastal lakes) via three coupled signatures: (1) $+10\text{ to }+20\text{ dB}$ higher basal Fresnel reflectivity ($\epsilon_r \approx 80$ for freshwater vs. $6\text{–}9$ for dry rock); (2) specular echo sharpness; and (3) **Shreve's hydraulic mirror slope** [@shreve1972movement], where flat hydrostatic lake ceilings mirror surface slopes in an inverse $11.05:1$ ratio ($\nabla z_{\text{bed}} \approx -11.05\,\nabla z_{\text{surf}}$). Where basal **marine ice** freezes onto an ice-shelf base (e.g., Amery Ice Shelf), saline brine inclusions absorb `RES` completely, requiring hydrostatic thickness differencing against radar internal horizons to map basal accretion [@fricker2001distribution].
+
+### Why Kriging Fails and How BedMachine Carves Fjords
+
+Airborne `RES` logistics space flight lines **$5\text{ to }20\text{ km}$ apart**, whereas fast outlet glaciers carve bedrock canyons only **$2\text{ to }5\text{ km}$ wide**. When legacy compilations (`Bedmap1` and `Bedmap2`) [@fretwell2013bedmap2] interpolated sparse radar lines with ordinary kriging or splines, they bridged high lateral rock shoulders across unsurveyed troughs, creating **artificial bedrock dams** that blocked ice discharge in numerical models.
+
+**BedMachine** [@morlighem2011mass; @morlighem2017bedmachine; @morlighem2020deep] solves this failure through **physics-informed mass conservation** implemented in the finite-element `ISSM` framework [@larour2012continental]. Rather than guessing geometry across $15\text{ km}$ gaps, BedMachine ingests $100\%$-complete satellite `InSAR` and SAR offset-tracking surface velocities [@strozzi2002glacier; @gardner2018increased], modeled surface mass balance ($\dot{b}$), and satellite altimetric thinning ($\partial H/\partial t$). Wherever satellite velocities show ice accelerating through a constriction, flux continuity mathematically forces a deep submarine trough between flight lines—unveiling Earth's deepest continental canyon beneath East Antarctica's Denman Glacier ($-3{,}500\text{ m}$ relative to sea level) [@morlighem2020deep].
+
+Across slow interior ice divides ($|\bar{\mathbf{v}}| \lesssim 15\text{ m}\cdot\text{yr}^{-1}$), where `InSAR` velocity uncertainty ($\pm 1\text{–}3\text{ m}\cdot\text{yr}^{-1}$) approaches flow speed and internal deformation shear violates plug-flow assumptions, BedMachine reduces flux weight and transitions smoothly to **anisotropic streamline-aligned kriging** stretched along ice-flow azimuths, complemented in Antarctica by expanded radar compilations in `Bedmap3` [@pritchard2025bedmap3]. On mountain glaciers, automated flowline and 2D inversions such as `OGGM` [@maussion2019open] and `IGM` similarly combine Randolph Glacier Inventory outlines, surface DEMs, and shallow-ice or mass-conservation physics to estimate regional ice-thickness distributions.
+
+## Sub-Ice-Shelf Cavities and Polar Ocean Bathymetry
+
+Once an ice stream floats across its grounding line, conductive seawater ($\sigma \approx 3\text{–}5\text{ S}\cdot\text{m}^{-1}$) attenuates VHF/UHF radar at $>100\text{ dB}\cdot\text{m}^{-1}$, rendering the sub-ice-shelf seafloor completely invisible to airborne `RES`. Mapping these critical ocean cavities—which govern whether warm Circumpolar Deep Water reaches grounding lines—relies on three complementary methods:
+
+1. **Airborne Bouguer gravity inversion:** Stabilized and strapdown airborne gravimeters (`AIRGrav` on `Operation IceBridge` and NASA's `Oceans Melting Greenland`, `OMG`) measure subtle gravity anomalies over floating ice shelves [@tinto2011progressive; @greenbaum2015ocean; @an2019bathymetry]. Stripping the gravitational attraction of the known hydrostatic ice shelf isolates the density contrast between bedrock ($\rho_c \approx 2{,}670\text{ kg}\cdot\text{m}^{-3}$) and seawater ($\rho_w \approx 1{,}028\text{ kg}\cdot\text{m}^{-3}$), inverting cavity thickness $H_{\text{cavity}}$ at $3\text{–}10\text{ km}$ effective horizontal resolution tied to grounding-line radar and seismic constraints (@sec-ch22).
+2. **Through-ice active seismics:** Oversnow traverses detonate explosive sources or operate vibroseis arrays directly on the ice shelf; acoustic P-waves traverse both ice ($v_p \approx 3{,}800\text{ m}\cdot\text{s}^{-1}$) and seawater ($v_p \approx 1{,}450\text{ m}\cdot\text{s}^{-1}$) to yield point seabed depths and cavity geometry to $\sim 5\text{–}15\text{ m}$ accuracy.
+3. **Under-ice Autonomous Underwater Vehicles (`AUVs`):** Long-range `AUVs`, such as *Autosub* beneath Pine Island Glacier [@jenkins2010observations] and *Ran* beneath Thwaites and Dotson ice shelves [@wahlin2021pathways], dive beneath floating shelves using inertial + Doppler Velocity Log (`DVL`) + **Bathymetric-Aided Navigation (`BAN`)** (@sec-ch13) [@eustice2007experimental; @meduna2008low; @meduna2010closed; @paull2014auv]. Equipped with upward- and downward-looking multibeam echosounders (@sec-ch19) [@caress2008high; @wynn2014autonomous], `AUVs` deliver sub-meter 3D bathymetry of both the seafloor and the inverted ice-shelf basal keel—revealing melt terraces and pinning-point ridges invisible to gravity.
+
+Outside ice-shelf fronts, regional ocean compilations—**IBCAO v4/v5** in the Arctic [@jakobsson2020internationa; @jakobsson2024internationa] and **IBCSO v2** in the Southern Ocean [@dorschel2022internationa]—feed directly into `GEBCO` / `Seabed 2030` (@sec-ch22, @sec-ch56), supplemented locally by opportunistic seal-borne hydrographic depth tags on the Antarctic continental shelf [@padman2010seals]. Like `GEBCO`, polar compilations rely heavily on satellite gravity prediction and interpolation in ice-covered waters; consulting their Type Identifier (`TID`) grids is mandatory.
+
+## Mathematical Foundations
+
+### Hydrostatic Sea-Ice and Ice-Shelf Buoyancy
+
+For sea ice of thickness $H_{\text{si}}$ (density $\rho_{\text{si}}$) carrying snow of depth $h_s$ (density $\rho_s$) floating in seawater ($\rho_w$), Archimedes equilibrium $\rho_{\text{si}} H_{\text{si}} + \rho_s h_s = \rho_w (H_{\text{si}} - F_i)$ yields thickness from either `ICESat-2` total freeboard ($F_t = F_i + h_s$) or `CryoSat-2` radar freeboard ($F_i = F_r + h_s(c_0/c_s - 1)$):
+
+$$
+H_{\text{si}} = \frac{\rho_w}{\rho_w - \rho_{\text{si}}} F_t - \frac{\rho_w - \rho_s}{\rho_w - \rho_{\text{si}}} h_s \quad (\text{laser}), \qquad H_{\text{si}} = \frac{\rho_w}{\rho_w - \rho_{\text{si}}} F_i + \frac{\rho_s}{\rho_w - \rho_{\text{si}}} h_s \quad (\text{radar})
+$$ {#eq-ch57-sea-ice-hydrostatic}
+
+For a floating ice shelf, raw ellipsoidal satellite height $h_{\text{sat}}(t)$ reduces to surface freeboard $h_f$ via geoid undulation $N$, Mean Dynamic Topography $\text{MDT}$, ocean + load + solid-earth tide $\Delta z_{\text{tide}}(t)$, and **Inverse Barometer Effect** $\Delta z_{\text{IBE}}(t) = -(P_{\text{atm}}(t) - \bar{P}_{\text{ref}})/(\rho_w g) \approx -0.00995\text{ m}\cdot\text{hPa}^{-1}\,\Delta P_{\text{atm}}$:
+
+$$
+h_f(t) = h_{\text{sat}}(t) - N - \text{MDT} - \Delta z_{\text{tide}}(t) - \Delta z_{\text{IBE}}(t)
+$$ {#eq-ch57-freeboard-reduction}
+
+Integrating vertical firn density $\rho(z)$ via equivalent **firn air content** $h_{\text{air}} = \int_{0}^{z_{\text{pore}}} (1 - \rho(z)/\rho_{\text{ice}})\,dz$ gives column mass $\rho_{\text{ice}}(H - h_{\text{air}}) = \rho_w(H - h_f)$, yielding closed-form shelf thickness $H$, basal keel elevation $z_{\text{base}}$, and sub-shelf ocean cavity thickness $H_{\text{cavity}}$ above seafloor $z_{\text{bed}}$ [@griggs2011antarctic]:
+
+$$
+H = \frac{\rho_w}{\rho_w - \rho_{\text{ice}}}(h_f - h_{\text{air}}) + h_{\text{air}}, \qquad z_{\text{base}} = -\frac{\rho_{\text{ice}}}{\rho_w - \rho_{\text{ice}}}(h_f - h_{\text{air}}), \qquad H_{\text{cavity}} = z_{\text{base}} - z_{\text{bed}}
+$$ {#eq-ch57-shelf-hydrostatic}
+
+### 2D Mass-Conservation Continuity and Variational Bed Inversion
+
+Integrating 3D incompressible flow ($\nabla \cdot \mathbf{v}_{\text{3D}} = 0$) from subglacial bed $z_{\text{bed}}(x,y)$ to ice surface $z_{\text{surf}}(x,y)$ with Leibniz's rule and kinematic boundary conditions yields the 2D depth-averaged ice continuity equation [@morlighem2011mass; @morlighem2017bedmachine]:
+
+$$
+\nabla \cdot \big(H \bar{\mathbf{v}}\big) = \bar{\mathbf{v}} \cdot \nabla H + H\big(\nabla \cdot \bar{\mathbf{v}}\big) = \dot{b} - \dot{m}_b - \frac{\partial H}{\partial t} \equiv \mathcal{M}(x, y)
+$$ {#eq-ch57-mass-cons-pde}
+
+where $\bar{\mathbf{v}}(x,y)$ is depth-averaged horizontal velocity ($\text{m}\cdot\text{yr}^{-1}$), $\dot{b}$ is surface mass balance ($\text{m}\cdot\text{yr}^{-1}$ ice equivalent), and $\dot{m}_b$ is basal melt rate. On an unstructured finite-element mesh $\Omega$ constrained by measured `RES` thicknesses $H_{\text{obs}}(\mathbf{x}_i)$ along flight tracks, BedMachine minimizes the penalized variational functional:
+
+$$
+\mathcal{J}(H) = \frac{1}{2}\iint_{\Omega}\Big(\nabla \cdot (H\bar{\mathbf{v}}) - \mathcal{M}\Big)^2 dx\,dy + \frac{\alpha}{2}\sum_{i=1}^{N}\Big(H(\mathbf{x}_i) - H_{\text{obs},i}\Big)^2 + \frac{\gamma}{2}\iint_{\Omega}\|\nabla H\|^2\,dx\,dy, \qquad z_{\text{bed}} = z_{\text{surf}} - H^*
+$$ {#eq-ch57-bedmachine-variational}
+
+with radar-misfit penalty $\alpha$ and Tikhonov smoothing weight $\gamma$.
+
+### Subglacial Hydraulic Potential, Variance Growth, and Bouguer Gravity
+
+Assuming subglacial water pressure equals ice overburden pressure $p_i = \rho_{\text{ice}} g (z_{\text{surf}} - z_{\text{bed}})$, Shreve's (1972) subglacial hydraulic potential $\Phi_{\text{hyd}}$ ($\text{Pa}$) and flow gradient $-\nabla\Phi_{\text{hyd}}$ obey [@shreve1972movement]:
+
+$$
+\Phi_{\text{hyd}} = \rho_{\text{fw}} g z_{\text{bed}} + \rho_{\text{ice}} g \big(z_{\text{surf}} - z_{\text{bed}}\big) \implies -\nabla\Phi_{\text{hyd}} = -\rho_{\text{ice}} g \left(\nabla z_{\text{surf}} + \frac{\rho_{\text{fw}} - \rho_{\text{ice}}}{\rho_{\text{ice}}}\nabla z_{\text{bed}}\right)
+$$ {#eq-ch57-shreve-hyd}
+
+Because $(\rho_{\text{fw}} - \rho_{\text{ice}})/\rho_{\text{ice}} = (1{,}000 - 917)/917 \approx 0.0905$, surface slope is **$11.05\times$** more influential than bed slope in steering subglacial water—allowing basal streams to climb uphill over bedrock ridges whenever $\|\nabla z_{\text{bed}}\| < 11.05\,\|\nabla z_{\text{surf}}\|$, and locking floating subglacial lake ceilings to $\nabla z_{\text{bed}} \approx -11.05\,\nabla z_{\text{surf}}$.
+
+Along a flowline coordinate $s$ from a radar tie point $s_0$ with thickness $H_0$ and width $W(s)$, first-order propagation gives thickness variance growth and residual Bouguer slab cavity sensitivity ($G = 6.67430 \times 10^{-11}\text{ m}^3\cdot\text{kg}^{-1}\cdot\text{s}^{-2}$):
+
+$$
+\left(\frac{\sigma_H(s)}{H(s)}\right)^2 \approx \left(\frac{\sigma_{H_0}}{H_0}\right)^2 + \left(\frac{\sigma_{\bar{v}}(s)}{\bar{v}(s)}\right)^2 + \left(\frac{|s - s_0|\,\sigma_{\mathcal{M}}}{H(s)\,\bar{v}(s)}\right)^2, \qquad H_{\text{cavity}} \approx \frac{|\Delta g_B|}{2\pi G(\rho_c - \rho_w)}
+$$ {#eq-ch57-mc-variance}
+
+## Validation, Error Budgets, and Uncertainty
+
+Cryospheric DEMs and subglacial beds require separating geometric alignment error, dielectric penetration bias, dynamic tide/pressure shifts, and interpolation variance:
+
+1. **Co-registration strictly on stable bedrock:** Align multi-temporal optical or radar DEMs using the analytical slope–aspect regression of @nuth2011registration ($\Delta z / \tan\alpha = a\cos(b - \psi_{\text{aspect}}) + c$, @sec-ch36) masked strictly to ice-free outcrops (`RGI` and rock masks). Co-registering across moving glaciers erases real thinning and warps the surrounding frame. For glacier-wide volume change, integrate empirical error semivariograms to account for spatial correlation across multiple correlation lengths [@rolstad2009spatially; @hugonnet2022uncertainty].
+2. **Penetration and dynamic ocean audits:** Compare radar DEMs (`TanDEM-X`, `CryoSat-2`) against same-season `ICESat-2 ATL06` tracks across elevation zones (dry-snow, percolation, wet-snow) to map spatial penetration bias (@fig-ch57-freeboard-penetration b). Validate floating ice-shelf reductions by checking crossover residuals before and after removing regional polar tide models (`CATS2008`/`AOTIM` via `pyTMD`) and `IBE` pressure fields.
+3. **Subglacial bed and polar bathymetry audits:** Evaluate `BedMachine` and `Bedmap3` alongside their published uncertainty layers ($\sigma_{z_{\text{bed}}}$, ranging from $10\text{–}30\text{ m}$ at `RES` lines to $>300\text{ m}$ in slow interior gaps, @fig-ch57-bedmachine-cavity b) via cross-validation withholding entire radar flights, never single adjacent points. Audit `IBCAO` and `IBCSO` bathymetry via their `TID` layers to distinguish direct `MBES`/`AUV` swaths from gravity-predicted or interpolated cells.
+
+```{python}
+#| label: fig-ch57-freeboard-penetration
+#| fig-cap: "Hydrostatic amplification and radar firn penetration traps (seed 42): (a) floating ice-shelf thickness bias from freeboard error (9.26x) and omitted firn air content h_air (8.26x, reaching +123.9 m at h_air = 15 m); (b) simulated polar-plateau elevation time series showing dry-firn X-band (-2.6 m) and Ku-band (-4.4 m) penetration bias jumping abruptly upward onto a refrozen melt lens at day 175."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.0), constrained_layout=True)
+
+dh_err = np.linspace(0.0, 20.0, 200)
+rho_w_sh, rho_ice = 1028.0, 917.0
+bias_hf = (rho_w_sh / (rho_w_sh - rho_ice)) * dh_err
+bias_hair = (rho_ice / (rho_w_sh - rho_ice)) * dh_err
+
+ax1.plot(dh_err, bias_hf, color="#0072B2", lw=2.2, label=r"Freeboard error $\Delta h_f$ ($\times 9.26$)")
+ax1.plot(dh_err, bias_hair, color="#D55E00", lw=2.2, ls="--", label=r"Omitted firn air $h_{\mathrm{air}}$ ($\times 8.26$)")
+h_air_ex = 15.0
+b_ex = (rho_ice / (rho_w_sh - rho_ice)) * h_air_ex
+ax1.scatter([h_air_ex], [b_ex], color="#D55E00", zorder=5, s=45)
+ax1.annotate(rf"$h_{{\mathrm{{air}}}}=15\ \mathrm{{m}} \Rightarrow +{b_ex:.1f}\ \mathrm{{m}}$",
+             xy=(h_air_ex, b_ex), xytext=(9.2, 62.0),
+             arrowprops=dict(arrowstyle="->", lw=0.9, color="0.3"), fontsize=8.5)
+ax1.set_xlim(0.0, 20.5); ax1.set_ylim(0.0, 195.0)
+ax1.set_xlabel("Input freeboard or firn-air error (m)")
+ax1.set_ylabel(r"Resulting shelf thickness bias $\Delta H$ (m)")
+ax1.set_title("(a) Hydrostatic Thickness Sensitivity")
+ax1.legend(fontsize=8, loc="upper left"); ax1.grid(True, alpha=0.25)
+
+days = np.arange(0, 300)
+z_true = 1850.0 + 0.0008 * np.minimum(days, 160) - 0.006 * np.maximum(days - 160, 0) + rng.normal(0.0, 0.04, days.size)
+pen_x = np.where(days < 175, 2.6, np.where(days < 190, 0.05, 0.35)) + rng.normal(0.0, 0.08, days.size)
+pen_ku = np.where(days < 175, 4.4, np.where(days < 190, 0.05, 0.45)) + rng.normal(0.0, 0.10, days.size)
+z_x = z_true - pen_x
+z_ku = z_true - pen_ku
+
+ax2.plot(days, z_true - 1850.0, color="#009E73", lw=2.0, label="True surface (ICESat-2 / optical)")
+ax2.plot(days, z_x - 1850.0, color="#0072B2", lw=1.6, label="X-band InSAR phase center")
+ax2.plot(days, z_ku - 1850.0, color="#CC79A7", lw=1.6, label="Ku-band altimeter retrack")
+ax2.axvline(175, color="#D55E00", ls=":", lw=1.5, label=r"Melt onset ($>0.5\%$ liquid water)")
+ax2.annotate(r"Phantom $+4.3\ \mathrm{m}$ jump", xy=(178, -0.1), xytext=(95, -1.3),
+             arrowprops=dict(arrowstyle="->", lw=0.9, color="#D55E00"), fontsize=8.5, color="#D55E00")
+ax2.set_xlim(0, 299); ax2.set_ylim(-5.5, 0.8)
+ax2.set_xlabel("Day of year (polar plateau)")
+ax2.set_ylabel("Elevation relative to 1850 m (m)")
+ax2.set_title("(b) Radar Firn Penetration & Melt-Lens Jump")
+ax2.legend(fontsize=7.3, loc="center left", framealpha=0.95); ax2.grid(True, alpha=0.25)
+plt.show()
+```
+
+```{python}
+#| label: fig-ch57-bedmachine-cavity
+#| fig-cap: "Subglacial mass-conservation inversion and error propagation (seed 42): (a) streamline PDE inversion recovering a deep submarine fjord and grounding line (x = 21.6 km) across an unsurveyed radar gap where naive kriging fabricates an artificial bedrock dam; (b) first-order bed uncertainty versus distance from a radar tie line across fast (800 m/yr), moderate (150 m/yr), and slow (25 m/yr) ice-flow regimes."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.integrate import cumulative_trapezoid
+
+rng = np.random.default_rng(42)
+fig, (ax3, ax4) = plt.subplots(1, 2, figsize=(10.2, 4.0), constrained_layout=True)
+
+x_km = np.linspace(0.0, 40.0, 201)
+x_m = x_km * 1000.0
+width_m = 6500.0 - 2500.0 * np.exp(-((x_km - 18.0) / 8.0) ** 2)
+v_surf = 320.0 + 750.0 * (1.0 / (1.0 + np.exp(-(x_km - 14.0) / 4.5)))
+z_shelf_target = 48.0 - 0.30 * np.maximum(x_km - 24.0, 0.0)
+z_surf = z_shelf_target + 292.0 * np.exp(-x_km / 10.5) * (1.0 / (1.0 + np.exp((x_km - 21.0) / 2.5)))
+
+smb = np.full_like(x_km, 0.45)
+dh_dt = np.full_like(x_km, -0.35)
+net_m = smb - dh_dt
+h0 = 860.0
+q0 = width_m[0] * h0 * v_surf[0]
+q_flux = q0 + cumulative_trapezoid(width_m * net_m, x_m, initial=0.0)
+h_mc = q_flux / (width_m * v_surf)
+z_bed_mc = z_surf - h_mc
+
+h_air = 14.0
+h_float = (1028.0 / (1028.0 - 917.0)) * (z_surf - h_air) + h_air
+is_float = h_mc > h_float
+gl_idx = int(np.where(is_float)[0][0])
+z_ice_base = z_surf - np.where(is_float, h_float, h_mc)
+
+z_bed_krig = z_bed_mc[0] + (z_bed_mc[180] - z_bed_mc[0]) * (x_km / 36.0) + 210.0 * np.sin(np.pi * np.clip(x_km / 36.0, 0.0, 1.0))
+
+ax3.plot(x_km, z_surf, color="#0072B2", lw=2.0, label=r"Ice surface $z_{\mathrm{surf}}$")
+ax3.plot(x_km, z_ice_base, color="#56B4E9", lw=1.8, label="Ice base (MC + flotation)")
+ax3.plot(x_km[:gl_idx + 1], z_bed_mc[:gl_idx + 1], color="#332288", lw=2.2, label=r"MC bed $z_{\mathrm{bed}}$")
+ax3.plot(x_km[gl_idx:], z_bed_mc[gl_idx:] - 160.0 * (1.0 - np.exp(-(x_km[gl_idx:] - x_km[gl_idx]) / 4.0)),
+         color="#332288", lw=2.2, ls="-.", label="Sub-shelf cavity seafloor")
+ax3.plot(x_km[:gl_idx + 1], z_bed_krig[:gl_idx + 1], color="#D55E00", lw=1.8, ls="--", label="Kriged bed (artificial dam)")
+ax3.axhline(0.0, color="0.4", lw=0.9, ls=":")
+ax3.axvline(x_km[gl_idx], color="#009E73", lw=1.5, ls="--", label=f"Grounding line ({x_km[gl_idx]:.1f} km)")
+ax3.set_xlim(0, 40); ax3.set_ylim(-660, 420)
+ax3.set_xlabel("Distance along flowline $x$ (km)")
+ax3.set_ylabel("Elevation $z$ (m, +up)")
+ax3.set_title("(a) Mass-Conservation Trough vs. Kriged Dam")
+ax3.legend(fontsize=7.0, loc="upper right", framealpha=0.95); ax3.grid(True, alpha=0.25)
+
+s_km = np.linspace(0.0, 20.0, 200)
+H_typ, sig_H0, sig_v, sig_M, sig_zsurf = 1000.0, 15.0, 3.0, 0.50, 1.0
+for v_bar, col in [(800.0, "#009E73"), (150.0, "#0072B2"), (25.0, "#D55E00")]:
+    rel_var = (sig_H0 / H_typ) ** 2 + (sig_v / v_bar) ** 2 + ((s_km * 1000.0 * sig_M) / (H_typ * v_bar)) ** 2
+    sig_bed = np.sqrt(sig_zsurf ** 2 + (H_typ ** 2) * rel_var)
+    ax4.plot(s_km, sig_bed, color=col, lw=2.2, label=rf"$|\bar{{\mathbf{{v}}}}| = {v_bar:.0f}\ \mathrm{{m\cdot yr^{{-1}}}}$")
+
+ax4.set_xlim(0, 20); ax4.set_ylim(0, 480)
+ax4.set_xlabel("Distance from radar tie line $|s - s_0|$ (km)")
+ax4.set_ylabel(r"Bed elevation uncertainty $\sigma_{z_{\mathrm{bed}}}$ (m)")
+ax4.set_title("(b) Mass-Conservation Error Growth vs. Flow Speed")
+ax4.legend(fontsize=8, loc="center left", framealpha=0.95); ax4.grid(True, alpha=0.25)
+plt.show()
+```
+
+::: {.callout-note title="Worked Example: Streamline Mass Conservation, Hydrostatic Flotation, and Bouguer Cavity Inversion"}
+Trace a coastal outlet glacier flowing from an upstream radar tie line into a floating ice shelf ($\rho_{\text{ice}} = 917\text{ kg}\cdot\text{m}^{-3}$, $\rho_w = 1{,}028\text{ kg}\cdot\text{m}^{-3}$, $\rho_c = 2{,}670\text{ kg}\cdot\text{m}^{-3}$):
+
+1. **Mass-conservation trough (@eq-ch57-mass-cons-pde):** At an upstream radar gate ($W_1 = 8.0\text{ km}$, $H_1 = 650\text{ m}$, $\bar{v}_1 = 400\text{ m}\cdot\text{yr}^{-1}$), ice flux is $Q_1 = 2.08 \times 10^9\text{ m}^3\cdot\text{yr}^{-1}$. Across a $5\text{ km}$ gap between radar lines ($\mathcal{M} \approx 0$), the valley narrows to $W_2 = 4.0\text{ km}$ and `InSAR` speed rises to $\bar{v}_2 = 1{,}150\text{ m}\cdot\text{yr}^{-1}$. Flux continuity gives $H_2 = Q_1 / (W_2 \bar{v}_2) = \mathbf{452.2\text{ m}}$. With `REMA` $z_{\text{surf}} = +90.0\text{ m}$, the bed sits at $z_{\text{bed}} = 90.0 - 452.2 = \mathbf{-362.2\text{ m}}$ (whereas kriging from $200\text{ m}$ lateral ridges predicted $\sim -110\text{ m}$).
+2. **Hydrostatic shelf thickness and IBE hazard (@eq-ch57-freeboard-reduction, @eq-ch57-shelf-hydrostatic):** Seaward of the grounding line, `ICESat-2` measures reduced freeboard $h_f = 65.0\text{ m}$ over firn air $h_{\text{air}} = 15.0\text{ m}$. Shelf thickness is $H = 9.261\,(65.0 - 15.0) + 15.0 = \mathbf{478.1\text{ m}}$ and keel elevation is $z_{\text{base}} = 65.0 - 478.1 = \mathbf{-413.1\text{ m}}$. An unmodeled $35\text{ hPa}$ polar cyclone ($\Delta z_{\text{IBE}} = +0.35\text{ m}$) would inject a $+3.24\text{ m}$ thickness error; omitting $h_{\text{air}}$ altogether inflates $H$ to $602.0\text{ m}$ ($+123.9\text{ m}$ bias).
+3. **Bouguer gravity cavity depth (@eq-ch57-mc-variance):** Over a shelf keel at $z_{\text{base}} = -350.0\text{ m}$, ice-stripped residual Bouguer gravity reads $\Delta g_B = -18.5\text{ mGal}$ across $\Delta\rho = \rho_c - \rho_w = 1{,}642\text{ kg}\cdot\text{m}^{-3}$ ($2\pi G\Delta\rho = 0.06885\text{ mGal}\cdot\text{m}^{-1}$). Cavity thickness is $H_{\text{cavity}} = 18.5 / 0.06885 = \mathbf{268.7\text{ m}}$, placing the sub-shelf seafloor at $z_{\text{bed}} = -350.0 - 268.7 = \mathbf{-618.7\text{ m}}$.
+:::
+
+::: {.callout-important title="Uncertainty Budget: Cryospheric Surface, Freeboard, and Subglacial Bed"}
+Representative $1\sigma$ uncertainty magnitudes across operational polar products; always consult product error grids and seasonal crossovers:
+
+| Product / Observable | Dominant Physical Error Source | Typical Horizontal Resolution | Typical Vertical Error ($1\sigma$) | Mandatory Check / Mitigation |
+| :--- | :--- | :---: | :---: | :--- |
+| **`ArcticDEM` / `REMA` strip** | Unaligned RPC attitude / stereo bias | $2\text{ m}$ | $2\text{–}5\text{ m}$ raw; $0.2\text{–}0.5\text{ m}$ aligned | `Nuth & Kääb` over bedrock + `ICESat-2` |
+| **`ICESat-2 ATL06` land ice** | Slope-induced footprint spread / clouds | $20\text{ m}$ segment ($0.7\text{ m}$ photons) | $0.03\text{–}0.15\text{ m}$ (flat to steep) | Filter cloud flags and track-pair slope |
+| **`TanDEM-X` / `CryoSat-2` over firn** | Dry-firn penetration & melt-lens jumps | $12\text{–}90\text{ m}$ (`TDX`); $300\text{ m}$ (`CS2`) | $1\text{–}8\text{ m}$ dry; $+2\text{–}5\text{ m}$ melt jump | Calibrate against in-season `ICESat-2` |
+| **Sea-ice thickness (`IS2`/`CS2`)** | $9.6\times$ freeboard gain & snow $h_s$ | $25\text{ km}$ monthly / $5\text{ km}$ tracks | $0.4\text{–}0.8\text{ m}$ (individual floes) | Fuse `Cryo2Ice` snow + lead tie density |
+| **Ice-shelf thickness (hydrostatic)** | Firn air $h_{\text{air}}$ ($8.3\times$) & tide/`IBE` | $100\text{–}500\text{ m}$ | $10\text{–}30\text{ m}$ (larger near hinges) | Apply `FDM` $h_{\text{air}}$, `pyTMD`, `IBE` |
+| **`BedMachine` subglacial bed** | Line gap & slow-flow `InSAR` noise | $150\text{–}500\text{ m}$ grid | $15\text{–}40\text{ m}$ (fast); $100\text{–}500\text{ m}$ (slow) | Read published `errbed` grid; check `RES` |
+| **Sub-ice cavity (`AIRGrav` vs. `AUV`)** | Crustal density $\Delta\rho$ vs. `BAN` drift | $3\text{–}10\text{ km}$ (`Grav`); $0.5\text{–}2\text{ m}$ (`AUV`) | $50\text{–}150\text{ m}$ (`Grav`); $<1\text{ m}$ (`AUV`) | Tie gravity to seismics/grounding line |
+:::
+
+## Historical Evolution
+
+Modern polar elevation science grew from barometric sled traverses and the first continental explosion seismic profiles during Alfred Wegener's 1912 and 1930–1931 Greenland expeditions (full timeline in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis). During the **1957–1958 International Geophysical Year (`IGY`)**—coinciding with `Sputnik 1` and `Fortran` (1957 `⟨H⟩`)—international oversnow seismic and gravity traverses proved Antarctica holds a $4\text{ km}$-thick ice sheet grounded deep below sea level. Between 1967 and 1979, Scott Polar Research Institute, `NSF`, and `TUD` airborne **radio-echo sounding (`RES`)** flights mapped the Gamburtsev Mountains and Lake Vostok at aircraft speed.
+
+Orbiting radar altimetry from **GEOSAT** (1985) and **ERS-1** (1991), followed by **TOPEX/Poseidon** (1992 `⟨H⟩`) and tandem `ERS-1/2` / `Radarsat-1` `InSAR`, unlocked continental velocity fields and grounding-line tidal flexure, while **SeaBeam** (1977 `⟨H⟩`) initiated swath ocean mapping. `BEDMAP1` (2001) and `Bedmap2` (2013) [@fretwell2013bedmap2] digitized continental `RES` compilations, **ICESat** (2003) [@zwally2002icesat] removed radar firn-penetration bias via $1064\text{ nm}$ laser altimetry, and `Operation IceBridge` (2009–2019) plus `CryoSat-2 SARIn` (2010) [@wingham2006cryosat] bridged the gap to **ICESat-2** (2018) [@markus2017ice]. Between 2011 and 2020, mass-conservation inversion in `ISSM` [@morlighem2011mass; @larour2012continental] produced **BedMachine Greenland** [@morlighem2017bedmachine] and **BedMachine Antarctica** [@morlighem2020deep], coinciding with petascale $2\text{ m}$ `ArcticDEM` (2016) and `REMA` (2018), global `xdem` glacier mass-balance audits [@hugonnet2021accelerated], `Bedmap3` [@pritchard2025bedmap3], and under-ice `AUV` missions such as *Autosub* [@jenkins2010observations] and *Ran* [@wahlin2021pathways].
+
+## Software Ecosystem
+
+Cryospheric workflows span finite-element inversion, radar signal focusing, photogrammetry, and cloud-native photon queries (full catalog in @sec-app-f):
+
+- **`ISSM` (Ice-sheet and Sea-level System Model):** Open-source finite-element framework hosting the operational `BedMachine` mass-conservation solver [@larour2012continental]. *Caveat:* Requires careful boundary-flux regularization and transition tuning where `InSAR` speeds drop below $\sim 30\text{ m}\cdot\text{yr}^{-1}$.
+- **`xdem` & `geoutils`:** Python library for 3D stable-terrain co-registration [@nuth2011registration], glacier masking, and variogram-based uncertainty propagation [@glaciohack2024xdem; @hugonnet2022uncertainty]. *Caveat:* Fails silently if dynamic glacier outlines are omitted from the stable-terrain mask.
+- **`OGGM` & `IGM`:** Open-source Python mountain-glacier thickness inversions using shallow-ice flowlines [@maussion2019open] or GPU-accelerated physics-informed neural operators. *Caveat:* Bed inversions trade off ice viscosity against basal sliding without local thickness tie points.
+- **`CReSIS` Radar Toolbox & `SlideRule` / `icepyx`:** `SAR` focusing/migration and automated bed picking for `MCoRDS` echograms, plus serverless cloud extraction of `ICESat-2 ATL03`/`ATL06` photons on AWS. *Caveat:* `CReSIS` thickness grids require verifying whether the $\sim 10\text{ m}$ firn delay correction has already been applied.
+- **`SETSM`, `NASA ASP`, `pyTMD`, & `QGIS`/`Quantarctica`:** Automated stereo correlation over snow [@noh2015automated; @shean2016automated], polar ocean/load tide prediction (`CATS2008`/`AOTIM`), and curated polar cartographic bundles (`EPSG:3031`/`3413`). *Caveat:* Strip DEMs in `SETSM`/`ASP` retain meter-scale offsets until co-registered to `ICESat-2`.
+- **Commercial (`GAMMA`, `Seequent Oasis montaj`):** `SAR` offset tracking/interferometry for ice velocities [@strozzi2002glacier] and 3D Bouguer gravity inversion for sub-shelf cavities. *Caveat:* Gravity inversion cannot separate water-cavity thickness from basal marine sediment thickness without seismic ties.
+
+## Standards and Guides
+
+Polar elevation, bathymetric, and subglacial compilations follow specialized projection, uncertainty, and metadata conventions (master registry in @sec-app-d):
+
+- **Polar Spatial Reference Systems & Grids:** `EPSG:3413` (NSIDC Sea Ice Polar Stereographic North), `EPSG:3031` (Antarctic Polar Stereographic), and `EASE-Grid 2.0` [@brodzik2012ease], paired with `ITRF`/`WGS 84` ellipsoidal or regional gravimetric geoid vertical frames.
+- **Cloud-Native Cryospheric Formats:** CF-compliant NetCDF/HDF5 (`NSIDC` `ATL06`, `BedMachine`, `Bedmap3`), Cloud-Optimized GeoTIFFs (`ArcticDEM`/`REMA`), `STAC`, `COPC`, `Zarr`, and `Icechunk` [@earthmover2024icechunk] for petabyte strip archives (@sec-ch42, @sec-ch44).
+- **Polar Hydrographic & Bathymetric Standards:** **IHO S-44 Ed. 6.2.0** [@iho2024s44] and **S-102 Ed. 3.0.0** [@iho2024s102] for `AUV` and icebreaker multibeam surveys; `SCAR` **IBCSO v2** [@dorschel2022internationa], **IBCAO v5** [@jakobsson2024internationa], and `Seabed 2030` `TID` compilation rules.
+- **Glaciological Reporting:** `Bedmap3` / `BedMachine` paired error grids (`errbed`) and source masks; volume-to-mass conversion reporting [@huss2013density; @zemp2013reanalysing]; stable-terrain co-registration and spatial correlation metrics [@nuth2011registration; @hugonnet2022uncertainty].
+
+## Common Pitfalls
+
+- **Differencing winter radar DEMs against summer optical/laser DEMs** $\to$ X/C/Ku-band phase centers sit $1\text{–}15\text{ m}$ inside dry firn while optical/laser tracks the snow top $\to$ restrict differencing to like sensors/seasons or calibrate against concurrent `ICESat-2` crossovers.
+- **Interpreting melt-refreezing radar jumps as snow accumulation** $\to$ $>0.5\%$ liquid water and refrozen ice lenses snap the radar horizon upward by $+2\text{ to }+5\text{ m}$ overnight $\to$ screen time series against microwave radiometer melt flags.
+- **Co-registering multi-temporal DEMs over unmasked glacier ice** $\to$ `Nuth & Kääb` or `ICP` absorbs real ice flow and thinning into synthetic frame shifts $\to$ mask active glaciers with `RGI` outlines and align strictly on exposed bedrock.
+- **Treating sea ice as coastal terrain in automated DEM mosaics** $\to$ drifting $1\text{–}3\text{ m}$ ridges turn navigable polar straits into permanent land barriers $\to$ enforce seasonal open-water/land masks and exclude winter sea ice.
+- **Omitting firn air content $h_{\text{air}}$ in ice-shelf hydrostatics** $\to$ assuming $917\text{ kg}\cdot\text{m}^{-3}$ across porous firn inflates shelf thickness by $8.26\times h_{\text{air}}$ ($>100\text{ m}$) $\to$ incorporate firn densification model $h_{\text{air}}$.
+- **Confusing laser total freeboard $F_t$ with radar freeboard $F_r$** $\to$ missing snow thickness $h_s$ or snow-speed delay $\delta h_{\text{path}} \approx 0.28\,h_s$ amplifies into decimeter-to-meter sea-ice thickness bias $\to$ match sensor interface and propagate snow uncertainty.
+- **Differencing ice-shelf DEMs without ocean-tide and `IBE` reductions** $\to$ $1\text{–}3\text{ m}$ tidal heave and $\sim 1\text{ cm}\cdot\text{hPa}^{-1}$ pressure response scale $9.26\times$ into false thinning $\to$ apply `pyTMD` polar tide models and barometric pressure before differencing.
+- **Interpolating sparse airborne `RES` flight lines with ordinary kriging** $\to$ $5\text{–}20\text{ km}$ line gaps bridge valley walls across $2\text{–}5\text{ km}$ outlet fjords, creating artificial bedrock dams $\to$ use mass-conservation inversion (`BedMachine`) in fast-flow zones.
+- **Trusting smooth `BedMachine` / `Bedmap` fjords without reading the error grid** $\to$ slow interior divides ($|\bar{\mathbf{v}}| \lesssim 15\text{ m}\cdot\text{yr}^{-1}$) lose mass-conservation constraint and carry $100\text{–}500\text{ m}$ uncertainty $\to$ inspect `errbed` and `source` masks before siting models or boreholes.
+- **Expecting airborne `RES` to map sub-ice-shelf ocean cavities** $\to$ saline seawater attenuates radar at $>100\text{ dB}\cdot\text{m}^{-1}$ $\to$ pair airborne Bouguer gravity, active seismics, and under-ice `AUV` multibeam surveys.
+
+## Key Takeaways
+
+- Optical stereo (`ArcticDEM`, `REMA`) and green laser altimetry (`ICESat-2`) measure the true physical air–snow interface, whereas X-, C-, and Ku-band radar systems return subsurface phase centers $1\text{–}15\text{ m}$ inside dry firn that jump upward during melt events.
+- Always execute 3D geodetic co-registration (`Nuth & Kääb`) strictly on exposed, stable bedrock outcrops, and propagate spatial error correlation via empirical semivariograms when integrating glacier mass loss.
+- Floating sea-ice and ice-shelf hydrostatics amplify vertical freeboard, snow-depth, firn-air, tidal, and inverse-barometer errors by $\sim 8.3\text{–}9.6\times$; never treat ephemeral sea ice as static land or difference ice shelves without tide and `IBE` corrections.
+- Airborne radio-echo sounding ($c_{\text{ice}} \approx 168.4\text{ m}\cdot\mu\text{s}^{-1}$) provides direct bed profiles along sparse tracks, while physics-informed mass conservation (`BedMachine`) ingests complete `InSAR` velocities to carve continuous submarine fjords that kriging misses.
+- Subglacial meltwater follows Shreve's hydraulic potential, where surface slope carries $11.05\times$ the weight of bed slope, explaining uphill basal drainage and the flat hydrostatic mirrors of subglacial lakes.
+- Beneath floating ice shelves, conductive seawater blocks ice radar; airborne Bouguer gravity, through-ice seismics, and `AUVs` (*Autosub*, *Ran*) provide the direct and potential-field bathymetry needed to model ocean-driven grounding-line retreat.

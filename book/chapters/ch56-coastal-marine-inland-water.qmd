@@ -1,3 +1,345 @@
 # Coastal, Marine, Lakes, and Rivers {#sec-ch56}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 11) -->
+*Part XI turns from living and engineered terrestrial surfaces (@sec-ch55) to every domain shaped by liquid water—coasts, ports, continental shelves, abyssal plains, lakes, and rivers—where reference surfaces oscillate, sensors refract through fluids, and beds migrate between survey lines.*
+
+**In this chapter.** Aquatic DEMs bridge two incompatible conventions: land surveyed positive-up ($+z \uparrow$) relative to a geopotential datum, and beds sounded positive-down ($+d \downarrow$) beneath moving water (@sec-ch02; [Notation Reference](../front-matter/notation.qmd)). You will integrate multi-platform surveys across the surf zone and intertidal white ribbon without interpolating over nearshore bars, audit deep-ocean multibeam footprints and GEBCO Type Identifier (TID) masks to expose unmapped seamounts, reconcile Great Lakes International Great Lakes Datum of 1985 (IGLD 85) dynamic heights and reservoir drawdowns, pair braided and meandering river bathymetry with Surface Water and Ocean Topography (SWOT) water-surface elevation (WSE) and reach slope, and replace distant tidal zoning with Ellipsoidally Referenced Surveys (ERS) anchored to separation models.
+
+```{mermaid}
+%%| label: fig-ch56-aquatic-domains
+%%| fig-cap: "Domain architecture linking coastal surf zones, deep-ocean multibeam, Great Lakes dynamic datums, and river/SWOT observations through moving water references and separation models into validated products."
+flowchart LR
+    subgraph Domains["Aquatic Acquisition Domains"]
+        COAST["Coastal and Surf Zone (NIR + 532 nm LiDAR, USV, PWC, SDB)"]
+        OCEAN["Ports, Shelf, and Abyss (12-400 kHz MBES, Dual-Freq, Gravity)"]
+        LAKES["Lakes and Reservoirs (IGLD 85 Dynamic Heights, Drawdown LiDAR + Sonar)"]
+        RIVER["Braided and Meandering Rivers (532 nm LiDAR, ADCP, SWOT WSE/Slope)"]
+    end
+
+    REF["Moving Water Reference (Tides, Surge, Seiches, Flood Stage, GIA Tilt)"]
+    SEP["Separation and Datum Bridge (VDatum, HyVSEPs, GEOID2022, Gauge Ties)"]
+
+    COAST --> REF
+    OCEAN --> REF
+    LAKES --> SEP
+    RIVER --> REF
+    REF -->|"Ellipsoidally Referenced Survey (ERS) or Zoning"| SEP
+
+    SEP --> PROD["Seamless Topobathy, S-102/BAG Grids, Capacity Curves, River Conveyance"]
+    PROD --> VAL["Aquatic Validation (Crosslines, Overlap Seam, TID Mask, DoD LoD)"]
+```
+
+## Coastal Zone, Surf Zone, and Intertidal Topobathymetry
+
+A topobathymetric DEM merges subaerial terrain—typically near-infrared (NIR) airborne LiDAR or UAV Structure-from-Motion (SfM)—with subaqueous bathymetry from sonar or green LiDAR (@sec-ch33; @sec-ch43). Across NOAA Continuously Updated Digital Elevation Models (CUDEMs) and USGS Coastal National Elevation Database (CoNED) builds [@eakins2014challenges; @danielson2016topobathymet; @thatcher2016creating; @amante2023continuously], primary errors arise not from instrument noise but from **datum offsets**, **epoch mismatches**, and **surf-zone data voids**.
+
+### Bridging the Surf Zone and Intertidal White Ribbon
+
+Between the lowest dry-beach LiDAR return and the shallowest safe vessel track ($d \approx 2\text{–}5\text{ m}$) lies the **white ribbon**—the intertidal foreshore and breaking **surf zone**. Four physical limits converge here:
+
+1. **NIR extinction:** Topographic $1064\text{ nm}$ and $1550\text{ nm}$ pulses attenuate within millimetres of water (@sec-ch17), returning only sporadic swash glints or foam voids.
+2. **Breaking-wave aeration:** Green ($532\text{ nm}$) bathymetric LiDAR (@sec-ch18) penetrates $1\text{–}1.5$ Secchi depths ($10\text{–}30\text{ m}$ on clear reefs, $< 2\text{ m}$ in turbid estuaries), yet aerated surf plumes scatter pulses at the surface and stretch waveforms beyond bottom detection [@guenther2000meeting; @tuell2010overview]. Where green pulses penetrate, inversion must apply the **group refractive index** ($n_g \approx 1.357\text{–}1.365$) to pulse travel time rather than the **phase refractive index** ($n_p \approx 1.335\text{–}1.342$) used in Snell ray bending—avoiding a $+1.6\%\text{–}1.8\%$ depth bias—and remove wave-slope refraction [@westfeld2017analysis; @mandlburger2020concept].
+3. **Vessel and swath limits:** Breaking surf endangers launches, entrained bubbles blank acoustic transducers, and swath width $W_{\text{swath}} = 2\,d\tan(\theta_{\max}/2)$ narrows to metres (@sec-ch19).
+4. **Turbidity:** Satellite-derived bathymetry (SDB; @sec-ch22) under **IHO B-13 Edition 1.0.0** [@iho2024b13] reaches $\sim 0.5\text{–}1.5\text{ m}$ RMSE in $< 15\text{ m}$ clear water [@peeri2014satellite; @stumpf2003determinatio] but fails across turbid surf plumes.
+
+Interpolating linearly across a $100\text{–}300\text{ m}$ gap from a $+1.0\text{ m}$ dune toe to a $-5.0\text{ m}$ sounding destroys nearshore bars and troughs that control wave breaking and storm runup [@stockdon2006empirical; @ruggiero2005seasonal]. Practitioners bridge the surf zone using spring low-tide NIR/UAV flights, high-tide **personal watercraft (PWC)** or uncrewed surface vessels (USVs) with RTK-GNSS single-beam sonar [@macmahan2001hydrographic], amphibious wheeled vehicles such as the Coastal Research Amphibious Buggy (CRAB) [@birkemeier1984crab], and wave-celerity dispersion inversions (`cBathy` [@holman2013cbathy]; Sentinel-2 wave kinematics [@almar2021global]) that infer depth from surface wave speed through turbid surf.
+
+### Tidal Datums, Separation Surfaces, and Shoreline Context
+
+Nautical charts reference positive-down depth $d$ to a low-water **Chart Datum**—**Mean Lower Low Water (MLLW)** in the United States and **Lowest Astronomical Tide (LAT)** internationally—averaged over a 19-year **National Tidal Datum Epoch (NTDE)** (active U.S. NTDE 1983–2001; 2002–2020 under evaluation; @sec-ch09). Land LiDAR uses orthometric datums (NAVD 88, transitioning to **NAPGD2022** / **GEOID2022** with final public beta released September 15, 2026, legacy submission deadline January 13, 2027, and projected official release in 2027) or ellipsoidal heights $h$. Because tidal range and shelf geometry shift locally, separation between Chart Datum and orthometric zero varies by decimetres to metres along coasts and inside estuaries.
+
+Spatially varying separation grids—NOAA **VDatum** [@parker2003national], Canada's **HyVSEPs** [@robin2016hydrographic], and the UK/Ireland **VORF** [@iliffe2013accuracy]—model these offsets from gauges, hydrodynamic models, and the geoid, carrying $5\text{ cm}$ uncertainty in well-gauged bays up to $15\text{–}30\text{ cm}$ on complex coasts. Coastal masks must also declare which shoreline definition (@sec-ch33) they trace—tidal MHW (*Borax* boundary [@scus1935borax; @graham2003national]), charted MLLW/LAT (UNCLOS Article 5 baseline [@unitednations1982united]), instantaneous waterline, or dune toe [@boak2005shoreline; @wernette2016automated]—as a $2\text{ m}$ tidal swing on a $1:100$ beach shifts horizontal position by $200\text{ m}$.
+
+::: {.callout-warning title="Definitions That Bite: Chart Datum, Orthometric Zero, and Positive-Down Depth"}
+Both MLLW and LAT carry the generic label "Chart Datum," yet LAT routinely lies $0.2\text{–}1.2\text{ m}$ below MLLW in mixed or macrotidal regimes. Legacy soundings may also remain in positive-down feet or fathoms (the U.S. Survey Foot was retired December 31, 2022 [@nist2019deprecation]). Whereas **BAG** [@onswg2022bathymetric] stores positive-up elevation ($z = -d$, $+z \uparrow$), **IHO S-102 Edition 3.0.0** [@iho2024s102] stores positive-down depth ($+d \downarrow$, with negative drying heights above chart datum and fill `1000000.0`), requiring sign negation (e.g., GDAL `-oo DEPTH_OR_ELEVATION=ELEVATION`) before splicing into $+z \uparrow$ topobathymetric DEMs. Never splice Chart Datum grids to orthometric LiDAR without explicit unit conversion, sign alignment (negating $+d \downarrow$ depths), and a documented separation surface ($\text{SEP}$) at a matched epoch.
+:::
+
+### Coastal Structures, Marshes, and Sea-Level-Rise Exposure
+
+Sandy shorelines evolve metres vertically per season and tens of metres horizontally in single storms (@sec-ch35; @sec-ch36). Vertical seawalls, rubble-mound revetments, and jetties require hard crest breaklines (@sec-ch33) so $2.5\text{D}$ gridding does not smear walls into ramps that leak surge (@sec-ch52). In salt marshes and mangroves, NIR LiDAR returns from dense *Spartina* or *Rhizophora* canopies bias bare-earth DTMs high by $+0.10\text{–}0.30\text{ m}$ in short grass and $> +1.0\text{ m}$ in tall cordgrass or mangroves [@hladik2012accuracy; @medeiros2015adjusting; @rogers2018improving].
+
+For **sea-level-rise (SLR) exposure**, Gesch [@gesch2018best] requires hydrological connectivity and a minimum mapped water-level increment of roughly $2 \times \text{LE95}$ ($\approx 4\,\sigma_z$): standard coastal LiDAR ($\text{LE95} \approx 0.20\text{ m}$) cannot reliably resolve $0.10\text{ m}$ increments. Global spaceborne DSMs such as SRTM fail sub-metre coastal screening outright—overestimating mean Mekong Delta elevation at $\sim 2.6\text{ m}$ versus $\sim 0.8\text{ m}$ from leveled benchmarks [@minderhoud2019mekong] and tripling global exposure underestimations relative to bias-corrected DEMs [@kulp2019triple; @pronk2024deltadtm; @uhe2025fathomdem]. On Pacific coral atolls, sub-decimetre reef-berm accuracy governs wave overwash [@storlazzi2018most], while **vertical land motion (VLM)**—especially urban and deltaic groundwater-pumping subsidence of $\text{mm}\cdot\text{yr}^{-1}$ to $\text{cm}\cdot\text{yr}^{-1}$ [@woppelmann2016vertical; @tay2022sea; @ohenhen2026global]—adds directly to relative SLR (@sec-ch10).
+
+## Ports, Estuaries, and Mobile Channels
+
+Working ports demand tight inter-epoch repeatability ($\sim \pm 0.05\text{–}0.10\text{ m}$ at $95\%$) because clearance safety and dredging contracts depend directly on differences between wet surfaces (@sec-ch02).
+
+### Dredging Control and High-Frequency Channel Surveys
+
+Under **USACE EM 1110-2-1003** [@usace2013hydrographic], pre-dredge and post-dredge acceptance surveys specify swath coverage, line spacing, sound-speed sampling, and water-level control. As @eq-ch02-dredge shows, a $5\text{ cm}$ water-level bias across a $500\text{ m} \times 100\text{ m}$ berth pocket fabricates $2{,}500\text{ m}^3$ of false pay volume. Decimetre-to-metre annual siltation in estuarine channels and berth pockets requires days-to-weeks survey currency; USACE **eHydro** publishes recurring federal channel condition surveys that support estuarine change studies when epoch reductions are verified.
+
+### Fluid Mud Horizons and Acoustic Frequency Dependence
+
+In muddy estuaries (Rotterdam, Zeebrugge, Emden, Gironde, Amazon shelf), **fluid mud** suspensions ($100\text{–}300\text{ g}\cdot\text{L}^{-1}$) form metre-thick layers above consolidated sediment (@sec-ch24). High-frequency echo sounders ($200\text{–}400\text{ kHz}$) bounce off the top lutocline, whereas low-frequency systems ($15\text{–}33\text{ kHz}$) penetrate to a stiffer horizon [@carneiro2020detection; @mcanally2007management]. Under PIANC guidance [@pianc2014harbour; @wurpts2005years], ports define a **nautical bottom** by critical bulk density ($\sim 1.15\text{–}1.25\text{ t}\cdot\text{m}^{-3}$) or yield stress measured with towed densitometers or rheological probes, preventing $200\text{ kHz}$ grids from understating navigable depth or creating harbour-mouth steps against offshore sandy multibeam.
+
+### Dynamic Clearances, Mobile Sandwaves, and S-100 Layers
+
+Real-time port systems such as NOAA PORTS pair bathymetry with live water levels, currents, and air-gap sensors (referencing depths to low-water Chart Datum and bridge air gaps to MHW or HAT [@iho2026s4]). Within **IHO S-100 Edition 5.2.0** [@iho2024s100], **S-102 Edition 3.0.0** bathymetric uncertainty grids [@iho2024s102] (checked via **S-158:102 Edition 1.0.0** [@iho2025s158]) integrate with **S-104** water levels and **S-111** currents inside ECDIS. Across energetic tidal channels, migrating **sandwaves** advance decimetres per tide ($1\text{–}20\text{ m}\cdot\text{yr}^{-1}$ [@knaapen2005sandwave]), causing genuine crossline discrepancies and exposing buried cables.
+
+## Continental Shelf, Abyssal Plains, and Seamount Mapping
+
+Beyond coastal shelves, depth increases by two orders of magnitude and accuracy shifts from tidal datums to acoustic ray geometry, motion sensing, and satellite gravity inversion limits.
+
+### Deep-Ocean Multibeam Resolution, Sound Speed, and Roll
+
+Deep-water hull-mounted multibeam echo sounders ($12\text{–}30\text{ kHz}$; @sec-ch19) govern abyssal mapping through three geometric constraints:
+
+1. **Acoustic footprint vs. cell size:** A $1^\circ \times 1^\circ$ beam ($\theta_{\text{bw}} = 0.01745\text{ rad}$) at $d = 4{,}000\text{ m}$ illuminates a nadir patch $w_0 \approx d\,\theta_{\text{bw}} \approx 70\text{ m}$ across and stretches to $w_{\text{across}} \approx d\,\theta_{\text{bw}} / \cos^2\theta \approx 279\text{ m}$ at $\theta = 60^\circ$. Posting a $4{,}000\text{ m}$ survey on a $50\text{ m}$ grid oversamples physical footprint resolution (@sec-ch38) and turns acoustic noise into false roughness.
+2. **Sound-speed refraction:** Rays bend by Snell's invariant $p_{\text{ray}} = \sin\theta(d)/c(d)$ across temperature, salinity, and pressure strata [@chen1977speed; @delgrosso1974equation; @mackenzie1981nine]. Unsampled internal waves or fronts of a few $\text{m}\cdot\text{s}^{-1}$ curl outer beams upward ("smiles") or downward ("frowns") by $\ge 1\%$ of depth [@dinn1995effect; @beaudoin2004application].
+3. **Attitude sensitivity:** At $d = 4{,}000\text{ m}$ and $\theta = 60^\circ$, an uncalibrated $0.10^\circ$ roll offset induces $\delta d_{\text{roll}} = d\tan\theta\,\delta\phi \approx 12.1\text{ m}$ of vertical outer-beam bias ($7.0\text{ m}$ at $45^\circ$), demanding tight motion-reference calibration [@hughesclarke2003dynamic; @hughesclarke2018impact].
+
+### Abyssal Topography, Seamount Censuses, and Satellite Gravity
+
+Unsurveyed ocean basins rely on **satellite radar altimetry gravity inversions** (@sec-ch22), inverting marine gravity anomalies calibrated to sparse soundings [@smith1997global; @sandwell2014global; @tozer2019global]. Because upward continuation through water depth $d_0$ damps short wavelengths as $\exp(-k d_0)$, predicted bathymetry resolves roughly $6\text{–}15\text{ km}$ horizontal scales with $100\text{–}200\text{ m}$ vertical uncertainty—routinely missing abyssal hills and volcanic **seamounts** under $1\text{–}1.5\text{ km}$ tall [@kim2011global].
+
+Under **Nippon Foundation–GEBCO Seabed 2030** [@mayer2018nippon; @wolfl2019seafloor], target grid spacing scales with depth: $100\text{ m}$ ($0\text{–}1{,}500\text{ m}$), $200\text{ m}$ ($1{,}500\text{–}3{,}000\text{ m}$), $400\text{ m}$ ($3{,}000\text{–}5{,}750\text{ m}$), and $800\text{ m}$ ($> 5{,}750\text{ m}$). By **GEBCO_2026** (April 2026) [@gbcg2026gebco], **$28.7\%$** of the ocean floor meets direct-measurement targets (up from $27.3\%$ in 2025, $26.1\%$ in 2024, and $\approx 6\%$ in 2017 [@weatherall2015bathymetric]); over $71\%$ remains gravity-predicted or interpolated. Regional syntheses—**EMODnet** [@ebc2022emodnet], **GMRT** [@ryan2009global], **ETOPO 2022** [@nncei2022etopo], and polar **IBCAO/IBCSO** (addressed alongside subglacial cavities in @sec-ch57)—share this provenance heterogeneity.
+
+::: {.callout-caution title="Case File: USS San Francisco (SSN-711) and Uncharted Seamount Hazards"}
+On 8 January 2005, **USS *San Francisco* (SSN-711)**, transiting submerged at $\sim 33\text{ kn}$ and $\sim 160\text{ m}$ ($525\text{ ft}$) depth $670\text{ km}$ ($360\text{ nmi}$) southeast of Guam, struck an uncharted seamount [@usnavy2005command], killing one sailor and injuring 98 crew. Although the operational chart showed $> 1{,}800\text{ m}$ water, 1999 satellite discoloration and altimetry gravity signatures elsewhere indicated shoaling topography never transferred to the chart. Similarly, the $279{,}000\text{ km}^2$ MH370 pre-search multibeam survey ($2{,}000\text{–}6{,}000\text{ m}$ depth) revealed $> 30^\circ$ ridges invisible in altimetry grids [@picard2018malaysia]. Unsurveyed ocean cells provide no assurance of clearance (@sec-ch49; @sec-ch53).
+:::
+
+### Inspecting GEBCO Type Identifier (TID) Grids
+
+GEBCO distributes a companion **Type Identifier (TID)** grid separating direct soundings (`TID 10–17`: singlebeam `10`, multibeam `11`, seismic `12`, isolated `13`, ENC `14`, LiDAR `15`, optical SDB `16`, combined `17`) from indirect cells (`40` gravity-predicted, `41` interpolated, `42–45` digitized contours, `70–72` unknown). Masking with GMT 6 [@wessel2019generic] prevents treating gravity predictions as measured canyons:
+
+```bash
+gmt grdcut GEBCO_2026.nc     -R-128/-120/33/39 -Gz_gebco.nc
+gmt grdcut GEBCO_2026_TID.nc -R-128/-120/33/39 -Gtid_gebco.nc
+gmt grd2xyz tid_gebco.nc -Z | sort -n | uniq -c | \
+  awk '{tot+=$1; cnt[$2]=$1} END {for (k in cnt) printf "TID %2d: %6.2f %%\n", k, 100*cnt[k]/tot}'
+gmt grdmath tid_gebco.nc 40 LT 0 NAN z_gebco.nc MUL = z_direct_only.nc
+```
+
+### Submarine Infrastructure and Geohazards
+
+Subsea cables, pipelines, and wind farms pair corridor MBES with calibrated **acoustic backscatter** (@sec-ch23; [@lurton2015backscatter]), side-scan, sub-bottom seismic, and magnetometry. Canyon-chute surveys map turbidity-current hazards: during the 2022 Hunga Tonga–Hunga Ha'apai eruption, volcanic density flows reaching $34\text{ m}\cdot\text{s}^{-1}$ ($122\text{ km}\cdot\text{h}^{-1}$) scoured seafloor canyons by tens of metres and severed international cables [@clare2023fast], echoing the 1929 Grand Banks slump [@heezen1952turbidity]. Shelf habitat and scour models must scale derivatives (BPI, VRM, slope) to true beam footprint rather than arbitrary grid cells (@sec-ch02).
+
+## Lakes, Reservoirs, and IGLD 85
+
+Inland lakes replace marine tides with **geopotential dynamic datums**, **seasonal drawdowns**, and **wind setups**.
+
+### Great Lakes Datums: IGLD 85 to IGLD (2020)
+
+Across the Laurentian Great Lakes and St. Lawrence River, charting and outflow treaties use the **International Great Lakes Datum of 1985 (IGLD 85)** [@ccglbhhd1995establishmen]. IGLD 85 assigns **dynamic heights** ($H^{\text{dyn}} = C/\gamma_{45^\circ}$, positive upward, zeroed at Rimouski at epoch $1985.0$) so tranquil lake surfaces hold constant height despite latitudinal gravity changes (@sec-ch09), with per-lake **Low Water Datums** ($183.2\text{ m}$ Superior, $176.0\text{ m}$ Michigan–Huron, $173.5\text{ m}$ Erie) serving as positive-down chart zeros. Because **Glacial Isostatic Adjustment (GIA)** tilts the basin $10\text{–}16\text{ cm}$ over 35 years (@sec-ch10), binational **IGLD (2020)** (epoch $2020.0$, targeted for 2027 alongside **NAPGD2022** / **GEOID2022** and Canada's **CGVD2013** [@veronneau2016canadian]) transitions to GNSS + gravimetric geoid realization. Merging NAVD 88 shore LiDAR with IGLD 85 bathymetry requires dynamic-to-orthometric conversion to prevent decimetre shoreline steps.
+
+### Reservoir Bathymetry, Drawdowns, and Sedimentation
+
+Reservoirs lose roughly $0.5\%\text{–}1.0\%\cdot\text{yr}^{-1}$ of capacity to sedimentation, requiring updated **elevation–area–capacity curves** built from UAV/LiDAR over dry margins and USV/boat sonar in the pool. Two blunders recur: (1) exporting a drought **drawdown** sonar survey under the reservoir's full name without stage metadata—causing users to mistake the shrunken drawdown shoreline for full pool unless fused with exposed-bed LiDAR on one datum—and (2) differencing modern sonar against 1930s–1960s pre-impoundment contour maps without reconciling undocumented local or NGVD 29 datums.
+
+### Spaceborne Lake Altimetry and SWOT
+
+Nadir radar altimeters (TOPEX/Poseidon, Jason, Sentinel-3/-6) track decimetre stages along sparse tracks over large lakes, whereas **SWOT** (launched December 2022; [@biancamaria2016swot; @fu2024surface]) uses Ka-band interferometry (KaRIn) across two $50\text{ km}$ swaths (21-day repeat) to retrieve water-surface height, extent, and storage change at $\sim 10\text{ cm}$ accuracy for lakes $> 1\text{ km}^2$. Analysts must still filter **lake-ice seasons**, when rough snow-covered ice biases both optical masks and radar retrackers.
+
+## Braided, Meandering, and Tidally Influenced Rivers
+
+Rivers combine continuously sloping water surfaces with rapid bed reworking and submerged conveyance channels invisible to standard topographic LiDAR (@sec-ch33; @sec-ch52).
+
+### Sampling the Submerged River Channel
+
+NIR LiDAR flattens river water surfaces, leaving a **bathymetry gap** that dominates hydraulic flood-model error [@bates2022flood; @fema2022guidelines]. Five methods supply channel beds:
+
+- **Green ($532\text{ nm}$) bathymetric LiDAR:** Penetrates $1\text{–}2$ Secchi depths ($\sim 2\text{–}8\text{ m}$ in clear gravel-bed rivers [@kinzel2013mapping; @mandlburger2020concept]) continuously across dry bars and pools, failing in turbid or aerated rapids.
+- **ADCP and USV sonar:** Acoustic Doppler Current Profilers and shallow-draft USVs map turbid channels, navigation corridors (USACE eHydro), and flood-stage **bridge scour** around piers.
+- **RTK wading and Bathymetric SfM:** Direct wading surveys sample riffles, while UAV **through-water SfM** [@dietrich2017bathymetric] reconstructs clear shallow beds via refractive ray correction.
+- **Spectrally based river SDB:** Optimal Band Ratio Analysis (OBRA [@legleiter2009spectrally]) retrieves clear shallow depths at $\sim 10\%\text{–}20\%$ depth uncertainty.
+- **Hydraulic synthesis:** Continental grids (MERIT Hydro [@yamazaki2019merit]; subgrid channels [@neal2012subgrid]) estimate unmeasured cross-sections from width, slope, and hydraulic geometry—never to be archived as surveyed terrain.
+
+### Braided vs. Meandering Channel Dynamics
+
+**Braided rivers** migrate bars and avulse anabranches hundreds of metres in single floods; a braidplain DEM is dated to the week, demanding synoptic low-flow acquisition and DEM of Difference (DoD) sediment budgets thresholded by spatially variable $\text{LoD}_{95\%}$ across wet and dry zones [@lane2003estimation; @brasington2003methodologic; @wheaton2010accounting]. **Meandering rivers** concentrate scour along steep outer cutbanks—often overhanging and occluded to nadir sensors—opposite gentle point bars. In **tidally influenced deltas**, tides propagate far upstream [@hoitink2016tidal], and navigation channels reference sloping **Low Water Reference Planes (LWRP)** tied to reference low discharges rather than flat geoids.
+
+### SWOT River Slope, WSE, and Gauge Datum Reconciliation
+
+Airborne LiDAR surface returns and **SWOT** KaRIn interferometry measure river **water-surface elevation (WSE)** and **longitudinal slope** ($10^{-4}\text{–}10^{-3}$, or $10\text{–}100\text{ cm}\cdot\text{km}^{-1}$) directly, alongside surveyed post-flood **high-water marks** [@koenig2016identifying]. Over $10\text{ km}$ reaches indexed in SWORD for rivers $> 100\text{ m}$ wide, SWOT targets $\sim 10\text{ cm}$ reach height and $\sim 1.7\text{ cm}\cdot\text{km}^{-1}$ slope accuracy [@biancamaria2016swot; @fu2024surface]; shortening reaches to $1\text{–}2\text{ km}$ inflates slope error above lowland channel gradients. Satellite WSE (ellipsoid/EGM2008) must be reconciled against stream-gauge **stage**, because gauge zeroes and NWS flood stages sit on local arbitrary datums often offset by decimetres until GNSS-leveled to national control (`NAPGD2022`).
+
+## Water as a Moving Reference
+
+Across every domain above, the water reference moves: astronomical tides ($0.2\text{ to }> 12\text{ m}$), storm surge and wind setup (several metres across shallow Lake Erie), harbour/lake seiches, flood waves, and inverse barometer response ($\approx -1.0\text{ cm}\cdot\text{hPa}^{-1}$). Traditional **tidal zoning** extrapolates coastal gauge observations across estuarine zones, incurring $5\text{–}15\text{ cm}$ ($1\sigma$) errors $10\text{–}20\text{ km}$ from gauges [@swanson1974variability].
+
+**Ellipsoidally Referenced Surveys (ERS)** [@dodd2012ellipsoidall; @mills2014ellipsoidall; @rice2011measuring] compute seafloor ellipsoidal height $h_{\text{bed}}$ directly from RTK/PPK GNSS trajectories (@sec-ch11), absorbing static draft, squat, and low-frequency heave into antenna height and transforming once to Chart Datum or orthometric height via a smooth **separation model** ($\text{SEP}$). ERS puts vessel sonar, coastal LiDAR, and SWOT/altimetry WSE in one native ellipsoidal frame, allowing archival re-reduction whenever improved geoids (`GEOID2022`) or tidal epochs (`2002–2020 NTDE`) appear.
+
+::: {.callout-tip title="Rule of Thumb: When to Switch from Tidal Zoning to ERS"}
+Switch to ERS whenever surveys operate $> 10\text{–}15\text{ km}$ from a primary tide gauge, span strong estuarine tidal gradients, or merge with coastal LiDAR. Retain or add temporary tide gauges only where GNSS fails—under long bridges, inside steep high-latitude fjords with sky blockage and scintillation, or where no separation surface exists (until GNSS buoys or temporary gauges build one).
+:::
+
+## Mathematical Foundations
+
+### Ellipsoidally Referenced Survey (ERS) Transformation and Uncertainty
+
+Using [Notation Reference](../front-matter/notation.qmd) and @sec-ch09, let $h_{\text{ant}}(t)$ be GNSS antenna ellipsoidal height ($\text{m}$, $+z \uparrow$), $\Delta z_{\text{lever}}(\phi, \theta, t)$ the rotated vertical offset from antenna to acoustic center (positive downward, absorbing draft, squat, and heave), and $d_{\text{raw}}(\theta_{\text{beam}}, t)$ the ray-traced positive-down sonar depth. Seafloor ellipsoidal height $h_{\text{bed}}$, Chart Datum depth $d_{\text{CD}}$, and uncorrelated $1\sigma$ variance are:
+
+$$
+h_{\text{bed}} = h_{\text{ant}}(t) - \Delta z_{\text{lever}}(\phi, \theta, t) - d_{\text{raw}}(\theta_{\text{beam}}, t), \qquad d_{\text{CD}} = -z_{\text{CD}} = \text{SEP}(\varphi, \lambda) - h_{\text{bed}}
+$$ {#eq-ch56-ers}
+
+$$
+\sigma_{d,\text{ERS}}^2 = \sigma_{\text{sonar}}^2 + \sigma_{\text{SSP/ray}}^2 + \sigma_{\text{heave/att}}^2 + \sigma_{\text{GNSS},h}^2 + \sigma_{\text{SEP}}^2
+$$ {#eq-ch56-ers-var}
+
+### Short-Term Tidal Datum Transfer
+
+For a $n$-month subordinate gauge paired with a 19-year control station via range ratio $r = R_{\text{sub}}/R_{\text{ctl}}$ and concurrent mean-tide-level offset $\Delta\text{MTL} = \overline{\text{MTL}_{\text{sub}} - \text{MTL}_{\text{ctl}}}$, simultaneous comparison [@noaa2003computationa; @swanson1974variability] yields:
+
+$$
+\text{MLLW}_{\text{sub}} \approx \text{MTL}_{\text{ctl,19yr}} + \Delta\text{MTL} - r\left(\text{MTL}_{\text{ctl,19yr}} - \text{MLLW}_{\text{ctl,19yr}}\right)
+$$ {#eq-ch56-tidal-transfer}
+
+with transfer uncertainty scaling roughly as $n^{-1/2}$ ($\sim 5\text{–}8\text{ cm}$ at 1 month to $\sim 1\text{–}2\text{ cm}$ at 12 months).
+
+### Deep-Ocean Outer-Beam Footprint, Refraction, and Roll Scaling
+
+At depth $d$, angular beamwidth $\theta_{\text{bw}}$ ($\text{rad}$), and off-nadir angle $\theta$, across-track footprint $w_{\text{across}}$, linearized refraction bias (from harmonic sound-speed bias $\delta\bar{c}$ and surface-layer bias $\delta c_s$), and roll error ($\delta\phi$ in $\text{rad}$) scale sharply toward outer beams:
+
+$$
+w_{\text{across}}(\theta) \approx \frac{d\,\theta_{\text{bw}}}{\cos^2\theta}, \qquad \delta d_{\text{refract}}(\theta) \approx d\left(\frac{\delta\bar{c}}{\bar{c}} + \frac{\delta c_s}{\bar{c}}\tan^2\theta\right), \qquad \delta d_{\text{roll}}(\theta) = d\tan\theta\,\delta\phi
+$$ {#eq-ch56-deep-mbes}
+
+### Satellite Gravity Admittance and SWOT Reach Slope
+
+In altimetry bathymetry inversions (@sec-ch22), seafloor topography $H_{\text{bed}}(\mathbf{k})$ at wavenumber $k = 2\pi/\lambda_{\text{topo}}$ across depth $d_0$ and density contrast $\Delta\rho \approx 1{,}670\text{ kg}\cdot\text{m}^{-3}$ maps to gravity anomaly $\Delta G(\mathbf{k})$ via flexural admittance $\Phi_{\text{iso}}(k)$ [@smith1994bathymetric; @tozer2019global]:
+
+$$
+\Delta G(\mathbf{k}) \approx 2\pi G\,\Delta\rho\,e^{-k d_0}\,\Phi_{\text{iso}}(k)\,H_{\text{bed}}(\mathbf{k})
+$$ {#eq-ch56-grav-admit}
+
+where $e^{-k d_0}$ damps sub-$10\text{ km}$ seamounts. For river reaches of length $L_{\text{reach}}$, reach slope $\hat{S} = (\text{WSE}_{\text{up}} - \text{WSE}_{\text{dn}}) / L_{\text{reach}}$ from independent reach-end WSE uncertainty $\sigma_{\text{WSE,eff}}$ has slope uncertainty:
+
+$$
+\sigma_S = \frac{\sqrt{2}\,\sigma_{\text{WSE,eff}}}{L_{\text{reach}}}
+$$ {#eq-ch56-swot-slope}
+
+## Validation, Error Budgets, and Uncertainty
+
+Aquatic error budgets partition into **sensor ranging/attitude**, **water-column optics/acoustics**, **reference-surface reduction**, and **temporal bed/surface motion**. Because walkable submerged checkpoints rarely exist, validation relies on four complementary audits (@sec-ch46; @sec-ch60):
+
+- **Patch tests and reference surfaces:** Calibrate boresight and latency at mobilization (@sec-ch25) and resurvey flat, stable hard patches (concrete aprons, bedrock ledges) to expose absolute vertical biases.
+- **Crosslines vs. S-44 $\text{TVU}_{95}$:** Run orthogonal crosslines ($\ge 5\%\text{–}8\%$ of main lines) under **IHO S-44 Edition 6.2.0** [@iho2024s44] and **NOAA HSSD (2025/2026)** [@noaa2025hssd]. Crosslines detect refraction curls ($\propto \tan^2\theta$), roll misalignment (linear across swath), and migrating bedforms (time-correlated), **but cancel common datum and static-draft offsets**.
+- **Topobathymetric overlap seams:** Acquire overlapping low-tide NIR LiDAR and high-tide USV/PWC or $532\text{ nm}$ ALB in the $0\text{ to }-2\text{ m}$ band; mean overlap discrepancy isolates combined $\text{SEP}$ and refraction bias.
+- **Gauge reconciliation and monotonicity:** Tie river/lake WSE and SWOT retrievals to GNSS-leveled gauge datums on exact timestamps, and audit monotonic downstream river fall ($\partial z_w/\partial s \le 0$).
+
+::: {.callout-important title="Uncertainty Budget: Shallow-Water Tidal Zoning vs. ERS at 10 m Depth"}
+Illustrative $1\sigma$ vertical error terms for a $d = 10\text{ m}$ estuarine multibeam survey $15\text{ km}$ from a primary tide gauge (operational deliverables must propagate project-specific CUBE TPU [@calder2003automatic; @hare2011modelling]).
+
+| Error Component ($1\sigma$) | Tidal Zoning ($\text{m}$) | ERS with RTK/PPK ($\text{m}$) | Mechanism |
+| :--- | :---: | :---: | :--- |
+| Sonar range / bottom detection | $0.040$ | $0.040$ | Pulse bandwidth & grazing angle |
+| Sound-speed profile (nadir, 2-h cast) | $0.020$ | $0.020$ | Stratification between casts |
+| Heave / induced attitude heave | $0.040$ | $0.020$ | GNSS replaces low-frequency heave |
+| Static draft, settlement, and squat | $0.040$ | $0.000$ | Absorbed into GNSS $h_{\text{ant}}$ |
+| Primary tide-gauge water level | $0.015$ | — | Stilling well / acoustic gauge noise |
+| Tidal zoning ($15\text{ km}$ estuarine lag) | $0.120$ | — | Unmodeled amplitude/phase & wind |
+| Kinematic GNSS height ($h_{\text{ant}}$) | — | $0.030$ | Short-baseline RTK/PPK trajectory |
+| Separation model ($\text{SEP}$: ellipsoid $\to$ CD) | — | $0.060$ | VDatum / local hydrodynamic surface |
+| **Combined RSS ($1\sigma$)** | **$0.141$** | **$0.083$** | $\sqrt{\sum \sigma_i^2}$ |
+| **$\text{TVU}_{95\%} = 1.96\,\sigma$** | **$0.276$** | **$0.163$** | **S-44 Special Order at $10\text{ m}$: $0.261\text{ m}$** |
+
+Tidal zoning ($0.276\text{ m}$) exceeds the IHO S-44 Ed. 6.2.0 Special Order limit ($\sqrt{0.25^2 + (0.0075 \times 10)^2} = 0.261\text{ m}$), whereas ERS ($0.163\text{ m}$) passes comfortably and improves permanently as $\text{SEP}$ models refine.
+:::
+
+```{python}
+#| label: fig-ch56-ers-swot
+#| fig-cap: "Uncertainty regimes across marine and riverine domains (seed 42): (a) shallow-water survey TVU_95% comparing 15 km tidal zoning against ERS relative to IHO S-44 Edition 6.2.0 Special Order and Order 1a/1b limits; (b) SWOT river reach-slope uncertainty sigma_S versus averaging length L_reach against braided, meandering, and lowland delta channel gradients, with synthetic Monte Carlo reach errors (N = 25)."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.2), constrained_layout=True)
+
+# Panel (a): Shallow-water TVU_95% vs IHO S-44 Ed. 6.2.0
+d = np.linspace(2.0, 50.0, 240)
+sonar_ssp = np.hypot(0.040, 0.0020 * d)
+tvu95_tz = 1.96 * np.sqrt(sonar_ssp**2 + 0.04**2 + 0.04**2 + 0.015**2 + 0.12**2)
+tvu95_ers = 1.96 * np.sqrt(sonar_ssp**2 + 0.02**2 + 0.03**2 + 0.06**2)
+s44_special = np.sqrt(0.25**2 + (0.0075 * d) ** 2)
+s44_order1 = np.sqrt(0.50**2 + (0.013 * d) ** 2)
+
+ax1.plot(d, tvu95_tz, color="#c0392b", lw=2.2, label="Tidal zoning (15 km estuarine gauge)")
+ax1.plot(d, tvu95_ers, color="#117a65", lw=2.2, label="ERS (RTK/PPK GNSS + SEP model)")
+ax1.plot(d, s44_special, color="#2c3e50", ls="--", lw=1.6, label="S-44 Ed. 6.2.0 Special Order")
+ax1.plot(d, s44_order1, color="#7f8c8d", ls=":", lw=1.6, label="S-44 Ed. 6.2.0 Order 1a/1b")
+ax1.scatter([10.0, 10.0], [0.2760, 0.1628], color=["#c0392b", "#117a65"], zorder=5, s=40)
+ax1.annotate("10 m: TZ 0.276 m\n(exceeds 0.261 m)", xy=(10.0, 0.276), xytext=(15.0, 0.36),
+             arrowprops=dict(arrowstyle="->", color="#c0392b", lw=0.9), fontsize=8, color="#c0392b")
+ax1.annotate("10 m: ERS 0.163 m", xy=(10.0, 0.163), xytext=(15.0, 0.125),
+             arrowprops=dict(arrowstyle="->", color="#117a65", lw=0.9), fontsize=8, color="#117a65")
+ax1.set_xlabel("Water depth d (m)")
+ax1.set_ylabel(r"Vertical uncertainty $\mathrm{TVU}_{95\%}$ (m)")
+ax1.set_title("(a) Shallow-Water Survey Budget vs. S-44")
+ax1.set_xlim(2.0, 50.0); ax1.set_ylim(0.10, 0.85)
+ax1.grid(True, alpha=0.3); ax1.legend(fontsize=7.6, loc="upper left")
+
+# Panel (b): SWOT river slope uncertainty vs reach length
+L_km = np.linspace(1.0, 30.0, 250)
+sigma_s10 = (np.sqrt(2.0) * 10.0) / L_km
+sigma_s15 = (np.sqrt(2.0) * 15.0) / L_km
+
+ax2.loglog(L_km, sigma_s10, color="#1f618d", lw=2.2, label=r"SWOT nominal ($\sigma_{\mathrm{WSE}} = 10\ \mathrm{cm}$)")
+ax2.loglog(L_km, sigma_s15, color="#5499c7", lw=1.8, ls="--", label=r"Narrow/vegetated ($\sigma_{\mathrm{WSE}} = 15\ \mathrm{cm}$)")
+
+L_mc = rng.uniform(1.5, 25.0, size=25)
+err_mc = np.abs(rng.normal(0.0, 10.0, size=25) - rng.normal(0.0, 10.0, size=25)) / L_mc
+ax2.scatter(L_mc, np.clip(err_mc, 0.45, 280.0), color="#1f618d", alpha=0.45, s=22, label="Simulated reach errors (N=25)")
+ax2.axhspan(50.0, 250.0, color="#d5dbdb", alpha=0.45, label="Braided gravel rivers (50-250 cm/km)")
+ax2.axhspan(10.0, 40.0, color="#aed6f1", alpha=0.35, label="Meandering alluvial (10-40 cm/km)")
+ax2.axhspan(1.0, 5.0, color="#f9e79f", alpha=0.45, label="Lowland / tidal delta (1-5 cm/km)")
+ax2.axvline(10.0, color="#2c3e50", ls="-.", lw=1.1)
+ax2.annotate("10 km reach\n(1.41 cm/km)", xy=(10.0, 1.414), xytext=(12.0, 2.2),
+             arrowprops=dict(arrowstyle="->", color="#2c3e50", lw=0.9), fontsize=8)
+ax2.set_xlabel("Reach averaging length L (km)")
+ax2.set_ylabel("Reach-slope uncertainty (cm/km)")
+ax2.set_title("(b) SWOT River Slope Precision vs. Channel Slope")
+ax2.set_xlim(1.0, 30.0); ax2.set_ylim(0.4, 300.0)
+ax2.grid(True, which="both", ls=":", alpha=0.35); ax2.legend(fontsize=7.2, loc="lower left")
+
+plt.show()
+```
+
+::: {.callout-note title="Worked Example: Deep-Ocean Outer-Beam Error, SWOT Reach Slope, and Seam Diagnostics"}
+**1. Abyssal outer-beam error (@eq-ch56-deep-mbes).** At $d = 4{,}000\text{ m}$ with a $1^\circ \times 1^\circ$ beam ($\theta_{\text{bw}} = 0.01745\text{ rad}$) and outer angle $\theta = 60^\circ$, across-track footprint grows from $69.8\text{ m}$ at nadir to $279.3\text{ m}$ at $60^\circ$. An uncalibrated $\delta\phi = 0.10^\circ$ roll bias generates $\delta d_{\text{roll}} = 12.09\text{ m}$, while a surface sound-speed mismatch $\delta c_s = +5.0\text{ m}\cdot\text{s}^{-1}$ ($\bar{c} = 1{,}500\text{ m}\cdot\text{s}^{-1}$) adds $40.0\text{ m}$ of swath smile.
+
+**2. SWOT reach slope (@eq-ch56-swot-slope).** With $\sigma_{\text{WSE,eff}} = 0.10\text{ m}$, a $10\text{ km}$ SWORD reach gives $\sigma_S = 1.41\text{ cm}\cdot\text{km}^{-1}$, resolving braided ($100\text{ cm}\cdot\text{km}^{-1}$) and meandering ($15\text{ cm}\cdot\text{km}^{-1}$) gradients; shortening to $1.0\text{ km}$ yields $14.1\text{ cm}\cdot\text{km}^{-1}$, exceeding a $4\text{ cm}\cdot\text{km}^{-1}$ lowland river slope.
+
+**3. Intertidal seam audit.** Where NAVD 88 LiDAR ($\sigma_{\text{LiDAR}} = 0.07\text{ m}$) overlaps VDatum-reduced USV sonar ($\sigma_{\text{USV}} = 0.05\text{ m}$, $\sigma_{\text{VDatum}} = 0.08\text{ m}$), expected random $1\sigma$ seam difference is $\sqrt{0.07^2 + 0.05^2 + 0.08^2} = 0.117\text{ m}$ ($95\%$ bound $0.230\text{ m}$). An observed $+0.42\text{ m}$ mean offset reveals an uncorrected datum or epoch step.
+:::
+
+## Historical Evolution
+
+Depth measurement relied for three millennia on tallow-armed **lead lines** and visual **tide staffs** paired with sextant shore angles. Continuous acoustic profiling arrived in the 1920s (notably the 1925–1927 *Meteor* expedition), followed by the first commercial multibeam swath sonar, **SeaBeam**, in 1977 ⟨H⟩. GPS in the 1990s eliminated shore stations, and RTK/PPK carrier-phase GNSS in the 2000s enabled **ERS** [@dodd2012ellipsoidall]. Airborne $532\text{ nm}$ bathymetric LiDAR matured from 1970s–1980s prototypes to operational systems (SHOALS, LADS, CZMIL) by the 2000s [@irish1999scanning; @guenther2000meeting], joined in the 2010s by satellite bathymetry, crowdsourced soundings (**IHO B-12**), USVs/AUVs, and **Seabed 2030** [@mayer2018nippon]. On the Great Lakes, joint leveling established **IGLD 85** [@ccglbhhd1995establishmen] ahead of today's GNSS/geoid **IGLD (2020)** modernization. Spaceborne water-surface altimetry advanced from Seasat (1978) and **TOPEX/Poseidon** (1992 ⟨H⟩) to two-dimensional river and lake interferometry with **SWOT** in December 2022 [@fu2024surface]. See @sec-app-c for the full chronological timeline.
+
+## Software Ecosystem
+
+- **Open-source tools:** **MB-System** and **GMT 6** [@wessel2019generic] (multibeam editing, ray-tracing, `grdblend`, TID masking; caveat: steep CLI learning curve and default splines are not shoal-biased); **NOAA HydrOffice** (`Sound Speed Manager`, `QC Tools`; caveat: tuned to NOAA HSSD/BAG rules); **NOAA VDatum** / **`vyperdatum`** [@parker2003national] (U.S. datum transforms; caveat: U.S.-only coverage with higher estuarine uncertainty); **PDAL** [@butler2021pdal] and **GDAL** [@warmerdam2008geospatial] (ASPRS bathymetric classes, BAG driver, PROJ vertical grids; caveat: default resampling averages away shoals); **`pyTMD`** (ocean/load tide prediction); and NASA PO.DAAC **`swot` / `hydrocron`** with **SWORD** (caveat: short reaches inflate slope error).
+- **Commercial suites:** **CARIS HIPS & SIPS / BASE Editor**, **QPS Qimera / Qinsy / Fledermaus**, **HYPACK / HYSWEEP**, **EIVA NaviSuite**, **Teledyne PDS / BeamworX**, and **Leica Chiroptera/HawkEye** & **Teledyne CZMIL**. **Shared caveat:** tide, ERS, sound-speed, and $\text{SEP}$ parameters reside in project settings and become unknowable unless exported into BAG/S-102 lineage metadata. See @sec-app-f for the full catalog.
+
+## Standards and Guides
+
+- **IHO S-44 Ed. 6.2.0 (Oct 2024)** [@iho2024s44]: Survey orders, $\text{TVU}_{95}/\text{THU}_{95}$, feature detection, and coverage (superseding Ed. 6.1.0/6.0.0).
+- **IHO S-100 Ed. 5.2.0 (Jul 2024), S-102 Ed. 3.0.0 (Dec 2024), S-158:102 Ed. 1.0.0 (Dec 2025), S-4 Ed. 4.10.0 (Mar 2026)** [@iho2024s100; @iho2024s102; @iho2025s158; @iho2026s4], plus **S-67 CATZOC** [@iho2020mariners], **B-12 Ed. 3.0.0 (2023)** [@iho2023b12], and **B-13 Ed. 1.0.0 (Mar 2024)** [@iho2024b13].
+- **NOAA HSSD (2024+; v2025.0.00, 2026 updates)**, **FPM (2014/living)** [@noaa2025hssd; @noaafpm2014field], and **NOS CO-OPS 1 & 2** [@gill2000tidal; @noaa2003computationa].
+- **USGS LBS 2025 rev. A (Jun 2025)** [@usgs2025lbs], **ASPRS LAS 1.4 R15** [@asprs2019las], and **ASPRS Positional Accuracy Standards Ed. 2 (2023/v2 2024)** [@asprs2024pas] ($\text{RMSE}_V/\text{RMSE}_H$ reporting, retiring Edition 1 $1.96\times$ NVA and 95th-percentile VVA rules).
+- **USACE EM 1110-2-1003 (2013)** [@usace2013hydrographic], **PIANC WG 121 (2014)** [@pianc2014harbour], **IGLD 85 / IGLD (2020)** [@ccglbhhd1995establishmen], **FEMA Elevation Guidance** [@fema2022guidelines], and **Gesch (2018)** [@gesch2018best].
+- **NGS Modernized NSRS & U.S. Survey Foot:** **NATRF2022 / NAPGD2022 / GEOID2022** final beta released September 15, 2026, legacy submission deadline January 13, 2027, projected official release 2027 [@ngs2021blueprint]; U.S. Survey Foot retired December 31, 2022 [@nist2019deprecation]. See @sec-app-d.
+
+## Common Pitfalls
+
+- **Interpolating across the surf-zone white ribbon $\to$** Linear ramps between $+1\text{ m}$ LiDAR and $-5\text{ m}$ sonar erase nearshore bars $\to$ Mask unmapped voids or bridge them with low-tide UAV, PWC/USV sonar, or wave inversions.
+- **Mixing LAT and MLLW grids as generic "Chart Datum" $\to$** Macrotidal LAT sits decimetres to $> 1\text{ m}$ below MLLW $\to$ Transform both grids through one ellipsoidal frame and $\text{SEP}$ model.
+- **Treating GEBCO cell spacing as seafloor resolution $\to$** Over $71\%$ of GEBCO_2026 is $10\text{–}15\text{ km}$ gravity prediction or interpolation $\to$ Mask with the companion TID grid (`TID < 40` for direct data).
+- **Gridding abyssal multibeam finer than its footprint $\to$** A $50\text{ m}$ raster at $4{,}000\text{ m}$ oversamples a $70\text{–}280\text{ m}$ footprint $\to$ Match cell spacing to $w \approx d\,\theta_{\text{bw}}$.
+- **Trusting crossline agreement for datum control $\to$** Tide-zoning and static-draft biases cancel identically at track intersections $\to$ Verify externally with ERS GNSS heights, gauges, or reference patches.
+- **Using $200\text{ kHz}$ fluid-mud returns as navigable depth $\to$** High frequencies reflect off suspended lutoclines metres above consolidated beds $\to$ Use dual-frequency sonar plus density profiling.
+- **Splicing NAVD 88 shore LiDAR into IGLD 85 bathymetry $\to$** Dynamic-versus-orthometric differences and GIA tilt create decimetre steps $\to$ Convert explicitly between $H$ and $H^{\text{dyn}}$ and migrate toward IGLD (2020).
+- **Labeling a drawdown reservoir survey as full pool $\to$** Sonar stops at the drought shoreline $\to$ Record pool stage, fuse exposed-bed drawdown LiDAR, and mask unmapped margins.
+- **Treating braided-river DEMs as static surfaces $\to$** Floods migrate bars hundreds of metres in days $\to$ Date surveys to the week, acquire synoptically at low flow, and apply spatial $\text{LoD}_{95\%}$.
+- **Computing SWOT river slope over $1\text{–}2\text{ km}$ reaches $\to$** Endpoint noise scales as $\sqrt{2}\,\sigma_{\text{WSE}}/L_{\text{reach}}$, swamping lowland slopes $\to$ Average over $\ge 10\text{ km}$ reaches and GNSS-level gauge datums.
+- **Mapping $0.1\text{ m}$ SLR increments on standard LiDAR $\to$** Combined DEM and VDatum noise ($\text{LE95} \approx 0.25\text{–}0.35\text{ m}$) exceeds the increment $\to$ Enforce Gesch's $2\times \text{LE95}$ threshold, connectivity, and VLM subsidence.
+- **Using $n_p$ instead of $n_g$ in $532\text{ nm}$ LiDAR timing $\to$** Neglecting water group dispersion biases depths $+1.6\%\text{–}1.8\%$ deeper $\to$ Apply $n_g \approx 1.357\text{–}1.365$ to travel time and $n_p \approx 1.335\text{–}1.342$ to Snell bending.
+
+## Key Takeaways
+
+- Every aquatic elevation or depth depends on a **moving water reference**—tidal, lake-dynamic, or sloping river-stage—requiring explicit datum, separation-surface, and timestamp metadata.
+- **Ellipsoidally Referenced Surveys (ERS)** eliminate tidal-zoning, draft, and squat biases together, aligning vessel sonar natively with coastal LiDAR and spaceborne altimetry through one $\text{SEP}$ grid.
+- The **surf-zone white ribbon** cannot be bridged by interpolation; combine low-tide LiDAR/UAV, shallow-draft PWC/USV sonar, clear-water $532\text{ nm}$ ALB, or wave-celerity inversions.
+- **Over $71\%$ of GEBCO_2026** remains predicted or interpolated ($10\text{–}15\text{ km}$ effective resolution); check the **TID mask** before relying on global grids for seamount hazards or abyssal science.
+- Deep-ocean multibeam fidelity is governed by **acoustic footprint** ($w \propto d\,\theta_{\text{bw}}$), **sound-speed refraction** ($\propto \tan^2\theta$), and **roll alignment** ($d\tan\theta\,\delta\phi$), not grid cell size.
+- Great Lakes **IGLD 85** uses dynamic heights subject to decimetre GIA basin tilt (transitioning to **IGLD (2020)** in 2027), while reservoirs require fusing drawdown LiDAR with pool sonar on one datum.
+- **Braided and meandering rivers** require synoptic low-flow channel bathymetry, and **SWOT** WSE and reach slopes ($\ge 10\text{ km}$ averaging) must be tied to GNSS-leveled gauge datums.
