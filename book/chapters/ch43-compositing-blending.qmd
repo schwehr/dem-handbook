@@ -1,3 +1,410 @@
 # Compositing, Blending, Overrides, and Seamless Mosaics {#sec-ch43}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 9) -->
+*Part IX turns from single-surface storage to multi-survey synthesis: how surveys of disparate scales, datums, dates, and sensors are reconciled, ranked, cropped, blended, overridden, and packaged as seamless mosaics.*
+
+**In this chapter.** Nearly every regional, coastal, or global DEM is a composite—an editorial decision about which overlapping survey governs each cell. You will learn how to reconcile local ground-scale engineering surveys with continental geodetic frameworks and prepare inputs onto a shared vertical datum, surface semantics, and snap lattice; rank sources via physics-informed supersession scoring with sediment-mobility decay and disturbance reset masks; crop outer multibeam swaths and LiDAR flight-edge slivers; remove datum-induced seam ramps via Remove-Compute-Restore, Poisson harmonic offset editing, multi-band Laplacian pyramids, and tensioned splines; enforce polarity-verified shoal and levee overrides across the land–water transition; and distribute companion provenance, date, and uncertainty bands with reproducible versioning and seam-stratified QC.
+
+## Local Surveys, Regional Frameworks, and Source Preparation
+
+No single survey covers a watershed, coast, or ocean basin at both the resolution and currency users demand. Compositing buys coverage (filling gaps with coarser data), currency (updating dynamic zones), and resolution (surfacing dense surveys where present) [@gesch2002national; @amante2023continuously]. Its costs are **inhomogeneous error** across adjacent cells, **hidden seams** where transitions mimic scarps or terraces, and **ambiguous provenance** if per-cell source identity and dates are discarded. Most composite failures originate in preparation errors before any blend runs [@eakins2014challenges].
+
+### Reconciling Local Engineering Surveys with Integrated Frameworks
+
+Site engineering surveys (bridges, quarries, marinas) optimize **internal relative precision** rather than absolute geocentric continuity. Dropping them directly into integrated frameworks—**USGS 3DEP** [@stoker2022accuracy], **NOAA CUDEM** [@amante2023continuously], **USGS CoNED** [@danielson2016topobathymet], or **GEBCO / Seabed 2030** [@mayer2018nippon; @gbcg2026gebco]—causes five failure modes:
+
+1. **Ground-scale horizontal coordinates ($\text{CSF} \equiv 1.000000$).** Site grids scale projected coordinates about $(E_0, N_0)$ by $\text{CSF}^{-1} = (k \frac{R_\oplus}{R_\oplus + h})^{-1}$ (@sec-ch08) [@dennis2016ground]. At $h = 2{,}000\text{ m}$ on a UTM central meridian ($k_0 = 0.9996$), $\text{CSF} = 0.999286$ ($-714\text{ ppm}$), stretching a $4\text{ km}$ ground-scaled mine grid by $2.86\text{ m}$ on UTM. Scaling from $(0,0)$ shifts Northing $4{,}000{,}000\text{ m}$ by $2.8\text{ km}$, and confusing the retired **U.S. Survey Foot** ($1200/3937\text{ m}$, deprecated December 31, 2022) [@nist2019deprecation] with the International Foot ($0.3048\text{ m}$) shifts State Plane coordinates by $\approx 8.0\text{ m}$ at $4{,}000\text{ km}$.
+2. **Arbitrary benchmarks and untied tide staffs.** Setting $H_{\text{local}} = 100.000\text{ m}$ or referencing soundings to an unleveled pier staff gauge introduces decimeter-to-meter vertical offsets relative to `NAVD88` or `NTDE` `MLLW`.
+3. **Plant North vs. Grid North.** Property-line azimuths ("Plant North") or True North differ from Grid North by convergence $\gamma_{\text{conv}} \approx (\lambda - \lambda_0)\sin\varphi$ (up to $\pm 3^\circ$ at UTM edges, tearing $1\text{ km}$ tiles by $52\text{ m}$).
+4. **Flat tangent plane vs. geoid curvature.** Uncorrected optical levels diverge from the curved geoid by $\Delta H_{\text{curv}} = \frac{D^2}{2 R_\oplus}(1 - k_{\text{refr}}) \approx 0.068\text{ m}$ at $1\text{ km}$ and $1.70\text{ m}$ at $5\text{ km}$ (for baseline distance $D$ and standard atmospheric refraction coefficient $k_{\text{refr}} \approx 0.13$).
+5. **Incompatible surface ontology.** Site DTMs often retain cofferdams and bridge approaches stripped from bare-earth regional DEMs (@sec-ch04; @sec-ch32).
+
+| Engineering Dimension | Local-Only Site Survey | Integrated Regional / Global Composite |
+| :--- | :--- | :--- |
+| **Primary optimization target** | Internal distances, grades, clearances | Cross-boundary continuity across land and sea |
+| **Horizontal scaling** | Ground scale ($\text{CSF} \equiv 1.000000$); flat plane | Map projection ($k(\varphi,\lambda)$) or $(\varphi,\lambda)$ |
+| **Orientation reference** | Plant North or local True North | Explicit CRS Grid North ($\gamma_{\text{conv}}$ modeled) |
+| **Vertical zero surface** | Assumed monument ($+100\text{ m}$) or untied staff | Geoid (`NAVD88`/`NAPGD2022`) or `VDatum` `MLLW`/`LAT` |
+| **Grid registration** | CAD TIN or arbitrary raster corner | Master snap lattice (`PixelIsArea` vs. `PixelIsPoint`) |
+| **Uncertainty and lineage** | Narrative PDF; uniform internal $\sigma$ | Co-registered `combined_uncertainty`, `source_id`, `acquisition_date` |
+
+::: {.callout-note title="Worked Example: Reconciling an Orphan Harbor-Bridge Survey"}
+A $0.25\text{ m}$ terrestrial LiDAR and multibeam bridge-pier survey arrives in local ground coordinates tied to `BM-Bridge = +100.000 m` for insertion into a `NAD83(2011) / UTM Zone 10N + NAVD88` mosaic. Static GNSS occupations (`4 h`) on `BM-Bridge` and two azimuth marks yield $(E_0, N_0) = (548{,}210.420, 4{,}182{,}605.115)\text{ m}$, $h_0 = -24.180\text{ m}$, `GEOID18` [@ahlgren2020geoid18] $N_{\text{geoid}} = -32.410\text{ m}$ ($H_{\text{NAVD88},0} = +8.230\text{ m}$, offset $\Delta H_0 = -91.770\text{ m}$), $\text{CSF} = 0.9996323$, and clockwise rotation $\Delta\psi = +1.8420^\circ$. Applying $\begin{bmatrix} E \\ N \end{bmatrix} = \begin{bmatrix} E_0 \\ N_0 \end{bmatrix} + \text{CSF}\begin{bmatrix} \cos\Delta\psi & \sin\Delta\psi \\ -\sin\Delta\psi & \cos\Delta\psi \end{bmatrix}\begin{bmatrix} x_{\text{loc}} - x_0 \\ y_{\text{loc}} - y_0 \end{bmatrix}$ and $H_{\text{NAVD88}} = z_{\text{loc}} - 91.770\text{ m} + r_{\text{loc}}^2 / (2 R_\oplus)$ (where $r_{\text{loc}}^2 = (x_{\text{loc}} - x_0)^2 + (y_{\text{loc}} - y_0)^2$) drops overlap residuals against adjacent 3DEP asphalt from $91.8\text{ m}$ vertically and $25.7\text{ m}$ horizontally to $\text{NMAD}_z = 0.014\text{ m}$.
+:::
+
+### Common Datums, Surface Semantics, and Lattice Alignment
+
+Every source must pass five harmonization steps before ranking or blending (@fig-ch43-pipeline):
+
+- **4D horizontal and vertical datum harmonization.** Transform inputs to a unified frame and epoch via time-dependent `PROJ` pipelines [@evers2017transformati] (@sec-ch08; @sec-ch10). Convert hydrographic depths ($+d \downarrow$) from tidal datums (`MLLW`, `MLW`, `LAT`) through ellipsoidal height to positive-up ($+z \uparrow$) orthometric height (`NAVD88` or modernized `NAPGD2022`/`GEOID2022`) using **NOAA VDatum** [@parker2003national] (`vyperdatum`), **UKHO VORF**, or national separation grids (@sec-ch09). Reconcile geoid models (`GEOID12B` vs. `GEOID18`) and cross-border jumps (e.g., $\approx 2.33\text{ m}$ between Dutch NAP and Belgian TAW) to avoid smooth regional tilts.
+- **Surface-type harmonization.** Never mix DSMs, bare-earth DTMs, hydro-flattened DTMs, and kelp-top bathy-LiDAR surfaces (@sec-ch04; @sec-ch32); convert or exclude mismatched definitions before merging.
+- **Snap-lattice and resolution alignment.** Mixing `PixelIsArea` (cell corners at integers) with `PixelIsPoint` (centers at integers) shifts grids diagonally by $\frac{1}{\sqrt{2}}\,\Delta x$ (@sec-ch31; @sec-ch42). Resample once onto a master snap lattice—aggregating finer inputs by mean (general DEM) or minimum elevation/depth rule (navigation) and recording native effective resolution (@sec-ch38) for upsampled coarser grids.
+- **Co-registration and bias removal.** Difference overlaps over stable open ground or hard seafloor (@sec-ch36) to remove vertical median bias and slope–aspect horizontal shifts [@nuth2011registration] before blending.
+- **Artefact screening.** Mask bridge fragments, swath steps, SDB cloud/turbidity shoaling [@peeri2014satellite; @iho2024b13], and contour terraces as `nodata` (@sec-ch30; @sec-ch47) so priority rules fall through instead of promoting defects.
+
+## Prioritization, Supersession Scoring, and Footprint Cropping
+
+When multiple prepared surveys overlap at cell $\mathbf{x}$, a deterministic rule must govern which source speaks or how sources combine.
+
+```{mermaid}
+%%| label: fig-ch43-pipeline
+%%| fig-cap: "Five-stage architecture for composite elevation synthesis: datum and lattice harmonization, supersession ranking, outer-beam and hull cropping, gradient/multi-scale blending, and polarity-safe post-blend overrides with companion provenance bands."
+flowchart TD
+    S0["Raw Heterogeneous Surveys (LiDAR, MBES, SDB, Legacy Charts)"] --> S1["1. Harmonize 4D CRS, VDatum/GEOID, Surface Semantics, and Snap Lattice"]
+    S1 --> S2["2. Multi-Criteria Supersession Scoring (TVU, Resolution, Mobility Decay, Event Reset)"]
+    S2 --> S3["3. Cropping and Cookie-Cutting (MBES Outer Beams > 60 deg, Alpha-Shape Hulls, Masks)"]
+    S3 --> S4["4. Seam Resolution (RCR, Poisson Harmonic Offset, Laplacian Pyramid, or Hard Seam)"]
+    S4 --> S5["5. Post-Blend Hard Overrides (Shoal Max for +z Up, Levee Crests, Culvert Thalwegs)"]
+    S5 --> S6["6. Multi-Band Product (elevation, combined_uncertainty, source_id, acquisition_date, masks)"]
+```
+
+### Why One-Dimensional Ordering Rules Fail
+
+Single-axis sorting fails along both directions:
+
+- **Blind "newest wins" (`MOSAIC = LAST` by date).** A **2025** $450\text{ m}$ satellite-gravity bathymetry grid [@tozer2019global] ($\sigma_z \approx \pm 15\text{–}80\text{ m}$) overwrites a **2014** IHO Special Order multibeam survey ($\Delta x = 0.5\text{ m}$, $\sigma_z = \pm 0.14\text{ m}$), erasing canyons and dredged channels.
+- **Blind "finest resolution" or "lowest sensor TVU."** A **2016** $0.5\text{ m}$ LiDAR DEM outscores a **2019** $2\text{ m}$ post-hurricane emergency survey, retaining barrier islands that breached into tidal inlets; conversely, $1\text{ m}$ SDB is finer yet far noisier than $5\text{ m}$ multibeam [@peeri2014satellite].
+
+### Multi-Criteria Supersession Scoring and Program Hierarchies
+
+Operational compilers use **multi-criteria supersession scoring** (@eq-ch43-supersession) combining quality tier, true effective resolution, uncertainty, **sediment-mobility age decay**, and **post-event reset polygons**:
+
+- **NOAA NBS / BlueTopo:** Ranks surveys by quality tier, resolution, and age-decayed uncertainty with explicit supersession rules so adequate modern surveys replace older data without coarse reconnaissance displacing high-order hydrography [@nocs2024bluetopo; @nocs2024bluetopoa], distributing `Elevation`, `Uncertainty`, and integer `Contributor` bands backed by a Raster Attribute Table (RAT) recording each survey's identifier, date, uncertainty, and supersession score.
+- **NOAA NCEI CUDEM:** Compiles $1/9\text{ arc-second}$ ($\sim 3\text{ m}$) coastal and $1/3\text{ arc-second}$ ($\sim 10\text{ m}$) topobathymetric tiles onto `NAVD88` (via `VDatum`) using `cudem` (`fetches`/`fetchez`, `waffles -M stacks:supersede=True`), ranking multi-agency `.datalist` inputs by priority weight, native resolution, and age decay while emitting `-u` uncertainty and `-s` spatial-metadata rasters [@amante2023continuously].
+- **USGS 3DEP:** Assembles project DEMs by Quality Level (`QL0 > QL1 > QL2`) and acquisition date [@stoker2022accuracy; @usgs2025lbs] with published project footprints.
+- **GEBCO and EMODnet:** **GEBCO** merges regional Seabed 2030 compilations onto satellite-gravity fill [@weatherall2015bathymetric; @mayer2018nippon; @tozer2019global], classifying direct surveys (`TID 10` single-beam, `11` multibeam, `15` LiDAR, `16` optical) versus indirect predictions (`40` satellite gravity, `41` interpolation, `42–43` digitized contours; `0` land) in its **Type Identifier (`TID`)** band (`28.7%` mapped at **GEBCO_2026**, up from `27.3%` in 2025 and `26.1%` in 2024) [@gbcg2026gebco]. **EMODnet** merges European hydrographic DTMs by tier with a source-reference polygon layer [@ebc2022emodnet].
+
+### Outer-Beam Cropping, Alpha-Shape Hulls, and Validity Masks
+
+Margins degrade fastest and must be trimmed before compositing:
+
+1. **Multibeam outer-swath cropping.** Sound-velocity refraction errors scale as $\tan^2\theta_{\text{beam}}$ for off-nadir beam angle $\theta_{\text{beam}} = 90^\circ - \theta_g$, where $\theta_g$ is the seafloor grazing angle (@sec-ch19) [@hare1995accuracy], curling beams beyond $\theta_{\text{beam}} > 60^\circ$ ($5\%\text{–}12\%$ of swath width) into $0.2\text{–}1.5\text{ m}$ "smiles/frowns." Crop or down-weight outer beams where inner-beam overlaps exist [@caress1996improved], or trim footprints inward by $2\text{–}5\,\Delta x$.
+2. **LiDAR flight-edge and concave-hull cropping.** Derive valid footprints from eroded `alpha-shape` hulls—never rectangular tile boxes—removing Delaunay bay-webbing slivers and edge extrapolation within the gridding search radius.
+3. **Operational masks.** Following **Copernicus DEM** (`EDM` editing, `FLM` filling, `HEM` height error, and `WBM` water body masks) [@ads2024copernicus], publish bit flags separating measured, void-filled, and screened exclusions.
+
+## Blending, Feathering, and Seam Removal
+
+Choosing between switching sharply at a source boundary or blending across an overlap involves a trade-off between **visual continuity** and **metrological honesty**.
+
+### Why Linear Feathering Fails on Biased Overlaps
+
+Feathering local survey $z_A$ into regional grid $z_B$ across width $L_{\text{buf}} = 50\text{ m}$ with weight $\alpha(x) = 1 - x/L_{\text{buf}}$ under an unremoved vertical offset $\Delta z_{\text{bias}} = z_A - z_B = -0.50\text{ m}$ yields slope $\partial_x z_{\text{blend}} = \alpha\,\partial_x z_A + (1-\alpha)\,\partial_x z_B - \Delta z_{\text{bias}}/L_{\text{buf}}$. Across a $-0.2\%$ coastal floodplain, the bias term injects $+1.0\%$ uphill, flipping net slope to $+0.8\%$ and creating a $0.50\text{ m}$ **synthetic perimeter dike** that ponds drainage. Related hazards are the **blended cliff** (smearing a real scarp inside a feather zone into a false ramp) and the **feathered channel** (shoaling a dredged fairway along its edges against an older shallow grid).
+
+### Four Principled Seam-Resolution Architectures
+
+1. **Remove-Compute-Restore (`RCR`).** Subtract smooth background $z_{\text{reg}}$ from local observations ($\delta z_i = z_{\text{local},i} - z_{\text{reg}}(\mathbf{x}_i)$), grid the residual $\widehat{\delta z}$, damp it smoothly across an outer buffer of width $L_{\text{buf}}$ via a $C^1$ cosine taper $w(d) = \frac{1}{2}\big[1 + \cos(\pi d / L_{\text{buf}})\big]$ for outward distance $d \in [0, L_{\text{buf}}]$ from the full-weight core ($w = 1$ inside, $w = 0$ outside), and restore $z_{\text{comp}} = z_{\text{reg}} + w(d)\widehat{\delta z}$ [@tozer2019global; @amante2023continuously].
+2. **Poisson gradient-domain fusion.** Solves $\nabla^2 z = \nabla \cdot \mathbf{g}_{\text{local}}$ in $\Omega$ with $z|_{\partial\Omega} = z_{\text{reg}}|_{\partial\Omega}$ [@perez2003poisson] (@eq-ch43-poisson-pde). Because the harmonic offset $\Delta e = z - z_{\text{local}}$ satisfies $\nabla^2\Delta e = 0$, boundary mismatches diffuse across the full survey width with negligible slope distortion while preserving micro-topography (@fig-ch43-poisson-vs-feather).
+3. **Multi-band Laplacian pyramid blending.** Decomposes grids into $J$ dyadic octaves [@burt1983multiresolut] (@eq-ch43-laplacian), feathering coarse datum tilts over $1\text{–}2\text{ km}$ while transitioning $1\text{ m}$ features over $2\text{–}10\text{ m}$ without ghosting.
+4. **Stacked splines-in-tension.** Pins dense multibeam cells and solves $(1-T)L_c^2\nabla^4(z - z_{\text{bg}}) - T\nabla^2(z - z_{\text{bg}}) = 0$ ($T \approx 0.25\text{–}0.35$) across gaps [@smith1990gridding; @caress1996improved; @hell2011gridding], suppressing biharmonic overshoot near steep seamounts.
+
+Segment blends along physical breaklines (seawalls, cliffs). Where residual steps exceed combined uncertainty, **switch at a documented hard seam** and investigate rather than hiding the error with feathering.
+
+```{python}
+#| label: fig-ch43-poisson-vs-feather
+#| fig-cap: "Comparison of compositing strategies across a biased coastal survey patch (+0.60 m unremoved datum offset plus subtle east-west tilt, 5 m grid spacing, deterministic seed 42). (a) Linear 40 m distance feathering creates a glowing 1.5% artificial perimeter dike in terrain slope. (b) Exact 5-point Poisson harmonic offset fusion eliminates the seam slope artifact while preserving interior reef and sand-wave gradients. (c) Cross-section at y = 300 m showing the hard-switch step, feather ramp dike, seamless Poisson fit, and post-blend positive-up (+z) designated shoal override restoring a -2.00 m rock pinnacle."
+import numpy as np
+from scipy import sparse
+from scipy.sparse.linalg import spsolve
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+ny, nx = 120, 180
+dx = 5.0
+x = np.arange(nx) * dx
+y = np.arange(ny) * dx
+X, Y = np.meshgrid(x, y)
+
+# Gentle eastward-sloping seabed with broad depression, fine ripples, and reef mound
+z_base = -8.0 - 0.002 * X - 0.5 * np.exp(-((Y - 300.0) / 110.0) ** 2)
+fine_texture = 0.30 * np.sin(0.055 * X) * np.cos(0.045 * Y)
+mound = 3.8 * np.exp(-(((X - 460.0) ** 2 + (Y - 300.0) ** 2) / (32.0 ** 2)))
+
+z_reg = z_base + rng.normal(0.0, 0.015, size=z_base.shape)
+bias = 0.60 + 0.0002 * (X - 200.0)
+z_local = z_base + fine_texture + mound + bias + rng.normal(0.0, 0.005, size=z_base.shape)
+
+mask = (X >= 200.0) & (X <= 700.0) & (Y >= 100.0) & (Y <= 500.0)
+z_switch = np.where(mask, z_local, z_reg)
+
+# Linear 40 m inward feathering
+dist_in = np.minimum(np.minimum(X - 200.0, 700.0 - X), np.minimum(Y - 100.0, 500.0 - Y))
+alpha = np.where(mask, np.clip(dist_in / 40.0, 0.0, 1.0), 0.0)
+z_feather = alpha * z_local + (1.0 - alpha) * z_reg
+
+# Exact 5-point Poisson harmonic offset solver: nabla^2(de) = 0 in interior
+m_int = mask.copy()
+m_int[[0, -1], :] = False
+m_int[:, [0, -1]] = False
+idx_map = np.full((ny, nx), -1, dtype=np.int32)
+iy, ix = np.nonzero(m_int)
+M = len(iy)
+idx_map[iy, ix] = np.arange(M, dtype=np.int32)
+
+rows_l, cols_l, vals_l = [np.arange(M)], [np.arange(M)], [np.full(M, 4.0)]
+rhs = np.zeros(M, dtype=np.float64)
+for dy, dx_i in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+    ny_i, nx_i = iy + dy, ix + dx_i
+    nbr = idx_map[ny_i, nx_i]
+    in_om = nbr >= 0
+    rows_l.append(np.nonzero(in_om)[0])
+    cols_l.append(nbr[in_om])
+    vals_l.append(np.full(np.count_nonzero(in_om), -1.0))
+    on_bdy = ~in_om
+    rhs[on_bdy] += z_reg[ny_i[on_bdy], nx_i[on_bdy]] - z_local[ny_i[on_bdy], nx_i[on_bdy]]
+
+A_mat = sparse.csr_matrix(
+    (np.concatenate(vals_l), (np.concatenate(rows_l), np.concatenate(cols_l))),
+    shape=(M, M),
+)
+de = spsolve(A_mat, rhs)
+z_poisson = z_reg.copy()
+z_poisson[iy, ix] = z_local[iy, ix] + de
+
+# Post-blend designated shoal override (+z up -> pointwise maximum)
+z_shoal = np.full_like(z_reg, np.nan)
+z_shoal[ny // 2, 92] = -2.00
+z_final = np.where(~np.isnan(z_shoal), np.maximum(z_poisson, z_shoal), z_poisson)
+
+gy_f, gx_f = np.gradient(z_feather, dx, dx)
+slope_feather = 100.0 * np.hypot(gx_f, gy_f)
+gy_p, gx_p = np.gradient(z_poisson, dx, dx)
+slope_poisson = 100.0 * np.hypot(gx_p, gy_p)
+
+fig = plt.figure(figsize=(11.2, 6.4), constrained_layout=True)
+gs = fig.add_gridspec(2, 2, height_ratios=[1.0, 1.2])
+
+ax1 = fig.add_subplot(gs[0, 0])
+im1 = ax1.imshow(slope_feather, extent=[0, nx * dx, 0, ny * dx], origin="lower", cmap="magma", vmin=0, vmax=3.5)
+ax1.set_title("(a) Linear Feathering (40 m): Slope (%) Shows Seam Dike", fontsize=9.8)
+ax1.set_xlabel("Easting x (m)")
+ax1.set_ylabel("Northing y (m)")
+fig.colorbar(im1, ax=ax1, label="Slope (%)")
+
+ax2 = fig.add_subplot(gs[0, 1])
+im2 = ax2.imshow(slope_poisson, extent=[0, nx * dx, 0, ny * dx], origin="lower", cmap="magma", vmin=0, vmax=3.5)
+ax2.set_title("(b) Poisson Harmonic Blend: Zero Seam Slope Artifact", fontsize=9.8)
+ax2.set_xlabel("Easting x (m)")
+ax2.set_ylabel("Northing y (m)")
+fig.colorbar(im2, ax=ax2, label="Slope (%)")
+
+ax3 = fig.add_subplot(gs[1, :])
+row_mid = ny // 2
+ax3.plot(x, z_reg[row_mid, :], "k--", lw=1.3, label="Regional background z_reg")
+ax3.plot(x, z_switch[row_mid, :], color="#d62728", alpha=0.65, lw=1.3, label="Hard switch (0.60-0.70 m datum step)")
+ax3.plot(x, z_feather[row_mid, :], color="#ff7f0e", lw=1.8, label="Linear 40 m feather (artificial ramp dike)")
+ax3.plot(x, z_poisson[row_mid, :], color="#1f77b4", lw=2.0, label="Poisson harmonic blend (seamless + texture)")
+ax3.scatter([460.0], [z_final[row_mid, 92]], color="#2ca02c", s=75, zorder=6, marker="^",
+            label="Designated shoal override: max(z_poisson, z_shoal) = -2.00 m")
+ax3.axvline(200.0, color="gray", ls=":", lw=1.0)
+ax3.axvline(700.0, color="gray", ls=":", lw=1.0)
+ax3.annotate("Seam ramp (+1.5%)\nblocks drainage", xy=(220, -8.5), xytext=(55, -5.6),
+             arrowprops=dict(arrowstyle="->", color="#ff7f0e"), fontsize=8.4, color="#b35900")
+ax3.annotate(f"Pinnacle restored (-2.00 m)\n(min() leaves {z_poisson[row_mid, 92]:.2f} m)",
+             xy=(460, -2.05), xytext=(530, -3.9),
+             arrowprops=dict(arrowstyle="->", color="#2ca02c"), fontsize=8.4, color="#1a6e1a")
+ax3.set_title("(c) Cross-Section at y = 300 m: Seam Artifacts vs. Poisson Fusion and Positive-Up Shoal Override", fontsize=9.8)
+ax3.set_xlabel("Easting x (m)")
+ax3.set_ylabel("Elevation z (m, +z up)")
+ax3.set_ylim(-10.3, 0.8)
+ax3.grid(True, alpha=0.3)
+ax3.legend(loc="upper center", fontsize=8.1, ncol=2, frameon=True)
+plt.show()
+```
+
+## Hard Overrides, the Land–Water Seam, and Companion Bands
+
+Every smoothing blender—whether Poisson, Laplacian, or tensioned spline—attenuates sharp isolated extrema near transitions. Mission-critical composites therefore enforce **immutable post-blend hard overrides** before packaging companion metadata bands.
+
+### Navigation Shoals and Hydro-Enforcement Overrides
+
+Safety-critical extrema require **post-blend hard overrides** rather than smoothing:
+
+- **Navigation shoal overrides (`Designated Soundings` / `BAG Tracking List`).** Under IHO S-44 Ed. 6.2.0 [@iho2024s44] and NOAA HSSD [@noaa2025hssd], verified pinnacles or wrecks must never be deepened; older shoals remain authoritative until disproved by adequate feature-detection coverage, logged in **BAG** `Tracking Lists` [@onswg2022bathymetric] and **IHO S-102** [@iho2024s102].
+- **Levee crests and culvert thalwegs ($+z \uparrow$).** In positive-up elevation ($+z \uparrow$), re-burn floodwall crests via pointwise `max` and culvert/stream thalwegs via pointwise `min` post-blend so seams neither notch levees nor dam valleys (@sec-ch33; @sec-ch52).
+
+::: {.callout-warning title="Definitions That Bite: 'Best Available' and Shoal Override Polarity"}
+First, **"best available"** has no universal meaning (quality level then date in 3DEP; supersession score in BlueTopo; direct over modeled in GEBCO)—always publish the explicit rule and version. Second, **vertical polarity flips the shoal operator** ([Notation Reference](../front-matter/notation.qmd)):
+$$z_{\text{final}}(\mathbf{x}) = \max\!\big(z_{\text{blend}}(\mathbf{x}),\, z_{\text{shoal}}(\mathbf{x})\big) \;\; (+z \uparrow), \qquad d_{\text{final}}(\mathbf{x}) = \min\!\big(d_{\text{blend}}(\mathbf{x}),\, d_{\text{shoal}}(\mathbf{x})\big) \;\; (+d \downarrow).$$
+In positive-up elevation $z$ (**CUDEM**, **BAG**), $-2.0\text{ m}$ is algebraically *greater* than $-30.0\text{ m}$; applying `min()` deletes the shoal! Conversely, native **IHO S-102** Ed. 3.0.0 [@iho2024s102] `BathymetryCoverage` encodes positive-down depth ($+d \downarrow$, where shoals require `min()`) unless transformed to $+z \uparrow$ on ingest (e.g., via GDAL `DEPTH_OR_ELEVATION=ELEVATION`).
+:::
+
+### The Land–Water Transition
+
+Coastal compositing crosses sensors, datums, surface types, and tidal epochs simultaneously [@eakins2014challenges; @danielson2016topobathymet]:
+
+1. **Unify datums with separation uncertainty.** Convert tidal bathymetry through the ellipsoid via `VDatum`/`vyperdatum` [@parker2003national] and fold $\sigma_{\text{VDatum}}$ into cell uncertainty.
+2. **Derive one consistent shoreline.** Switch sources seaward of the lowest topographic lidar tide, then extract the shoreline contour from the merged composite at `MHW` or `MLLW` rather than using snapshot tide-line cutlines.
+3. **Audit intertidal overlaps.** Use overlapping low-tide topo-lidar and sonar/bathy-lidar strips to verify datum ties before merging.
+4. **Flag "invented beaches."** Never present surf-zone interpolation between dry beaches and offshore sonar as measured; flag interpolated cells with distance-growing uncertainty [@amante2016accuracy].
+
+### Companion Provenance Bands and Reproducible Versioning
+
+Pair elevation with co-registered companion bands and a lineage table (CSV/GeoPackage or RAT):
+
+| Companion Layer | Sample Type & Overview Rule | Physical Content & Operational Necessity |
+| :--- | :--- | :--- |
+| **`source_id`** | `UInt16`/`Int32`; `MODE` or `NEAREST` | Foreign key to lineage RAT; enables attribution, retraction, zone QC |
+| **`acquisition_date`** | `Float32` decimal year or `Int32` | Winning observation epoch; mandatory for change detection (`DoD`) |
+| **`combined_uncertainty`** | `Float32` (m); `MAX` or RMS | Propagated $1\sigma$ or $95\%$ `TVU` (sensor + datum + interpolation + mobility) |
+| **`method` / `TID`** | `UInt8`; `MODE` or `NEAREST` | Direct vs. modeled class (`28.7%` mapped in GEBCO_2026) |
+| **`native_resolution`** | `Float32` (m); `MAX` | Native source spacing; distinguishes $1\text{ m}$ data from upsampled $90\text{ m}$ fill |
+| **`masks`** | `UInt8` bit flags; `NEAREST` | Void-fill, water-flattened, edited, screened flags (cf. Copernicus `EDM`/`FLM`/`HEM`/`WBM`) |
+
+Never build overviews on `source_id` or `TID` with bilinear/average resampling (it invents nonexistent IDs—use `NEAREST` or `MODE`, and `MAX` for $+z \uparrow$ navigation elevation). Because a single GeoTIFF/COG Image File Directory (IFD) requires a homogeneous sample data type (`SampleFormat` and `BitsPerSample`) across all bands, operational archives (such as NOAA CUDEM and GEBCO) distribute integer categorical/mask layers (`source_id`, `TID`, `masks` with `DEFLATE`/`ZSTD` `PREDICTOR=2` and `NEAREST`/`MODE` overviews) as separate co-registered STAC COG assets alongside floating-point `elevation` and `combined_uncertainty` (`PREDICTOR=3`) rather than casting `Int32` IDs into `Float32`. Version builds with pinned environments, input checksums, supersession logs, and release-difference plus change-reason rasters in immutable **STAC/COG** or **Zarr/Icechunk** stores [@hanson2021spatiotempor; @zdt2023zarr; @earthmover2024icechunk] (@sec-ch42; @sec-ch44) so defective sources can be retracted cleanly.
+
+## Mathematical Foundations
+
+Let [Notation Reference](../front-matter/notation.qmd) conventions govern positive-up elevation $z(\mathbf{x}, t)$, positive-down depth $d = -z$, terrain slope angle $\alpha$ ($\|\nabla z\|_2 = \tan\alpha$), and $1\sigma$ uncertainties.
+
+### Multi-Criteria Supersession Scoring
+
+At grid cell $\mathbf{x}$ and target compilation epoch $t$, overlapping candidate surveys $k \in \{1, \dots, K\}$ are ranked by the composite supersession score $S_k(\mathbf{x}, t)$:
+$$
+S_k(\mathbf{x}, t) = \mathbb{I}_{\text{valid}}\big(\mathbf{x}, t_k > t_{\text{event}}(\mathbf{x})\big) \cdot \left[\frac{\Delta x_{\text{ref}}}{\max(\Delta x_k, \Delta x_{\text{target}})}\right]^{\alpha_{\text{res}}} \cdot \left[\frac{\sigma_{\text{ref}}^2}{\sigma_{z,k}^2(\mathbf{x}, t)}\right]^{\alpha_{\text{unc}}} \cdot \omega_{\text{order}}(k),
+$$ {#eq-ch43-supersession}
+where $\mathbb{I}_{\text{valid}} \in \{0, 1\}$ zeroes out surveys predating documented disturbance events $t_{\text{event}}(\mathbf{x})$, $\Delta x_k$ is native effective resolution, $\sigma_{z,k}^2(\mathbf{x}, t)$ is time-inflated vertical variance (@eq-ch43-invvar), $\omega_{\text{order}}(k)$ encodes quality tier (e.g., IHO S-44 order or 3DEP QL), and positive exponents $(\alpha_{\text{res}}, \alpha_{\text{unc}})$ balance spatial sharpness against vertical precision.
+
+### Variational Poisson Gradient-Domain Blending
+
+Given bounded footprint $\Omega \subset \mathbb{R}^2$ with boundary $\partial\Omega$, target guidance vector field $\mathbf{g}_{\text{local}}$ (typically $\nabla z_{\text{local}}$, or mixed maximum-magnitude gradients $\arg\max_{\mathbf{g} \in \{\nabla z_{\text{local}}, \nabla z_{\text{reg}}\}} \|\mathbf{g}\|_2$), and Dirichlet anchor $z_{\text{reg}}|_{\partial\Omega}$, variational gradient-domain editing [@perez2003poisson] minimizes $\mathcal{J}[z] = \iint_\Omega \|\nabla z - \mathbf{g}_{\text{local}}\|_2^2\,dx\,dy$ subject to $z|_{\partial\Omega} = z_{\text{reg}}|_{\partial\Omega}$. Applying Green's first identity to compactly supported perturbations yields the Euler–Lagrange Poisson PDE and, when $\mathbf{g}_{\text{local}} = \nabla z_{\text{local}}$, its equivalent harmonic offset membrane $\Delta e = z - z_{\text{local}}$:
+$$
+\nabla^2 z = \nabla \cdot \mathbf{g}_{\text{local}} \;\; \text{in } \Omega, \quad z|_{\partial\Omega} = z_{\text{reg}}|_{\partial\Omega} \qquad \Longleftrightarrow \qquad \nabla^2(\Delta e) = 0 \;\; \text{in } \Omega, \quad \Delta e|_{\partial\Omega} = \big(z_{\text{reg}} - z_{\text{local}}\big)\big|_{\partial\Omega}.
+$$ {#eq-ch43-poisson-pde}
+By the Maximum Principle for harmonic functions, $\Delta e$ attains its extrema solely on $\partial\Omega$ with zero interior oscillation. On a uniform lattice of interior pixels $p \in \Omega_h$ and 4-neighbor set $\mathcal{N}_4(p)$, matching centered second differences $-h^2(\nabla^2 z)_p$ with inward-directed edge differences $v_{pq} = z_{\text{local}}(p) - z_{\text{local}}(q)$ gives the exact sign-consistent 5-point linear system:
+$$
+4 z_p - \sum_{q \in \mathcal{N}_4(p) \cap \Omega_h} z_q = \sum_{q \in \mathcal{N}_4(p) \cap \partial\Omega_h} z_{\text{reg}}(q) + \sum_{q \in \mathcal{N}_4(p)} \big(z_{\text{local}}(p) - z_{\text{local}}(q)\big) \qquad \forall p \in \Omega_h.
+$$ {#eq-ch43-poisson-5pt}
+Reversing the $(p, q)$ order on the right-hand side negates terrain curvature and turns ridges into troughs; setting $z_{\text{reg}} \equiv z_{\text{local}} + C_0$ confirms exact identity $z_p = z_{\text{local}}(p) + C_0$. Across any connected grid $\Omega_h$, the system matrix is symmetric and irreducibly diagonally dominant with strictly diagonally dominant boundary-adjacent rows, guaranteeing Symmetric Positive-Definiteness ($\mathbf{A} \succ 0$) and $\mathcal{O}(M)$ solution via multigrid or sparse Cholesky factorization.
+
+### Multi-Band Laplacian Pyramid Decomposition
+
+For two co-registered grids $G_0^{(A)} = z_A$, $G_0^{(B)} = z_B$, and binary mask $G_0^{(M)} = M$, recursive Gaussian decimation $G_{j+1} = \operatorname{Reduce}(G_j)$ (separable $\frac{1}{16}[1, 4, 6, 4, 1]$ filter and $2\times$ downsampling) defines $J$ band-pass Laplacian octaves [@burt1983multiresolut]:
+$$
+\begin{aligned}
+L_j^{(A)} &= G_j^{(A)} - \operatorname{Expand}\!\big(G_{j+1}^{(A)}\big), \qquad L_j^{(B)} = G_j^{(B)} - \operatorname{Expand}\!\big(G_{j+1}^{(B)}\big), \\
+L_j^{(\text{comp})} &= G_j^{(M)} L_j^{(A)} + \big(1 - G_j^{(M)}\big) L_j^{(B)}, \qquad G_J^{(\text{comp})} = G_J^{(M)} G_J^{(A)} + \big(1 - G_J^{(M)}\big) G_J^{(B)}, \\
+z_{\text{comp}} &= \big[G_J^{(\text{comp})}\big]_{\uparrow 0} + \sum_{j=0}^{J-1} \big[L_j^{(\text{comp})}\big]_{\uparrow 0},
+\end{aligned}
+$$ {#eq-ch43-laplacian}
+where $[\cdot]_{\uparrow 0}$ denotes recursive pyramid expansion to full resolution. At octave $j = 10$ on a $1\text{ m}$ grid, transition width reaches $\sim 2^{11}\text{ m} = 2{,}048\text{ m}$ for long-wavelength biases while fine $j = 0$ features transition over $2\text{–}4\text{ m}$.
+
+### Temporal Uncertainty Inflation, Inverse-Variance Stacking, and Mixture Variance
+
+At target epoch $t$, the initial at-epoch $1\sigma$ vertical variance $\sigma_{0,k}^2 = \sigma_{\text{sensor},k}^2 + \sigma_{\text{VDatum},k}^2 + \tan^2\alpha\,\sigma_{H,k}^2$ of unbiased survey $k$ acquired at epoch $t_k$ combines sensor uncertainty ($\text{TVU}_{95\%}/1.9600$), vertical datum transformation error, and slope-coupled horizontal error ($\text{THU}_{95\%}/2.4477$; @sec-ch05; @sec-ch39). Adding advective sediment-mobility drift at rate $r_{\text{mobility}}(\mathbf{x})$ ($\text{m}\cdot\text{yr}^{-1}$) yields time-inflated variance $\sigma_{z,k}^2(\mathbf{x}, t)$ and unnormalized inverse-variance weights $w_k = \sigma_{z,k}^{-2}$:
+$$
+\sigma_{z,k}^2(\mathbf{x}, t) = \underbrace{\sigma_{\text{sensor},k}^2 + \sigma_{\text{VDatum},k}^2 + \tan^2\alpha\,\sigma_{H,k}^2}_{\sigma_{0,k}^2} + r_{\text{mobility}}^2(\mathbf{x})\,(t - t_k)^2, \qquad \hat{z}_{\text{comp}} = \frac{\sum_k w_k z_k}{\sum_k w_k}, \qquad \sigma_{\text{comp}} = \left(\sum_k w_k\right)^{-1/2}.
+$$ {#eq-ch43-invvar}
+If $z_2$ carries an unremoved bias $b$, weighted stacking retains bias $b w_2/(w_1 + w_2)$, proving why overlap co-registration must precede weighting. In geometric feathering zones—for example, two-source cosine-taper weights $\tilde{w}_1 = \frac{1}{2}\big[1 - \cos(\pi d_1 / (d_1 + d_2))\big]$ and $\tilde{w}_2 = 1 - \tilde{w}_1$ from inward edge distances $(d_1, d_2)$—or any normalized weighted blend ($\sum_i \tilde{w}_i = 1$, $\tilde{w}_i \ge 0$), reporting only $\sum_i \tilde{w}_i^2\sigma_i^2$ ignores inter-source disagreement; the honest mixture variance about $\hat{z} = \sum_i \tilde{w}_i z_i$ is:
+$$
+\sigma_{\text{mix}}^2 = \sum_{i} \tilde{w}_i \sigma_i^2 + \sum_{i} \tilde{w}_i (z_i - \hat{z})^2,
+$$ {#eq-ch43-mixture-var}
+which peaks at $+\Delta_{\text{step}}^2/4$ at the midpoint ($\tilde{w}_1 = \tilde{w}_2 = \tfrac{1}{2}$) of a feather zone across residual step $\Delta_{\text{step}} = |z_1 - z_2|$.
+
+### Seam Step Significance Statistic
+
+Along boundary $B$ separating zones $i$ and $j$, sample $N_B$ straddling cell pairs $(\mathbf{x}_{i,k}, \mathbf{x}_{j,k})$ ($k = 1, \dots, N_B$) separated by across-boundary normal distance $\Delta = \|\mathbf{x}_{i,k} - \mathbf{x}_{j,k}\|_2$ and remove the along-normal background terrain slope $\bar{g}_k$ (oriented from $\mathbf{x}_{j,k}$ toward $\mathbf{x}_{i,k}$) estimated from cells inside each zone:
+$$
+s_k = z(\mathbf{x}_{i,k}) - z(\mathbf{x}_{j,k}) - \Delta\,\bar{g}_k, \qquad \big|\operatorname{median}(s_k)\big| > 2\sqrt{\sigma_i^2 + \sigma_j^2 + 2\sigma_g^2\Delta^2},
+$$ {#eq-ch43-seam-stat}
+where $\sigma_g$ is along-normal gradient estimation noise. Any boundary pair violating @eq-ch43-seam-stat indicates an unresolved datum, geoid, or calibration bias rather than random measurement scatter.
+
+## Validation, Error Budgets, and Uncertainty
+
+A composite's error field is piecewise: transformed source error within zones, disagreement across seams, and distance-dependent interpolation error inside gaps. One pooled $\text{RMSE}_z$ across $0.05\text{ m}$ LiDAR and $2.0\text{ m}$ legacy soundings describes neither; validate every metric stratified by `source_id` and `method` (@sec-ch46; @sec-ch47):
+
+1. **Transformed per-source uncertainty.** Combine sensor $1\sigma$ uncertainty, datum transformation error ($\sigma_{\text{VDatum}}$ or geoid difference), resampling error ($\tan\alpha\,\Delta x/\sqrt{12}$), and residual bias uncertainty in quadrature (e.g., $0.50\text{ m}$ legacy bathymetry plus $0.15\text{ m}$ VDatum yields $0.52\text{ m}$; $0.05\text{ m}$ LiDAR plus $0.03\text{ m}$ geoid yields $0.058\text{ m}$).
+2. **Distance-dependent gap uncertainty.** Cross-validate void/intertidal interpolation via measurement holdouts [@amante2016accuracy; @amante2018estimating] and assign distance-growing uncertainty to interpolated cells.
+3. **Seam step and visual sweeps.** Compute median step and NMAD spread per pairwise boundary (@eq-ch43-seam-stat); for comparable sources, seam $\text{NMAD}/\sqrt{2}$ independently checks `combined_uncertainty`. Supplement with multi-azimuth low-angle hillshades and per-zone slope histograms (@sec-ch50).
+4. **Hydro-connectivity verification.** Count D8 sinks along land boundaries and check fairway contours (@sec-ch52); fix boundary bias or feathering instead of masking symptoms with sink filling.
+5. **Stratified checkpoints.** Report count, bias, NMAD / $\text{RMSE}_V$ (ASPRS Ed. 2) [@asprs2024pas; @hohle2009accuracy], and 95th-percentile error per source zone, verifying standardized residuals $e_i/\sigma_{\text{comp}}(\mathbf{x}_i)$ have unit dispersion.
+
+::: {.callout-important title="Uncertainty Budget: Granite Ledge vs. Mobile Tidal Sand Wave"}
+At $t = 2026.0$, **Survey 1** (`2012.0` IHO Special Order multibeam, $\Delta t_1 = 14\text{ yr}$, $z_1 = -12.40\text{ m}$, $\sigma_{0,1} = 0.120\text{ m}$) and **Survey 2** (`2025.0` bathy-LiDAR, $\Delta t_2 = 1\text{ yr}$, $z_2 = -11.10\text{ m}$, $\sigma_{0,2} = 0.220\text{ m}$) overlap (@eq-ch43-invvar):
+
+| Substrate Regime | Mobility $r_{\text{mobility}}$ | $\sigma_1(2026)$ | $\sigma_2(2026)$ | Weights $(w_1, w_2)$ | $\hat{z}_{\text{comp}} \pm 1\sigma$ |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Crystalline granite reef** | $0.002\text{ m}\cdot\text{yr}^{-1}$ | $0.123\text{ m}$ | $0.220\text{ m}$ | $(0.761,\; 0.239)$ | $-12.09 \pm 0.108\text{ m}$ |
+| **Mobile tidal sand wave** | $0.350\text{ m}\cdot\text{yr}^{-1}$ | $4.901\text{ m}$ | $0.413\text{ m}$ | $(0.007,\; 0.993)$ | $-11.11 \pm 0.412\text{ m}$ |
+
+On granite, the 2012 multibeam keeps $76.1\%$ weight; across migrating sand waves, age inflation drops its weight to $0.7\%$.
+:::
+
+::: {.callout-caution title="Case File: Diagnosing a 0.58 m Coastal Terrace at the Seam"}
+A coastal composite shows a straight $0.60\text{ m}$ step between 2019 topo-bathy LiDAR ($\sigma = 0.10\text{ m}$, `NAVD88`) and a 2004 single-beam survey ($0.30\text{ m}$ at $95\% \approx 0.15\text{ m}$ $1\sigma$, `MLLW` via VDatum $\sigma = 0.12\text{ m}$; combined expected $\sigma = 0.22\text{ m}$). Sampling $400$ straddling pairs yields median step $0.58\text{ m}$ ($2.6\sigma$) and $\text{NMAD} = 0.19\text{ m} \approx 0.22\text{ m}$, confirming pure bias. The 2004 descriptive report reveals soundings were actually tied to a local tide staff at 1983–2001 `MLW` ($0.50\text{ m}$ above `MLLW`); correcting the datum leaves $0.08\text{ m}$ within uncertainty.
+:::
+
+## Historical Evolution
+
+Multi-source compositing predates digital grids: nineteenth-century hydrographic offices compiled nautical charts from disparate surveys using shoal-biased hand selection and marginal **source diagrams**—the direct ancestor of the `source_id` band (full chronology in @sec-app-c; `⟨H⟩` marks historical milestones) [@schwehr2024gis]. In **April 1903**, Prince Albert I of Monaco convened the commission that launched **GEBCO** `⟨H⟩`, pooling $18{,}400$ national lead-line and wire soundings from incompatible fathoms, *brasses*, and prime meridians onto metric ocean sheets.
+
+Digital compositing matured during the 1980s and 1990s to solve spline overshoot and multi-cruise alignment. @burt1983multiresolut introduced **Laplacian pyramid** multi-resolution splines in 1983, while @smith1990gridding released **GMT** (`surface` continuous-curvature splines-in-tension `⟨H⟩`, `grdblend`, `grdmath`) [@wessel2019generic] in 1988–1990. In 1993–1994, **MB-System** (`mbgrid` `⟨H⟩`) [@caress1996improved] coupled acoustic beam-footprint weighting with tensioned background relaxation, and the U.S. Naval Oceanographic Office introduced **`pfmabe`** `⟨H⟩` for multi-survey 3D area-based editing.
+
+Continental standardization followed: **GTOPO30** [@gesch1999land] and **GMTED2010** [@danielson2011global] added source-map layers, while the 1999 **USGS NED** [@gesch2002national] replaced seamed $7.5$-minute quadrangles and evolved into LiDAR-driven **3DEP** [@stoker2022accuracy] and **CoNED** [@danielson2016topobathymet]. In 2003, @perez2003poisson formulated variational **Poisson editing**, and in 2006 the **BAG** standard [@onswg2022bathymetric; @calder2005open] embedded co-registered uncertainty and immutable shoal `Tracking Lists`. Modern compilations—including **IBCAO/IBCSO** stacked splines [@hell2011gridding; @jakobsson2020internationa; @dorschel2022internationa], **EMODnet** [@ebc2022emodnet], **Copernicus DEM** quality masks [@ads2024copernicus], **NOAA CUDEM** (`waffles`) [@amante2023continuously], **NOAA NBS / BlueTopo** [@nocs2024bluetopo], and **GEBCO_2026** (`28.7%` mapped) [@gbcg2026gebco]—have shifted from static opaque mosaics to versioned, provenance-attributed, continuous cloud pipelines.
+
+## Software Ecosystem
+
+Practitioners implement compositing, blending, and provenance packaging across open-source toolkits and commercial hydrographic platforms (full software index in @sec-app-f):
+
+- **NOAA `CUDEM` (`fetches`/`fetchez`, `waffles`) and `vyperdatum`:** [@amante2023continuously] Automates multi-agency data harvesting, `PROJ`/`VDatum` vertical transformations [@parker2003national], ranked supersession stacks (`-M stacks:supersede=True`), and companion `-u`/`-s` bands. *Caveat:* Default coastline and weight settings must be tuned carefully in turbid or dynamic estuaries to avoid mixing SDB outliers with multibeam surveys.
+- **`GMT` (`grdblend`, `grdmath`, `surface`) and `MB-System` (`mbgrid`, `mbmosaic`):** [@wessel2019generic; @caress1996improved] Streaming 3-column cosine-tapered grid blending, RPN Remove-Compute-Restore algebra, and beam-footprint weighted multibeam mosaicking with tensioned spline relaxation. *Caveat:* `GMT grdblend` requires explicit inner `-R` regions and overlap modes (`-Cf`/`-Cl`); passing a blend width to `-C` fails silently or misparses flags.
+- **`GDAL` (`gdalbuildvrt`, `gdalwarp`, `COG`), `GRASS GIS` (`r.patch`), and `WhiteboxTools`:** [@warmerdam2008geospatial; @neteler2012grass; @lindsay2016whitebox] Priority VRT stacks, `-cutline`/`-cblend` edge feathering, deterministic priority patching, and multi-band Cloud-Optimized GeoTIFF assembly. *Caveat:* GDAL VRT and `gdalwarp` lack statistical inverse-variance weighting and silently propagate datum biases into ramp dikes under `-cblend`.
+- **`PDAL` and Python (`SciPy` / `xarray` / `Dask` / `Icechunk`):** [@butler2021pdal; @zdt2023zarr; @earthmover2024icechunk] Point-level merging, sparse harmonic Poisson offset solvers, and transactional cloud-native versioning. *Caveat:* Sparse global Poisson solvers require tiling or multigrid preconditioning above $\sim 10^7$ interior pixels to avoid memory exhaustion.
+- **Commercial suites (`Teledyne CARIS Bathy DataBASE`, `QPS Qimera`/`Fledermaus`, `Global Mapper`, `Esri ArcGIS Mosaic Dataset`):** Certified `BAG`/`VR-BAG` supersession, Hydrographic Health decay, `IHO S-102` shoal custody, and dynamic `LERC` mosaicking. *Caveat:* On-the-fly mosaic datasets change output pixels dynamically with view scale unless locked to static versioned exports, and `Min` vs. `Max` mosaic operators invert shoal selection under $+z \uparrow$ versus $+d \downarrow$.
+
+A compact CLI workflow illustrates deterministic priority stacking (`gdalbuildvrt`), `source_id` mask generation, feathered comparison (`GMT grdblend`), and slope-based seam inspection:
+
+```bash
+# 1. Priority mosaic on unified 2 m snap lattice (last file wins where valid)
+gdalbuildvrt -resolution user -tr 2 2 -tap -srcnodata -9999 -vrtnodata -9999 \
+  mosaic.vrt fill_30m.tif legacy_5m.tif lidar_1m.tif
+gdal_translate -co COMPRESS=ZSTD -co PREDICTOR=3 -co TILED=YES mosaic.vrt comp_switch.tif
+
+# 2. Companion categorical source_id raster (use NEAREST/MODE overviews, never bilinear)
+for i in 1 2 3; do
+  f=$(sed -n "${i}p" <<< $'fill_30m.tif\nlegacy_5m.tif\nlidar_1m.tif')
+  gdal_calc.py -A "$f" --calc="where(A!=-9999,$i,0)" --NoDataValue=0 --type=Byte --outfile="src_${i}.tif"
+done
+gdalbuildvrt -srcnodata 0 -vrtnodata 0 srcid.vrt src_1.tif src_2.tif src_3.tif
+
+# 3. Cosine-taper feathering with GMT grdblend (3-col blendfile: file inner_-R weight)
+printf "fill_30m.tif -R482000/518000/4162000/4195000 1\nlegacy_5m.tif -R491000/509000/4167000/4189000 2\nlidar_1m.tif -R495000/505000/4172000/4184000 4\n" > blend.txt
+gmt grdblend blend.txt -R482000/518000/4162000/4195000 -I2 -Gcomp_blend.nc
+
+# 4. Seam visibility check via slope rasters
+gdaldem slope comp_switch.tif slope_switch.tif
+gdaldem slope comp_blend.nc slope_blend.tif
+```
+
+## Standards and Guides
+
+Composite synthesis, provenance attribution, and accuracy stratification are governed by international hydrographic, terrestrial, and geospatial quality standards (master registry in @sec-app-d):
+
+- **IHO S-44 Ed. 6.2.0 (2024) [@iho2024s44], S-100 Ed. 5.2.0 (2024) [@iho2024s100], S-102 Ed. 3.0.0 (2024) [@iho2024s102], S-158:102 Ed. 1.0.0 (2025) [@iho2025s158], and S-4 Ed. 4.10.0 (2026) [@iho2026s4]:** Governs survey `TVU`/`THU` tiers (Exclusive through Order 2), gridded bathymetric surface encoding (native $+d \downarrow$ `BathymetryCoverage` in S-102 Ed. 3.0.0), shoal-biased selection, validation checks, and source-diagram lineage; supplemented by **IHO B-12 Ed. 3.0.0** [@iho2023b12] (crowdsourced bathymetry) and **IHO B-13 Ed. 1.0.0** [@iho2024b13] (satellite-derived bathymetry).
+- **NOAA HSSD (v2025/2026) [@noaa2025hssd], FPM [@noaa2020fpm], NBS / BlueTopo Specifications [@nocs2024bluetopo; @nocs2024bluetopoa], and CUDEM Documentation [@amante2023continuously]:** Defines coverage-deviation documentation, supersession scoring, contributor RAT schemas, and `VDatum`-aligned topobathymetric compilation.
+- **USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs] and 3DEP Seamless Specifications [@stoker2022accuracy]:** Defines Quality Levels (`QL0`–`QL2`), hydro-flattening rules, and seamless national assembly.
+- **GEBCO Compilation Group [@gbcg2026gebco], EMODnet Bathymetry [@ebc2022emodnet], and Copernicus DEM Product Handbook [@ads2024copernicus]:** Benchmarks for global `TID` provenance grids, regional priority layers, and `EDM`/`FLM`/`HEM`/`WBM` quality masks.
+- **ASPRS Positional Accuracy Standards Ed. 2 (2023; v2 2024) [@asprs2024pas; @abdullah2023asprs] and ISO 19157-1:2023 [@iso2023iso]:** Requires direct $\text{RMSE}_V$/$\text{RMSE}_H$ reporting stratified by land cover and source zone, alongside formal lineage and data-quality metadata.
+
+## Common Pitfalls
+
+- **Feathering across an unremoved vertical datum or geoid bias** $\to$ linear distance feathering spreads the step into an artificial ramp steeper than natural floodplains, erecting synthetic dikes $\to$ harmonize datums via `VDatum`/geoid grids, zero overlap biases first, and blend gradients (`Poisson`/`RCR`) rather than raw biased heights.
+- **Inverting `min()` vs. `max()` polarity in shoal overrides** $\to$ applying `min()` to positive-up ($+z \uparrow$, negative underwater) CUDEM or BAG grids deletes $-2\text{ m}$ pinnacles down to $-30\text{ m}$, whereas applying `max()` to native positive-down ($+d \downarrow$) IHO S-102 Ed. 3.0.0 `BathymetryCoverage` grids (unless transformed with `DEPTH_OR_ELEVATION=ELEVATION`) deepens shoals $\to$ assert coordinate polarity in unit tests (`max` for $+z \uparrow$, `min` for $+d \downarrow$).
+- **Using a single-axis priority rule ("newest wins" or "finest wins")** $\to$ coarse modern gravity grids erase multibeam canyons, or pre-storm high-res LiDAR hides post-hurricane inlet breaches $\to$ score sources with multi-criteria supersession combining resolution, mobility-decayed variance, quality tier, and event-reset polygons.
+- **Ingesting local ground-scale surveys without `CSF` and rotation recovery** $\to$ $\text{CSF} = 1.0$, Plant North, flat tangent curvature, or retired U.S. Survey Feet shear site tiles by meters across seams $\to$ recover a 2D similarity plus curvature and geoid offset from GNSS control before merging.
+- **Using rectangular tile boxes instead of eroded concave footprints** $\to$ nodata fringes, edge extrapolation, and Delaunay bay webbing enter the composite $\to$ crop multibeam outer beams ($\theta_{\text{beam}} > 60^\circ$) and erode `alpha-shape` hulls by the gridding search radius.
+- **Feathering across navigation channels, seawalls, or cliffs** $\to$ smoothing smears real breaklines into a "blended cliff" and shoals dredged fairways $\to$ switch sharply at channel limits and enforce breaklines and post-blend levee/culvert overrides.
+- **Blending historical surveys across mobile sand waves** $\to$ averaging two epochs of migrating dunes fabricates twin phantom crests and corrupts dredge volumes $\to$ apply sediment-mobility time inflation $r_{\text{mobility}}\Delta t$ so recent adequate surveys dominate.
+- **Interpolating an "invented beach" across unmeasured intertidal gaps** $\to$ bridging dry LiDAR to offshore sonar fabricates unverified slopes $\to$ flag interpolated surf-zone cells in the `method` band with distance-growing uncertainty.
+- **Resampling categorical `source_id` or `TID` overviews with bilinear averaging** $\to$ interpolation fabricates nonexistent source codes at coarse pyramid levels $\to$ enforce `NEAREST` or `MODE` overview resampling for all integer provenance and mask bands.
+- **Reporting one pooled RMSE or overwriting releases in place** $\to$ pooling hides meter-scale legacy errors inside centimeter LiDAR averages, and in-place overwrites break reproducibility $\to$ stratify QC by source zone, measure seam steps, and archive immutable manifests with release-difference rasters.
+
+## Key Takeaways
+
+- A composite DEM is an editorial decision, not a raw measurement; always distribute co-registered `source_id`, `acquisition_date`, `combined_uncertainty`, `method`/`TID`, and mask bands alongside elevation.
+- Reconcile local ground-scale surveys (`CSF`, Plant North, curvature, assumed benchmarks) and harmonize 4D horizontal frames, vertical datums (`VDatum`/geoid), surface definitions, snap lattices (`PixelIsArea` vs. `PixelIsPoint`), and overlap biases before compositing.
+- Rank overlapping inputs via multi-criteria supersession combining quality tier, native resolution, time-inflated mobility variance $\sigma_z^2(t) = \sigma_0^2 + r_{\text{mobility}}^2(t - t_k)^2$, and post-event disturbance masks.
+- Trim degraded margins—outer multibeam beams beyond $\sim 60^\circ$ ($\propto \tan^2\theta_{\text{beam}}$) and LiDAR flight-edge slivers—using inward-eroded concave hulls rather than rectangular tile boundaries.
+- Replace linear distance feathering across biased overlaps with Remove-Compute-Restore (`RCR`), exact 5-point Poisson harmonic offset editing ($\nabla^2\Delta e = 0$), multi-band Laplacian pyramids, or tensioned splines ($T \approx 0.35$), and use honest hard seams at breaklines and dredged channels.
+- Enforce immutable post-blend hard overrides with verified polarity: pointwise `max` for shoals and levee crests under $+z \uparrow$ (pointwise `min` under $+d \downarrow$), and pointwise `min` for culvert thalwegs.
+- Validate composites per `source_id` stratum rather than pooled globally, using straddling seam-step NMAD as an independent check on propagated uncertainty and sink counts to expose seam-induced drainage dams.
+- Build composites via reproducible versioned scripts and publish release-to-release difference and change-reason rasters so defective surveys can be retracted cleanly.

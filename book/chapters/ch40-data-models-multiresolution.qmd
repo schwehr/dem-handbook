@@ -1,3 +1,352 @@
 # Data Models: Point Clouds, Grids, TINs, Voxels, Splats, and Overviews {#sec-ch40}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 9) -->
+*Part IX opens by examining the abstract mathematical containers that hold elevation and bathymetric geometry before serialization into any file format (@sec-ch42)—evaluating what each model expresses, silently discards, and costs upon conversion.*
+
+**In this chapter.** You will select among 2D, 2.5D, 2.75D, and true-3D data models based on surface topology, sensor physics, and operational risk. You will trace the information ladder from continuous full-waveform LiDAR and photon-counting clouds (`ATL03`/`ATL08`) through organized and unorganized point clouds, constrained Delaunay TINs, 2.5D regular grids, multi-band uncertainty attributes, 3D manifold meshes, sparse voxel/TSDF volumes, and 3D/2D Gaussian splats (`3DGS`/`2DGS`). You will construct Morton Z-order and Hilbert indices, compute octree resolutions for Cloud-Optimized Point Clouds (`COPC`), follow how `CUBE` and `CHRT` drive variable-resolution `VR-BAG` supergrids, and diagnose overview decimation traps across positive-up ($+z \uparrow$) and positive-down ($+d \downarrow$) conventions. Finally, you will audit conversion losses across a 13-transition model matrix.
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is **positive upward ($\uparrow$)**, **depth** ($d = -z$) is **positive downward ($\downarrow$)**, terrestrial local frames use **ENU**, and marine or aerospace kinematics use **NED** and **FRD**.
+
+## Dimensionality and Model Selection: 2D, 2.5D, 2.75D, and 3D
+
+A DEM is a mathematical model of measurements, not the terrain itself. Before choosing a file format (@sec-ch42), practitioners must choose the **dimensionality** of the container: too few degrees of freedom force silent projection or collapse rules, while unnecessary 3D complexity inflates storage and breaks 2D raster or hydraulic solvers (@tbl-ch40-dimensionality).
+
+| Model Class | Mathematical Form | Core Containers | Cannot Express | Primary Use Cases |
+| :--- | :--- | :--- | :--- | :--- |
+| **2D (Isolines / Planimetric)** | Level curves $z(x,y)=c_k$; spot heights | Contours, breaklines, soundings | Inter-contour slope; overhangs; density | Legacy cartography, CAD plans, shorelines |
+| **2.5D (Single-Valued Surface)** | Scalar field $z = f(x,y)$ | Regular grids (`GeoTIFF`, `S-102`, `BAG`), TINs | Vertical walls, caves, bridges over water | Hydrology (@sec-ch52), charting, earthworks |
+| **2.75D (Multi-Horizon Layered)** | Ordered stack $z_1(x,y) \le \dots \le z_K(x,y)$ | DTM + DSM + bridge/canopy; sub-bottom horizons | $90^\circ$ wall folds, interior cavities | Urban clearance (@sec-ch32), fluid mud (@sec-ch24) |
+| **3D (Volumetric / Manifold)** | $(\mathbf{p}_i)$, $\mathcal{M}=(\mathcal{V},\mathcal{F})$, or $F(\mathbf{x})=0$ | Waveforms, point clouds (`COPC`), meshes, voxels, splats | $O(1)$ array indexing (except dense voxels) | Caves, overhangs, cities (@sec-ch54), `M3C2` |
+
+: Decision-aid matrix comparing 2D, 2.5D, 2.75D, and true-3D elevation data models. {#tbl-ch40-dimensionality}
+
+Most engineering and hydrographic workflows rely on **2.5D** grids or constrained TINs because shallow-water solvers and under-keel clearance queries require one value per $(x,y)$. Where overpasses cross rivers or fluid mud overlies consolidated seabed (@sec-ch24), a **2.75D** multi-horizon stack captures discrete layers without full-3D meshing overhead. True **3D** models remain essential for overhanging cliffs, caves, robotics (@sec-ch53), and raw sensor archiving.
+
+## Point Clouds, Full Waveforms, and Photon-Counting Data
+
+The richest spatial containers sit closest to the physical measurement stream, preserving radiometric, temporal, and geometric evidence that derived surfaces strip away.
+
+### Unorganized vs. Organized Point Clouds and Attributes
+
+An **unorganized** point cloud—typical of merged airborne LiDAR swaths or Structure-from-Motion (SfM) reconstructions—stores $(X,Y,Z)$ tuples with no implied adjacency, requiring a spatial index for neighborhood queries. An **organized** cloud preserves the native 2D acquisition lattice: terrestrial laser scanner (TLS) azimuth-elevation arrays, airborne scanlines, or multibeam echosounder (MBES) ping-by-beam matrices. Retaining organization preserves neighbor adjacency, allowing normal estimation, dropout detection, and footprint-spacing audits without search trees; structured formats (`E57`, organized `PCD`, raw sonar datagrams) retain this topology whereas standard `LAS`/`LAZ` exports discard it.
+
+Under **ASPRS LAS 1.4 R15** [@asprs2019las] Point Data Record Formats (PDRF) 6–10—mandated by **USGS Lidar Base Specification (LBS) 2025 rev. A** [@usgs2025lbs]—points store scaled $32\text{-bit}$ signed integers (avoiding `float32` mantissa truncation at metric UTM coordinates), `float64` Adjusted Standard GPS Time (@sec-ch06), $16\text{-bit}$ uncalibrated intensity, $4\text{-bit}$ return counters ($1\text{–}15$), $0.006^\circ$ scan angle ($\pm 180^\circ$), flightline `Point Source ID`, and classification codes (`2` ground, `6` building, `9` water, `17` bridge deck, `19–22` added in R14, `40` bathymetric bottom, `41` water surface; @sec-ch30). Two attributes deserve first-class treatment yet are often dropped: **timestamps**, which link returns back to the inertial trajectory and survey epoch, and **per-point uncertainty** (multibeam Total Propagated Uncertainty **TPU** in `GSF`/sonar records [@sec-ch19], or LiDAR covariance stored via `Extra Bytes` VLRs and the ASPRS Topo-Bathy profile [@asprs2013las]).
+
+### Point Density vs. Pulse Density vs. Ground Density
+
+Point density varies continuously with slant range, scan angle, swath sidelap, target reflectance, and canopy occlusion. Multi-return LiDAR at $8\text{ pulses}\cdot\text{m}^{-2}$ over closed forest can yield $20\text{ returns}\cdot\text{m}^{-2}$ total yet deliver only $1\text{ ground return}\cdot\text{m}^{-2}$. Contracts specifying bare "$8\text{ points}\cdot\text{m}^{-2}$" are therefore ambiguous by an order of magnitude. **USGS LBS 2025 rev. A** [@usgs2025lbs] assesses pulse density spatially on a uniform grid rather than via global means that mask holes in swath centers; every point-derived DEM should ship with a companion ground-point density raster.
+
+### Full-Waveform LiDAR and Sonar Water-Column Signals
+
+Discrete-return LiDARs log hardware Constant Fraction Discriminator (CFD) triggers (@sec-ch17), whereas full-waveform scanners digitize continuous backscattered power $w(t)$ at $1\text{–}2\text{ GHz}$ ($0.5\text{–}1.0\text{ ns}$ bins) [@wagner2006gaussian; @mallet2009full]. Gaussian mixture decomposition (@eq-ch40-waveform) recovers weak sub-canopy ground echoes ($<2\%\text{–}5\%$ gap fraction; @dubayah2020global), resolves overlapping air–water surface and shallow bottom peaks ($d < 0.30\text{ m}$) in $532\text{ nm}$ airborne LiDAR bathymetry (@sec-ch18) [@guenther2000meeting], and estimates sub-footprint slope and micro-roughness from echo width broadening (@eq-ch40-echo-width). Parametric containers (`LAS 1.4` PDRFs 4, 5, 9, 10 and `PulseWaves`) store an anchor $\mathbf{X}_0$, ray-velocity vector $\mathbf{v}_{\text{ray}}$ ($\|\mathbf{v}_{\text{ray}}\| = c_0/(2n_g) \approx 0.14985\text{ m}\cdot\text{ns}^{-1}$ in air and $\approx 0.10987\text{ m}\cdot\text{ns}^{-1}$ at seawater group index $n_g \approx 1.3643$; @sec-ch18), sample interval $\Delta\tau$, and waveform array $w[k]$ so $\mathbf{X}(\tau_k) = \mathbf{X}_0 + (k\Delta\tau)\mathbf{v}_{\text{ray}}$. Analogously, multibeam **water-column imaging (WCI)** and bottom **snippets** preserve acoustic time series for post-survey wreck mast and kelp re-detection [@noaa2025hssd].
+
+### Photon-Counting Statistics: ATL03 to ATL08
+
+Single-photon altimeters trade pulse energy for detector sensitivity, generating time-tagged photon events heavily mixed with Poisson solar background noise. On ICESat-2, **ATL03** [@neumann2019ice] records geolocated photons with coarse signal confidence, while **ATL08** [@neuenschwander2019atl08] applies density filtering (`DRAGANN`) and iterative spline fitting over $100\text{ m}$ segments to label ground and canopy photons. A photon cloud's fundamental unit is thus a probabilistic detection event ($0.1\text{–}0.2\text{ m}$ per-photon $1\sigma$ precision) whose segment height uncertainty scales with surviving ground-photon count and sub-$100\text{ m}$ relief.
+
+## Regular Grids, Cell Semantics, and Overview Pyramids
+
+Regular 2.5D grids store elevations in an $M \times N$ matrix with $O(1)$ affine coordinate indexing (@sec-ch31), imposing four structural commitments:
+
+1. **Single-Valued Collapse Rule:** Vertical faces, caves, and bridges over water force an implicit collapse rule (maximum $z$, minimum $z$, mean, or ground-filtered; @sec-ch34) that the grid itself cannot record.
+2. **Registration and Support:** As analyzed in @sec-ch31, values represent either grid-node samples (`PixelIsPoint`) or area statistics (`PixelIsArea`). Confusing them shifts surfaces by $\Delta/2$ ($0.29\text{ m}$ bias on $30^\circ$ slopes at $1\text{ m}$ cells; $8.7\text{ m}$ on $30\text{ m}$ SRTM cells), while undeclared aggregation rules (`mean` vs. shoal-biased `min`/`max`) create systematic rough-terrain bias.
+3. **Overloaded `NoData` Sentinels:** Single sentinels (`0`, `-9999`, `-32767`, `NaN`, or `1000000.0` in `BAG`/`S-102`) conflate unmeasured shadows, rejected outliers, masked water, and border padding (with `0` especially hazardous near sea level) unless paired with a reason-coded mask (@sec-ch34); unmasked sentinel borders corrupt bilinear resampling.
+4. **Multi-Band Attributes and Chunk Leakage:** Native multi-band grids store co-registered elevation, uncertainty, source ID, epoch, method (`TID`), and sample count (`BAG` [@onswg2022bathymetric], `CUDEM` [@amante2023continuously]). Internal TIFF blocks or Zarr chunks leak into analysis whenever focal slope or flow operators omit neighbor halo padding.
+
+### Overview Pyramids and the Decimation Trap
+
+Hierarchical **overviews** (power-of-two pyramids: $2\times, 4\times, 8\times, 16\times$) downsample $m \times m$ child blocks for interactive display. Each kernel creates a distinct derived model (@tbl-ch40-overviews):
+
+| Overview Kernel | Block Rule ($m \times m$) | Preserves | Destroys / Traps | Operational Domain & Sign |
+| :--- | :--- | :--- | :--- | :--- |
+| **`nearest`** | Arbitrary single cell | Exact input values | Dashes thin levees and ridges | Quick categorical preview |
+| **`average` / `cubic`** | Block mean | Regional volume $\iint z\,dA$ | Raises shoals; lowers peaks/masts | Hydrology, earthworks |
+| **Shoal-Biased** | $\min_k d_k$ (`+d`) or $\max_k z_k$ (`+z`) | Shallowest navigation hazard | Depresses channel thalwegs | Marine charting (`S-102` $+d \downarrow$ `min`; `BAG` $+z \uparrow$ `max`) |
+| **Tallest-Obstacle** | $\max_k z_k$ (`+z`) | Towers, knife-ridges, wires | Lowers valley floors | Aviation (`DTED`), powerlines |
+| **`mode`** | Most frequent category | Valid integer IDs | Meaningless for continuous $z$ | Classification & `TID` masks |
+| **Inverse-Variance** | $\sum_k (z_k/\sigma_k^2)/\sum_k \sigma_k^{-2}$ | High-precision soundings | Requires co-registered $\sigma_z$ band | Multi-sensor composites (`CUDEM`) |
+
+: Overview pyramid decimation kernels, operational trade-offs, and vertical sign alignment. {#tbl-ch40-overviews}
+
+::: {.callout-warning title="Definitions That Bite: Overview Sign Traps and GDAL Defaults"}
+Default `average` pyramids extinguish narrow hazards: a $2.0\text{ m}$ rock pinnacle inside a $40\text{–}42\text{ m}$ fairway averages to $31.0\text{ m}$ depth at $2\times$ and $37.6\text{ m}$ at $4\times$, hiding a grounding hazard. Conversely, running `min` or `max` without checking sign conventions is equally fatal: **BAG** [@onswg2022bathymetric] and **NOAA CUDEM** [@amante2023continuously] store **positive-up elevation ($+z \uparrow$, $z < 0$ underwater)**, where the $2.0\text{ m}$ shoal is $z = -2.0\text{ m}$ against $-40.0\text{ m}$ seafloor; running `min` on $+z$ selects $-40.0\text{ m}$—**erasing the shoal**—so shoal-biased pyramids require **`max`**. By contrast, **IHO S-102 Ed. 3.0.0** [@iho2024s102] (and legacy $+d \downarrow$ depth grids) encodes **positive-down depth ($+d \downarrow$, $d > 0$ underwater)**, where shoal-biased pyramids require **`min`**—unless the S-102 HDF5 dataset is opened with GDAL's `-oo DEPTH_OR_ELEVATION=ELEVATION` option, which negates values to $+z \uparrow$ and flips the required kernel to **`max`**. Because `gdaladdo` lacks `min` and `max`, generate biased tiers per level via `gdalwarp -ovr NONE -r max` (or `-r min`) and attach them with `gdal raster overview add`.
+:::
+
+When a raster includes co-registered uncertainty $\sigma_z$, **inverse-variance decimation** (@eq-ch40-invvar-overview) downweights noisy fills while separating random noise $\sigma_{\text{rand}}$ from correlated datum bias $\sigma_{\text{sys}}$ so uncertainty does not collapse by $1/\sqrt{M}$.
+
+## TINs, Breaklines, and True-3D Meshes
+
+### Delaunay and Constrained Delaunay TINs
+
+Introduced by @peucker1978triangulated, a **triangulated irregular network (TIN)** forms a piecewise-planar 2.5D mesh whose facet areas express local point density directly. The **Delaunay triangulation** [@delaunay1934sur] enforces empty circumcircles, maximizing minimum interior angles in $O(n\log n)$ time to avoid sliver triangles. However, unconstrained Delaunay operates purely in $(x,y)$ and bridges across channels or retaining walls. A **Constrained Delaunay Triangulation (CDT)** [@chew1989constrained; @shewchuk1996triangle] forces 3D polyline **breaklines** as triangle edges: **hard breaklines** enforce slope discontinuities (curbs, levee crests, thalwegs), **soft breaklines** enforce structural edges without gradient kinks (shorelines), and **mass points** supply interior vertices. Triangulating digitized contours without ridge/valley breaklines connects three co-contour vertices into horizontal **flat triangles** ($\nabla z = \mathbf{0}$) [@wise2000assessing] that terrace ridges and trap runoff; contour-aware drainage splines (`ANUDEM`; @hutchinson1989procedure; @sec-ch31) or skeleton breaklines prevent this artifact.
+
+### True-3D Manifold Meshes, LoD Hierarchies, and Simplification
+
+A **3D mesh** $\mathcal{M} = (\mathcal{V}, \mathcal{F})$ relaxes $z = f(x,y)$ to represent overhangs, caves, and bridge undersides (@sec-ch34). Photogrammetric Multi-View Stereo (@schonberger2016structure) and **Screened Poisson Surface Reconstruction** [@kazhdan2006poisson; @kazhdan2013screened] produce textured 2-manifold surfaces that natively encode geometry and topology—**not** point density, timestamp, or uncertainty. Photographic textures disguise interpolated hole-filling membranes as measurement unless per-vertex observation confidence is retained (`PLY`, `glTF`).
+
+Streaming mesh formats organize faces into **Level-of-Detail (LoD)** quadtree/octree tiles—Cesium `quantized-mesh` ($16\text{-bit}$ quantized TIN vertices), OGC **3D Tiles 1.1** [@ogc2023tiles], and OGC **I3S 1.3**—annotating each tile with a visual **geometric error** bound (often meters on coarse tiles, never a survey uncertainty). Mesh simplification via **Quadric Error Metrics (QEM)** [@garland1997surface] minimizes plane distance quadratically and can clip sharp spires; analysts must audit simplification with the symmetric two-sided **Hausdorff distance** (@eq-ch40-hausdorff). Closed volumetric **solids** in **OGC CityGML 3.0** [@ogccitygml302021ogc] (validated via `val3dity`; @ledoux2018val3dity) and **IFC** [@iso2018industry] attach wall/roof/ground semantics requiring explicit collapse rules when rasterized.
+
+## Voxels, Implicit Surfaces, and Gaussian Splats (3DGS and 2DGS)
+
+### Voxel Occupancy and Truncated Signed Distance Fields (TSDFs)
+
+**Voxel** structures subdivide 3D space into cubic cells. **OctoMap** [@hornung2013octomap] stores log-odds occupancy in an adaptive octree, explicitly distinguishing **occupied**, ray-carved **free**, and **unknown** space—a tri-state capability rasters lack. **Truncated Signed Distance Fields (TSDFs)** [@curless1996volumetric] accumulate inverse-variance weighted signed distances $D(\mathbf{x})$ along rays and extract manifold surfaces via Marching Cubes [@lorensen1987marching]. Because uniform $0.1\text{ m}$ grids over $10\text{ km} \times 10\text{ km} \times 100\text{ m}$ require $10^{12}$ voxels, operational systems rely on octrees or sparse hashed grids (`OpenVDB`, `Voxblox`).
+
+### Implicit Neural Surfaces, 3DGS, and 2DGS
+
+**Implicit neural surfaces** and **Neural Radiance Fields (NeRFs)** [@mildenhall2020nerf; @remondino2023critical] encode volumetric density and view-dependent color inside network weights fitted to imagery; they smooth across occlusions gracefully but expose no physical error covariance. **3D Gaussian Splatting (3DGS)** [@kerbl2023gaussian] optimizes millions of anisotropic 3D ellipsoidal Gaussians $(\boldsymbol{\mu}_k, \mathbf{\Sigma}_k, \alpha_k, \mathbf{c}_k)$ for real-time photometric rendering, yet overlapping floating Gaussians define no unique surface $z(x,y)$. **2D Gaussian Splatting (2DGS)** [@huang2024gaussian] collapses each 3D ellipsoid into a planar oriented 2D Gaussian disk ("surfel"; @eq-ch40-2dgs) regularized by depth-distortion and normal-consistency terms, aligning splats flush with physical surfaces for TSDF mesh extraction. Even `2DGS` remains governed by photometric losses rather than calibrated ranging error propagation, placing splats in visualization (@sec-ch50) rather than metrological elevation archives.
+
+## Spatial Indexing and Multi-Resolution Hierarchies
+
+### Spatial Trees and Space-Filling Curves (Morton Z-Order and Hilbert)
+
+Querying $10^9\text{–}10^{11}$ points requires spatial indexes: static **$k$-d trees** for $O(\log N)$ nearest-neighbor queries (`PDAL`, `Open3D`), **R-trees** for polygon/extent bounds (`GeoPackage`, `PostGIS`), and **quadtrees/octrees** [@finkel1974quad; @samet1984quadtree] that partition space cleanly into resolution tiers $\Delta_{\text{oct}}(\ell) = S/2^\ell$ (@eq-ch40-morton).
+
+**Space-filling curves** map multidimensional coordinates onto 1D disk order. Bit-interleaving integer cell coordinates yields the **Morton (Z-order) code** [@morton1966computer] (@eq-ch40-morton), whose leading $2\ell$ bits index level-$\ell$ 2D quadtree ancestors directly (e.g., Bing Quadkeys, Geohash, 2D quadtrees)—and whose 3D extension uses $3\ell$ bits for octree ancestors alongside explicit $(\ell, x, y, z)$ octree keys—at the cost of non-adjacent quadrant jumps. The **Hilbert curve** [@hilbert1891ueber] preserves strict edge adjacency (step $= 1.0\text{ cell}$; @fig-ch40-spatial-vr), maximizing 1D block locality in **Google S2** (Aperture-4 Hilbert quadtrees on cube faces), `GeoParquet`, and `PMTiles` (@sec-ch41). In cloud storage, **Entwine Point Tiles (EPT)** and **Cloud-Optimized Point Cloud (COPC 1.0)** [@hobuinc2021cloud] store octree-chunked `LAZ 1.4` nodes; HTTP `Range` clients fetch only intersecting chunks, though coarse octree levels contain spatial subsamples that undercount true leaf density.
+
+```{python}
+#| label: fig-ch40-spatial-vr
+#| fig-cap: "Space-filling curve locality and variable-resolution efficiency. (a) On an 8 x 8 grid, the Hilbert curve maintains unit edge adjacency (max step = 1.00 cell), whereas Morton Z-order exhibits 31 quadrant jumps up to 7.07 cells (d = 31 to 32). (b) Across a 400 km^2 shelf-to-canyon survey, CHRT VR-BAG scales cell spacing from 0.5 m to 8.0 m, cutting stored nodes by 9.2x (173.1M vs. 1,600M) without fabricating empty offshore cells."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+def hilbert_d2xy(n, d):
+    x = y = 0; t, s = d, 1
+    while s < n:
+        rx = 1 & (t // 2); ry = 1 & (t ^ rx)
+        if ry == 0:
+            if rx == 1: x, y = s - 1 - x, s - 1 - y
+            x, y = y, x
+        x += s * rx; y += s * ry; t //= 4; s *= 2
+    return x, y
+
+def morton_d2xy(d):
+    x = sum((((d >> (2 * b)) & 1) << b) for b in range(6))
+    y = sum((((d >> (2 * b + 1)) & 1) << b) for b in range(6))
+    return x, y
+
+m_pts = np.array([morton_d2xy(d) for d in range(64)], dtype=float)
+h_pts = np.array([hilbert_d2xy(8, d) for d in range(64)], dtype=float)
+m_max = np.linalg.norm(np.diff(m_pts, axis=0), axis=1).max()
+h_max = np.linalg.norm(np.diff(h_pts, axis=0), axis=1).max()
+
+zones = [("Harbor\n(0.5 m)", 20e6, 0.5), ("Inner Shelf\n(1.0 m)", 60e6, 1.0),
+         ("Mid-Shelf\n(2.0 m)", 120e6, 2.0), ("Canyon\n(8.0 m)", 200e6, 8.0)]
+unif_m = [a / (0.5 ** 2) / 1e6 for _, a, _ in zones]
+vr_m = [a / (dx ** 2) / 1e6 for _, a, dx in zones]
+n_unif, n_vr = sum(unif_m), sum(vr_m)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.6), gridspec_kw={"width_ratios": [1.0, 1.2]})
+ax1.plot(m_pts[:, 0], m_pts[:, 1], color="#d95f02", lw=1.35, ls="--", label=f"Morton Z-order (max jump {m_max:.2f} cells)")
+ax1.plot(h_pts[:, 0], h_pts[:, 1], color="#1b9e77", lw=2.0, label=f"Hilbert curve (max step {h_max:.2f} cell)")
+ax1.scatter(m_pts[:, 0], m_pts[:, 1], color="#222222", s=14, zorder=5)
+ax1.annotate("Max jump (7.07 cells)\nd = 31 to 32", xy=(3.5, 3.5), xytext=(0.4, 5.1),
+             arrowprops=dict(arrowstyle="->", color="#d95f02", lw=1.2), fontsize=8.0, color="#a84900",
+             bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="#d95f02", alpha=0.9))
+ax1.set_xticks(range(8)); ax1.set_yticks(range(8)); ax1.set_xlim(-0.5, 7.5); ax1.set_ylim(-0.5, 9.1)
+ax1.set_aspect("equal"); ax1.grid(alpha=0.25); ax1.set_xlabel("Grid column i"); ax1.set_ylabel("Grid row j")
+ax1.set_title("(a) 2D Space-Filling Curves (8 x 8 Cells)", fontsize=10.5); ax1.legend(loc="upper center", fontsize=7.8)
+
+xp = np.arange(len(zones)); w = 0.36
+b1 = ax2.bar(xp - w / 2, unif_m, w, color="#7570b3", label=f"Uniform 0.5 m ({n_unif:.0f}M nodes)")
+b2 = ax2.bar(xp + w / 2, vr_m, w, color="#1b9e77", label=f"CHRT VR-BAG ({n_vr:.1f}M nodes, {n_unif / n_vr:.1f}x fewer)")
+for bar, fmt in ((b1, "{:.0f}M"), (b2, "{:.1f}M")):
+    for b in bar: ax2.text(b.get_x() + b.get_width() / 2, b.get_height() + 14, fmt.format(b.get_height()), ha="center", fontsize=7.8)
+ax2.set_xticks(xp); ax2.set_xticklabels([z[0] for z in zones], fontsize=8.5); ax2.set_ylim(0, 920)
+ax2.set_ylabel("Grid nodes (millions)"); ax2.set_title("(b) Uniform 0.5 m vs. CHRT VR-BAG (400 km^2)", fontsize=10.5)
+ax2.grid(axis="y", alpha=0.25); ax2.legend(loc="upper left", fontsize=8.0)
+plt.tight_layout(); plt.show()
+```
+
+### Variable-Resolution Hierarchies: ROAM, AMR, CHRT, and VR-BAG
+
+Multibeam footprint width $W_{\text{fp}} = d\,\psi_{\text{rx}}/\cos^2\theta$ grows linearly with depth ($17.5\text{ m}$ at $d=500\text{ m}, \theta=45^\circ, \psi_{\text{rx}}=1^\circ$ vs. $0.5\text{ m}$ harbor spacing), breaking uniform grids. Three adaptive hierarchies solve scale variation:
+
+1. **Crack-Free Meshes (`ROAM`):** Naïve quadtree terrain meshes suffer **T-junction cracks** along fine–coarse edges; **ROAM** [@duchaineau1997roaming] splits right-angled bintree triangles in paired diamonds, guaranteeing $C^0$ watertight transitions.
+2. **Adaptive Mesh Refinement (`AMR`):** @berger1984adaptive nests dynamic rectilinear space–time patches ($\Delta x_\ell = \Delta x_{\ell-1}/r$, $\Delta t_\ell = \Delta t_{\ell-1}/r$) with conservative Berger–Colella fluxing for CFL-stable tsunami and storm-surge solvers (`GeoClaw`).
+3. **`CUBE`, `CHRT`, and `VR-BAG`:** **CUBE** [@calder2003automatic] propagates sounding TPU to fixed nodes using multi-hypothesis Kalman updates (@eq-ch40-cube). **CHRT** [@calder2011design; @calder2017computationa] adds **resolution-by-uncertainty**, sizing supergrid cells from local sounding density $\rho_{\text{pts}}$ (@eq-ch40-chrt) to guarantee $N_{\min} \approx 5\text{–}11$ soundings per node while respecting **NOAA HSSD** depth-band floors [@noaa2025hssd]. **VR-BAG** [@onswg2022bathymetric] packs these variable refinement grids inside HDF5 (`/BAG_root/varres_metadata` and `varres_refinements`), whereas **IHO S-102 Ed. 3.0.0** [@iho2024s102] uses separate fixed-resolution tiled datasets for predictable ECDIS display.
+
+## Uncertainty Attribute Models and the Conversion Matrix
+
+Uncertainty must remain explicitly typed across every container:
+
+- **Per-Point:** Sounding TPU (`GSF`) and LiDAR covariance in `LAS 1.4` `Extra Bytes` [@asprs2019las; @asprs2013las] propagate directly through filtering and gridding.
+- **Per-Cell (`BAG` & Tracking Lists):** `BAG` [@onswg2022bathymetric] pairs positive-up ($+z \uparrow$) elevation with an enumerated `uncertainty_type` (`unknown`, `rawStdDev`, `cubeStdDev`, `productUncert`, `historicalStdDev`) plus a **tracking list** logging manual node edits. Exporting to an untyped GeoTIFF strips that semantic tag, creating an order-of-magnitude ambiguity across generic raster uncertainty definitions—from standard error ($\sigma/\sqrt{n} = 0.03\text{ m}$ at $n=100$) and CUBE hypothesis $\sigma$ ($0.05\text{ m}$) to propagated $1\sigma$ TVU ($0.15\text{ m}$), raw sounding spread ($0.30\text{ m}$), and product $95\%$ TVU ($0.30\text{ m}$).
+- **Per-Source & Slope Coupling:** `IHO S-102`'s `QualityOfBathymetryCoverage` attaches regional priors to polygons, whereas separating $\text{THU}$ and $\text{TVU}$ lets consumers couple horizontal drift into slope error ($\sigma_H \tan\alpha$; @sec-ch05, @sec-ch39).
+- **CUBE Multi-Hypothesis Attributes:** At complex wrecks or unmodeled sound-speed boundaries, a multi-hypothesis node (`hypothesis_count > 1`) can report tight posterior $\sigma$ on the *wrong* depth; `hypothesis_count` and `hypothesis_strength` are mandatory uncertainty fields.
+
+### The Model-to-Model Conversion Matrix
+
+Every arrow in @fig-ch40-conversion-ladder sacrifices attributes or topology (@tbl-ch40-conversion-matrix).
+
+```{mermaid}
+%%| label: fig-ch40-conversion-ladder
+%%| fig-cap: "Elevation data-model richness ladder and lossy conversion pathways separating the physical ranging chain (left and center) from photometric appearance models (right)."
+flowchart TD
+    WF["Waveforms & Photons (Signal Level)"] -->|"Peak fitting / DRAGANN"| PC["Point Clouds (Organized & Unorganized)"]
+    IMG["Multi-View Imagery"] -->|"SfM / MVS"| PC
+    IMG -->|"Photometric optimization"| SPLAT["NeRF, 3DGS & 2DGS (Display / Surfel Priors)"]
+    PC -->|"Screened Poisson / TSDF"| MESH3D["3D Meshes, Voxels & Solids (Full 3D)"]
+    PC -->|"CDT + Breaklines"| TIN["TINs & CDTs (Adaptive 2.5D)"]
+    PC -->|"Binning / CUBE / CHRT"| VR["VR-BAG / CHRT & Fixed Grids (2.5D & 2.75D)"]
+    MESH3D -->|"Collapse rule (Max/Min-Z)"| VR
+    TIN -->|"Cell-center sampling"| VR
+    VR -->|"Decimation kernel (Min/Max/Avg/Mode)"| OVR["Overview Pyramids & Contours"]
+    SPLAT -.->|"TSDF fusion (no ranging error model)"| MESH3D
+```
+
+| Conversion (`From -> To`) | Converter Decision | Information Permanently Lost | Signature Artifact |
+| :--- | :--- | :--- | :--- |
+| **Waveform $\to$ Points** | Detector / Gaussian decomposition | Echo width, weak returns, fit covariance | Missing forest ground; merged shallow peaks |
+| **Points $\to$ Grid (Bin)** | Statistic (`mean`/`min`/`max`), cell size | Sub-cell geometry, time, scan angle, density | Aliased crests; sparse `NoData` holes |
+| **Points $\to$ Grid (Interp.)** | Interpolator, radius, breaklines | Measured-vs.-interpolated distinction | Spline overshoot; hallucinated voids |
+| **Points $\to$ TIN / CDT** | Class filter, tolerance $\tau$, breaklines | Non-vertex points, intensity, timestamps | Stream-damming edges; flat triangles |
+| **Grid $\to$ Contours** | Contour interval, smoothing | Inter-contour relief and slope curvature | Stair-stepped contours; interval quantization |
+| **Contours $\to$ TIN / Grid** | Interpolator, breaklines, spot heights | Inter-contour slope curvature | Wedding-cake terraces; interval spikes |
+| **TIN $\to$ Grid** | Spacing, registration convention | Exact breaklines, vertices, density | Blurred curbs; half-cell shifts |
+| **Grid $\to$ TIN** | Vertical tolerance $\tau$ | Smooth sub-$\tau$ variation | Faceted planar slopes |
+| **3D Mesh $\to$ DSM** | Collapse rule (highest / first hit) | Overhangs, undersides, texture | Bridges become dams; balconies become walls |
+| **3D Mesh $\to$ DTM** | Ground-face classification / filter | Buildings, bridges, vegetation, facades | Building craters on misclassified footprints |
+| **VR Surface $\to$ Fixed Grid** | Target spacing, up/down resampling | Adaptive resolution-by-uncertainty | Hallucinated deep detail or blurred shoals |
+| **Fine Grid $\to$ Overview** | Kernel (`min`/`max`/`avg`/`mode`) | Extrema (`avg`) or volume (`min`/`max`) | Dashed levees (`nearest`); erased shoals (`avg`) |
+| **Splats $\to$ Surface Mesh** | Photometric loss + TSDF threshold | Direct ranging link and TPU budget | Appearance-fitted smooth surfaces |
+
+: Model-to-model conversion matrix documenting converter choices, lost information, and artifacts. {#tbl-ch40-conversion-matrix}
+
+::: {.callout-tip title="Rule of Thumb: Move Down the Richness Ladder, Never Up"}
+Convert *down* the richness ladder (`waveform` $\to$ `points` $\to$ `TIN / VR-BAG / fixed grid` $\to$ `overview / contours`) only for a stated purpose, and archive the richest upstream container. Never convert *up* (`contours` $\to$ `grid`, `coarse overview` $\to$ `analysis grid`, or `3DGS/2DGS splat` $\to$ `survey DEM`) and present synthetic geometry as physical measurement.
+:::
+
+## Mathematical Foundations
+
+**Waveform Gaussian decomposition and echo broadening.** Modeling $w(t)$ above background $b$ as $K$ Gaussians [@wagner2006gaussian] yields range precision from nonlinear least-squares covariance $\widehat{\text{Cov}} = \hat{\sigma}^2(\mathbf{J}^\top\mathbf{J})^{-1}$, while echo width $\sigma_{\text{echo},k}$ captures laser pulse width $\sigma_{\text{laser}}$, $1\sigma$ beam footprint radius $\sigma_r$, slope $\alpha$, and micro-roughness $\sigma_z$ (replacing $c_0$ with $c_0 / n_g$ in water using the group refractive index $n_g$, where $n_g \approx 1$ in air):
+
+$$
+w(t) = b + \sum_{k=1}^{K} A_k \exp\!\left(-\frac{(t - \mu_k)^2}{2\sigma_{\text{echo},k}^2}\right) + \varepsilon(t), \qquad \sigma_{\text{echo},k}^2 \approx \sigma_{\text{laser}}^2 + \left(\frac{2\sigma_r\tan\alpha}{c_0}\right)^2 + \left(\frac{2\sigma_z}{c_0}\right)^2
+$$ {#eq-ch40-waveform}
+
+$$
+\sigma_{R,k} = \frac{c_0}{2n_g}\sqrt{\big[\widehat{\text{Cov}}\big]_{\mu_k\mu_k}}
+$$ {#eq-ch40-echo-width}
+
+**Morton Z-order and octree resolution.** Bit-interleaving $L$-bit integer coordinates $(i, j)$ gives the 2D Morton key $M(i,j)$ (extending to 3D via $k_b 2^{3b+2}$). An octree of root cube side $S$ partitions space into level-$\ell$ chunks of width $\Delta_{\text{oct}}(\ell) = S/2^\ell$, whereas a COPC node targeting $n_0$ points per axis reaches in-node point spacing $d(\ell) = S/(n_0 2^\ell)$ (requiring depth $\ell = \lceil\log_2(S / (n_0 d_{\text{target}}))\rceil$ for target point spacing $d_{\text{target}}$):
+
+$$
+M(i, j) = \sum_{b=0}^{L-1}\left(i_b\,2^{2b} + j_b\,2^{2b+1}\right), \qquad \Delta_{\text{oct}}(\ell) = \frac{S}{2^\ell}, \qquad d(\ell) = \frac{S}{n_0\,2^\ell}, \qquad \ell = \left\lceil \log_2\!\left(\frac{S}{n_0\,d_{\text{target}}}\right) \right\rceil
+$$ {#eq-ch40-morton}
+
+**Two-sided Hausdorff simplification distance.** Ensuring neither original surface $A$ nor simplified mesh $B$ drops localized spires or shoals requires the symmetric supremum:
+
+$$
+d_H(A, B) = \max\!\left\{\sup_{a \in A}\inf_{b \in B}\|a - b\|_2,\; \sup_{b \in B}\inf_{a \in A}\|a - b\|_2\right\}
+$$ {#eq-ch40-hausdorff}
+
+**2D Gaussian Splatting (2DGS) surfel disk.** Each `2DGS` primitive [@huang2024gaussian] anchors an oriented elliptical disk at center $\mathbf{p}_k$ with local tangent-plane coordinates $(u, v) \in \mathbb{R}^2$, orthonormal tangent vectors $(\mathbf{t}_{u,k}, \mathbf{t}_{v,k})$, surfel unit normal $\mathbf{n}_k = \mathbf{t}_{u,k} \times \mathbf{t}_{v,k}$, and scales $(s_{u,k}, s_{v,k})$:
+
+$$
+P_k(u, v) = \mathbf{p}_k + s_{u,k}\mathbf{t}_{u,k}\,u + s_{v,k}\mathbf{t}_{v,k}\,v, \qquad \mathbf{n}_k = \mathbf{t}_{u,k} \times \mathbf{t}_{v,k}, \qquad \mathcal{G}_k(u, v) = \exp\!\left(-\frac{u^2 + v^2}{2}\right)
+$$ {#eq-ch40-2dgs}
+
+**CHRT spacing and CUBE Kalman update.** Under local sounding density $\rho_{\text{pts}}(x,y)$ and minimum soundings $N_{\min}$, CHRT [@calder2017computationa] bounds node spacing against the NOAA HSSD depth-band resolution floor $\Delta x_{\text{HSSD}}(d)$ [@noaa2025hssd], while CUBE [@calder2003automatic] inflates sounding variance $\sigma_{v,i}^2$ by distance $r_i$, horizontal uncertainty $\sigma_{h,i}$, and distance exponent $p_{\text{dist}}$:
+
+$$
+\Delta x_{\text{CHRT}}(x,y) = \operatorname{clip}\!\left(\max\!\left(\sqrt{\frac{N_{\min}}{\rho_{\text{pts}}(x,y)}},\; \Delta x_{\text{HSSD}}(d)\right),\; \Delta x_{\min},\; \Delta x_{\max}\right), \qquad \sigma_{p,i}^2 = \sigma_{v,i}^2\left[1 + \left(\frac{r_i + \sigma_{h,i}}{\Delta x}\right)^{p_{\text{dist}}}\right]
+$$ {#eq-ch40-chrt}
+
+Soundings are assigned to the best-fitting hypothesis $j$ via the normalized innovation $\nu_{ij}$ under a sequential Bayes-factor test—spawning a new hypothesis (`hypothesis_count > 1`) when existing hypotheses reject the sounding—before scalar Kalman updating:
+
+$$
+\nu_{ij} = \frac{z_i - \hat{z}_j}{\sqrt{P_j + \sigma_{p,i}^2}}, \qquad K = \frac{P_j}{P_j + \sigma_{p,i}^2}, \qquad \hat{z}_j \leftarrow \hat{z}_j + K(z_i - \hat{z}_j), \qquad P_j \leftarrow (1 - K)P_j
+$$ {#eq-ch40-cube}
+
+**Inverse-variance overview propagation.** Across $M = m^2$ child cells with normalized weights $\tilde{w}_k = \sigma_k^{-2} / \sum_{j=1}^M \sigma_j^{-2}$, separating random scatter $\sigma_{\text{rand},k}$ from correlated bias $\sigma_{\text{sys},k}$ preserves systematic error across pyramid tiers:
+
+$$
+z_{\text{parent}} = \sum_{k=1}^{M}\tilde{w}_k z_k, \qquad \sigma_{\text{parent}}^2 = \sum_{k=1}^{M}\tilde{w}_k^2\sigma_{\text{rand},k}^2 + \left(\sum_{k=1}^{M}\tilde{w}_k\sigma_{\text{sys},k}\right)^2
+$$ {#eq-ch40-invvar-overview}
+
+## Validation, Error Budgets, and Uncertainty
+
+Every model adds **representation error** atop sensor error. Across a planar grid cell of size $\Delta$ and slope $s = \tan\alpha$, within-cell variance yields $\sigma_c \approx s\,\Delta/\sqrt{12}$ ($0.29\text{ m}$ at $\Delta=1\text{ m}, 45^\circ$; $2.5\text{ m}$ at $\Delta=30\text{ m}, 16^\circ$). TINs incur facet error bounded by thinning tolerance $\tau$; streaming `3D Tiles` incur tile geometric error; and overviews incur kernel bias. Four audits quantify representation fidelity:
+
+1. **Round-Trip Residual Audit:** Sample a gridded surface back at withheld cloud points stratified by slope and class; slope-correlated residuals indicate overly coarse cells or shifted `AREA_OR_POINT` registration.
+2. **Overview Extremum Audit:** Downsample with the production kernel, upsample back via `nearest`, and check $\max(z_{\text{native}} - z_{\text{overview}}) \le 0$ on positive-up ($+z \uparrow$) nautical surfaces (or $\min(d_{\text{native}} - d_{\text{overview}}) \ge 0$ on positive-down $+d \downarrow$ `S-102` surfaces) so no shoal is pushed deeper.
+3. **Two-Sided Hausdorff Check:** Audit simplified meshes (`MeshLab`, `CGAL`) via @eq-ch40-hausdorff against project clearance tolerances.
+4. **Uncertainty Calibration and Hypothesis Audit:** Verify `uncertainty_type`, test standardized residuals $(z_{\text{check}}-z_{\text{product}})/\sigma_{\text{product}}$ ($\text{std} \approx 1.0$ for calibrated $1\sigma$ layers), and map `hypothesis_count > 1` clusters in `CUBE`/`CHRT` surfaces to isolate unmodeled refraction or tide jumps.
+
+::: {.callout-important title="Uncertainty Budget: Overview Decimation and Inverse-Variance Pyramids"}
+1. *Shoal-biased vs. average overview:* A $2\text{ m}$ positive-up ($+z \uparrow$) grid contains a $3 \times 3$-cell rock pinnacle at $z = -4.1\text{ m}$ in $-12.0\text{ m}$ water. An $8 \times 8$ `average` overview yields $(9(-4.1) + 55(-12.0))/64 = \mathbf{-10.89\text{ m}}$—concealing $6.79\text{ m}$ of hazard—whereas `max` ($+z$) preserves $\mathbf{-4.10\text{ m}}$.
+2. *Inverse-variance pyramid weighting:* A $2 \times 2$ coastal block mixes three multibeam cells ($z \in \{-10.10, -10.20, -10.15\}\text{ m}$, $\sigma_{\text{rand}} = 0.08\text{ m}$, correlated VDatum bias $\sigma_{\text{sys}} = 0.06\text{ m} \implies \sigma = 0.10\text{ m}$) with one turbid satellite-derived bathymetry cell ($z_4 = -6.50\text{ m}$, $\sigma_{\text{rand}} = 1.50\text{ m}$, $\sigma_{\text{sys}} = 0.06\text{ m}$). Naive `average` yields $-9.24\text{ m}$ ($+0.91\text{ m}$ bias), whereas @eq-ch40-invvar-overview assigns the noisy cell $0.15\%$ weight, returning $z_{\text{parent}} = \mathbf{-10.145\text{ m}}$ and $\sigma_{\text{parent}} = \mathbf{0.076\text{ m}}$.
+:::
+
+::: {.callout-note title="Worked Example: COPC Octree Range-Request I/O vs. Unindexed LAZ"}
+A $10\text{ km} \times 10\text{ km}$ airborne LiDAR survey ($10\text{ pts}\cdot\text{m}^{-2}$, $N = 10^9$ points in `LAS 1.4` PDRF 6) occupies $30.0\text{ GB}$ uncompressed or $\approx 4.62\text{ GB}$ in `LAZ` ($\sim 6.5:1$ arithmetic compression [@isenburg2013laszip]). Extracting a $200\text{ m} \times 200\text{ m}$ bridge window ($4 \times 10^5$ points) from an unindexed `.laz` file reads all $4.62\text{ GB}$. Stored as a **COPC** octree (@eq-ch40-morton) where chunk cube width reaches $\Delta_{\text{oct}}(6) = 156.25\text{ m}$ at level $\ell = \lceil\log_2(10{,}000/200)\rceil = 6$, an HTTP `Range` client retrieves all $4 \times 10^5$ leaf points by reading only the $\sim 64\text{ KB}$ hierarchy VLR plus $\sim 6\text{–}9$ intersecting hierarchy chunks traversed across octree levels ($\approx 2.1\text{ MB}$ total)—a **$2{,}200\times$ I/O reduction**—before sorting in-memory with 3D Morton bit-interleaving:
+
+```python
+import numpy as np
+
+def encode_morton_3d(x: np.ndarray, y: np.ndarray, z: np.ndarray, mins: np.ndarray, maxs: np.ndarray) -> np.ndarray:
+    scale = (1 << 21) - 1
+    vals = [np.clip((c - mins[i]) / (maxs[i] - mins[i]) * scale, 0, scale).astype(np.uint64)
+            for i, c in enumerate((x, y, z))]
+    def _split3(v: np.ndarray) -> np.ndarray:
+        v = v & np.uint64(0x1FFFFF)
+        for s, m in ((32, 0x1F00000000FFFF), (16, 0x1F0000FF0000FF), (8, 0x100F00F00F00F00F),
+                     (4, 0x10C30C30C30C30C3), (2, 0x1249249249249249)):
+            v = (v | (v << np.uint64(s))) & np.uint64(m)
+        return v
+    return _split3(vals[0]) | (_split3(vals[1]) << np.uint64(1)) | (_split3(vals[2]) << np.uint64(2))
+```
+:::
+
+## Historical Evolution
+
+Elevation data models evolved to retain rawer sensor physics and defer destructive reductions (full chronology in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis). For two centuries, **2D contours and spot heights** served as terrain's sole representation before feeding early gridded models (`DTED`, USGS $30\text{ m}$ DEMs; @doyle1978terrain; @miller1958terrain). To preserve breaklines and adaptive density, @peucker1978triangulated `⟨H⟩` introduced the **TIN**, building on quadtrees [@finkel1974quad; @samet1984quadtree] and space-filling curves [@morton1966computer; @hilbert1891ueber].
+
+Airborne LiDAR standardized **point clouds** via `ASPRS LAS` (2003) `⟨H⟩` and lossless `LASzip` [@isenburg2013laszip], followed by full waveforms [@wagner2006gaussian] and spaceborne photon clouds on **ICESat-2** [@neumann2019ice]. In hydrography, @calder2003automatic introduced **CUBE**, embedded into **BAG** [@onswg2022bathymetric] and extended to adaptive **CHRT**/`VR-BAG` [@calder2017computationa]. Web streaming standardized `quantized-mesh`, **OGC 3D Tiles 1.1** [@ogc2023tiles], and **COPC** [@hobuinc2021cloud] `⟨H⟩`, while robotics adopted **OctoMap** [@hornung2013octomap] and TSDFs [@curless1996volumetric]. Most recently, **NeRF** [@mildenhall2020nerf], **3DGS** [@kerbl2023gaussian], and **2DGS** [@huang2024gaussian] introduced photometric radiance representations whose metrological error models remain open research.
+
+## Software Ecosystem
+
+Practitioners process, index, mesh, and audit elevation models across open-source and commercial tools (full catalog in @sec-app-f):
+
+- **`PDAL` and `laspy`:** [@butler2021pdal] Streaming point pipelines, `Extra Bytes`, $k$-d neighborhoods, `writers.gdal` binning, and `COPC`. *Caveat:* `writers.gdal` bins via cell statistics/IDW rather than constrained TINs.
+- **`GDAL` (`gdalwarp`, `gdaladdo`, `gdalinfo`):** [@warmerdam2008geospatial] Multi-band rasters, `VR-BAG` (`-oo MODE=LIST_SUPERGRIDS`), and pyramids. *Caveat:* `gdaladdo` omits `min`/`max` (use `gdalwarp -ovr NONE` + `gdal raster overview add`), and most viewers hide overview kernel metadata.
+- **`Entwine` and `Potree`:** [@schutz2016potree] `EPT`/`COPC` octree builders and WebGL viewers. *Caveat:* Coarse octree tiers expose subsamples that bias shallow density audits.
+- **`CGAL`, `MeshLab`, `Open3D`, and `PyVista`:** Robust CDT (`Triangle`, @shewchuk1996triangle), Screened Poisson, QEM simplification, TSDF fusion, and two-sided Hausdorff audits. *Caveat:* Poisson closes gaps with extrapolated membranes unless density-trimmed.
+- **`OctoMap` and `MB-System`:** [@hornung2013octomap; @caress1996improved] Probabilistic 3D occupancy octrees and sonar `mbgrid` gridding. *Caveat:* `MB-System` lacks multi-hypothesis `CUBE` disambiguation.
+- **Commercial & agency suites (`CARIS HIPS/BASE`, `QPS Qimera`, `TerraSolid`, `HydrOffice/Pydro`, `ArcGIS Pro`):** Production `CUBE`/`CHRT`, `VR-BAG` QC, breakline TINs, and `3D Tiles`/`I3S`. *Caveat:* Proprietary formats (`CSAR`) hide intermediate hypothesis states, and GUI pyramid defaults vary silently.
+
+## Standards and Guides
+
+Data-model structures and uncertainty semantics are governed by active specifications (master registry in @sec-app-d):
+
+- **ASPRS *LAS 1.4 – R15* (2019) & *Topo-Bathy Profile* [@asprs2019las; @asprs2013las]:** PDRFs 0–10, waveform packets, classes 19–22, and `Extra Bytes` uncertainty fields.
+- **USGS *Lidar Base Specification 2025 rev. A* [@usgs2025lbs]:** PDRF 6–10, gridded pulse-density verification, 3D breaklines, and void documentation.
+- **Hobu Inc. *COPC 1.0* (2021) [@hobuinc2021cloud]:** Single-file `LAZ 1.4` octree chunking for HTTP range streaming.
+- **Open Navigation Surface WG *BAG 2.0.1* (2022) [@onswg2022bathymetric]:** Positive-up ($+z \uparrow$) paired elevation/uncertainty HDF5 layers, `uncertainty_type` enums, override tracking lists, and `varres` supergrids.
+- **IHO *S-44 Ed. 6.2.0* (2024), *S-102 Ed. 3.0.0* (2024), *S-158:102 Ed. 1.0.0* (2025), and NOAA *HSSD* [@iho2024s44; @iho2024s102; @iho2025s158; @noaa2025hssd]:** Positive-down ($+d \downarrow$) `S-102` bathymetric grids (flipped to $+z \uparrow$ only when opened with GDAL `DEPTH_OR_ELEVATION=ELEVATION`), `QualityOfBathymetryCoverage`, `TVU`/`THU` tiers (Exclusive $a=0.15\text{ m}, b=0.0075$ through Order 2), and depth-band resolutions.
+- **OGC *3D Tiles 1.1* (2023), *I3S 1.3*, *CityGML 3.0* (2021), and *IFC* [@ogc2023tiles; @ogccitygml302021ogc; @iso2018industry]:** LoD mesh tilesets, visual geometric errors, and semantic 3D solids.
+- **NASA ICESat-2 *ATL03* and *ATL08* Algorithm Theoretical Basis Documents [@neumann2019ice; @neuenschwander2019atl08]:** Single-photon confidence flags and $100\text{ m}$ segment aggregation.
+
+## Common Pitfalls
+
+- **Treating a raster DSM/DTM as "raw data" when clouds or waveforms exist** $\to$ grids erase collapse rules, density holes, and sub-canopy returns $\to$ inspect lineage and return to `COPC`/waveform archives.
+- **Building `average` overviews on navigation or aviation grids** $\to$ block averaging raises narrow shoals and lowers towers $\to$ build shoal/obstacle-biased overviews (`max` on $+z \uparrow$, `min` on $+d \downarrow$).
+- **Using `min` resampling on positive-up (`BAG`/`CUDEM`) bathymetry—or `max` on positive-down `IHO S-102 Ed. 3.0.0`** $\to$ `min` on $+z \uparrow$ negative elevations selects the deepest surrounding abyss, whereas `max` on $+d \downarrow$ depths erases shoals $\to$ verify sign convention and GDAL open options (`DEPTH_OR_ELEVATION=ELEVATION` flips `S-102` to $+z \uparrow$ requiring `max`) before running pyramid commands.
+- **Assessing point density as a single survey mean or shallow octree sample** $\to$ sidelap hides holes and coarse `COPC` nodes are subsamples $\to$ evaluate leaf ground-return counts on a uniform grid.
+- **Triangulating contours without breaklines** $\to$ Delaunay creates horizontal flat triangles on spurs and valleys $\to$ enforce ridge/thalweg CDT breaklines or use drainage-aware splines.
+- **Rasterizing 3D meshes without documenting collapse rules** $\to$ first-hit DSMs turn bridges into dams while DTMs erase cliff caves $\to$ use 2.75D layers or direct 3D `M3C2` differencing.
+- **Treating `3DGS`/`2DGS` or `NeRF` outputs as metrological DEMs** $\to$ splats optimize photometric appearance rather than ranging covariances $\to$ restrict splats to visualization unless validated against ground checkpoints.
+- **Exporting `BAG` uncertainty bands to untyped GeoTIFFs** $\to$ losing `uncertainty_type` (`rawStdDev`, `cubeStdDev`, `productUncert`, `historicalStdDev`) conflates those enums with untyped statistics like $\sigma/\sqrt{n}$ or $1\sigma$ TVU $\to$ document exact statistic and confidence in band metadata.
+- **Trusting CUBE $\sigma$ alone at multi-hypothesis nodes** $\to$ competing hypotheses can hide meter-scale ambiguity behind small $\sigma$ $\to$ audit `hypothesis_count > 1` and `hypothesis_strength`.
+- **Flattening `VR-BAG` to a uniform fixed grid** $\to$ fine spacing hallucinates offshore detail while coarse spacing blurs shoals $\to$ ship native `VR-BAG` supergrids plus a resolution-source band on fixed derivatives.
+
+## Key Takeaways
+
+- Choose among 2D, 2.5D, 2.75D, and true-3D containers based on whether overhangs, multi-horizon structures, density, or uncertainty must survive.
+- Full waveforms, photon clouds (`ATL03`/`ATL08`), and organized point clouds retain detector uncertainty, echo width, and adjacency that derived surfaces discard; archive the richest upstream level.
+- Grids impose single-valuedness, registration (`PixelIsArea` vs. `PixelIsPoint`), and aggregation rules; overview kernels create new products that must match operational risk and vertical sign ($+z \uparrow$ `BAG`/`CUDEM` vs. $+d \downarrow$ `S-102`).
+- Constrained TINs preserve breaklines and density; 3D meshes represent overhangs with visual LoD bounds; `OctoMap`/TSDF voxels track `unknown` space; and `3DGS`/`2DGS` splats serve display rather than physical error budgets.
+- Space-filling curves (`Morton` vs. edge-adjacent `Hilbert`) and octrees (`COPC`) govern cloud I/O, while `CHRT` and `VR-BAG` let sounding density and uncertainty dictate grid resolution.
+- Pair every derived surface with a declared uncertainty type, checkpoint calibration, and conversion lineage along the richness ladder.

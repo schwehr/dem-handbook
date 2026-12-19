@@ -1,3 +1,390 @@
 # File Formats, Compression, Tile Schemes, and Format-Induced Errors {#sec-ch42}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 9) -->
+*Part IX turns from the data models of @sec-ch40 and discrete spatial indexes of @sec-ch41 to the physical byte layouts that carry elevation and bathymetry across disk, network, and cloud object stores—connecting file encodings to compositing (@sec-ch43) and archival discovery (@sec-ch44).*
+
+**In this chapter.** A file format is an active link in the elevation measurement chain: careless encoding can quantize millimeter scans to decimeters, strip the vertical coordinate reference system, shift a raster by half a cell, or invert bathymetric depth into positive elevation. You will decode raw telemetry (`RINEX`, `SBET`, `GSF`, `.kmall`, `.s7k`, `PulseWaves`), inspect `LAS 1.4 R15`, `LAZ`, `COPC`, `E57`, `EPT`, `3D Tiles`, and `GeoParquet` containers, and evaluate `GeoTIFF`/`COG`, `LERC`, `DTED`, `Terrain-RGB`, `BAG`, `IHO S-102` Edition 3.0.0, `NetCDF-CF`, `Zarr v3`, and `IceChunk`. You will convert across global tile naming/indexing schemes, quantify uniform quantization, `float32` precision loss, and channel-wrap artifacts, and run automated receipt validators (`pdal`, `lasvalidate`, `gdalinfo`, `rio-cogeo`, `S-158:102`).
+
+## Raw Sensor Telemetry and Trajectory Formats
+
+Raw acquisition formats preserve unreduced sensor observables and platform pose so trajectories, refraction corrections, and Total Propagated Uncertainty (TPU) can be recomputed years later (@sec-ch29, @sec-ch44). Once discarded, upstream systematic errors in sound speed, lever arms, or GNSS orbits cannot be fixed in gridded products.
+
+### GNSS and Trajectory Binaries: RINEX, NMEA, and SBET
+
+High-accuracy positioning (@sec-ch11, @sec-ch12) relies on three primary formats:
+
+- **RINEX (v2.11–v4.0):** The Receiver Independent Exchange Format [@gurtner1990receiver] stores ASCII carrier-phase, pseudorange, Doppler, and signal-to-noise observables across multi-GNSS constellations alongside ephemeris records—serving as the archival input for PPK and PPP trajectory solving.
+- **NMEA 0183 / NMEA 2000:** ASCII sentences (`$GPGGA`, `$GPZDA`, `$GPHDT`) [@nmea2002nmea] and CAN-bus binary frames stream real-time position and time to marine and airborne loggers. Because `$GPGGA` truncates coordinate precision by firmware and applies an undocumented internal geoid model, NMEA never replaces RINEX or ellipsoidal trajectories.
+- **Applanix SBET:** The de facto blended GNSS/INS 6-DOF trajectory standard is a **headerless little-endian binary of 17 IEEE 754 `float64` fields per epoch** ($136\text{ B}$): GPS seconds of week ($\text{s}$), latitude and longitude ($\text{rad}$), ellipsoidal height ($\text{m}$, $+h \uparrow$), 3D velocities ($\text{m}\cdot\text{s}^{-1}$), roll, pitch, heading, and wander angle ($\text{rad}$), plus body accelerations and angular rates, paired with an `SMRMSG` RMS uncertainty file. Because SBET omits the GPS week number, reference frame, and epoch, archiving it without a sidecar breaks time alignment (@sec-ch06).
+
+### Hydrographic Acoustic Formats: GSF, `.kmall`, `.s7k`, and Legacy Containers
+
+Marine multibeam, sidescan, and sub-bottom surveys (@sec-ch19) span proprietary real-time datagrams and open processed exchanges:
+
+- **Kongsberg `.all` / `.kmall` and Teledyne Reson `.s7k`:** Legacy `.all` and self-describing `.kmall` datagrams, along with record-based `.s7k` streams, log raw two-way travel times, beam steering angles, surface sound speed, water-column backscatter, seabed snippets, motion, and installation offsets needed to recompute TPU.
+- **EdgeTech `.jsf`, `.xtf`, and SEG-Y:** EdgeTech `.jsf` captures dual-frequency chirp sidescan and sub-bottom envelopes; `.xtf` wraps multibeam/sidescan packets with inconsistent metadata dialects; and **SEG-Y** stores trace-based sub-bottom reflection profiles (@sec-ch24).
+- **Generic Sensor Format (GSF 3.x):** Open C-readable binary interchange (central to MB-System [@caress1996improved]) archiving ping-by-ping ray-traced bathymetry, across/along-track offsets, quality flags, backscatter, navigation, attitude, sound-velocity profiles, and per-beam uncertainty parameters.
+
+Project databases such as Hypack `.HSX`/`.RAW` and QINSy `.db` bind configurations to proprietary software versions; archive native raw datagrams (`.kmall`, `.s7k`) and GSF alongside RINEX and SBET.
+
+### Full-Waveform LiDAR: PulseWaves, LAS WDP, and Vendor Streams
+
+Airborne and bathymetric LiDAR systems (@sec-ch17, @sec-ch18) log digitized outgoing and returned intensity waveforms ($1\text{ ns}$ bins, $\sim 0.15\text{ m}$ in air) in vendor files (Riegl `.rxp`/`.sdb`, Optech `.csd`). **PulseWaves** provides an open dual-file container (`.pls` pulse descriptors + `.wvs` waveform samples) storing 3D ray origin $\mathbf{p}_0$, direction $\mathbf{d}_{\text{ray}}$, timestamps, and waveforms, while **LAS 1.3/1.4** stores waveform packets in **PDRF 4, 5, 9, and 10** internally or in `.wdp` sidecars [@asprs2019las]. Retaining waveforms enables future re-extraction of sub-canopy ground and water-column refraction.
+
+## Point Cloud and 3D Exchange Formats
+
+Discrete 3D point clouds and engineered meshes govern LiDAR, terrestrial scanning, and 3D city workflows.
+
+### ASPRS LAS 1.4 R15 and Lossless LAZ
+
+Current at **LAS 1.4 – R15** (July 2019; R14 in March 2019 added classes 19–22) [@asprs2019las], a LAS file holds a $375\text{-byte}$ **Public Header Block** (`uint64` counts $> 4.29 \times 10^9$ points, requiring legacy 32-bit counts to be zeroed when exceeded), **Variable Length Records (VLRs)**, binary **Point Data Records**, and trailing **Extended VLRs (EVLRs)**. Coordinates are stored as signed 32-bit integers (`int32`, range $\pm 2.147 \times 10^9$) reconstructed via header scale factors $s$ and offsets $o$:
+
+$$
+X = x_{\text{rec}}\, s_x + o_x, \qquad Y = y_{\text{rec}}\, s_y + o_y, \qquad Z = z_{\text{rec}}\, s_z + o_z
+$$ {#eq-ch42-las-scale}
+
+Typical scales are $0.01\text{ m}$ (airborne LiDAR), $0.001\text{ m}$ (terrestrial laser scanning, spanning $\pm 2{,}147.48\text{ km}$ from the offset), and $10^{-7\circ}$ ($\approx 1.1\text{ cm}$ at the equator for geographic degrees). Omitting the offset in UTM Northings ($\sim 5 \times 10^6\text{ m}$) overflows `int32` at millimeter scale.
+
+| PDRF | Added In | Size (B) | Key Capabilities Beyond XYZ, Intensity, Returns, Class, Source ID |
+| :--- | :--- | :---: | :--- |
+| **0 / 1** | LAS 1.0 | 20 / 28 | 5-bit class (0–31), 3-bit flags, 8-bit scan angle (`int8`), optional GPS time (PDRF 1) |
+| **2 / 3** | LAS 1.2 | 26 / 34 | Adds 16-bit RGB (`PDRF 2`) and GPS time (`PDRF 3`) |
+| **4 / 5** | LAS 1.3 | 57 / 63 | Adds waveform packet descriptor fields to PDRF 1 / 3 |
+| **6** | LAS 1.4 | 30 | 8-bit class (0–255), 4-bit return counts (1–15), 2-bit scanner channel, 16-bit scan angle ($0.006^\circ$), mandatory GPS time |
+| **7 / 8** | LAS 1.4 | 36 / 38 | PDRF 6 + 16-bit RGB (`PDRF 7`) + NIR channel (`PDRF 8`) |
+| **9 / 10** | LAS 1.4 | 59 / 67 | PDRF 6 / 8 + waveform packet descriptor fields |
+
+: ASPRS LAS Point Data Record Formats (PDRFs) [@asprs2019las]. {#tbl-ch42-las-pdrf}
+
+Three header rules prevent silent failures: (1) PDRF 6–10 separate **synthetic, key-point, withheld, and overlap flags** from the 8-bit class code (including topo-bathy classes `40` Bathymetric Bottom, `41` Water Surface, `45` Water Column [@asprs2013las])—tools ignoring `withheld` resurrect noise; (2) `global_encoding` bit 0 distinguishes GPS Week Seconds ($0$) from Adjusted Standard GPS Time ($1$, GPS seconds minus $10^9\text{ s}$; @sec-ch06), a $31.7\text{-year}$ trap if mismatched; and (3) CRS lives in GeoTIFF GeoKeys (`LASF_Projection`, `34735–34737`) for PDRF 0–5 and mandatory **OGC WKT** (record `2112`, signaled by `global_encoding` bit 4 = `1`) for PDRF 6–10, though vertical CRSs remain optional in practice. Record ID `4` (**Extra Bytes**) adds named per-point attributes (e.g., $\sigma_z$ or refraction flags) with scale, offset, and `nodata`.
+
+**LAZ (`LASzip`)** [@isenburg2013laszip] compresses LAS bit-exact losslessly in **50,000-point chunks** using context-based arithmetic coding of predicted coordinate and timestamp deltas, achieving $5\times\text{–}12\times$ shrinkage with chunk-level random access. Avoid closed `.zLAS` files for exchange.
+
+### Cloud-Streaming Point Formats: COPC, EPT, and 3D Tiles
+
+**Entwine Point Tiles (EPT)** shards a cloud into a directory of thousands of octree LAZ/Zstandard files with a JSON hierarchy. **Cloud Optimized Point Cloud (COPC 1.0)** [@hobuinc2021cloud] embeds that identical octree inside **one backward-compatible LAZ 1.4 file** (PDRF 6–8): a `copc_info` VLR defines root cube and spacing, each octree node $(\ell, x, y, z)$ with children $(\ell+1, 2x+i, 2y+j, 2z+k)$ ($i,j,k \in \{0,1\}$) forms one LAZ chunk, and a `copc_hierarchy` EVLR indexes byte offsets and counts. Clients fetch headers and intersecting nodes via HTTP `Range` requests. Because coarse octree nodes contain subsampled points, partial traversals yield a thinned cloud (@sec-ch40). For web 3D globes, **OGC 3D Tiles 1.1** [@ogc2023tiles] streams point clouds (`.pnts` or `.glb`) and meshes in a Bounding Volume Hierarchy (BVH) governed by per-tile `geometricError` thresholds.
+
+### Terrestrial, Columnar, and CAD/BIM Containers: E57, GeoParquet, and 3D Exchange
+
+- **ASTM E57 (`E2807-11`):** Multi-scan terrestrial/mobile container [@astminternatio2019e2807] combining XML metadata and CRC-protected binary pages to preserve scanner poses, structured range grids, and panoramas discarded by LAS.
+- **GeoParquet 1.1, GeoArrow, & GeoPackage 1.4:** **GeoParquet** stores point clouds, soundings, and checkpoints in columnar Apache Parquet with embedded CRS metadata for vectorized DuckDB/Spark/BigQuery SQL, while **GeoArrow** standardizes in-memory Apache Arrow geometry buffers for zero-copy IPC and GPU transfer; **OGC GeoPackage 1.4** [@ogc2024ogc] packs vectors and tiled elevation grids (`gpkg_2d_gridded_coverage_ancillary`) inside SQLite.
+- **CAD, BIM, and Graphics:** **CityGML 3.0** [@ogccitygml302021ogc] and **CityJSON 2.0** [@ledoux2019cityjson] carry CRS-tagged semantic 3D terrain (`ReliefFeature`). **IFC 4.3** [@iso2018industry] stores local BIM coordinates whose `IfcMapConversion` georeferencing is frequently absent [@noardo2020tools] (@sec-ch54). **LandXML 1.2** makes `CoordinateSystem` optional; **DXF/DWG** carries **no CRS** and routinely uses ground-scaled survey coordinates (scale $1.0001\text{–}1.0005$, shifting a $10\text{ km}$ site by meters; @sec-ch08). **PLY**, **PCD**, **OBJ**, **USD**, and **glTF** omit CRS tags (**glTF defaults to $+Y\uparrow$**, rotating $+Z\uparrow$ meshes sideways unless axis-swapped). **Shapefiles** [@esri1998esri] use ESRI WKT1 `.prj` files lacking vertical CRSs.
+- **ASCII XYZ:** Unstandardized text with no CRS or units, $3\times\text{–}5\times$ bloat, and writer quantization (`%.2f` = $1\text{ cm}$; `%g` = 6 significant digits = **$1\text{ m}$ at $10^6\text{ m}$ Northings**).
+
+```{mermaid}
+%%| label: fig-ch42-container-anatomy
+%%| fig-cap: "Container anatomy across cloud-native and hydrographic elevation formats: COPC 1.0 (LAZ 1.4 octree), Cloud Optimized GeoTIFF (COG), and BAG / IHO S-102 HDF5."
+flowchart LR
+    subgraph COPC["COPC 1.0 (.copc.laz)"]
+        direction TB
+        C1["Header (375 B): Scale/Offset, 64-bit Count"]
+        C2["VLRs: WKT CRS (2112), Extra Bytes (4), copc_info"]
+        C3["LAZ Chunks: Octree Nodes (l, x, y, z)"]
+        C4["EVLR: copc_hierarchy Byte Offsets"]
+        C1 --> C2 --> C3 --> C4
+    end
+
+    subgraph COG["Cloud Optimized GeoTIFF (.tif)"]
+        direction TB
+        G1["Front IFDs: GeoKeys, GDAL_NODATA (42113)"]
+        G2["Overview Pyramids: 16x -> 2x (ZSTD / LERC)"]
+        G3["Internal Tiles: 256x256 or 512x512 Blocks"]
+        G1 --> G2 --> G3
+    end
+
+    subgraph HYDRO["BAG v2.0.1 / IHO S-102 Ed. 3.0.0 (.bag / .h5)"]
+        direction TB
+        H1["HDF5 Surface: BAG Elevation (+z up) / S-102 Depth (+d down)"]
+        H2["Uncertainty Array (1sigma or 95% TVU)"]
+        H3["Audit/Quality: tracking_list / QualityOfBathymetryCoverage"]
+        H4["ISO 19115 XML / S-100 Feature Catalog"]
+        H1 --> H2 --> H3 --> H4
+    end
+```
+
+## Gridded Surface Formats, Compression, and Tile Schemes
+
+Regular grids (@sec-ch31, @sec-ch40) depend on exact affine registration, lossless or error-bounded compression, and unambiguous tile indexing.
+
+### GeoTIFF 1.1 and Cloud Optimized GeoTIFF (COG)
+
+**OGC GeoTIFF 1.1** (`19-008r4`, 2019; originating in 1995 [@ritter1997geotiff; @ogcgeotiff112019ogc]) encodes affine transforms (`ModelPixelScale` + `ModelTiepoint`, or `ModelTransformation`) and **GeoKeys** inside TIFF tags: `GTModelTypeGeoKey` (`1024`), `GTRasterTypeGeoKey` (`1025`: **`RasterPixelIsArea` (`1`)** outer-corner origin vs. **`RasterPixelIsPoint` (`2`)** pixel-center origin—note that GDAL honors `RasterPixelIsPoint` by normalizing reported extents to outer cell corners, which prevents silent shifts but frequently confuses origin comparisons), horizontal EPSG keys (`2048`/`3072`), and optional vertical keys (`4096–4099`). Vertical GeoKeys identify the datum (e.g., `EPSG:5703`) but **omit the geoid realization** (`GEOID12B` vs. `GEOID18`; @sec-ch09), requiring WKT2 [@iso191622019iso] or external metadata. `GDAL_NODATA` (`42113`) is a private ASCII tag ignored by non-GDAL parsers, and classic 32-bit TIFF offsets hit a hard $4\text{ GB}$ file-size limit unless written with `BIGTIFF=YES` (or `IF_SAFER`) for 64-bit offsets.
+
+**COG 1.0** (`OGC 21-026`, 2023) [@ogccog102023ogc] mandates internal tiling ($256\times 256$ or $512\times 512$), embedded overview pyramids, and front-loaded Image File Directories (IFDs) plus `TileOffsets` and `TileByteCounts` at byte $0$ for two-request HTTP `Range` access. Overview kernels (`average`, `min`, `max`) reside in GDAL metadata tags (@sec-ch31).
+
+### Compression Codecs: DEFLATE, LZW, ZSTD, LERC, and JPEG2000
+
+- **Lossless (`DEFLATE`, `LZW`, `ZSTD`):** Bit-exact storage. Pairing `ZSTD` or `DEFLATE` with horizontal differencing (`PREDICTOR=2` for integers) or IEEE 754 float byte-plane shuffling (`PREDICTOR=3` for `float32`) shrinks continuous DEMs by $2\times\text{–}4\times$.
+- **LERC (Limited Error Raster Compression):** Open-sourced by Esri (2016), LERC bounds per-cell error by `MAX_Z_ERROR` ($\epsilon_{\max}$), guaranteeing $|\hat z - z| \le \epsilon_{\max}$ everywhere (`MAX_Z_ERROR=0` is lossless).
+- **JPEG2000:** Defaults in many exporters to lossy `9/7` wavelet compression, injecting smooth-looking decimeter ringing that passes casual visual inspection.
+
+### Web Terrain Encodings and Tile Naming/Indexing Schemes
+
+Web terrain pyramids distribute 24-bit RGB PNG tiles in Web Mercator (`EPSG:3857`) [@battersby2014implications] or single-file Hilbert-ordered **PMTiles** [@hilbert1891ueber] using two incompatible encodings, alongside binary TIN terrain tiles:
+
+- **Mapbox Terrain-RGB:** $0.1\text{ m}$ step over $[-10{,}000,\; +1{,}667{,}721.5]\text{ m}$ via $z = -10{,}000 + 0.1\,(256^2 R + 256 G + B)$.
+- **Mapzen / AWS Terrarium:** $1/256\text{ m} \approx 3.91\text{ mm}$ step over $[-32{,}768,\; +32{,}767.996]\text{ m}$ via $z = (256 R + G + B/256) - 32{,}768$.
+- **Cesium `quantized-mesh`:** Binary TIN terrain tiles packing vertices as $15$-bit quantized $(u, v, h)$ integers over $[0, 32{,}767]$ relative to per-tile minimum/maximum elevation headers, paired with edge skirts and optional oct-encoded vertex normals (@sec-ch40).
+
+Mixing formulas shifts terrain by tens of kilometers, while bilinearly resampling PNGs before decoding averages bytes across carry boundaries and creates giant artifacts. @tbl-ch42-tiling summarizes global tile naming and registration standards, anchored by **OGC 2D Tile Matrix Set 2.0** (`17-083r4`) [@ogc2022ogc].
+
+| Scheme / Product | CRS / Domain | Origin & Axis Direction | Index / Filename Convention | Registration & Edge Rule |
+| :--- | :--- | :--- | :--- | :--- |
+| **XYZ / Slippy / WMTS** | `EPSG:3857` | Top-left ($85.0511^\circ\text{ N}, 180^\circ\text{ W}$); $+y\downarrow$ | `{z}/{x}/{y}.png`, $0 \le x,y < 2^z$ | `PixelIsArea`; $256^2$ or $512^2$ px; disjoint |
+| **OSGeo TMS** | `EPSG:3857` / `4326` | Bottom-left ($85.0511^\circ\text{ S}, 180^\circ\text{ W}$); $+y\uparrow$ | `{z}/{x}/{y_TMS}.png`, $y_{\text{TMS}} = 2^z - 1 - y_{\text{XYZ}}$ | `PixelIsArea`; Y-axis flipped vs. XYZ |
+| **Bing Quadkey** | `EPSG:3857` | Top-left Morton Z-order [@morton1966computer] | Base-4 digit string interleaving bits of $(x, y)$ | Hierarchical 1D key |
+| **SRTM `.hgt`** [@farr2007shuttle] | `EPSG:4326` (EGM96) | SW corner of $1^\circ \times 1^\circ$ cell | `N37W122.hgt` ($37^\circ\text{ N}, 122^\circ\text{ W}$) | `PixelIsPoint`; $3601^2$ / $1201^2$; **1-sample shared edge** |
+| **DTED** [@nga2000mil] | WGS 84 (EGM96) | SW corner of $1^\circ \times 1^\circ$ cell | `w122/n37.dt2` (`.dt0`–`.dt3`) | `PixelIsPoint`; column-major; **shared edge row/col** |
+| **COPC Octree** [@hobuinc2021cloud] | Source 3D CRS | Root cube min corner | Node key $(\ell, x, y, z)$, $0 \le x,y,z < 2^\ell$ | Voxel side $S / 2^\ell$; subsampled per level |
+| **USGS 3DEP / USNG** [@usgs2025lbs] | UTM / State Plane | SW tile corner / USNG grid | `USGS_LPC_..._18TWL820450.laz` | Exact integer grid; zero overlap |
+| **Zarr v3 Array** [@zdt2023zarr] | Arbitrary $N$-D | Array index $(0,\dots,0)$ | `c/{t}/{y}/{x}` (sharded or chunked) | Explicit coordinates + CF `bounds` |
+
+: Tile naming, axis-origin, and edge-registration conventions across elevation formats. {#tbl-ch42-tiling}
+
+### DTED, SRTM `.hgt`, Legacy Grids, and Meteorological Orography
+
+- **DTED (`MIL-PRF-89020B`):** Levels 0 ($30''$), 1 ($3''$), and 2 ($1''$) are codified in `MIL-PRF-89020B` [@nga2000mil], while NGA/NATO extends the same latitude-zone multiplier scheme to Level 3 ($0.4''$, `.dt3`). Files use WGS 84 horizontal and EGM96 vertical (check headers for older EGM84/local datums) and widen longitude spacing with latitude (@tbl-ch42-dted-zones). Two traps exist: records run **column-major** SW$\to$N, and elevations are **16-bit big-endian signed-magnitude integers** (bit 15 = sign; void = `-32767`), **not two's complement**—misreading signed-magnitude $-d$ (`0x8000 | d`) as two's complement `int16` produces $-32{,}768 + d\text{ m}$ spikes (e.g., $-10\text{ m} \to -32{,}758\text{ m}$), or $+32{,}768 + d\text{ m}$ if read as `uint16`. Header CE90/LE90 values state $90\%$ accuracy in integer meters (often `"NA"`), while $1\text{ m}$ integer precision adds $0.29\text{ m}$ $1\sigma$ quantization regardless of true accuracy.
+
+| Latitude Zone ($|\varphi|$) | Level 0 ($\Delta\varphi \times \Delta\lambda$) | Level 1 ($\Delta\varphi \times \Delta\lambda$) | Level 2 ($\Delta\varphi \times \Delta\lambda$) | Level 3 ($\Delta\varphi \times \Delta\lambda$) | Samples per $1^\circ$ Cell (L1 / L2 / L3, incl. shared edge) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **$0^\circ\text{–}50^\circ$** | $30'' \times 30''$ | $3'' \times 3''$ | $1'' \times 1''$ | $0.4'' \times 0.4''$ | $1201\times 1201$ / $3601\times 3601$ / $9001\times 9001$ |
+| **$50^\circ\text{–}70^\circ$** | $30'' \times 60''$ | $3'' \times 6''$ | $1'' \times 2''$ | $0.4'' \times 0.8''$ | $601\times 1201$ / $1801\times 3601$ / $4501\times 9001$ |
+| **$70^\circ\text{–}75^\circ$** | $30'' \times 90''$ | $3'' \times 9''$ | $1'' \times 3''$ | $0.4'' \times 1.2''$ | $401\times 1201$ / $1201\times 3601$ / $3001\times 9001$ |
+| **$75^\circ\text{–}80^\circ$** | $30'' \times 120''$ | $3'' \times 12''$ | $1'' \times 4''$ | $0.4'' \times 1.6''$ | $301\times 1201$ / $901\times 3601$ / $2251\times 9001$ |
+| **$80^\circ\text{–}90^\circ$** | $30'' \times 180''$ | $3'' \times 18''$ | $1'' \times 6''$ | $0.4'' \times 2.4''$ | $201\times 1201$ / $601\times 3601$ / $1501\times 9001$ |
+
+: DTED latitude-zone longitude decimation (`MIL-PRF-89020B` for Levels 0–2 [@nga2000mil]; NGA/NATO extension for Level 3, `.dt3`). {#tbl-ch42-dted-zones}
+
+- **SRTM `.hgt`:** Headerless big-endian `int16` (two's complement, void `-32768`, EGM96) [@farr2007shuttle] whose $3601^2$ ($1''$) or $1201^2$ ($3''$) size is inferred from byte length ($25{,}934{,}402$ or $2{,}884{,}802\text{ B}$). Tiles are `PixelIsPoint` with **shared edge rows/columns**.
+- **Legacy & Meteorological Grids:** Esri `.asc` (`xllcorner` vs. `xllcenter`, no CRS) and `.flt`/`.hdr` rely on `.prj` sidecars; legacy **USGS DEM** and **SDTS** transfers often harbor digitized-contour **contour ghosts** (terraces and histogram spikes) or scan striping (@sec-ch47). Defense **NITF** embeds DEMs in TRE-tagged image segments; **Erdas IMG** (`HFA`) occasionally drops datum shifts; and **GRIB2** stores coarse ($5\text{–}25\text{ km}$) smoothed weather-model **orography**, unsuitable as a terrain DEM.
+
+## Hydrographic, Multidimensional, and Cloud-Native Array Formats
+
+Safety-critical bathymetry and multi-epoch archives require structured containers carrying uncertainty, provenance, and chunked cloud access.
+
+### BAG, VR-BAG, and IHO S-102 Edition 3.0.0 / S-158:102
+
+**BAG v2.0.1** [@calder2005open; @onswg2022bathymetric] is an HDF5 container pairing `/BAG_root/elevation` (`float32`, **positive upward $+z \uparrow$**, `nodata = 1000000.0`), `/BAG_root/uncertainty` (tagged in XML metadata as `Raw std dev` $1\sigma$, `CUBE std dev` $1\sigma$, `Product uncertainty` $95\%$, or `Historical std dev`), ISO 19115 XML metadata, and `/BAG_root/tracking_list` (compound records with `row`, `col`, `depth`, `uncertainty`, `track_code`, and `list_series` auditing manual shoal overrides), alongside optional layers (`nominal_elevation` for shoal-biased charting, `num_hypotheses`, `hypothesis_strength`, `num_soundings`, and `stddev`). **VR-BAG** adds `varres_metadata` and `varres_refinements` [@calder2011design] to mix $0.25\text{ m}$ harbor berths and $16\text{ m}$ offshore cells in one file. Translating BAG to GeoTIFF via `gdal_translate` silently drops the uncertainty enum, tracking list, and VR refinements.
+
+**IHO S-102 Edition 3.0.0** (December 2024; under **S-100 Ed. 5.2.0** [@iho2024s100; @iho2024s102], Part 10c HDF5 with optional Part 15 encryption; Ed. 3.1.0 in development) is the operational navigation bathymetric product. Each tile pairs `BathymetryCoverage` (**positive-down depth** $+d \downarrow$ in meters, with negative values for drying heights above chart datum and fill `1000000.0`, plus $95\%$ `uncertainty`—opposite the $+z \uparrow$ convention of BAG) with a `QualityOfBathymetryCoverage` attribute table (survey dates, uncertainty, feature-detection size, exposed in GDAL as a Raster Attribute Table). Historically, early S-102 Ed. 1.0/2.0 schemas permitted elevation-style ambiguities before Ed. 2.1+/3.0.0 standardized on positive-down depth; S-102 also stores grids natively south-to-north (`NORTH_UP=NO` in GDAL unless flipped) and realizes multiple resolutions via separate tiled datasets rather than in-file variable-resolution refinements. GDAL's `S102` driver defaults to `DEPTH_OR_ELEVATION=DEPTH` (`+d down`) and requires `-oo DEPTH_OR_ELEVATION=ELEVATION` to negate depth signs when aligning S-102 with BAG or positive-up topo-bathymetric DEMs (TBDEMs). **IHO S-158:102 Edition 1.0.0** (December 2025) [@iho2025s158] defines the formal validation checks. Global grids like **GEBCO_2026** [$15''$, $28.7\%$ mapped; @gbcg2026gebco] and **ETOPO 2022** [@nncei2022etopo] pair `PixelIsArea` elevation grids with **TID** provenance layers (@sec-ch48); proprietary CARIS **CSAR** should be exported to BAG for exchange.
+
+::: {.callout-warning title="Definitions That Bite: Vertical Sign Conventions Across BAG, S-102, S-57, and NetCDF-CF"}
+Across hydrographic and topographic formats, **BAG** (`/BAG_root/elevation`) stores gridded bathymetric elevation **positive-up ($+z \uparrow$, negative underwater)**, whereas **IHO S-102 Ed. 3.0.0** (`BathymetryCoverage`), **IHO S-57** (`SOUNDG`, `DEPARE` `DRVAL1`/`DRVAL2`) [@iho2000iho], **GSF**, raw sonar, and **IHO S-44** TVU equations [@iho2024s44] store **positive-down depth ($+d \downarrow$, with negative drying heights in S-102 and fill `1000000.0`)**. Because early S-102 Ed. 1.0/2.0 drafts differed from the Ed. 2.1+/3.0.0 positive-down convention, careless ingest scripts negate depths twice or zero times—turning shoals into trenches. When reading S-102 into positive-up BAG or TBDEM workflows with GDAL, pass `-oo DEPTH_OR_ELEVATION=ELEVATION` (overriding the default `DEPTH`), and verify vertical axis orientation with **S-158:102** checks and [Notation Reference](../front-matter/notation.qmd) sign rules on every read.
+:::
+
+### NetCDF-CF, HDF5, Zarr v3, IceChunk, and Kerchunk
+
+**NetCDF-4** [@rew1990netcdf] profiles **HDF5** (also used by `ICESat-2` `ATL03`/`ATL08` and `GEDI` `L2A`); adding **CF Conventions (1.12/1.13)** [@eaton2024netcdf] provides `standard_name`, `units`, `_FillValue`, explicit `positive = "up"|"down"`, `grid_mapping` (with `crs_wkt`), coordinate `bounds` (area vs. point), and `cell_methods` (`area: mean` vs. `area: minimum`). Always inspect latitude coordinate ordering (south-to-north ascending vs. north-to-south descending), as readers assuming standard north-up image row order invert grids vertically.
+
+**Zarr v3** (2023, ZEP 1) [@zdt2023zarr; @abernathey2021cloud] adds **sharding** (bundling sub-chunks inside single object-store blobs) and extension codecs; **GeoZarr** standardizes CF-aligned CRS and multiscale overviews; **IceChunk** (2024) [@earthmover2024icechunk] provides Git-like transactional snapshots over Zarr v3 chunks for versioned DEM cubes (@sec-ch44); and **Kerchunk** indexes legacy NetCDF/HDF5 byte ranges for virtual Zarr reads. Square spatial chunks ($512^2\text{–}2{,}048^2$, $1\text{–}16\text{ MB}$) serve map viewers, whereas full-time-axis thin spatial chunks serve point time series; chunks $< 1\text{ MB}$ suffer request latency and $> 50\text{ MB}$ waste bandwidth.
+
+## Format Selection by Lifecycle Role
+
+No single container fits acquisition permanence, full-precision processing, contract compliance, and web delivery simultaneously (@tbl-ch42-roles).
+
+| Lifecycle Role | Point / 3D Formats | Grid / Bathymetry Formats | Mandatory Precision & Metadata Rule |
+| :--- | :--- | :--- | :--- |
+| **Acquisition Raw** | `PulseWaves`, `.rxp`, WDP + `RINEX` + `SBET` | `.kmall`, `.s7k`, `.jsf` + `GSF` + `SBET` | Keep forever; document GPS week, frame, lever arms |
+| **Working** | `LAZ` / `COPC 1.0` (`PDRF 6–8`, scale $\le 0.01\text{ m}$) | `GeoTIFF` (`float32` + `ZSTD` `PREDICTOR=3`), `Zarr v3`, `IceChunk`, `GSF` | Lossless only; retain working $h$ where applicable |
+| **Contract Delivery** | `LAS 1.4 R15`/`LAZ` (`PDRF 6–8`, WKT `2112`), `E57` | `COG`, `BAG v2.0.1` / `VR-BAG`, `IHO S-102 Ed. 3.0.0` | Compound CRS, geoid model, `AREA_OR_POINT`, uncertainty |
+| **Archive** | `LAZ` / `COPC 1.0`, `GeoParquet 1.1` | `COG` (`ZSTD`/`DEFLATE`), `BAG`, `NetCDF-4/CF`, `IceChunk` | Open codecs; embed STAC/ISO 19115 provenance (@sec-ch44) |
+| **Web / Display** | `COPC 1.0`, `EPT`, `OGC 3D Tiles 1.1` | `COG`, `PMTiles` (`Terrain-RGB`/`Terrarium`), `quantized-mesh` | Derived views only; never use for quantitative analysis |
+
+: Format selection by elevation data lifecycle role. {#tbl-ch42-roles}
+
+## Mathematical Foundations
+
+Four mechanisms govern format-induced distortion: integer quantization, `float32` representation spacing, bounded lossy compression, and non-linear web channel packing.
+
+### Uniform Quantization and Truncation Bias
+
+Rounding continuous values to step $q$ adds an error $e_q \sim \mathcal{U}(-q/2, +q/2)$ when terrain variation across samples exceeds $q$:
+
+$$
+\mathbb{E}[e_q] = 0, \qquad \mathrm{Var}(e_q) = \frac{1}{q}\int_{-q/2}^{+q/2} e^2\,de = \frac{q^2}{12}, \qquad \sigma_q = \frac{q}{\sqrt{12}} \approx 0.2887\,q
+$$ {#eq-ch42-quantization}
+
+Truncation (`floor`) shifts the mean to $-q/2$ with identical $\sigma_q$. Differencing two independently quantized `1 m` integer DEMs (`DTED` or `SRTM`) yields quantization noise $\sigma_{\Delta q} = \sqrt{(1^2 + 1^2)/12} = 0.408\text{ m}$ before sensor error (@sec-ch36).
+
+### IEEE 754 `float32` Coordinate Precision and Slope Coupling
+
+An IEEE 754 `binary32` (`float32`) value carries $23$ explicit fraction bits ($24$-bit significand), so the spacing between adjacent numbers—the **unit in the last place (`ulp`)**—at magnitude $m = |x| > 0$ is:
+
+$$
+\mathrm{ulp}_{\text{f32}}(m) = 2^{\lfloor \log_2 m \rfloor - 23}, \qquad \sigma_{x,\text{f32}}(m) = \frac{\mathrm{ulp}_{\text{f32}}(m)}{\sqrt{12}}
+$$ {#eq-ch42-float32-ulp}
+
+Elevations ($|z| \le 10^4\text{ m}$, $\mathrm{ulp}_{\text{f32}} \le 0.98\text{ mm}$) are safe in `float32`, whereas UTM Northings ($4\text{–}6 \times 10^6\text{ m}$) and ECEF coordinates ($6.37 \times 10^6\text{ m}$) expand $\mathrm{ulp}_{\text{f32}}$ to **$0.25\text{–}0.50\text{ m}$**. On terrain slope $\alpha$, horizontal quantization induces vertical error $\sigma_{z,\text{slope}} = \sigma_{x,\text{f32}}\tan\alpha$ ([Notation Reference](../front-matter/notation.qmd)). Subtracting a tile origin restores sub-centimeter `float32` spacing; `float64` ($52$-bit fraction) achieves $\mathrm{ulp}_{\text{f64}}(6.4\times 10^6) = 2^{-30} \approx 0.93\text{ nm}$.
+
+### LERC Bounded-Error Semantics
+
+For each block $b$, `LERC` chooses a quantization step $q_b \le 2\epsilon_{\max}$ tailored to `MAX_Z_ERROR` $= \epsilon_{\max}$ (reverting to lossless if cheaper), enforcing a strict infinity-norm cell bound:
+
+$$
+\max_{i,j \in b} |\hat z_{ij} - z_{ij}| \le \epsilon_{\max}, \qquad \sigma_{b} \le \frac{\epsilon_{\max}}{\sqrt{3}} \approx 0.5774\,\epsilon_{\max}
+$$ {#eq-ch42-lerc}
+
+Because quantization steps are chosen per block, differences between adjacent blocks can exhibit faint boundary seams at the $\epsilon_{\max}$ level.
+
+### Web Terrain Channel Quantization and Tile Indexing
+
+In `quantized-mesh`, $15$-bit elevation over tile relief $\Delta z_{\text{tile}}$ has step $q_{\text{qm}} = \Delta z_{\text{tile}} / 32{,}767$ ($\sigma_q = q_{\text{qm}}/\sqrt{12}$). **Terrain-RGB** ($q = 0.1\text{ m}$, $\sigma_q = 0.0289\text{ m}$) and **Terrarium** ($q = 2^{-8}\text{ m}$, $\sigma_q = 0.00113\text{ m}$) pack and decode heights across 24-bit integer RGB channels via index $I_{\text{rgb}} = \operatorname{round}\bigl((z + z_0)/q\bigr)$:
+
+$$
+R = \left\lfloor \frac{I_{\text{rgb}}}{256^2} \right\rfloor, \quad G = \left\lfloor \frac{I_{\text{rgb}} \bmod 256^2}{256} \right\rfloor, \quad B = I_{\text{rgb}} \bmod 256, \qquad z = -z_0 + q\bigl(256^2 R + 256 G + B\bigr)
+$$ {#eq-ch42-web-terrain}
+
+with $(z_0, q) = (10{,}000,\; 0.1)$ for Terrain-RGB and $(32{,}768,\; 2^{-8})$ for Terrarium. Averaging RGB channels across base-256 carries (every $25.6\text{ m}$ in `B` and $6{,}553.6\text{ m}$ in `G` for Terrain-RGB; every $256\text{ m}$ and right at **$0.00\text{ m}$ sea level** in Terrarium) violates linearity completely. Finally, XYZ-to-TMS Y-flipping and COPC octree addressing—with child keys $(\ell+1, 2x+i, 2y+j, 2z+k)$ for $i,j,k \in \{0,1\}$—follow:
+
+$$
+y_{\text{TMS}} = 2^z - 1 - y_{\text{XYZ}}, \qquad \Delta_{\text{voxel}}(\ell) = \frac{S}{2^\ell}, \qquad \mathbf{p}_{\min}(\ell, x, y, z) = \mathbf{p}_{\text{root}} + \frac{S}{2^\ell}\begin{bmatrix} x \\ y \\ z \end{bmatrix}
+$$ {#eq-ch42-tile-index}
+
+## Validation, Error Budgets, and Uncertainty
+
+Format errors are deterministic and invisible to checkpoint tests (@sec-ch46) whenever checkpoints pass through the same conversion chain. Validation pairs structural file audits with differential checks against the richest upstream source.
+
+::: {.callout-important title="Uncertainty Budget: Format-Induced Vertical Error Across Common Encodings"}
+Format variance $\sigma_{\text{fmt}}^2$ combines in quadrature with sensor error ($\sigma_{\text{total}}^2 = \sigma_{\text{meas}}^2 + \sigma_{\text{fmt}}^2$), while registration or sign errors inject systematic biases:
+
+| Encoding Mechanism | Step / Bound | Error ($1\sigma$ unless noted) | Operational Consequence |
+| :--- | :--- | :--- | :--- |
+| **LAS scale $0.001\text{ m}$ / $0.01\text{ m}$** | $1\text{ mm}$ / $1\text{ cm}$ | $0.29\text{ mm}$ / $2.9\text{ mm}$ per axis | Safe for TLS / airborne LiDAR |
+| **LAS misconfigured scale $1.0\text{ m}$** | $1\text{ m}$ | $0.289\text{ m}$ per axis | Destroys LiDAR; reject at receipt |
+| **DTED / SRTM / GEBCO `int16` m** | $1\text{ m}$ | $0.289\text{ m}$ ($0.408\text{ m}$ on diff) | $+1\%$ on $2\text{ m}$ DEM; $+500\%$ on $0.05\text{ m}$ LiDAR |
+| **Terrain-RGB / Terrarium** | $0.1\text{ m}$ / $3.9\text{ mm}$ | $0.0289\text{ m}$ / $0.0011\text{ m}$ | Plus Web Mercator resampling & wrap cliffs |
+| **quantized-mesh ($2{,}000\text{ m}$ relief)** | $0.061\text{ m}$ | $0.0176\text{ m}$ | Proportional to tile relief |
+| **LERC (`MAX_Z_ERROR=0.01`)** | $\epsilon_{\max} = 0.01\text{ m}$ | $\le 0.01\text{ m}$ max ($\le 0.0058\text{ m}$ $1\sigma$) | Hard per-cell guarantee; block seams at $\epsilon_{\max}$ |
+| **Unshifted `float32` UTM ($5\times 10^6\text{ m}$)** | $\mathrm{ulp} = 0.50\text{ m}$ | $0.144\text{ m}$ horiz. ($0.067\text{ m}$ $z$ at $25^\circ$) | Use `float64` or offset `int32` |
+| **Half-cell shift ($1\text{ m}$ / $30\text{ m}$ DEM)** | $\Delta / 2$ | $0.18\text{ m}$ / $5.46\text{ m}$ systematic ($20^\circ$) | Aspect-alternating bias; check `AREA_OR_POINT` |
+:::
+
+```{python}
+#| label: fig-ch42-format-errors
+#| fig-cap: "IEEE 754 float32 coordinate quantization across geospatial magnitudes (seed 42). (a) Quantization spacing ulp(m) and slope-coupled vertical 1sigma error (25 deg slope) jump from sub-millimeter at terrain elevations to 0.25-0.50 m at UTM Northings and ECEF coordinates. (b) Fractional-part histogram of synthetic UTM Northings near 4,180,000 m: offset LAS (0.001 m scale) stays uniform, whereas unshifted float32 collapses onto discrete 0.25 m lattice lines."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+m = np.logspace(2.7, 7.15, 1000)
+ulp_f32 = 2.0 ** (np.floor(np.log2(m)) - 23.0)
+sigma_z_slope25 = (ulp_f32 / np.sqrt(12.0)) * np.tan(np.radians(25.0))
+
+n_pts = 20000
+y_true = 4180000.0 + rng.uniform(0.0, 1000.0, size=n_pts)
+y_f32 = y_true.astype(np.float32).astype(np.float64)
+y_las_1mm = np.round((y_true - 4180000.0) / 0.001) * 0.001 + 4180000.0
+
+frac_las = y_las_1mm - np.floor(y_las_1mm)
+frac_f32 = y_f32 - np.floor(y_f32)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.3), gridspec_kw={"width_ratios": [1.18, 1.0]})
+
+ax1.loglog(m, ulp_f32, color="#1b9e77", lw=2.0, label="float32 spacing: ulp(m)")
+ax1.loglog(m, sigma_z_slope25, color="#d95f02", lw=1.8, ls="--", label="Slope-coupled vertical $1\\sigma$ ($25^\\circ$)")
+annotations = [
+    (8000.0, "Elevation (8 km)", (5500.0, 0.0022)),
+    (550000.0, "UTM Easting (550 km)", (230000.0, 0.16)),
+    (4180000.0, "UTM Northing (4,180 km)", (1300000.0, 0.55)),
+    (6371000.0, "ECEF (6,371 km)", (4800000.0, 1.45)),
+]
+for val, lbl, xy_txt in annotations:
+    u = 2.0 ** (np.floor(np.log2(val)) - 23.0)
+    ax1.scatter([val], [u], color="#222222", s=26, zorder=5)
+    ax1.annotate(f"{lbl}\nulp={u:.4g} m", xy=(val, u), xytext=xy_txt,
+                 fontsize=7.6, ha="center",
+                 arrowprops=dict(arrowstyle="->", color="#444444", lw=0.8))
+
+ax1.axhline(0.01, color="#7570b3", lw=1.1, ls=":", label="Airborne LAS scale (0.01 m)")
+ax1.set_title("(a) IEEE 754 float32 quantization vs. coordinate magnitude", fontsize=10.0)
+ax1.set_xlabel("Coordinate magnitude $|x|$ (m)")
+ax1.set_ylabel("Quantization step or $1\\sigma$ error (m)")
+ax1.set_xlim(5e2, 1.5e7)
+ax1.set_ylim(1e-4, 3.5)
+ax1.grid(True, which="both", alpha=0.22)
+ax1.legend(loc="lower right", fontsize=7.6, frameon=True)
+
+bins = np.linspace(0.0, 1.0, 41)
+ax2.hist(frac_las, bins=bins, density=True, alpha=0.55, color="#1b9e77", label="Offset LAS (0.001 m scale)")
+ax2.hist(frac_f32, bins=bins, density=True, histtype="step", lw=2.0, color="#d95f02", label="Unshifted float32 (ulp = 0.25 m)")
+ax2.set_title("(b) Fractional UTM Northings near 4,180,000 m", fontsize=10.0)
+ax2.set_xlabel("Fractional part of Northing ($y\\ \\mathrm{mod}\\ 1.0$ m)")
+ax2.set_ylabel("Probability density")
+ax2.set_xlim(0.0, 1.0)
+ax2.set_ylim(0.0, 12.2)
+ax2.grid(alpha=0.25)
+ax2.legend(loc="upper right", fontsize=7.8, frameon=True)
+
+plt.tight_layout()
+plt.show()
+```
+
+::: {.callout-note title="Worked Example: Unshifted float32 Coordinates in UTM Zone 10N"}
+An airborne LiDAR tile in UTM Zone 10N ($N \approx 4{,}180{,}000\text{ m}$, $E \approx 550{,}000\text{ m}$) is exported via an unshifted `float32` viewer. By @eq-ch42-float32-ulp, $\lfloor\log_2(4.18\times 10^6)\rfloor = 21 \implies \mathrm{ulp}_{\text{f32}} = 0.25\text{ m}$ ($\sigma_N = 0.0722\text{ m}$), while Eastings quantize at $0.0625\text{ m}$ ($\sigma_E = 0.0180\text{ m}$). On a $25^\circ$ north-facing slope, Northing quantization alone adds $\sigma_z = 0.0722 \tan 25^\circ = 0.0337\text{ m}$ ($1\sigma$, worst case $0.0583\text{ m}$)—over half of a USGS QL1 $\text{RMSE}_z \le 0.10\text{ m}$ budget [@usgs2025lbs]. Fractional Northings $(N \bmod 1.0)$ spike at $\{0.00, 0.25, 0.50, 0.75\}$ (@fig-ch42-format-errors); storing `float64` or offset `int32` eliminates the artifact.
+:::
+
+::: {.callout-caution title="Case File: Phantom Cliffs from RGB-Space Resampling of Web Terrain Tiles"}
+When a tile server or WebGL shader bilinearly resamples **Terrarium** PNG tiles across sea level, $z_1 = -0.01\text{ m}$ ($\text{RGB} = (127, 255, 253)$) and $z_2 = 0.00\text{ m}$ ($\text{RGB} = (128, 0, 0)$) average $50/50$ to $(127, 127, 126)$ (truncated) or $(128, 128, 126)$ (rounded), which @eq-ch42-web-terrain decodes to **$-128.51\text{ m}$** or **$+128.49\text{ m}$**—a $257\text{ m}$ phantom cliff along the shoreline. Likewise, averaging **Terrain-RGB** across a `G`-channel carry ($3{,}107.1\text{ m}$ vs. $3{,}107.2\text{ m}$, $(1,255,255)$ vs. $(2,0,0)$) yields $(2,128,128) \implies +6{,}396.8\text{ m}$ ($+3{,}289.6\text{ m}$ error). Always decode RGB tiles to `float32` before resampling.
+:::
+
+### Structural and Differential Receipt Validation
+
+Automated receipt gates check both structure and differential fidelity: `pdal diff` or `(GPS_time, ReturnNumber)` joins confirm zero loss on LAZ/COPC; `gdal_calc.py` verifies zero residuals for lossless COGs and $|\Delta z| \le \epsilon_{\max}$ (`MAX_Z_ERROR`) for LERC; value histograms catch leaked sentinels (`-9999`, `-32768`, `-32767`, `0`, `1000000`, `3.4e38`) and contour spikes (@sec-ch47); and `BAG`/`S-102` checks verify vertical sign ($+z \uparrow$ in BAG `/BAG_root/elevation`; $+d \downarrow$ in S-102 Ed. 3.0.0 `BathymetryCoverage`, or $+z \uparrow$ under GDAL `-oo DEPTH_OR_ELEVATION=ELEVATION`) and $\text{TVU}_{95\%}(d)$ compliance against **IHO S-44 Ed. 6.2.0** [@iho2024s44].
+
+::: {.callout-tip title="Try It: Automated Receipt Gate for Point Clouds and Rasters"}
+```bash
+pdal info --metadata tile.copc.laz | jq '.metadata | {
+  major_version, minor_version, dataformat_id, scale_x, scale_z, offset_x,
+  crs: .srs.compoundwkt}'
+pdal info --stats --dimensions Z,Classification tile.copc.laz | \
+  jq '.stats.statistic[] | {name, minimum, maximum}'
+lasvalidate -i tile.copc.laz -o tile_validate.xml
+
+gdalinfo -json dem.tif | jq '{
+  crs: .coordinateSystem.wkt, aop: .metadata[""].AREA_OR_POINT,
+  nodata: .bands[0].noDataValue, type: .bands[0].type,
+  overviews: (.bands[0].overviews | length)}'
+rio cogeo validate dem.tif
+```
+A passing delivery shows LAS 1.4 PDRF 6–8, `lasvalidate` pass status, compound horizontal+vertical WKT, explicit `AREA_OR_POINT`, valid `noDataValue`, and a valid COG layout.
+:::
+
+## Historical Evolution
+
+Early elevation data lived in undocumented binaries and fixed-width ASCII cards—from JPL `VICAR` (1966) and `FITS` (1981) [@wells1981fits] to NATO `DTED` and USGS DEM / `SDTS` (`FIPS 173`) transfers (1970s–1990s) ⟨H⟩ [@schwehr2024gis]. **NetCDF** (1988) [@rew1990netcdf] and **HDF** (1990) standardized self-describing scientific arrays, while **GeoTIFF 1.0** (1995) ⟨H⟩ [@ritter1997geotiff] embedded CRS tags inside TIFF. **ASPRS LAS 1.0** (2003) ⟨H⟩ standardized LiDAR exchange (**LAS 1.4** in 2011; R14/R15 in 2019 [@asprs2019las]), **BAG 1.0** (2006) [@calder2005open] mandated paired hydrographic uncertainty layers, and **LAZ** (2011/2013) [@isenburg2013laszip] replaced closed compression. Cloud object storage then drove HTTP range-accessible formats: **COG** (2016 onward; OGC 2023) [@ogccog102023ogc], **COPC 1.0** (2021) ⟨H⟩ [@hobuinc2021cloud], **Zarr v3** (2023) [@zdt2023zarr], and **IceChunk** (2024) ⟨H⟩ [@earthmover2024icechunk], alongside **IHO S-102 Ed. 3.0.0** (2024) [@iho2024s102] for gridded navigation bathymetry (@sec-app-c).
+
+## Software Ecosystem
+
+- **Point Clouds (Open Source):** `PDAL` (`info`, `translate`, `diff`, `tindex`) [@butler2021pdal] handles LAS/LAZ/COPC/EPT/E57/PLY (*caveat:* default LAS writer scale is `0.01 m`, quantizing TLS unless overridden); `laspy` (`lazrs`), `LASzip`, `laz-perf`, `lasinfo`, and `lasvalidate` cover Python I/O and compliance.
+- **Rasters & Arrays (Open Source):** `GDAL`/`rasterio` [@warmerdam2008geospatial] and `GMT` [@wessel2019generic] convert nearly all DEM/bathymetric containers (*caveat:* `gdal_translate` from `BAG` or `NetCDF-CF` to GeoTIFF drops `tracking_list`, uncertainty enums, and `cell_methods`); `rio-cogeo`, `cogger`, `xarray` [@hoyer2017xarray], `h5py`, `netCDF4`, `Zarr-Python`, `IceChunk`, `Kerchunk`, `cfchecks`, and `GeoPandas`/`DuckDB` handle COG, CF/Zarr cubes, and GeoParquet.
+- **Hydrography & 3D (Open Source):** `MB-System` [@caress1996improved] (`GSF`, `.kmall`, `.s7k`, `.xtf`); ONS `BAG` library and NOAA `HydrOffice QC Tools`; NOAA `s100py`; `cjio` and `IfcOpenShell`.
+- **Commercial / Closed:** Licensed `LAStools`, `Teledyne CARIS` (`CSAR`, BAG, S-102), `QPS Qimera`/`Fledermaus`, `Hypack`, `QINSy`, `TerraSolid`, `ArcGIS` (`.zLAS`), `Global Mapper`, and `FME` (*caveat:* ETL converters silently apply default scale, nodata, and pixel conventions unless locked explicitly). See @sec-app-f.
+
+## Standards and Guides
+
+- **Point & 3D:** ASPRS *LAS 1.4 – R15* [@asprs2019las] & *Topo-Bathy Profile* [@asprs2013las]; *COPC 1.0* [@hobuinc2021cloud]; ASTM *E2807-11* (E57) [@astminternatio2019e2807]; OGC *3D Tiles 1.1* [@ogc2023tiles], *CityGML 3.0* [@ogccitygml302021ogc], *CityJSON 2.0* [@ledoux2019cityjson], *GeoPackage 1.4* [@ogc2024ogc]; ISO 16739-1 (IFC 4.3) [@iso2018industry]; USGS *LBS 2025 rev. A* [@usgs2025lbs].
+- **Raster & Cloud Arrays:** OGC *GeoTIFF 1.1* [@ogcgeotiff112019ogc], *COG 1.0* [@ogccog102023ogc], *2D Tile Matrix Set 2.0* [@ogc2022ogc]; NGA *MIL-PRF-89020B* (DTED) [@nga2000mil]; *CF Conventions 1.12/1.13* [@eaton2024netcdf]; *Zarr v3* [@zdt2023zarr]; *IceChunk* [@earthmover2024icechunk]; ISO 19162 (WKT2) [@iso191622019iso]; STAC 1.0 [@hanson2021spatiotempor].
+- **Hydrography:** ONS *BAG 2.0.1* [@onswg2022bathymetric]; IHO *S-100 Ed. 5.2.0* [@iho2024s100], *S-102 Ed. 3.0.0* [@iho2024s102], *S-158:102 Ed. 1.0.0* [@iho2025s158], *S-44 Ed. 6.2.0* [@iho2024s44], *S-57* [@iho2000iho]; NOAA *HSSD* [@noaa2025hssd]. See @sec-app-d.
+
+## Common Pitfalls
+
+- **LAS without CRS VLR or mixed foot definitions** $\to$ missing record `2112` (`global_encoding` bit 4 = `1`) or mixing the U.S. Survey Foot (`1200/3937 m`, officially retired December 31, 2022 [@nist2019deprecation]) with the International Foot (`0.3048 m`) $\to$ reject on receipt via `pdal info --metadata`.
+- **GeoTIFF missing vertical CRS or geoid model** $\to$ optional vertical GeoKeys leave orthometric vs. ellipsoidal height ambiguous by tens of meters $\to$ require compound WKT2 and explicit geoid metadata.
+- **Unshifted `float32` projected coordinates** $\to$ $\mathrm{ulp}_{\text{f32}} = 0.25\text{–}0.50\text{ m}$ at UTM Northings/ECEF creates striped clouds and slope vertical error $\to$ store `float64` or offset `int32`.
+- **BAG/S-102 exported to GeoTIFF without semantic sidecars** $\to$ `gdal_translate` discards uncertainty-type enums ($1\sigma$ vs. $95\%$) and `tracking_list` edits $\to$ deliver native HDF5 or bundle XML sidecars.
+- **Hydrographic sign inversion** $\to$ mixing $+z \uparrow$ (`BAG` `/BAG_root/elevation`) with $+d \downarrow$ (`S-102 Ed. 3.0.0` `BathymetryCoverage`, `S-57`, `GSF`), or omitting GDAL `-oo DEPTH_OR_ELEVATION=ELEVATION` when aligning S-102 with BAG/TBDEMs, turns shoals into trenches $\to$ enforce `S-158:102` and BAG sign checks on every ingest.
+- **RGB-space resampling of Terrain-RGB or Terrarium** $\to$ bilinear averaging across base-256 carries injects $\approx \pm 128\text{ m}$ coastline cliffs in Terrarium (at $0\text{ m}$ sea level) and $\approx \pm 3{,}276.8\text{ m}$ cliffs across `R`-channel carries in Terrain-RGB $\to$ decode to `float32` elevation before interpolation.
+- **Half-cell shifts (`PixelIsPoint` vs. `PixelIsArea`)** $\to$ misread `.hgt`, `DTED`, or `.asc` keywords shift terrain by $\Delta / 2$ $\to$ verify `AREA_OR_POINT` and aspect-alternating residuals (@sec-ch31).
+- **Double-counted shared edges in SRTM/DTED mosaics** $\to$ $1^\circ$ tiles overlap by one border row/column ($3601^2$) $\to$ mosaic with `gdalbuildvrt` or trim edge posts.
+- **DTED signed-magnitude decoded as two's complement** $\to$ sub-sea-level cells $-d$ (`0x8000 | d`) jump to $-32{,}768 + d\text{ m}$ as `int16` (e.g., $-10\text{ m} \to -32{,}758\text{ m}$, or $+32{,}768 + d\text{ m}$ as `uint16`) $\to$ use GDAL's `DTED` driver or explicit sign-bit masking.
+- **Lossy JPEG2000 or Nodata sentinel leaks** $\to$ lossy JP2 causes decimeter ringing while `-32768`, `0`, or `1000000` leaks into terrain $\to$ enforce `ZSTD`/`LERC` and inspect value histograms.
+
+## Key Takeaways
+
+- Treat file formats, compression codecs, and tile schemes as active error-budget terms: `1 m` integers add $0.29\text{ m}$ $1\sigma$, unshifted `float32` UTM coordinates quantize at $0.25\text{–}0.50\text{ m}$, and half-cell shifts create systematic slope bias.
+- Archive raw telemetry (`RINEX`, `SBET`, `.kmall`, `.s7k`, `GSF`, `PulseWaves`) permanently; it is the sole level where trajectory, refraction, and TPU errors remain fixable.
+- Deliver self-describing open containers (`LAS 1.4 R15`/`LAZ`/`COPC 1.0`, `COG`, `BAG`, `IHO S-102`, `NetCDF-CF`, `Zarr v3`/`IceChunk`) carrying compound CRS, geoid model, pixel convention, `nodata`, and uncertainty inside the file.
+- Default to lossless compression (`LAZ`, `ZSTD` with `PREDICTOR=2/3`, `DEFLATE`), use `LERC` with explicit `MAX_Z_ERROR` ($\epsilon_{\max}$) when bounded loss is required, and never ingest lossy JPEG2000 or RGB-resampled web tiles into analysis.
+- Guard vertical sign conventions, pixel registration, and CRS metadata at every boundary: `BAG` (`/BAG_root/elevation`) is $+z \uparrow$ whereas `IHO S-102 Ed. 3.0.0` (`BathymetryCoverage`) is $+d \downarrow$ (use GDAL `-oo DEPTH_OR_ELEVATION=ELEVATION` when aligning with BAG/TBDEMs), verify `AREA_OR_POINT`, and reject retired U.S. Survey Foot (December 31, 2022) mismatches.
+- Reconcile tile origins, shared-edge rules, and 3D exchange conventions across workflows: `XYZ` ($+y\downarrow$) vs. `TMS` ($+y\uparrow$), `SRTM`/`DTED` (`.dt0`–`.dt3`, column-major, signed-magnitude) shared edges, `NetCDF-CF` latitude ordering, `glTF` $+Y\uparrow$ axis swaps, and CAD Ground-to-Grid scaling.
+- Gate every file transfer with automated structural (`pdal info`, `lasvalidate`, `gdalinfo`, `rio cogeo validate`, `S-158:102`) and differential verification checks.

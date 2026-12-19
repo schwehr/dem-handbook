@@ -1487,3 +1487,4 @@ scus1935borax | U.S. Supreme Court decision establishing Mean High Water over th
 he2017mask | Mask R-CNN instance segmentation paper (He et al., ICCV 2017).
 ogc2023trainingdml | OGC TrainingDML-AI Part 1 Conceptual Model Standard (2023).
 hackel2017semantic3d | Hackel et al. (2017) Semantic3D.net large-scale terrestrial laser scanning point cloud classification benchmark (ISPRS Annals IV-1/W1, pp. 91-98).
+wu2020geemap | JOSS 2020 software paper for the geemap Python package integrating Google Earth Engine with interactive Jupyter mapping.

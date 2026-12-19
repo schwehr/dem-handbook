@@ -1,3 +1,518 @@
 # Cloud-Native Pipelines, Google Earth Engine, and Automated Testing {#sec-ch45}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 9) -->
+*Closing the data-management sequence (@sec-ch40–@sec-ch44), this chapter shifts computing from local workstations to object storage, distributed task graphs, Google Earth Engine, GPU accelerators, and automated verification suites.*
+
+**In this chapter.** You will design cloud-native elevation pipelines that stream only needed byte ranges from `COG`, `COPC`, and `Zarr`/`IceChunk` stores rather than downloading multi-gigabyte scenes. You will orchestrate out-of-core raster operations with `xarray`, `rioxarray`, `Dask`, `odc-geo`, and `DuckDB`, size tile halo aprons ($W_{\text{halo}} \ge \sum R_k$) to eliminate boundary seams, replace $O(N^2)$ pit filling with Barnes's parallel Priority-Flood boundary-graph reduction, and map stencil and viewshed kernels onto `CUDA` shared memory and ray-tracing `BVH` hardware. You will work fluently across **Google Earth Engine**'s client-to-server Directed Acyclic Graph (`DAG`) architecture using both the JavaScript Code Editor and the Python API with `geemap`, while avoiding implicit pyramid-scale traps. Finally, you will replace visual hillshade checks with `pytest` and `hypothesis` CI/CD suites enforcing exact analytical-surface derivatives, non-negative `nDSM` and Green's theorem volume invariants, `OGC WKT2` compound `CRS` rules, and `PixelIsArea` versus `PixelIsPoint` registration guards.
+
+## Cloud-Native Array Execution: xarray, Dask, Zarr, and IceChunk
+
+When national and global elevation archives—such as USGS 3DEP, ArcticDEM [@porter2018arcticdem], Copernicus GLO-30 [@ads2024copernicus], NOAA CUDEMs [@amante2023continuously], and GEBCO [@gbcg2026gebco]—reach hundreds of terabytes to petabytes, downloading full files to local disks breaks down completely. Cloud-native pipelines invert that workflow from *bring the data to the compute* to **bring compute to the data** [@abernathey2021cloud; @sec-ch28]. Instead of fetching monolithic archives, stateless workers issue parallel HTTP `Range` requests against chunked object storage (`COG`, `COPC`, `Zarr`; @sec-ch42) discovered through `STAC` metadata and `STAC GeoParquet` indexes (@sec-ch44).
+
+Consider extracting a $20\text{ km} \times 20\text{ km}$ watershed from a $1^\circ \times 1^\circ$ ($\approx 100\text{ km} \times 100\text{ km}$) uncompressed `Float32` $1\text{ m}$ GeoTIFF ($40\text{ GB}$). Over a $100\text{ Mbps}$ ($12.5\text{ MB}\cdot\text{s}^{-1}$) link, a full download takes $3{,}200\text{ s}$ ($53.3\text{ min}$) and discards $96\%$ of its pixels. As a `DEFLATE`- or `LERC`-compressed Cloud Optimized GeoTIFF (`COG`; @ogc2023cloud) with $512 \times 512$ tiles ($\approx 0.4\text{ MB}$ per tile), the cutout touches $40 \times 40 = 1{,}600$ tiles ($\approx 640\text{ MB}$ at $1\text{ m}$), or $10 \times 10 = 100$ tiles ($\approx 40\text{ MB}$) at the $4\text{ m}$ overview level—streamed via parallel `Range` reads in $< 3.5\text{ s}$ ($60\times\text{–}1{,}000\times$ less egress; up to $900\times$ faster).
+
+```{mermaid}
+%%| label: fig-ch45-cloud-architecture
+%%| fig-cap: "End-to-end cloud-native DEM and bathymetry pipeline connecting STAC GeoParquet discovery, distributed chunked execution (xarray/Dask, Priority-Flood, GPU kernels, or Google Earth Engine DAGs), automated CI/CD invariant gates, and transactional IceChunk/COG publication."
+flowchart LR
+    Store["Cloud Object Storage (COG / COPC / Zarr / S-102)"] --> Catalog["Discovery (STAC GeoParquet + DuckDB / GEE Catalog)"]
+    Catalog --> Compute["Distributed Compute (Dask Halos / Boundary Graph / CUDA / GEE DAG)"]
+    Compute --> Gates["CI/CD Gates (Analytical Surfaces, Volume, WKT2, Registration)"]
+    Gates -->|"Pass"| Publish["Transactional Publish (IceChunk Snapshot / COG + STAC)"]
+    Gates -->|"Fail"| Reject["Block Deployment and Alert Maintainer"]
+```
+
+### Labeled Out-of-Core Stacks: `xarray`, `rioxarray`, `Dask`, and `odc-geo`
+
+In the open-source Pangeo architecture [@abernathey2021cloud], four libraries partition responsibilities cleanly:
+
+1. **`xarray` and `rioxarray`:** `xarray.DataArray` [@hoyer2017xarray] binds raw multi-dimensional elevation arrays to labeled coordinate axes (`x`, `y`, `time`) and physical attributes (`units="meters"`, vertical sign semantics). `rioxarray` attaches `GDAL`/`Rasterio` georeferencing—`CRS`, affine geotransform, `nodata`, spatial clipping, and reprojection—directly to those labeled dimensions.
+2. **`Dask` (`dask.distributed`):** `Dask` [@rocklin2015dask] splits large `DataArray` objects into bounded memory chunks (typically $1024 \times 1024$ or $2048 \times 2048$ pixels) and builds a lazy Directed Acyclic Graph (`DAG`) of operations. Nothing executes until `.compute()` or `.to_raster()` triggers parallel scheduling across threads or spot workers (@sec-ch28).
+3. **`odc-geo`:** Decouples Open Data Cube's strict `GeoBox` and `GridSpec` abstractions from database servers, snapping heterogeneous sensors (`3DEP`, `Copernicus DEM`, `Sentinel-2`) onto pixel-aligned `Dask` grids while enforcing `PixelIsArea` versus `PixelIsPoint` registration (@sec-ch31) and `WKT2` coordinate reference integrity.
+4. **`DuckDB` Spatial and `Apache Sedona`:** Rather than crawling millions of JSON files, `DuckDB` queries columnar `STAC GeoParquet` catalogs directly over HTTP/S3 in milliseconds, while `Apache Sedona` [@yu2019spatial] joins hundreds of millions of vector footprints (`AIS` tracks, buildings, hydrographic tracklines) against raster tiles across Spark clusters:
+
+```sql
+INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs;
+SELECT id, assets.data.href, "proj:epsg", datetime
+FROM read_parquet('s3://my-dem-catalog/stac-tiles.parquet')
+WHERE ST_Intersects(geometry,
+        ST_GeomFromText('POLYGON((-122.5 37.7,-122.3 37.7,-122.3 37.9,-122.5 37.9,-122.5 37.7))'))
+  AND datetime >= TIMESTAMP '2020-01-01';
+```
+
+### Transactional Multi-Writer Arrays: `Zarr v3` and `IceChunk`
+
+Directory-based `Zarr` stores [@zdt2023zarr] eliminate single-file `HDF5`/`NetCDF` write locks by storing each compressed chunk as an independent cloud object (@sec-ch42), yet plain `Zarr` lacks multi-writer atomicity: if a distributed topo-bathymetric update fails mid-job, concurrent readers observe torn mosaics combining old and new tiles. Released in October 2024, **IceChunk** [@earthmover2024icechunk] pairs `Zarr` chunk payloads with an immutable, Git-like manifest log in object storage, guaranteeing **ACID** commits and zero-copy **time-travel snapshots**. Hundreds of spot workers can append surveyed bathymetric strips or ArcticDEM swaths simultaneously, publishing a clean tag only after automated QA gates pass.
+
+## Out-of-Core Tiling, Halo Aprons, and GPU Acceleration
+
+Partitioning a continental $1\text{ m}$ elevation grid into $2048 \times 2048$ chunks lets each worker hold one tile in $\approx 16.8\text{ MB}$ (`Float32`), yet naive chunk-by-chunk execution corrupts every spatial derivative and neighborhood filter along tile borders.
+
+### Tile-Boundary Seams and Halo Management (`map_overlap`)
+
+Horn's $3 \times 3$ slope operator [@horn1981hill], Gaussian smoothing, and progressive morphological ground filters evaluate moving neighborhoods around each cell $(i, j)$. At the edge of an unbuffered chunk, neighbors outside the tile are absent. If the worker pads with zero ($z = 0$) or clamps the border value ($z_{N} = z_{N-1}$), clamping forces $\partial z / \partial x = 0$ along every tile rim while zero-padding fabricates an artificial cliff plunging down to $0\text{ m}$ (up to an $89^\circ$ slope spike in high mountains). For a $50\text{ m}$ Progressive Morphological Filter ($R = 50\text{ cells}$ at $1\text{ m}$ spacing), edge corruption penetrates $50\text{ m}$ inward on all four sides of every chunk.
+
+The remedy is **halo** (apron or ghost-cell) buffering:
+
+1. **Pad:** Expand each $N_x \times N_y$ tile by an overlapping halo of width $W_{\text{halo}}$ read from adjacent neighbor chunks. When chaining $K$ sequential neighborhood operators of radii $R_1, \dots, R_K$ inside a single fused block function, the apron requirement is additive (@eq-ch45-halo): $W_{\text{halo}} \ge \sum_{k=1}^{K} R_k$.
+2. **Compute:** Evaluate the kernel across the entire $(N_x + 2 W_{\text{halo}}) \times (N_y + 2 W_{\text{halo}})$ buffered array.
+3. **Trim:** Discard the outer $W_{\text{halo}}$ collar from all four sides before writing, yielding results bit-identical to a monolithic single-array pass.
+
+Choosing chunk dimension $N$ trades worker RAM against redundant halo reads (@eq-ch45-halo). For a $50$-cell filter ($W_{\text{halo}} = 50$) on small $128 \times 128$ chunks, $f_{\text{overhead}} = 4(50)/128 + 4(2500)/16{,}384 = 217\%$ redundant I/O and compute; increasing chunk size to $2048 \times 2048$ drops overhead to $10.0\%$ while fitting comfortably in $18.5\text{ MB}$ of worker RAM.
+
+In Python, `dask.array.map_overlap` automates neighbor fetching and boundary reflection. Note that because `compute_horn_slope_and_hillshade` below evaluates on a **North-up** grid in terrestrial East–North–Up ($\text{ENU}$, elevation $+z \uparrow$; [Notation Reference](../front-matter/notation.qmd)) coordinates where row $0$ is North, the $+y$ (North) derivative subtracts the southern row from the northern row; passing `trim=False` with `new_axis=0` lets a single `_kernel` pass emit both `(2, ny, nx)` interior bands directly without re-padding or executing the stencil twice:
+
+```python
+import threading
+import dask.array as da
+from dask.distributed import Lock as DistributedLock
+import numpy as np
+import rioxarray
+import xarray as xr
+
+def compute_horn_slope_and_hillshade(
+    dem_da: xr.DataArray, azimuth_deg: float = 315.0, altitude_deg: float = 45.0
+) -> tuple[xr.DataArray, xr.DataArray]:
+    """Compute seamless out-of-core Horn slope (deg) and Lambertian hillshade."""
+    res_x = abs(float(dem_da.rio.resolution()[0]))
+    res_y = abs(float(dem_da.rio.resolution()[1]))
+    az_rad, alt_rad = np.radians(azimuth_deg), np.radians(altitude_deg)
+
+    def _kernel(chunk: np.ndarray) -> np.ndarray:
+        z = chunk.astype(np.float64, copy=False)
+        # Positive East (+x): right column minus left column (North-up ENU)
+        dz_dx = ((z[:-2, 2:] + 2.0 * z[1:-1, 2:] + z[2:, 2:]) -
+                 (z[:-2, :-2] + 2.0 * z[1:-1, :-2] + z[2:, :-2])) / (8.0 * res_x)
+        # Positive North (+y): top row (North) minus bottom row (South)
+        dz_dy = ((z[:-2, :-2] + 2.0 * z[:-2, 1:-1] + z[:-2, 2:]) -
+                 (z[2:, :-2] + 2.0 * z[2:, 1:-1] + z[2:, 2:])) / (8.0 * res_y)
+
+        slope_rad = np.arctan(np.hypot(dz_dx, dz_dy))
+        aspect_rad = np.arctan2(-dz_dx, -dz_dy)  # downslope clockwise from North
+        shaded = (
+            np.sin(alt_rad) * np.cos(slope_rad)
+            + np.cos(alt_rad) * np.sin(slope_rad) * np.cos(az_rad - aspect_rad)
+        )
+        return np.stack([
+            np.degrees(slope_rad).astype(np.float32),
+            np.clip(255.0 * np.maximum(0.0, shaded), 0, 255).astype(np.float32),
+        ], axis=0)
+
+    stacked = da.map_overlap(
+        _kernel,
+        dem_da.data,
+        depth=1,
+        boundary="reflect",
+        trim=False,
+        new_axis=0,
+        chunks=(2, *dem_da.data.chunks),
+        dtype=np.float32,
+    )
+    slope_da = xr.DataArray(stacked[0], coords=dem_da.coords, dims=dem_da.dims, attrs={"units": "degrees"}).rio.write_crs(dem_da.rio.crs)
+    shade_da = xr.DataArray(stacked[1].astype(np.uint8), coords=dem_da.coords, dims=dem_da.dims, attrs={"units": "DN"}).rio.write_crs(dem_da.rio.crs)
+    return slope_da, shade_da
+
+def export_cloud_hillshade(
+    input_cog_url: str, output_cog_path: str, distributed: bool = False
+) -> None:
+    dem = rioxarray.open_rasterio(input_cog_url, chunks={"x": 2048, "y": 2048}).squeeze()
+    _, hillshade = compute_horn_slope_and_hillshade(dem)
+    # Use dask.distributed.Lock() on multi-worker clusters (threading.Lock() cannot be pickled)
+    write_lock = DistributedLock() if distributed else threading.Lock()
+    hillshade.rio.to_raster(output_cog_path, driver="COG", compress="DEFLATE", blocksize=512, lock=write_lock)
+```
+
+### Non-Local Graph Operations: Parallel Priority-Flood
+
+Fixed-width halos solve local stencils ($W_{\text{halo}} = 1\text{–}50\text{ cells}$), whereas **depression filling**, **watershed delineation**, and **submarine sill-spillover mapping** are **non-local global graph problems**: a closed karst basin in Tile A may drain across a saddle in Tile F fifty kilometers away. Early iterative pit fillers [@jenson1988extracting] scaled as $O(N^{1.5})\text{–}O(N^2)$ and exhausted memory on billion-cell grids. **Priority-Flood** [@barnes2014priority; @zhou2016efficient] marches inward from boundaries $\partial\Omega$ via a min-priority queue $Q$, popping cells in non-decreasing elevation order and raising unvisited 8-neighbors with $z(n) \le z(c)$ to $z(c)$ in $O(N \log N)$ time ($O(N)$ with a radix queue on quantized integers).
+
+To scale across distributed clusters, @barnes2016parallel introduced **boundary-graph reduction**: (1) each worker fills interior sinks inside tile $T_k$; (2) each worker compresses its $2048^2$ grid ($4.19 \times 10^6$ cells) into a 1D perimeter graph $G_k = (\partial T_k, E_k)$ of $8{,}188$ boundary vertices whose edge weights record minimax interior pass elevations (@eq-ch45-priority-flood); (3) a coordinator solves Priority-Flood on the stitched global boundary graph $G_{\text{global}} = \bigcup_k G_k$ in seconds to find global spillover heights $z_{\text{global}}(\partial T_k)$; and (4) each worker runs a seeded local Priority-Flood from $z_{\text{global}}(\partial T_k)$, returning bit-identical elevations to a monolithic run across trillions of cells. For instance, if west tile $T_1$ holds a $110\text{ m}$ basin touching a seam saddle $v_1$ at $122\text{ m}$ while east tile $T_2$ places a $125\text{ m}$ divide before the outlet, $T_1$ alone underfills at $122\text{ m}$; global boundary reduction propagates $z_{\text{global}}(v_1) = 125\text{ m}$ back so the seeded sweep fills every basin cell to $125.00\text{ m}$.
+
+### GPU Acceleration: CUDA Shared Memory, Ray-Tracing BVHs, and WebGPU
+
+Dense $3 \times 3$ and $5 \times 5$ raster stencils saturate CPU memory bandwidth by re-reading each elevation 9–25 times. GPU kernels deliver $20\times\text{–}100\times$ speedups via three architectures:
+
+- **CUDA Shared-Memory Halo Tiling:** A $32 \times 32$ thread block cooperatively stages its core plus a $1$-pixel apron into a $34 \times 34$ on-chip SRAM tile (`__shared__ float tile[34][34]`), synchronizes, and computes gradients from sub-nanosecond SRAM:
+
+```cuda
+__global__ void horn_slope_tiled_kernel(
+    const float* __restrict__ dem, float* __restrict__ slope_deg,
+    int nx, int ny, float inv_8dx, float inv_8dy) {
+  __shared__ float tile[34][34];  // 32x32 core + 1-px halo apron
+  int gx = blockIdx.x * 32 + threadIdx.x, gy = blockIdx.y * 32 + threadIdx.y;
+  for (int dy = threadIdx.y; dy < 34; dy += 32) {
+    int sy = min(max(int(blockIdx.y * 32) + dy - 1, 0), ny - 1);
+    for (int dx = threadIdx.x; dx < 34; dx += 32) {
+      int sx = min(max(int(blockIdx.x * 32) + dx - 1, 0), nx - 1);
+      tile[dy][dx] = dem[sy * nx + sx];
+    }
+  }
+  __syncthreads();
+  if (gx < nx && gy < ny) {
+    int tx = threadIdx.x + 1, ty = threadIdx.y + 1;
+    float dzdx = ((tile[ty-1][tx+1] + 2.f*tile[ty][tx+1] + tile[ty+1][tx+1]) -
+                  (tile[ty-1][tx-1] + 2.f*tile[ty][tx-1] + tile[ty+1][tx-1])) * inv_8dx;
+    float dzdy = ((tile[ty-1][tx-1] + 2.f*tile[ty-1][tx] + tile[ty-1][tx+1]) -
+                  (tile[ty+1][tx-1] + 2.f*tile[ty+1][tx] + tile[ty+1][tx+1])) * inv_8dy;
+    slope_deg[gy * nx + gx] = atanf(hypotf(dzdx, dzdy)) * 57.2957795f;
+  }
+}
+```
+
+- **Hardware Ray Tracing (`OptiX` / `Vulkan RT`) & `WebGPU`:** Packing a DEM into a Bounding Volume Hierarchy (`BVH`) lets RT cores trace billions of rays per second for millisecond viewsheds, Sky-View Factors, and acoustic/radar shadow masks; browser `WebGPU` (`WGSL`) shaders evaluate interactive hillshading and flood slicing on decoded `COG` tiles at $> 60\text{ fps}$ (@sec-ch50).
+- **TPU and Tensor Accelerators:** Systolic matrix arrays (Cloud TPUs, Tensor Cores) accelerate deep-learning terrain super-resolution, global canopy-height regression, and dynamic land-cover inference [@potapov2021mapping; @brown2022dynamic], complementing CPU-parallelized tree-ensemble bare-earth stripping such as `FABDEM` [@hawker2022global].
+
+## Google Earth Engine Architecture and Dual-API Workflows
+
+**Google Earth Engine (GEE)** [@gorelick2017google] pairs a petabyte-scale public catalog—spanning `SRTM` [@farr2007shuttle], `ALOS AW3D30`, `Copernicus DEM`, `NASADEM`, `USGS 3DEP`, `Landsat`, and `Sentinel-2`—directly with a serverless distributed compute engine. GEE has underpinned planetary-scale surface-water mapping [@pekel2016high], multi-decade satellite-derived shoreline monitoring (`CoastSat`; @vos2019coastsat), and global canopy-height synthesis [@potapov2021mapping].
+
+### Client-to-Server DAG Architecture and Scale-Pyramid Execution
+
+Whether a practitioner works in the browser-based **JavaScript Code Editor** or the **Python API**, the execution architecture is identical: **client code never downloads raw pixels to compute locally**. Instead, API calls assemble a symbolic expression tree that is serialized into a JSON-encoded **Request Object** representing a **Directed Acyclic Graph (DAG)** of lazy computations and dispatched over REST to Google's backend:
+
+1. **Lazy Graph Construction:** Spatial filters, band arithmetic, terrain derivatives (`ee.Terrain.slope`, `ee.Terrain.hillshade`), and reductions append `DAG` nodes with zero local pixel math.
+2. **Server-Side Tile Decomposition:** Map tiles (`Map.addLayer`), scalar reductions (`.getInfo()`), or batch exports (`Export.image.toCloudStorage`) trigger quadtree pyramid partitioning across thousands of compute workers with automatic focal overlap handling.
+3. **Essential GEE Data Structures:** Five core proxy classes span both APIs: `ee.Image` (multi-band raster with projection and mask), `ee.ImageCollection` (temporal/spatial `ee.Image` stack), `ee.Geometry` (`Point`, `LineString`, `Polygon`), `ee.Feature` (`ee.Geometry` plus properties), and `ee.FeatureCollection` (indexed feature table).
+
+A critical trap in GEE elevation workflows is **implicit pyramid-scale evaluation** (@sec-ch29; @sec-ch31). Because every `ee.Image` maintains a power-of-two overview pyramid, interactive requests evaluate at the map viewport's current zoom scale (`scale` in meters per pixel), and `reduceRegion()` or `Export` defaults to coarse scales if `scale` (or `crs` + `crsTransform`) is omitted. Computing `ee.Terrain.slope()` on a $30\text{ m}$ `SRTM` image while zoomed out to continental scale evaluates finite differences over $10\text{ km}$ overview cells, flattening mountain slopes by an order of magnitude unless pinned explicitly via `scale` or `.reproject()`.
+
+### JavaScript Code Editor Workflow
+
+The browser-based Code Editor pairs an IDE with a built-in map canvas (`Map.addLayer`), Inspector, Console, and Task manager. Below, deferred chaining filters Landsat 8 Surface Reflectance over Paris and constructs a lazy `DAG` executed only when `Map.addLayer` requests visible tiles:
+
+```javascript
+// Define a geographic point of interest over Paris
+var pointOfInterest = ee.Geometry.Point([2.3522, 48.8566]);
+
+// Filter the Landsat 8 ImageCollection by spatial location, date, and cloud cover
+var landsatCollection = ee.ImageCollection('LANDSAT/LC08/C02/T1_L2')
+  .filterBounds(pointOfInterest)
+  .filterDate('2022-01-01', '2022-12-31')
+  .filter(ee.Filter.lt('CLOUD_COVER', 10));
+
+// Select the median pixel value from the filtered collection
+var medianImage = landsatCollection.median();
+
+// Define visualization parameters for True Color (Bands 4, 3, 2)
+var visParams = {
+  bands: ['SR_B4', 'SR_B3', 'SR_B2'],
+  min: 0.0,
+  max: 0.3,
+};
+
+// Add the resulting layer to the interactive map
+Map.centerObject(pointOfInterest, 10);
+Map.addLayer(medianImage, visParams, 'Landsat 8 Median (2022)');
+```
+
+### Python API and `geemap` Integration
+
+Unlike the JavaScript Code Editor, the **GEE Python API** omits native UI widgets, decoupling server-side `DAG` construction from local rendering (`geemap` [@wu2020geemap], `folium`, `matplotlib`). Headless CI jobs authenticate via service accounts instead of interactive `ee.Authenticate()`, and modern bindings (v1.0+, 2024) stream `ee.Image` cubes directly into `xarray` via `xee` and Apache Arrow. The snippet below loads $30\text{ m}$ `USGS/SRTMGL1_003` [@farr2007shuttle] and renders it with `geemap` [@wu2020geemap]:
+
+```python
+import ee
+import geemap
+
+# Trigger the interactive authentication flow if credentials are not yet cached
+# (In automated CI/CD or headless pipelines, use service account credentials instead.)
+# ee.Authenticate()
+
+# Initialize the Earth Engine library against a Cloud project
+ee.Initialize(project='your-project-id')
+
+# Initialize an interactive map centered over the conterminous United States
+Map = geemap.Map(center=[40, -100], zoom=4)
+
+# Load the Shuttle Radar Topography Mission (SRTM) 1-arc-second DEM
+dem = ee.Image('USGS/SRTMGL1_003')
+
+# Define visualization parameters mapping elevation (m) to a hypsometric palette
+vis_params = {
+    'min': 0,
+    'max': 4000,
+    'palette': ['006633', 'E5FFCC', '662A00', 'D8D8D8', 'F5F5F5'],
+}
+
+# Add the elevation layer to the interactive map widget and display
+Map.addLayer(dem, vis_params, 'SRTM DEM')
+Map
+```
+
+### Self-Assessment Exercises
+
+Test your grasp of GEE's dual-API architecture before inspecting the collapsible solutions below:
+
+1. **Exercise 1 (Earth Engine Architecture):** What is the primary architectural difference in how the JavaScript Code Editor and the Python API handle interactive map visualization?
+2. **Exercise 2 (API Equivalency):** Express the JavaScript point initialization `var point = ee.Geometry.Point([-0.1276, 51.5072]);` identically in the GEE Python API.
+
+::: {.callout-note collapse="true" title="Solution: GEE Self-Assessment Exercises"}
+1. **Earth Engine Architecture:** The JavaScript Code Editor provides a native, integrated map canvas (`Map.addLayer`) directly inside its browser-based IDE. In contrast, the Python API contains no built-in UI components; it intentionally decouples remote `DAG` construction from rendering and delegates interactive mapping to external Python libraries such as `geemap` [@wu2020geemap] or `folium`, enabling seamless integration into broader scientific notebooks and automated pipelines.
+2. **API Equivalency:** The Python binding mirrors the JavaScript method names nearly verbatim, omitting the `var` keyword and trailing semicolon in favor of standard Python assignment:
+
+```python
+point = ee.Geometry.Point([-0.1276, 51.5072])
+```
+:::
+
+## Automated Testing, CI/CD Gates, and AI Guardrails
+
+In web or database engineering, bugs usually announce themselves with exceptions or crashes. In digital elevation engineering, **bugs are almost always silent**. Swapping latitude and longitude axes, dropping a vertical geoid grid, inverting a boresight roll sign, or misreading pixel corner versus center registration still emits a valid GeoTIFF that loads cleanly in QGIS and renders a plausible hillshade—while displacing ridges by $0.7\text{ m}$ horizontally or sinking coastal levees by $1.5\text{ m}$ vertically. Production pipelines therefore replace visual inspection with automated CI/CD gates built on synthetic analytical surfaces, physical conservation invariants, schema validators, and static guardrails against AI-generated geospatial anti-patterns.
+
+### Synthetic Analytical Surfaces for Exact Derivative Verification
+
+Never test a slope, curvature, or finite-difference kernel on real LiDAR or sonar grids alone: because true continuous derivatives are unknown, discretization error cannot be separated from sensor noise or indexing bugs. Unit tests evaluate operators on closed-form analytical surfaces (@eq-ch45-test-surfaces):
+
+1. **Circular Paraboloid ($z = a(x^2 + y^2)$):** Second partials are constant ($\nabla^2 z = 4a$, $z_{xy} = 0$) and profile, tangential, and plan curvatures are exact [@zevenbergen1987quantitative]. Because second-order central differences have zero truncation error on quadratics, any residual above floating-point roundoff ($\approx 10^{-9}$) exposes indexing bugs or curvature sign-convention mismatches.
+2. **Radial Gaussian Hill ($z = A \exp(-r^2 / (2\sigma^2))$):** Exhibits a convex summit ($r < \sqrt{2}\sigma$, $\nabla^2 z < 0$) and concave apron ($r > \sqrt{2}\sigma$, $\nabla^2 z > 0$) separated by a Laplacian zero-crossing ring at $r = \sqrt{2}\sigma$, verifying exact $O(\Delta x^2)$ convergence under grid refinement (@fig-ch45-verification).
+3. **Inclined Plane ($z = p x + q y + c$):** All second derivatives vanish identically ($\nabla^2 z \equiv 0$) with constant slope and aspect $\psi_{\text{aspect}} = \operatorname{atan2}(-p, -q) \pmod{2\pi}$; four-quadrant sweeps catch $90^\circ/180^\circ$ flips and North-up versus South-up row inversions.
+
+### Property-Based Conservation Laws, Golden Tiles, and STAC Linting
+
+Property-based testing with `pytest` and `hypothesis` [@maciver2019hypothesis] verifies physical invariants across thousands of randomized terrains rather than single hardcoded fixtures:
+
+- **Stratigraphic Non-Negativity:** Bare-earth extraction enforces $\text{nDSM} = \text{DSM} - \text{DTM} \ge 0.000\text{ m}$ everywhere; marine multi-horizon grids (@sec-ch24) enforce $z_{\text{water}} \ge z_{\text{lutocline}} \ge z_{\text{nautical}} \ge z_{\text{bedrock}}$.
+- **Datum Round-Trip & Volume Conservation:** Forward/inverse datum transforms close within $\|\mathbf{p} - \mathcal{T}_{B\to A}(\mathcal{T}_{A\to B}(\mathbf{p}))\|_2 \le 10^{-4}\text{ m}$, and Green's theorem metric-area volume (@eq-ch45-green-vol) holds within $\epsilon_{\text{vol}} \le 10^{-4}\text{–}5 \times 10^{-4}$ across reprojections.
+- **Golden Tiles & Catalog Linting:** Compact benchmark tiles (@sec-ch29; @sec-app-h) enforce $\|\Delta z\|_\infty < 10^{-5}\text{ m}$ per pull request alongside `rio-cogeo validate`, `stac-validator` (modeled on GEE's `Jsonnet` + `STAC` catalog CI checks), and `IHO S-158:102` checks [@iho2025s158].
+
+### Guardrails for AI/LLM Coding Agents
+
+Large language models trained on legacy GIS tutorials routinely emit two silent geospatial defects that CI/CD linters must block before merge:
+
+::: {.callout-warning title="Definitions That Bite: Legacy PROJ4 Strings and PixelIsArea vs. PixelIsPoint"}
+1. **Deprecated `+proj=` strings strip vertical datums.** Under `PROJ` 6+, legacy `PROJ4` strings such as `"+proj=utm +zone=18 +datum=NAD83 +units=m +no_defs"` cannot express vertical datums, realization epochs (e.g., `NAD83(2011) epoch 2010.00`), or deformation models [@evers2017transformati]. Passing a `PROJ4` string silently bypasses authoritative geoid grids (`GEOID18`, `GEOID2022`, `VDatum`), corrupting elevations by $1.0\text{–}2.0\text{ m}$ with zero runtime warning. CI linters must ban `+proj=` strings and require ISO 19162 `OGC WKT2` [@iso191622019iso] or compound EPSG codes (`EPSG:6349` or `EPSG:6347+5703`; note `EPSG:6347` alone is strictly 2D horizontal).
+2. **`PixelIsArea` vs. `PixelIsPoint` shifts grids by half a pixel.** Treating a GeoTIFF corner-registered (`AREA_OR_POINT=Area`) upper-left origin $(x_0, y_0)$ as a pixel center (`Point`) shifts the entire grid by $(\Delta x / 2, -\Delta y / 2)$—a **$0.50\text{ m}$ per-axis ($0.71\text{ m}$ diagonal) horizontal displacement** on a $1\text{ m}$ DEM (@sec-ch31). Automated loaders must assert `AREA_OR_POINT` parity explicitly.
+:::
+
+The verification module and GitHub Actions workflow below combine analytical surface checks, `hypothesis` invariants, compound `WKT2` enforcement, and `COG`/`STAC` gating:
+
+```python
+import numpy as np
+import pyproj
+from hypothesis import given, strategies as st
+
+def test_slope_and_laplacian_on_analytical_paraboloid() -> None:
+    """Verify numerical slope and Laplacian against closed-form paraboloid truth."""
+    nx, ny, a, dx = 101, 101, 0.005, 1.0
+    x = (np.arange(nx) - nx // 2) * dx
+    y = (ny // 2 - np.arange(ny)) * dx  # North-up (+y North at row 0)
+    X, Y = np.meshgrid(x, y)
+    Z = a * (X**2 + Y**2)
+
+    exact_slope = np.degrees(np.arctan(2.0 * abs(a) * np.hypot(X, Y)))
+    exact_lap = np.full_like(Z, 4.0 * a)
+
+    dz_drow, dz_dx = np.gradient(Z, dx, dx)
+    dz_dy = -dz_drow
+    num_slope = np.degrees(np.arctan(np.hypot(dz_dx, dz_dy)))
+    num_lap = (Z[:-2, 1:-1] + Z[2:, 1:-1] + Z[1:-1, :-2] + Z[1:-1, 2:] - 4.0 * Z[1:-1, 1:-1]) / (dx**2)
+
+    sl_inner = (slice(5, -5), slice(5, -5))
+    assert np.max(np.abs(num_slope[sl_inner] - exact_slope[sl_inner])) < 1e-9
+    assert np.max(np.abs(num_lap[4:-4, 4:-4] - exact_lap[sl_inner])) < 1e-9
+
+@given(
+    dtm_val=st.floats(min_value=-50.0, max_value=4000.0, allow_nan=False),
+    canopy_height=st.floats(min_value=0.0, max_value=80.0, allow_nan=False),
+)
+def test_ndsm_physical_invariant(dtm_val: float, canopy_height: float) -> None:
+    """Property-based check: nDSM = DSM - DTM must be strictly non-negative."""
+    assert (dtm_val + canopy_height) - dtm_val >= 0.0
+
+def validate_pipeline_crs(crs_spec: str) -> pyproj.CRS:
+    """Reject deprecated PROJ4 strings and enforce compound WKT2 / EPSG."""
+    if "+proj=" in crs_spec:
+        raise ValueError(f"Deprecated PROJ4 string prohibited: {crs_spec}")
+    crs = pyproj.CRS.from_user_input(crs_spec)
+    wkt2 = crs.to_wkt(pyproj.enums.WktVersion.WKT2_2019)
+    assert crs.is_compound and "COMPOUNDCRS" in wkt2, "3D DEM pipeline requires Compound CRS"
+    return crs
+```
+
+```yaml
+# .github/workflows/dem-ci.yml
+name: DEM Pipeline CI
+on: [pull_request, push]
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: pip install pytest hypothesis numpy pyproj rioxarray rio-cogeo stac-validator ruff
+      - name: Ban Legacy PROJ4 Strings
+        run: "! grep -rn '+proj=' src/ pipelines/"
+      - name: Run Analytical & Invariant Tests
+        run: pytest tests/test_analytical_surfaces.py tests/test_invariants.py -v
+      - name: Validate Golden COG & STAC
+        run: rio cogeo validate tests/golden/coastal_cog.tif --strict && stac-validator tests/golden/collection.json
+```
+
+## Mathematical Foundations
+
+Following the [Notation Reference](../front-matter/notation.qmd), elevation $z$ is positive upward ($+z \uparrow$), projected coordinates $(x, y)$ align East and North on a North-up grid, and $k$ denotes the map-projection point scale factor.
+
+**Additive halo width and chunk I/O overhead.** For $K$ chained neighborhood kernels of radii $R_1, \dots, R_K$ fused inside a square $N \times N$ chunk, the required apron width and fractional pixel-read overhead are:
+$$
+W_{\text{halo}} \ge \sum_{k=1}^{K} R_k, \qquad f_{\text{overhead}} = \frac{(N + 2 W_{\text{halo}})^2 - N^2}{N^2} = \frac{4 W_{\text{halo}}}{N} + \frac{4 W_{\text{halo}}^2}{N^2}.
+$$ {#eq-ch45-halo}
+
+**Parallel Priority-Flood boundary-graph reduction.** On tile $T_k$ with perimeter $\partial T_k$, intra-tile bottleneck edge weights $w(u, v)$ summarize minimax spillover elevations across interior 8-connected paths $\mathcal{P}_{u \to v}$ [@barnes2014priority; @barnes2016parallel]. After solving the stitched global boundary graph for $z_{\text{global}}(\partial T_k)$, each interior cell $c \in T_k$ receives the exact minimax elevation across paths $\mathcal{P}: c \to \partial T_k$:
+$$
+w(u, v) = \min_{\mathcal{P}_{u \to v}} \max_{c \in \mathcal{P}} z(c), \qquad z_{\text{final}}(c) = \max\!\left( z(c), \; \min_{\mathcal{P}: c \to \partial T_k} \max\!\left[ z_{\text{global}}\big(v_{\text{end}}(\mathcal{P})\big), \, \max_{u \in \mathcal{P}} z(u) \right] \right).
+$$ {#eq-ch45-priority-flood}
+Serial and boundary-seeded runs are bit-identical and execute in $O(N \log N)$ time with a binary min-heap ($O(N)$ with a radix queue on quantized integers).
+
+**Discrete Green's theorem volumetric invariance.** Applying Green's theorem with $P(x, y) = 0$ and $Q(x, y) = \int_{x_0}^x z(u, y)\,du$ turns surface volume into a boundary line integral, yielding exact triangular-prism volume $V_{\text{TIN}}$ over mesh $\mathcal{T} = \{\triangle_m\}_{m=1}^{M_{\text{tri}}}$ and metric-area conserved volume $V_A$ across conformal/equal-area reprojections:
+$$
+V = \iint_\Omega z(x, y)\,dx\,dy = \oint_{\partial\Omega}\!\left[\int_{x_0}^x z(u, y)\,du\right]\!dy, \qquad V_{\text{TIN}} = \sum_{m=1}^{M_{\text{tri}}} A_{2\text{D},m}\left(\frac{z_{m,1}+z_{m,2}+z_{m,3}}{3}\right),
+$$
+$$
+V_A = \sum_{(i,j)\in\Omega_A} z_A(i, j)\,\frac{\Delta x_A \Delta y_A}{k_A(i, j)^2}, \qquad \frac{|V_A - V_B|}{|V_A|} \le \epsilon_{\text{vol}},
+$$ {#eq-ch45-green-vol}
+where $\Delta A_{\text{geo}}(\varphi) = M(\varphi)N(\varphi)\cos\varphi\,\Delta\varphi\,\Delta\lambda$ replaces $\Delta x \Delta y / k^2$ on geographic $(\varphi, \lambda)$ grids, with threshold $\epsilon_{\text{vol}} \le 10^{-4}$ for area-weighted resampling and $\le 5 \times 10^{-4}$ for smooth bilinear/bicubic resampling over interior domains.
+
+**Closed-form analytical test surfaces.** Letting $r^2 = x^2 + y^2$, the circular paraboloid $z_{\text{par}} = a r^2$ and radial Gaussian hill $z_{\text{Gauss}} = A \exp(-r^2/(2\sigma^2))$ yield exact gradients, Hessians, Laplacians, and differential-geometry curvatures [@zevenbergen1987quantitative]:
+$$
+\nabla z_{\text{par}} = 2a\begin{bmatrix} x \\ y \end{bmatrix}, \quad \nabla^2 z_{\text{par}} = 4a, \quad \kappa_p = \frac{2a}{(1 + 4a^2 r^2)^{3/2}}, \quad \kappa_t = \frac{2a}{(1 + 4a^2 r^2)^{1/2}}, \quad \kappa_c = \frac{\operatorname{sgn}(a)}{r},
+$$
+$$
+\nabla z_{\text{Gauss}} = -\frac{z_{\text{Gauss}}}{\sigma^2}\begin{bmatrix} x \\ y \end{bmatrix}, \quad \mathbf{H}(z_{\text{Gauss}}) = \frac{z_{\text{Gauss}}}{\sigma^4}\begin{bmatrix} x^2 - \sigma^2 & xy \\ xy & y^2 - \sigma^2 \end{bmatrix}, \quad \nabla^2 z_{\text{Gauss}} = \frac{z_{\text{Gauss}}}{\sigma^4}\big(r^2 - 2\sigma^2\big).
+$$ {#eq-ch45-test-surfaces}
+
+## Validation, Error Budgets, and Uncertainty
+
+Validation targets numerical invariance across distributed partitions alongside geodetic conservation under reprojection and scale selection. @fig-ch45-verification runs two automated CI checks in NumPy on a radial Gaussian hill ($A = 120\text{ m}$, $\sigma = 25\text{ m}$): splitting the hill across an unbuffered border creates an $89.04^\circ$ cliff under zero-padding and a $2.75^\circ$ seam under edge clamping, whereas a $1$-pixel apron (`W_halo = 1`) reduces seam error to $0.00^\circ$; across $\Delta x \in \{8, 4, 2, 1, 0.5\}\text{ m}$, Horn slopes and Laplacians decay strictly at second order $O(\Delta x^2)$ ($4\times$ error drop per grid halving).
+
+```{python}
+#| label: fig-ch45-verification
+#| fig-cap: "Automated numerical verification on a radial Gaussian hill (A = 120 m, sigma = 25 m). (a) Tile-boundary slope error relative to a monolithic single-array evaluation along an interior x = 0 chunk seam: zero-padding injects an 89.04° cliff and edge clamping introduces up to 2.75° bias, whereas a 1-pixel halo apron eliminates seam error to machine zero. (b) Second-order O(dx^2) error decay across grid spacings dx = 8 to 0.5 m for both Horn slope (degrees) and central-difference Laplacian (m^-1)."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+A, sigma, dx = 120.0, 25.0, 1.0
+coords = np.arange(-64, 65) * dx
+X, Y = np.meshgrid(coords, np.flip(coords))
+Z = A * np.exp(-(X**2 + Y**2) / (2.0 * sigma**2))
+
+def horn_slope(z: np.ndarray, res: float) -> np.ndarray:
+    gx = ((z[:-2, 2:] + 2.0 * z[1:-1, 2:] + z[2:, 2:]) -
+          (z[:-2, :-2] + 2.0 * z[1:-1, :-2] + z[2:, :-2])) / (8.0 * res)
+    gy = ((z[:-2, :-2] + 2.0 * z[:-2, 1:-1] + z[:-2, 2:]) -
+          (z[2:, :-2] + 2.0 * z[2:, 1:-1] + z[2:, 2:])) / (8.0 * res)
+    return np.degrees(np.arctan(np.hypot(gx, gy)))
+
+slope_mono = horn_slope(Z, dx)
+tile_l = Z[:, :65]
+slope_clamp = horn_slope(np.pad(tile_l, ((0, 0), (0, 1)), mode="edge"), dx)
+slope_zero = horn_slope(np.pad(tile_l, ((0, 0), (0, 1)), mode="constant", constant_values=0.0), dx)
+slope_halo1 = horn_slope(Z[:, :66], dx)
+
+y_seam = np.flip(coords[1:-1])
+err_clamp = np.abs(slope_clamp[:, -1] - slope_mono[:, 63])
+err_zero = np.abs(slope_zero[:, -1] - slope_mono[:, 63])
+err_halo1 = np.abs(slope_halo1[:, -1] - slope_mono[:, 63])
+
+spacings = np.array([8.0, 4.0, 2.0, 1.0, 0.5])
+lap_errs, slope_errs = [], []
+for h in spacings:
+    c = np.arange(-50.0, 50.0 + h / 2.0, h)
+    Xg, Yg = np.meshgrid(c, np.flip(c))
+    Rg2 = Xg**2 + Yg**2
+    Zg = A * np.exp(-Rg2 / (2.0 * sigma**2))
+    lap_ex = Zg[1:-1, 1:-1] * (Rg2[1:-1, 1:-1] - 2.0 * sigma**2) / (sigma**4)
+    lap_num = (Zg[:-2, 1:-1] + Zg[2:, 1:-1] + Zg[1:-1, :-2] + Zg[1:-1, 2:] - 4.0 * Zg[1:-1, 1:-1]) / (h**2)
+    lap_errs.append(np.max(np.abs(lap_num - lap_ex)))
+    sl_ex = np.degrees(np.arctan(np.hypot(
+        -Zg[1:-1, 1:-1] * Xg[1:-1, 1:-1] / sigma**2,
+        -Zg[1:-1, 1:-1] * Yg[1:-1, 1:-1] / sigma**2,
+    )))
+    slope_errs.append(np.max(np.abs(horn_slope(Zg, h) - sl_ex)))
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.2), dpi=150)
+
+ax1.plot(y_seam, err_zero, color="#b2182b", lw=1.6, label="Zero-padded seam (max 89.04°)")
+ax1.plot(y_seam, err_clamp, color="#ef8a62", lw=1.8, label="Edge-clamped seam (max 2.75°)")
+ax1.plot(y_seam, err_halo1, color="#2166ac", lw=2.0, ls="--", label="1-px halo apron (0.00°)")
+ax1.set_xlabel("Northing along tile seam y (m)")
+ax1.set_ylabel("Absolute slope error vs. monolithic (°)")
+ax1.set_title("(a) Tile-Seam Slope Artifact vs. 1-px Halo")
+ax1.set_ylim(-2.0, 93.0)
+ax1.grid(alpha=0.3)
+ax1.legend(loc="upper right", fontsize=8.5)
+
+ax2.loglog(spacings, slope_errs, "o-", color="#2166ac", lw=1.8, label="Max slope error (°)")
+ax2.loglog(spacings, lap_errs, "s-", color="#1b7837", lw=1.8, label=r"Max Laplacian error ($\mathrm{m}^{-1}$)")
+ref_x = np.array([0.5, 8.0])
+ax2.loglog(ref_x, slope_errs[2] * (ref_x / 2.0)**2, ":", color="0.4", lw=1.3, label=r"Reference $O(\Delta x^2)$ slope")
+ax2.set_xlabel(r"Grid spacing $\Delta x$ (m)")
+ax2.set_ylabel("Maximum absolute error")
+ax2.set_title(r"(b) Second-Order $O(\Delta x^2)$ Convergence on Gaussian Hill")
+ax2.invert_xaxis()
+ax2.grid(True, which="both", alpha=0.3)
+ax2.legend(loc="lower left", fontsize=8.5)
+
+plt.tight_layout()
+plt.show()
+```
+
+Beyond kernel truncation and tile seams, automated error budgets must account for **projection area distortion** inside volumetric checks. Ignoring the point scale factor $k$ during conformal-to-equal-area validation produces false CI failures even when elevation values are exact:
+
+::: {.callout-important title="Uncertainty Budget: Halo I/O Overhead and Conformal Volume Check"}
+1. **Chunk size vs. halo I/O (@eq-ch45-halo):** For a $50\text{ m}$ filter ($W_{\text{halo}} = 50$ at $1\text{ m}$ spacing), $128^2$ chunks incur $f_{\text{overhead}} = 217\%$ redundant reads, whereas $2048^2$ chunks ($18.5\text{ MB}$ padded `Float32`) drop overhead to $10.0\%$, cutting egress and runtime nearly $3\times$.
+2. **Conformal $k^{-2}$ Jacobian (@eq-ch45-green-vol):** A $100\text{ km} \times 100\text{ km}$ plateau at $z = 500\text{ m}$ on a UTM central meridian ($k_0 = 0.9996$) gives naive planar volume $5.0000 \times 10^{12}\text{ m}^3$, whereas on an equal-area grid (`EPSG:5070`) true area $10^{10}/k_0^2 = 1.0008005 \times 10^{10}\text{ m}^2$ yields $5.0040 \times 10^{12}\text{ m}^3$—a spurious $+0.080\%$ mismatch failing $\epsilon_{\text{vol}} = 0.05\%$ unless $\Delta A_A = \Delta x_A \Delta y_A / k_A^2$ is applied. Residuals $> 0.1\%$ *after* metric weighting indicate a datum shift, clipping bug, or severe ringing.
+:::
+
+## Historical Evolution
+
+Cloud-native elevation pipelines cap an eighty-year progression from mainframe matrix solvers to transactional cloud arrays (full chronology in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis). Digital geodetic and matrix computation began with Konrad Zuse's **Z3** (1941), **ENIAC** (1945), **UNIVAC I** (1951), and IBM **Fortran** (1957 `⟨H⟩`), whose compiled array loops powered early triangulation adjustments and Harvard's `SYMAP`/`SYMVU` terrain engines. In 1966, NASA JPL's **VICAR** [@billingsley1967processing] pioneered modular pipelines with self-describing raster headers, followed by **C** (1972), **Unix** and **SCCS** (1973 `⟨H⟩`), the **Cray-1** vector supercomputer (1975), **IDL** (1977), **MATLAB** (1979), and **RCS** (1982).
+
+Departmental workstations running **X11** (1984) spawned scriptable C toolchains: **GMT** (1988; @wessel2019generic), **MB-System** (1993; @caress1996improved), **CVS** (1990), **Linux** (1991), **Python** (1992), **R** and **Octave** (1993), **Numeric/NumPy** (1995/2006; @harris2020array), **Perforce** (1995), **Subversion** (2000), **SciPy** and **IPython** (2001). In 2000, Frank Warmerdam released **GDAL/OGR** [@warmerdam2008geospatial], unifying raster and vector abstractions over `PROJ` [@evenden1990cartographic].
+
+As archives reached petabytes after 2004, **MapReduce** [@dean2008mapreduce], **AWS S3** (2004–2006), and **Git** (2005 `⟨H⟩`) enabled distributed cloud execution and decentralized CI/CD. Google officially launched **Google Earth Engine** in 2010 `⟨H⟩` (following a 2009 COP15 prototype preview) [@gorelick2017google], co-locating planetary imagery and `SRTM` archives with lazy `DAG` execution. Open-source scientific computing converged through **Jupyter** and **PDAL** (2011; @butler2021pdal), **`xarray`** (2013; @hoyer2017xarray), **`Dask`** [@rocklin2015dask], **`Zarr`** [@zdt2023zarr], and **TensorFlow** (2015), **Cloud TPUs** (2016), **DuckDB** (2018), **STAC GeoParquet** [@hanson2021spatiotempor], and **IceChunk** transactional array manifests (2024; @earthmover2024icechunk).
+
+## Software Ecosystem
+
+Practitioners build cloud pipelines from open-source array engines and managed platforms (@sec-app-f):
+
+- **`xarray`, `rioxarray`, and `Dask`:** [@hoyer2017xarray; @rocklin2015dask] Labeled out-of-core N-D arrays with `da.map_overlap` halos. *Caveat:* Omitting a write lock (`threading.Lock()` locally or `dask.distributed.Lock()` across multi-worker clusters) or misaligning `Dask` chunks with `GDAL` blocks causes write contention and $2\times\text{–}3\times$ read amplification.
+- **`odc-geo`:** Strict `GeoBox`/`GridSpec` alignment for multi-sensor stacks. *Caveat:* Requires explicit target spacing and `PixelIsArea`/`PixelIsPoint` anchors.
+- **`Zarr` and `IceChunk`:** [@zdt2023zarr; @earthmover2024icechunk] Cloud chunked arrays with ACID snapshots. *Caveat:* Plain `Zarr` lacks multi-writer isolation without `IceChunk` manifests.
+- **`DuckDB` and `Apache Sedona`:** [@yu2019spatial] Serverless `STAC GeoParquet` SQL filtering and Spark spatial joins. *Caveat:* `DuckDB` range pruning requires spatially sorted Parquet row groups.
+- **`RichDEM` and `WhiteboxTools`:** [@barnes2016parallel; @lindsay2016whitebox] Parallel Priority-Flood and hydro-enforcement engines. *Caveat:* `RichDEM` MPI runs require uniform projections and matching nodata sentinels across nodes.
+- **`Google Earth Engine` (`geemap`, Python API v1.0+):** [@gorelick2017google; @wu2020geemap] Planetary catalog and lazy `DAG` compute with `xee`/Arrow export. *Caveat:* Interactive calls use zoom-pyramid scale unless `scale` or `reproject()` is pinned.
+- **`pytest`, `hypothesis`, `rio-cogeo`, `stac-validator`:** [@maciver2019hypothesis] Analytical-surface, invariant, and catalog CI gates. *Caveat:* Property generators must stay inside valid projection bounds to avoid `PROJ` singularities.
+- **`Databricks Mosaic` & `TileDB Cloud`:** Spark `DGGS` lakehouses and Hilbert-indexed array stores with `RBAC`. *Caveat:* Can lock workflows to vendor APIs unless open `COG`/`Zarr` exports are preserved.
+
+## Standards and Guides
+
+Cloud elevation pipelines depend on explicit coordinate, encoding, and verification standards (@sec-app-d):
+
+- **ISO 19162:2019 (`OGC WKT2:2019`) [@iso191622019iso]:** Authoritative compound/epoch `CRS` syntax deprecating legacy `PROJ4` strings.
+- **OGC `COG` v1.0 [@ogc2023cloud], `COPC` v1.0 [@hobuinc2021cloud], `STAC` 1.1.0 (2024) [@hanson2021spatiotempor], and `Zarr` v3 [@zdt2023zarr]:** Tiled range-request storage, octree clouds, catalog discovery, and chunked arrays.
+- **IHO S-102 Ed. 3.0.0 [@iho2024s102], S-158:102 Ed. 1.0.0 [@iho2025s158], S-44 Ed. 6.2.0 [@iho2024s44], and `BAG` v2.0.1 [@onswg2022bathymetric]:** Positive-up ($+z \uparrow$) bathymetry, uncertainty bands, and CI topology checks.
+- **USGS LBS 2025 rev. A [@usgs2025lbs] and ASPRS PAS Ed. 2 v2 [@asprs2024pas]:** Automated `NVA`/`VVA` $\text{RMSE}_V$ thresholds enforced in regression gates.
+
+## Common Pitfalls
+
+- **Executing `Dask` stencils without `map_overlap`** $\to$ clamped or zero-padded tile edges imprint square grid scars and up to $89^\circ$ slope spikes $\to$ pad with $W_{\text{halo}} \ge \sum R_k$ via `da.map_overlap(..., trim=True)`.
+- **Pairing tiny chunks with wide morphological halos** $\to$ $W_{\text{halo}} = 50$ on $128^2$ blocks triggers $217\%$ redundant I/O $\to$ size chunks to $1024^2\text{–}2048^2$ pixels ($5\%\text{–}10\%$ overhead).
+- **Running single-node $O(N^2)$ pit filling on continental DEMs** $\to$ memory exhaustion triggers OOM kills $\to$ deploy Barnes's parallel Priority-Flood boundary-graph reduction (`RichDEM`).
+- **Passing legacy `+proj=` strings in `GDAL` or `pyproj`** $\to$ `PROJ` 6+ silently drops geoid grids (`GEOID18`, `GEOID2022`, `VDatum`), shifting heights $1\text{–}2\text{ m}$ without errors $\to$ ban `+proj=` in CI and mandate compound `EPSG` or `OGC WKT2`.
+- **Confusing `PixelIsArea` (corner) and `PixelIsPoint` (center) origins** $\to$ shifts $1\text{ m}$ grids by $0.50\text{ m}$ per axis ($0.71\text{ m}$ diagonal) $\to$ assert `AREA_OR_POINT` parity in every loader.
+- **Evaluating GEE terrain derivatives without explicit `scale`** $\to$ interactive calls evaluate finite differences on zoomed-out pyramids, flattening slopes $\to$ pin native `scale` or `crsTransform` in `reduceRegion()` and `Export`.
+- **Validating pipelines by inspecting hillshades alone** $\to$ visual checks miss $1.5\text{ m}$ datum shifts and curvature sign flips $\to$ gate pull requests with analytical paraboloid, Gaussian hill, and plane unit tests.
+- **Omitting conformal $k^{-2}$ weighting in volume CI checks** $\to$ UTM vs. equal-area comparisons fail spuriously by $0.08\%$ at $k_0 = 0.9996$ $\to$ weight each cell by metric area $\Delta x \Delta y / k^2$.
+- **Writing uncoordinated parallel chunks to plain `Zarr` directories** $\to$ failed workers expose torn mosaics $\to$ commit distributed updates atomically via `IceChunk` snapshots.
+- **Deploying LLM-generated geospatial code without schema linters** $\to$ hallucinated EPSG codes, lat/lon swaps, and `PROJ4` strings enter production silently $\to$ enforce `validate_pipeline_crs`, `rio-cogeo validate`, and `stac-validator`.
+
+## Key Takeaways
+
+- Cloud-native pipelines bring compute to object storage via HTTP `Range` reads on `COG`, `COPC`, and `Zarr`/`IceChunk` backed by `STAC GeoParquet` and `DuckDB`, cutting egress and runtime by orders of magnitude while guaranteeing atomic multi-writer commits.
+- Out-of-core raster kernels require additive halo aprons ($W_{\text{halo}} \ge \sum R_k$) via `dask.array.map_overlap` paired with $1024^2\text{–}2048^2$ chunks ($\le 10\%$ I/O overhead) and cluster-safe write locks (`dask.distributed.Lock()`) to match monolithic runs to machine zero.
+- Memory-bandwidth-bound terrain stencils and line-of-sight queries achieve $20\times\text{–}100\times$ speedups by staging $34 \times 34$ halo tiles in `CUDA` on-chip SRAM, packing DEMs into ray-tracing `BVH` structures (`OptiX`/`Vulkan RT`), or shading decoded `COG` tiles in `WebGPU`.
+- Global drainage enforcement cannot be solved with local halos; Barnes's parallel Priority-Flood boundary-graph reduction delivers bit-identical $O(N \log N)$ filling across distributed clusters.
+- Google Earth Engine executes identical server-side `DAG`s from both the JavaScript Code Editor and Python (`geemap` / `xee`), requiring explicit `scale` or `crsTransform` pinning to avoid pyramid-level slope flattening.
+- Replace visual hillshade checks with automated CI gates combining exact analytical surfaces (paraboloid, Gaussian hill, plane), `hypothesis` invariants (`nDSM >= 0`, datum round-trips, $k^{-2}$-weighted Green's theorem volume conservation), and `COG`/`STAC`/`S-158:102` validation.
+- Enforce static and runtime guardrails against LLM-emitted geospatial defects by banning legacy `+proj=` strings in favor of compound `OGC WKT2` (`EPSG:6349` or `EPSG:6347+5703`) and asserting `PixelIsArea` versus `PixelIsPoint` (`AREA_OR_POINT`) parity on load.

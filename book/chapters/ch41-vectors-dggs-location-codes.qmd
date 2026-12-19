@@ -1,3 +1,356 @@
 # Vector Topology, Discrete Global Grids (S2, H3), and Location Codes {#sec-ch41}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 9) -->
+*Part IX shifts from surface data models (@sec-ch40) to the vector geometries that constrain and derive from DEMs, the discrete global grids that index them across spheres and ellipsoids, and human location codes.*
+
+**In this chapter.** You will specify 3D vector coordinates (`Z`, `M`, and compound vertical CRSs) across Simple Features, GeoJSON, Shapefiles, GeoPackage, GeoParquet, CAD, and 3D Tiles, and diagnose how 2.5D functional surfaces fail at cliffs, overhangs, and grade-separated infrastructure. You will apply Corbett's topology, DE-9IM predicates, Shewchuk's adaptive-precision filters, and Hobby's snap-rounding to eliminate winding inversions, slivers, and triangulation crashes, and distinguish USGS hydro-flattening breaklines from culvert breaching and ANUDEM splines. You will evaluate space-filling curves (Peano, Hilbert, Morton), Google S2, Uber H3 (12 pentagons, isotropic 6-neighbor gradients, $1/14$ leakage), and equal-area grids (`rHEALPix`, `ISEA`), avoid the $21.4\text{ km}$ geocentric-latitude shift, and assess Geohash, Plus Codes, MGRS/USNG, and What3Words for analytical and life-safety fitness.
+
+## Vector Geometry, OGC Simple Features, and 3D Semantics
+
+Elevation projects rely on vectors at every stage: Ground Control Points (GCPs) and checkpoints arrive as point tables; breaklines and shorelines constrain Triangulated Irregular Networks (TINs) and hydro-flattened DEMs (@sec-ch33); and contours, footprints, and obstacle files exit as derived layers. Any omitted datum, reversed polygon ring, or 2.5D assumption over a bridge corrupts the surface or its downstream use.
+
+### OGC Simple Feature Access, Z/M Coordinates, and Format Gaps
+
+**OGC Simple Feature Access** (ISO 19125-1 [@iso1912512011iso; @ogc2011opengis]) defines the primitives used by GEOS, JTS, PostGIS, Shapely, and GDAL/OGR: `Point`, `LineString`, `Polygon` (closed exterior ring with zero or more holes), `Multi*` collections, `PolyhedralSurface`, and `TIN`. Coordinates extend beyond $(X, Y)$ with **Z** (vertical height $h$ or $H$ positive upward $+z \uparrow$, or depth $d = -z$ in hydrographic schemas per the [Notation Reference](../front-matter/notation.qmd)) and **M** (measure—such as linear stationing, epoch $t$, or Total Propagated Uncertainty), written in Well-Known Text as `LINESTRING ZM (0 0 10.5 0.08, 5 5 12.1 0.12)`.
+
+Crucially, Simple Features geometry is **2.5D**, not 3D. Predicates (`ST_Intersects`, `ST_Contains`, `ST_Touches`) and overlays (`ST_Buffer`, `ST_Union`) compute strictly in $(X, Y)$ and carry `Z` passively. A bridge `LineStringZ` $20\text{ m}$ above a creek "intersects" the creek in 2D; resolving true 3D clashes requires volumetric kernels such as `postgis_sfcgal`'s `ST_3DIntersects`. Worse, interchange formats inconsistently bind `Z` to a vertical datum and epoch (@tbl-ch41-formats):
+
+| Format | Z / M | Vertical CRS Metadata | Winding & Topology | Primary Elevation Pitfall |
+| :--- | :--- | :--- | :--- | :--- |
+| **Shapefile** [@esri1998esri] | `Z`, opt. `M` | None (horizontal `.prj` only) | Exterior **CW**, holes **CCW** | No vertical CRS; $2\text{ GB}$ limit; DBF precision loss |
+| **GeoJSON** [@butler2016geojson] | 3rd coord (no `M`) | Spec requires WGS 84 $h$ | Exterior **CCW**, holes **CW** | Producers write $H$ instead of $h$ (error $= N$) |
+| **GeoPackage 1.4** [@ogc2024ogc] | WKB `Z`, `M` flags | WKT2 compound CRS supported | OGC **CCW** exterior | 3D/compound CRS often omitted by writers |
+| **GeoParquet 1.1** | WKB `Z`, `M` | PROJJSON `crs` (compound OK) | Optional **CCW**; 2D covering bbox (3D col bbox) | Missing `crs` defaults implicitly to CRS84 |
+| **FlatGeobuf** | WKB `Z`, `M` | WKT2 / authority CRS supported | OGC **CCW**; Hilbert R-tree | Streaming HTTP `Range` slices carry no auto vertical transform |
+| **KML 2.2 / 2.3** | 3rd coord (no `M`) | Fixed WGS 84 + **EGM96** $H$ | OGC **CCW** exterior | `absolute` is EGM96 $H$ (not $h$); `lon,lat,alt` order |
+| **LandXML / DXF / DWG** | 3D lines, `3DFACE`, TIN | Free-text or absent | Unconstrained CAD | Local origins, rotations, Ground-to-Grid scales |
+| **IHO S-57 / S-101** [@iho2000iho; @iho2024s100] | `SOUNDG` ($+d \downarrow$) | Explicit sounding datum | Planar `DEPARE` partition | Positive-down $d$ mixed with $+z \uparrow$ terrestrial |
+| **Mapbox Vector Tiles** | Attribute `ele` only | None in tile or TileJSON | Integer tile grid ($4{,}096$) | Quantization ($\approx 9.5\text{ m}$ at z10) + lost vCRS |
+| **3D Tiles 1.1 / CityJSON 2.0** [@ogc2023tiles; @ledoux2019cityjson] | Full 3D meshes / solids | ECEF (`EPSG:4978`) / compound | Manifold solids (`LoD 0–3`) | Orthometric meshes in 3D Tiles shift by $N$ |
+
+: Vector format support for 3D coordinates, vertical CRS metadata, and elevation failure modes. {#tbl-ch41-formats}
+
+::: {.callout-warning title="Definitions That Bite: GeoJSON Altitudes and Unbound Control Tables"}
+RFC 7946 §4 [@butler2016geojson] stipulates that GeoJSON's third coordinate *"SHALL be the height in meters above or below the WGS 84 reference ellipsoid"* ($h$). Yet most exporters write whatever vertical coordinate the source held—orthometric NAVD88 $H$, chart depth, or barometric altitude—without removing geoid undulation $N$ (@sec-ch07, @sec-ch09; $\approx -30\text{ m}$ in CONUS, $\pm 100\text{ m}$ globally). Likewise, bare `lat, lon, elev` GCP/checkpoint CSVs omit `h_crs`, `v_crs`, geoid model, `epoch`, `sigma_x/y/z`, and control-versus-check type. Deliver vector elevation tables in GeoPackage or GeoParquet with a compound CRS, or attach an explicit metadata sidecar.
+:::
+
+### When 2.5D Fails: Overhangs, Multi-Level Interchanges, and Infrastructure Under Buildings
+
+Classical DEMs and TINs enforce the single-valued **2.5D functional surface** $z = f(x, y)$, breaking down along three common geometries:
+
+1. **Vertical walls and overhangs.** At a vertical quay wall or canyon scarp, $\Delta x \to 0$ drives $\|\nabla z\|_2 \to \infty$, forcing 2.5D grids to smear cliffs into ramps. At sea caves or undercut banks, a plumb line pierces cliff top, cave ceiling, and cave floor simultaneously, yet a 2.5D grid keeps only one elevation.
+2. **Stacked flyovers and roads under buildings.** Where multi-tier interchanges cross surface arterials or highways run beneath skyscrapers (e.g., New York's Trans-Manhattan Expressway) and into tunnels, a **bare-earth DTM** strips bridge decks (`ASPRS Class 17`), severing highways into $20\text{ m}$ chasms that break vehicle routing, whereas a **DSM** fills the air beneath every overpass with solid earth, damming underpass traffic and stormwater drainage.
+3. **Orthoimagery "wavy bridges."** Rectifying off-nadir imagery ($\theta_i = 20^\circ$) onto a bare-earth DTM lacking a $z_{\text{deck}} = +28\text{ m}$ bridge shifts the deck laterally by $\Delta r = \Delta z \tan\theta_i = 28 \times \tan 20^\circ = 10.19\text{ m}$ onto the riverbed. True orthophotos require a dedicated Ortho-DEM retaining 3D bridge breaklines alongside a Hydro-DTM.
+
+Production pipelines overcome 2.5D failure with true 3D boundary representations (`TINZ`, watertight `PolyhedralSurfaceZ` shells obeying Euler–Poincaré $\chi = V - E + F = 2(1 - g)$, and CityGML/CityJSON LoD 0–3 solids [@groger2012ogc; @biljecki2016improved; @ledoux2019cityjson]), **3D topological transportation graphs** (`LineStringZ` edges carrying `layer` / `z_level` attributes without planar intersection nodes, as in OpenStreetMap and Overture Maps), and **Multi-Horizon Elevation Grids** storing paired floor-and-soffit elevations $(z_{\text{floor},k}, z_{\text{ceil},k})$ per pixel (@sec-ch54).
+
+## Topological Integrity, Exact Predicates, and Snap-Rounding
+
+Topology defines adjacency, containment, and connectivity. Checking vector topology is among the cheapest quality controls in elevation mapping because geometric defects crash triangulators and inject vertical artifacts into DEMs.
+
+### Planar Complexes, Winding-Order Inversions, and Slivers
+
+@corbett1979topological formalized vector maps as algebraic 2-manifold planar graphs obeying node–arc–polygon duality (each arc bounds unique Left/Right faces) and Euler invariant $V - E + F = 2$. @egenhofer1991point extended these into the **9-Intersection Model (DE-9IM)** over interior $I(\cdot)$, boundary $B(\cdot)$, and exterior $E(\cdot)$ sets, backing OGC predicates (`ST_Intersects`, `ST_Touches`, `ST_Within`, `ST_Relate`). Four pathologies corrupt DEM vectors:
+
+- **Self-intersecting bowties:** Figure-eight polygons break the Jordan Curve Theorem, inverting triangle normals across the crossover node and corrupting volumes.
+- **Winding-order inversion in spherical engines:** Under the Shoelace formula (@eq-ch41-shoelace), GeoJSON RFC 7946 and PostGIS `ST_ForcePolygonCCW` wind exteriors **CCW** and holes **CW**, whereas Shapefiles wind exteriors **CW** and holes **CCW**. On $\mathbb{S}^2$ (`Google S2`, BigQuery `GEOGRAPHY`), interiors lie left of directed edges; ingesting a CW $1\text{ km}^2$ lake without reversal makes the engine treat the lake as a hole covering the entire planet ($510.06 \times 10^6\text{ km}^2$).
+- **Tile-seam slivers and CFL collapse:** A $2\text{ mm}$ gap along a $50\text{ m}$ breakline differing by $\Delta z = 0.05\text{ m}$ creates a $25{,}000{:}1$ needle triangle (slope $25.0 = 87.7^\circ$), collapsing the shallow-water CFL step $\Delta t_{\max} \le r_{\text{in}} / (\|\mathbf{u}\| + \sqrt{g h_w})$ (where $h_w$ is water depth).
+- **`Float32` truncation and antimeridian wrapping:** Storing UTM coordinates ($N \approx 5.2 \times 10^6\text{ m}$) in `Float32` quantizes to a $0.5\text{ m}$ ULP ($\pm 0.25\text{ m}$ jitter); enforce `Float64`. Lines crossing $+179.9^\circ$ to $-179.9^\circ$ wrap $359.8^\circ$ globally unless cut at $\pm 180^\circ$ (`ogr2ogr -wrapdateline`).
+
+### Shewchuk Adaptive Predicates and Hobby Snap-Rounding
+
+Delaunay triangulators and polygon overlays evaluate `Orient2D`, `Orient3D`, and `InCircle` via determinant signs (@eq-ch41-orient2d). Even in IEEE 754 `Float64` ($\mathbf{u} = 2^{-53}$), subtracting nearly equal products at UTM Northing $5 \times 10^6\text{ m}$ ($\text{ULP} \approx 0.93\text{ nm}$) causes **catastrophic cancellation**, flipping signs and stalling edge-flipping loops. @shewchuk1997adaptive resolved this in `Triangle` [@shewchuk1996triangle], `CGAL`, and `GEOS` via a **four-stage adaptive filter**: Stage A compares $|\hat{\Delta}|$ against forward error bound $\epsilon_A$ (@eq-ch41-orient2d), returning over $99.5\%$ of cases at hardware speed, while near-collinear cases escalate to exact `Two-Sum`/`Two-Product` (`fma`) expansions. Because rounding newly intersected coordinates back to `Float64` can still cross nearby edges, @hobby1999practical introduced **snap-rounding** (JTS `OverlayNG`, GEOS `set_precision`), routing segments near fixed-grid *hot pixels* ($\delta_{\text{grid}}$, e.g., $1\text{ mm}$) cleanly through pixel centers.
+
+## Breaklines, Contours, Shorelines, and Vector–Raster Operations
+
+Vector constraints govern slope breaks, water levels, and polygon–raster fidelity.
+
+### Hard and Soft Breaklines, Hydro-Flattening, and Hydro-Enforcement
+
+A **breakline** is a 3D polyline enforced as edges in a **Constrained Delaunay Triangulation (CDT)** [@chew1989constrained], relaxing the empty-circumcircle criterion to mutually visible vertices so no triangle crosses the line. **Hard breaklines** preserve $C^0$ elevation continuity with discontinuous surface normals across curbs, retaining walls, ridge crests, and dredged channel walls; **soft breaklines** fix vertex heights along crowns or boundaries while allowing smooth $C^1$ interpolation across them.
+
+Two hydro-conditioning products serve opposite engineering goals (@sec-ch33, @sec-ch52):
+
+- **Hydro-flattening (cartographic surface):** Because $1064\text{ nm}$ LiDAR suffers water absorption and specular noise, the **USGS Lidar Base Specification (2025 rev. A)** [@usgs2025lbs; @heidemann2018lidar] requires 3D breaklines flattening ponds/lakes $\ge 2\text{ acres}$ ($\approx 0.81\text{ ha}$) to constant elevation at or below adjacent ground, and streams $\ge 30\text{ m}$ ($100\text{ ft}$) wide bank-to-bank flat with monotonic downstream fall ($\partial z/\partial s \le 0$). Road embankments over culverts remain intact.
+- **Hydro-enforcement (drainage routing):** D8 and 2D overland flood models require unobstructed flow across culverts. **Least-cost topological breaching** [@lindsay2015modelling] cuts narrow trenches along culvert burnlines, avoiding the massive false storage created by pit filling; the **USGS 3D Hydrography Program (3DHP)** operationalizes this by deriving 3D `(X, Y, Z)` flowlines and hydro-enforced culvert connectors directly from 3DEP LiDAR DTMs.
+
+::: {.callout-note title="Worked Example: Phantom Reservoir Volume vs. Least-Cost Culvert Breaching"}
+A highway embankment at crest $z_{\text{road}} = 105.00\text{ m}$ and width $18.0\text{ m}$ ($\Delta x = 1.0\text{ m}$) spans a $1.50\text{ m}$ culvert with invert $z_{\text{inv}} = 100.00\text{ m}$. On an unbreached USGS hydro-flattened DTM, if upstream valley area grows as $A(h_w) = 12{,}000\,h_w^2\text{ m}^2$, pit filling raises water $5.00\text{ m}$ to overtop the road, fabricating a phantom reservoir of $V_{\text{phantom}} = \int_0^{5.00} 12{,}000\,h_w^2\,dh_w = 500{,}000\text{ m}^3$ across $\sim 300{,}000$ modified cells. Least-cost breaching [@lindsay2015modelling] excavates only the $18$ culvert-burnline cells (cost $\approx 90.0\text{ m}$, $0.006\%$ of the pit-filled footprint)—or pairs the intact embankment with a 1D culvert link.
+:::
+
+### Contours, Shorelines, Footprints, and Vector–Raster Operations
+
+**Contours as data.** Triangulating solely from 2D contour vertices produces **wedding-cake (flat-triangle) artifacts** where closed loops connect three equal-$z$ vertices, creating horizontal mesas ($\nabla z = \mathbf{0}$) and histogram spikes at multiples of contour interval $\Delta Z_{\text{CI}}$. @hutchinson1989procedure solved this in **ANUDEM** (`Topo to Raster`), minimizing a multigrid thin-plate spline with tension and downstream stream-monotonicity penalties (@eq-ch41-anudem). Still, contour-derived DEMs carry $\text{RMSE}_z \approx 0.2\text{–}0.3\,\Delta Z_{\text{CI}}$, discard sub-interval relief, and map vertical error to horizontal uncertainty via $\sigma_p \approx \sigma_z/\tan\alpha$ (@sec-ch51). The round trip $\text{DEM}\to\text{contours}\to\text{DEM}$ is strictly lossy: contouring a $1\text{ m}$ LiDAR DTM ($\text{RMSE}_z = 0.10\text{ m}$, $5^\circ$ slope) at $\Delta Z_{\text{CI}} = 2\text{ m}$ and re-gridding via ANUDEM degrades vertical RMSE to $\sim 0.45\text{ m}$ ($4.5\times$ worse) and cuts slope standard deviation by $\sim 20\%$.
+
+**Shorelines, footprints, and topology QC.** Shorelines carry distinct datums: NOAA CUSP targets Mean High Water (MHW), USGS NHD captures imagery snapshots at unrecorded tide stages, and **GSHHG** [@wessel1996global] lacks tidal references. Reproducible coastal change uses a **tide-coordinated shoreline** intersected between a beach DEM and tidal datum surface [@li2002tide] (@sec-ch09). Building footprints assign heights under five conventions—roof max, median/mean, eave, ground elevation (varying $3\text{ m}$ across a sloped $30\text{ m}$ building), or absolute roof datum [@biljecki2016improved]; compute heights as zonal statistics of $\text{DSM} - \text{DTM}$ inside 1-cell-eroded polygons. Run SQL/PostGIS topology checks as DEM QC: zero crossing contours (`ST_Crosses` with `a.elev <> b.elev`), consistent inside/outside DEM means on closed rings, downhill flowlines within sensor noise ($\le 0.3\text{ m}$), and lake interior $\text{std}(z) < 0.05\text{ m}$ at or below the 5th percentile of a $2\text{–}5\text{ m}$ bank buffer.
+
+**Draping, rasterization, and generalization.** Draping requires segment densification and bilinear sampling; vertex-only sampling skips narrow ditches. Draped 3D length $L_{\text{3D}} = \sum_i \sqrt{\Delta x_i^2 + \Delta y_i^2 + \Delta z_i^2} = L_{\text{2D}}\sec\alpha$ on uniform slope $\alpha$ and @jenness2004calculating 8-triangle surface area both inflate with noise as $(\sigma_z/\Delta x)^2$ ($\sim 1\%$ at $\sigma_z = 0.10\text{ m}, \Delta x = 1\text{ m}$; $\sim 16\%$ at $\Delta x = 0.25\text{ m}$). In rasterization, **cell-centre** inclusion varies $-17\%$ to $+19\%$ on an $11\text{ m}$ building at $2\text{ m}$ cells ($100\text{–}144\text{ m}^2$), **all-touched** (`-at`) overestimates perimeter area by $19\text{–}62\%$, Manhattan (4-connected) raster boundaries inflate isotropic straight-edge perimeters by $4/\pi \approx 1.273$ ($+27.3\%$ staircase bias), and only **area-weighted coverage** (`exactextract`) gives unbiased volumes. For simplification, **Douglas–Peucker** [@douglas1973algorithms] bounds Hausdorff shift to $\epsilon$ without guaranteeing topology, **Visvalingam–Whyatt** [@visvalingam1993line] drops smallest triangles, and **Goodchild–Hunter** [@goodchild1997simple] evaluates buffer accuracy. Keep $\epsilon < \Delta x$, constrain TINs with full-resolution lines, and shift generalized isobaths seaward.
+
+## Space-Filling Curves and Discrete Global Grid Systems
+
+Planar projections tear at $\pm 180^\circ$, diverge at the poles, and distort area across latitudes (@sec-ch08). **Discrete Global Grid Systems (DGGS)**—standardized by **OGC Topic 21** [@ogc2017topic] and **ISO 19170-1:2021** [@iso1917012021iso] (with web endpoints in OGC API – DGGS)—partition the entire sphere or ellipsoid into hierarchical cells indexed by 64-bit integers (@fig-ch41-dggs-pipeline).
+
+```{mermaid}
+%%| label: fig-ch41-dggs-pipeline
+%%| fig-cap: "Architectural pipeline mapping geodetic coordinates through polyhedral projections, space-filling curves, and tessellations into S2, H3, and equal-area DGGS indexes."
+flowchart LR
+    GEO["Geodetic (phi, lambda, h) on WGS 84"] -->|"Convert ECEF first"| POLY["Base Polyhedron Projection"]
+    POLY -->|"Cube + Quadratic Warp"| S2["Google S2: Aperture 4 Hilbert Quadtree"]
+    POLY -->|"Icosahedron + Gnomonic"| H3["Uber H3: Aperture 7 Hexagons + 12 Pentagons"]
+    POLY -->|"ISEA or Authalic Ellipsoid"| EQ["ISEA3H / rHEALPix: Strictly Equal-Area"]
+```
+
+### Space-Filling Curves: Peano, Hilbert, and Morton Z-Order
+
+Space-filling curves map $[0, 1]$ surjectively onto $[0, 1]^2$, turning 2D range queries into 1D integer scans:
+
+- **Peano curve (1890):** @peano1890sur constructed the first continuous base-3 ($3 \times 3$) curve analytically, anticipating Aperture-9 (`rHEALPix`) indexing.
+- **Hilbert curve (1891):** @hilbert1891ueber introduced recursive base-2 quadrant rotations where consecutive 1D steps always share a 2D cell edge, achieving optimal Euclidean dilation $L_2 \le 6$ [@gotsman1996metric] and expected convex-query range count $\mathbb{E}[N_{\text{clusters}}] = \frac{1}{2}P_Q$ [@moon2001analysis] (@eq-ch41-hilbert).
+- **Morton Z-order curve (1966):** @morton1966computer interleaved binary coordinate bits for CGIS magnetic-tape sorting; bitwise evaluation is fast, but quadrant seams suffer unbounded spatial jumps.
+
+### Google S2 Geometry: Cube-Hilbert Quadtrees
+
+**Google S2** [@veach2017geometry] projects the unit sphere $\mathbb{S}^2$ onto 6 cube faces and subdivides each face as an **Aperture-4 Hilbert quadtree** over levels $L \in \{0, \dots, 30\}$:
+
+- **Quadratic warp:** Raw gnomonic cube projection distorts area by $3\sqrt{3} \approx 5.196{:}1$ from center to corner; S2's piecewise quadratic transform (@eq-ch41-s2warp) cuts distortion to **$2.08{:}1$** while running $\sim 3\times$ faster than tangent projection ($1.41{:}1$).
+- **64-bit Cell ID:** Bits 63–61 encode face $f \in \{0..5\}$, bits 60–1 encode $2L$ Hilbert bits, and a trailing sentinel `1` at bit $2(30 - L)$ records resolution. Cells span $\approx 85 \times 10^6\text{ km}^2$ at L0, $\approx 0.32\text{ km}^2$ at L14, $\approx 77\text{ m}^2$ at L20, and **$0.48\text{–}0.93\text{ cm}^2$** (mean $0.74\text{ cm}^2$) at L30.
+- **Exact containment and coverings:** Every parent equals the exact union of its 4 great-circle children, so `[range_min, range_max]` covers all descendants losslessly and `S2RegionCoverer` translates polygons into compact ID ranges.
+
+### Uber H3: Icosahedral Hexagons, Twelve Pentagons, and Approximate Containment
+
+**Uber H3** [@brodsky2018uber] projects onto a Dymaxion-oriented icosahedron (12 vertices placed in oceans) and tiles faces with hexagons from Resolution 0 ($122$ base cells, mean $4.36 \times 10^6\text{ km}^2$) to Resolution 15 ($0.895\text{ m}^2$, edge $\approx 0.6\text{ m}$; R9 averages $0.105\text{ km}^2$, edge $\approx 201\text{ m}$). Hexagons yield 6 equidistant edge neighbors (isotropic gradients and D6 flow without diagonal bias, @eq-ch41-hexgrad) and minimal perimeter-to-area ratio [@hales2001honeycomb], subject to four structural and indexing constraints:
+
+1. **Twelve unavoidable pentagons:** Euler's formula ($V - E + F = 2$ at degree-3 vertices) requires $F_5 = 6\chi = 12$ pentagons at every resolution, each having **5 neighbors** and half the area of adjacent hexagons; guard neighborhood loops with `h3.is_pentagon`.
+2. **Aperture-7 non-exact containment ($1/14$ leakage):** Hexagons cannot nest inside hexagons. Each resolution scales area by $7$ and rotates by $\arctan(\sqrt{3}/5) \approx 19.11^\circ$ (Class II/III alternation, @fig-ch41-dggs-geometry). Peripheral children (`digits 1..6`) each protrude $1/12$ outside the parent, leaking **$6 \times \frac{1}{12} \times \frac{1}{7} = \frac{1}{14} \approx 7.14\%$** of parent area across edges. Rolling up children via `cell_to_parent` evaluates a flower-shaped neighborhood rather than the parent hexagon.
+3. **Non-equal area:** Gnomonic face distortion varies hexagon area by up to $\approx 2\times$ globally [@kmoch2022area].
+4. **64-bit `H3Index` layout and `polygon_to_cells` (`polyfill`) bias:** The 64-bit `H3Index` packs mode (bits 62–59), resolution $r \in \{0..15\}$ (bits 55–52), base cell $0..121$ (bits 51–45), and fifteen 3-bit child digits $d_1 \dots d_{15} \in \{0..6\}$ (bits 44–0; unused trailing digits padded with `7`). By default, `polygon_to_cells` (formerly `polyfill`) tests **cell-centroid containment**, missing narrow corridors, streams, and islands smaller than inter-cell spacing while inducing cell-center area variance on small polygons unless overlap containment modes are used.
+
+```{python}
+#| label: fig-ch41-dggs-geometry
+#| fig-cap: "Hierarchical containment contrast: (A) Google S2 Aperture-4 quadtree with continuous order-2 Hilbert traversal (zero boundary leakage) vs. (B) Uber H3 Aperture-7 hexagonal subdivision rotated by 19.11 deg, illustrating the 1/14 (7.14%) area leakage across parent edges."
+
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.patches import Polygon, Rectangle, Patch
+from matplotlib.path import Path
+
+def hilbert_d2xy(n, d):
+    t, x, y, s = d, 0, 0, 1
+    while s < n:
+        rx = 1 & (t // 2)
+        ry = 1 & (t ^ rx)
+        if ry == 0:
+            if rx == 1:
+                x, y = s - 1 - x, s - 1 - y
+            x, y = y, x
+        x += s * rx
+        y += s * ry
+        t //= 4
+        s *= 2
+    return x, y
+
+def hex_verts(center, radius, rot_rad=0.0):
+    ang = np.pi / 6.0 + rot_rad + np.arange(6) * (np.pi / 3.0)
+    return np.column_stack([center[0] + radius * np.cos(ang),
+                            center[1] + radius * np.sin(ang)])
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.5), dpi=150)
+n = 4
+pts = np.array([hilbert_d2xy(n, d) for d in range(n * n)], dtype=float) + 0.5
+colors_q = ["#e8f1fa", "#f4f8fc", "#e8f1fa", "#f4f8fc"]
+for qx in range(2):
+    for qy in range(2):
+        ax1.add_patch(Rectangle((qx * 2, qy * 2), 2, 2, facecolor=colors_q[qx + qy],
+                                edgecolor="#1f4e79", lw=2.0, zorder=1))
+for i in range(5):
+    ax1.plot([i, i], [0, 4], color="#7aa6d6", lw=0.8, zorder=2)
+    ax1.plot([0, 4], [i, i], color="#7aa6d6", lw=0.8, zorder=2)
+ax1.plot(pts[:, 0], pts[:, 1], color="#d95f02", lw=2.2, marker="o", ms=4.5, zorder=3,
+         label="Hilbert curve (exact 1-step adjacency)")
+for idx, (px, py) in enumerate(pts):
+    ax1.text(px + 0.10, py - 0.16, str(idx), fontsize=7.5, color="#333333", zorder=4)
+ax1.set(xlim=(-0.15, 4.15), ylim=(-0.15, 4.15), aspect="equal")
+ax1.axis("off")
+ax1.set_title("A. S2 Quadtree: Exact 1:4 Containment (0% Leakage)", fontsize=10.5, fontweight="bold")
+ax1.legend(loc="upper center", bbox_to_anchor=(0.5, -0.02), frameon=False, fontsize=8.5)
+
+r_c, d_c = 1.0, np.sqrt(3.0)
+a1, a2 = np.array([d_c, 0.0]), np.array([d_c / 2.0, 1.5])
+offsets = [np.array([0.0, 0.0]), a1, a2, a2 - a1, -a1, -a2, a1 - a2]
+p_verts = hex_verts(np.zeros(2), np.sqrt(7.0), np.arctan(np.sqrt(3.0) / 5.0))
+for k, off in enumerate(offsets):
+    cv = hex_verts(off, r_c)
+    ax2.add_patch(Polygon(cv, closed=True, facecolor="#dceaf7" if k == 0 else "#f2f5f8",
+                          edgecolor="#4d79a8", lw=1.3, zorder=2))
+    ax2.text(off[0], off[1], f"d={k}", ha="center", va="center", fontsize=8, color="#1f3b5c", zorder=4)
+ax2.add_patch(Polygon(p_verts, closed=True, facecolor="none", edgecolor="#b22222", lw=2.4, zorder=5))
+
+gx, gy = np.meshgrid(np.linspace(-2.9, 2.9, 450), np.linspace(-2.9, 2.9, 450))
+pts_g = np.column_stack([gx.ravel(), gy.ravel()])
+in_p = Path(p_verts).contains_points(pts_g)
+in_out = np.logical_or.reduce([Path(hex_verts(o, r_c)).contains_points(pts_g) for o in offsets[1:]])
+in_ctr = Path(hex_verts(offsets[0], r_c)).contains_points(pts_g)
+img = np.zeros((450, 450, 4))
+img[((~in_p) & in_out).reshape(450, 450)] = [0.85, 0.25, 0.20, 0.38]
+img[(in_p & (~(in_out | in_ctr))).reshape(450, 450)] = [0.95, 0.65, 0.10, 0.38]
+ax2.imshow(img, extent=[-2.9, 2.9, -2.9, 2.9], origin="lower", zorder=3)
+handles = [plt.Line2D([0], [0], color="#b22222", lw=2.4, label="Parent boundary (rotated 19.11 deg)"),
+           Patch(facecolor=(0.85, 0.25, 0.20, 0.45), label="Child protrusion (1/14 parent area)"),
+           Patch(facecolor=(0.95, 0.65, 0.10, 0.45), label="Parent gap assigned to neighbors")]
+ax2.set(xlim=(-2.9, 2.9), ylim=(-2.9, 2.9), aspect="equal")
+ax2.axis("off")
+ax2.set_title("B. H3 Aperture 7: Approximate Containment (~7.14% Leakage)", fontsize=10.5, fontweight="bold")
+ax2.legend(handles=handles, loc="upper center", bbox_to_anchor=(0.5, -0.01), frameon=False, fontsize=8.0)
+plt.tight_layout()
+plt.show()
+```
+
+### Equal-Area Polyhedral Grids (ISEA, rHEALPix) and the Geodetic Trap
+
+Extensive quantities (volume, mass balance, hypsometry) require **equal-area DGGS** (@tbl-ch41-dggs): **ISEA3H** ($N_r = 10\cdot 3^r + 2$ cells) and Aperture-4 **ISEA4H** ($N_r = 10\cdot 4^r + 2$ cells, both in `DGGRID` [@sahr2003geodesic] on @snyder1992equal's equal-area projection); **HEALPix** [@gorski2005healpix] for iso-latitude spherical harmonics; and **rHEALPix** [@gibb2016rhealpix], defined directly on the **WGS 84 / GRS80 ellipsoid** with exact Aperture-9 or Aperture-4 nesting. Newer schemes include **GeoSOT** (`GB/T 40087-2021`) and **A5** [@palmer2025global] (dodecahedral pentagonal equal-area).
+
+| System | Base / Projection | Cell Shape | Aperture | Equal Area | Exact Nesting | Reference |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Google S2** [@veach2017geometry] | Cube + quadratic warp | Quad | 4 | No ($2.08{:}1$) | **Yes** | Sphere (deg) |
+| **Uber H3** [@brodsky2018uber] | Icosahedron + gnomonic | Hex (+12 pent.) | 7 | No ($\approx 2{:}1$) | Approx. ($1/14$ leak) | Authalic ($R_q$) |
+| **ISEA3H** [@sahr2003geodesic] | Icosahedron + Snyder | Hex (+12 pent.) | 3 | **Yes ($1.00{:}1$)** | Approx. | Authalic sphere |
+| **rHEALPix** [@gibb2016rhealpix] | 6-face authalic + Collignon | Square (+ tri.) | 9 / 4 | **Yes ($1.00{:}1$)** | **Yes** | **WGS 84 Ellipsoid** |
+| **HEALPix** [@gorski2005healpix] | 12 equal-area diamonds | Diamond | 4 | **Yes ($1.00{:}1$)** | **Yes** | Sphere |
+
+: Architectural trade-offs across major Discrete Global Grid Systems. {#tbl-ch41-dggs}
+
+**The $21.4\text{ km}$ Geodetic-to-Geocentric Trap.** Both `s2geometry` and `h3` treat WGS 84 geodetic $(\varphi, \lambda)$ directly as spherical angles ($-0.45\%$ at the Equator to $+0.90\%$ at the poles relative to the authalic sphere, $\approx 1.35\%$ total variation). However, normalizing ECEF Cartesian vectors $(X, Y, Z)$ directly onto the unit sphere ($\hat{\mathbf{p}} = \mathbf{X}/\|\mathbf{X}\|_2$) substitutes **geocentric latitude** $\theta_c = \arctan((1-e^2)\tan\varphi)$, shifting points equatorward by up to **$21.3\text{–}21.4\text{ km}$ at $45^\circ$** (@eq-ch41-geocentric). Always transform ECEF to $(\varphi, \lambda, h)$ before indexing.
+
+**Aggregating DEMs onto DGGS.** Report `count`, `mean`, `std`, and 1st/99th percentiles (raw `min(z)` over $n$ noisy pixels biases downward by $\approx \sigma_z\sqrt{2\ln n}$). Choose cells coarser than the DEM posting (@sec-ch38), recompute each H3 resolution directly from source pixels, never differentiate hexagons resampled near the source pixel size (which imprints honeycomb moiré), and record ITRF epoch for $<10\text{ m}$ cells because plate motion ($2\text{–}7\text{ cm}\cdot\text{yr}^{-1}$, @sec-ch10) shifts ground under fixed cell IDs.
+
+## Location Codes for Human Communication and Indexing
+
+Location codes compress coordinates into short strings for radios, forms, and consumer apps; none natively encodes elevation $Z$, datum realization, or epoch.
+
+### Geohash, Web Tiles, and Open Location Code (Plus Codes)
+
+**Geohash** [@niemeyer2008geohash] interleaves latitude/longitude bits into base-32 Morton strings (`38 m × 19 m` at 8 chars at $0^\circ$), suffering $\cos\varphi$ east–west narrowing ($2{:}1$ at $0^\circ$ to $1{:}5.7$ at $85^\circ$ for even lengths; $1{:}1$ at $0^\circ$ to $1{:}11.5$ at $85^\circ$ for odd lengths) and zero shared prefix across the Prime Meridian or Equator (`s000000` vs. `ebpbpbp`), requiring 8-neighbor expansion for range queries. Web Mercator **XYZ / Quadkey** tiles distort area by $\sec^2\varphi$ ($4\times$ at $60^\circ$, $33.2\times$ at $80^\circ$) and must never be used for unnormalized area statistics.
+
+**Open Location Code (Plus Codes)** [@rinckes2014open] (Apache 2.0) encodes WGS 84 $(\varphi, \lambda)$ in a vowel-free base-20 alphabet (`23456789CFGHJMPQRVWX`) avoiding profanity and `0/O/1/I/l` errors. Each pair refines $20 \times 20$: 10 characters (`849VCWC8+R9`) specify a $\approx 13.9\text{ m}$ equatorial cell, and an 11th refines $4\times 5$ ($\approx 3.5 \times 2.8\text{ m}$), supporting exact truncation offline.
+
+### MGRS, USNG, and Safety Failures of What3Words
+
+**MGRS** [@ngadma1990datums] and civilian **USNG** [@fgdc2001united] encode UTM/UPS coordinates as zone + latitude band (`10T`), two-letter $100\text{ km}$ square omitting `I` and `O` (`ET`), and paired Easting/Northing digits down to $1\text{ m}$ (`10T ET 56789 12345`). Truncation nests cleanly and Euclidean distance is mental math within a $100\text{ km}$ square; watch for $2{,}000\text{ km}$ letter repeats if zone is omitted, Norway/Svalbard exceptions (`31V`, `32V`, `31X`, `33X`, `35X`, `37X`), and legacy `ED50`/`NAD27` offsets ($100\text{–}200\text{ m}$). Amateur radio's **Maidenhead** (`CM87wk`) similarly offers offline coarse hierarchy ($5' \times 2.5'$, $\approx 6.6 \times 4.6\text{ km}$ at $45^\circ$).
+
+**What3Words (W3W)** assigns pseudo-random word triplets to $\sim 57\text{ trillion}$ $3\text{ m} \times 3\text{ m}$ squares via a closed proprietary algorithm (@tbl-ch41-codes). Four defects preclude unverified life-safety or archival use: **zero hierarchy** (single-word errors jump globally), **homophone/plural collisions** within kilometres [@tierney2021why; @arthur2023critical], **proprietary lock-in** (@sec-ch59), and **missing $Z$/epoch** (collapsing cliffs/buildings and drifting under Australia's $1.8\text{ m}$ GDA94$\to$GDA2020 shift).
+
+::: {.callout-caution title="Case File: What3Words Homophone Collisions in Search and Rescue"}
+Audits by @tierney2021why and @arthur2023critical proved that What3Words' English wordlist places thousands of singular/plural pairs, homophones (`sale`/`sail`), and single-letter typos within $2\text{–}50\text{ km}$ of each other—plausible enough to misdirect mountain-rescue or coast-guard teams over noisy VHF voice channels. Following 2021 UK rescue incidents, mountain-rescue guidelines require cross-checking W3W triplets against numeric coordinates, MGRS/USNG, or Plus Codes whose single-character errors remain locally bounded.
+:::
+
+| Scheme | Licence | Basis | Hierarchy | Offline | Precision | Single-Error Failure Mode |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **MGRS / USNG** [@fgdc2001united] | Open | UTM / UPS | Yes | Yes | $1\text{ m}$ (15 chars) | Digit $\to$ local; dropped zone $\to$ $2{,}000\text{ km}$ |
+| **Plus Codes** [@rinckes2014open] | Apache 2.0 | Lat/lon base-20 | Yes | Yes | $\approx 14\text{ m}$ (10), $3\text{ m}$ (11) | Late char $\to$ local ($280\text{ m}$); vowel-free |
+| **Geohash** [@niemeyer2008geohash] | Public | Lat/lon Morton | Yes | Yes | $38 \times 19\text{ m}$ (8) | Zero prefix across meridian/equator |
+| **What3Words** [@arthur2023critical] | Proprietary | $3\text{ m}$ grid | **No** | SDK only | $3\text{ m}$ (3 words) | Homophone/plural $\to$ anywhere (regional traps) |
+
+: Comparison of operational location coding schemes for field surveying and dispatch. {#tbl-ch41-codes}
+
+## Mathematical Foundations
+
+Following the [Notation Reference](../front-matter/notation.qmd), elevation $z$ is positive upward ($+z \uparrow$), and WGS 84 parameters are $e^2 = 2f - f^2 \approx 0.00669438$ and authalic radius $R_q = 6{,}371{,}007.18\text{ m}$.
+
+**Signed Shoelace area.** For closed vertices $\{(x_i, y_i)\}_{i=1}^n$ ($(x_{n+1}, y_{n+1}) = (x_1, y_1)$):
+$$
+A_{\text{signed}} = \frac{1}{2} \sum_{i=1}^n \left(x_i y_{i+1} - x_{i+1} y_i\right), \qquad \begin{cases} A_{\text{signed}} > 0 & \text{CCW (OGC / RFC 7946 exterior)} \\ A_{\text{signed}} < 0 & \text{CW (Shapefile exterior / OGC hole).} \end{cases}
+$$ {#eq-ch41-shoelace}
+
+**Shewchuk `Orient2D` and Stage A error bound.** With `Float64` unit roundoff $\mathbf{u} = 2^{-53}$, $L = \operatorname{fl}((a_x - c_x)(b_y - c_y))$, $R = \operatorname{fl}((a_y - c_y)(b_x - c_x))$, and $\hat{\Delta} = \operatorname{fl}(L - R)$ [@shewchuk1997adaptive]:
+$$
+\Delta = \det\begin{bmatrix} a_x - c_x & a_y - c_y \\ b_x - c_x & b_y - c_y \end{bmatrix}, \qquad |\hat{\Delta} - \Delta| \le \epsilon_A = (3\mathbf{u} + 16\mathbf{u}^2)\big(|L| + |R|\big) \approx 3.331 \times 10^{-16}\big(|L| + |R|\big).
+$$ {#eq-ch41-orient2d}
+Hardware sign is exact whenever $|\hat{\Delta}| > \epsilon_A$; otherwise `Two-Sum`/`Two-Product` expansions resolve the true sign.
+
+**ANUDEM drainage-enforced spline.** Blending thin-plate curvature and tension ($T \in [0, 1]$) with downstream penalty along unit stream tangents $\hat{\mathbf{v}}_{\text{drainage}}$ and minimum hydraulic slope $\delta > 0$ [@hutchinson1989procedure]:
+$$
+J[z] = \frac{1}{M}\sum_{i=1}^M \left(\frac{z(\mathbf{x}_i) - z_i}{\sigma_i}\right)^2 + \lambda \iint_{\Omega} \left[(1 - T)\big(z_{xx}^2 + 2z_{xy}^2 + z_{yy}^2\big) + T\big(z_x^2 + z_y^2\big)\right] d\mathbf{x} + w_s \int_{\text{Streams}} \max\!\left(0, \, \nabla z \cdot \hat{\mathbf{v}}_{\text{drainage}} + \delta\right)^2 ds.
+$$ {#eq-ch41-anudem}
+
+**Hilbert locality and cluster bounds.** For discrete $2^k \times 2^k$ Hilbert mapping $\mathbf{p}(i)$, continuous curve $h(t)$, and convex query perimeter $P_Q$ [@gotsman1996metric; @moon2001analysis]:
+$$
+\|\mathbf{p}(i) - \mathbf{p}(j)\|_2 \le \sqrt{6}\,\sqrt{|i - j|}, \qquad \|h(t_1) - h(t_2)\|_2 \le \sqrt{6}\,|t_1 - t_2|^{1/2}, \qquad \mathbb{E}\big[N_{\text{clusters}}(Q)\big] = \frac{1}{2} P_Q.
+$$ {#eq-ch41-hilbert}
+
+**S2 quadratic warp.** Mapping $s \in [0, 1]$ ($s_{\text{sym}} = 2s - 1$) to gnomonic $u \in [-1, 1]$ reduces face area ratio from $5.196{:}1$ to $2.08{:}1$ [@veach2017geometry]:
+$$
+u = \frac{1}{3} s_{\text{sym}}\big(2 + |s_{\text{sym}}|\big) \iff s = \begin{cases} \frac{1}{2}\sqrt{1 + 3u} & u \ge 0 \\ 1 - \frac{1}{2}\sqrt{1 - 3u} & u < 0. \end{cases}
+$$ {#eq-ch41-s2warp}
+
+**Hexagonal isotropic gradient and Laplacian.** For center $z_0$ and six neighbors $z_k$ at spacing $d = \sqrt{3}\,r_{\text{hex}}$ along $\hat{\mathbf{e}}_k = [\cos\theta_k, \sin\theta_k]^\top$ ($\theta_k = \frac{k-1}{3}\pi$), structure tensor $\sum_{k=1}^6 \hat{\mathbf{e}}_k\hat{\mathbf{e}}_k^\top = 3\mathbf{I}_2$ guarantees rotational invariance:
+$$
+\nabla z = \frac{1}{3d}\sum_{k=1}^6 (z_k - z_0)\,\hat{\mathbf{e}}_k, \qquad \nabla^2 z = \frac{2}{3d^2}\sum_{k=1}^6 (z_k - z_0), \qquad \sigma_{\partial z/\partial x}^2 = \sigma_{\partial z/\partial y}^2 = \frac{\sigma_z^2}{3d^2}.
+$$ {#eq-ch41-hexgrad}
+
+**Geocentric meridional displacement.** Normalizing ECEF $(X, Y, Z)$ directly to the sphere replaces geodetic $\varphi$ with geocentric $\theta_c$:
+$$
+\tan\theta_c = (1 - e^2)\tan\varphi \implies \Delta s \approx R_q(\varphi - \theta_c) \le 21{,}397\text{ m} \quad \Big(\text{first-order } \frac{1}{2} R_q e^2 \sin(2\varphi) \le 21{,}325\text{ m at } \varphi = 45^\circ\Big).
+$$ {#eq-ch41-geocentric}
+
+## Validation, Error Budgets, and Uncertainty
+
+Vector inputs and spatial indexes introduce representation, aggregation, and definition errors beyond sensor uncertainty (@sec-ch05, @sec-ch46). Audit four controls:
+
+1. **Vector validity, winding, and breakline QC:** Verify `ST_IsValid`, enforce CCW exterior rings before spherical ingestion, confirm lake interior $\text{std}(z) < 0.05\text{ m}$ at or below the 5th percentile of a $2\text{–}5\text{ m}$ outer bank buffer, flag climbing stream reaches above sensor noise, and benchmark contour round-trips with @goodchild1997simple buffer curves.
+2. **DGGS quantization and extreme-value bias:** Quantizing a point to a square of side $s$ adds $s/\sqrt{6} \approx 0.408\,s$ RMS ($5.7\text{ m}$ for a $13.9\text{ m}$ Plus Code); a regular hexagon of edge $a$ adds $\sqrt{5/12}\,a \approx 0.645\,a$ ($130\text{ m}$ at H3 R9). Raw `min(z)` over $n$ noisy pixels biases downward by $\approx \sigma_z\sqrt{2\ln n}$; use 1st/99th percentiles when $\sigma_z$ is appreciable.
+3. **H3 leakage check:** Compare direct per-resolution H3 aggregation against `cell_to_parent` roll-ups; expect $\sim +7\%$ pixel-count excess and up to $\frac{1}{14}\Delta z_{\text{cliff}}$ mean shifts across escarpments.
+4. **Code transcription and epoch audits:** Never decode a truncated code as an exact centroid; report cell extent as horizontal uncertainty and log the ITRF epoch alongside metre-scale codes.
+
+::: {.callout-important title="Uncertainty Budget: Footprint Height Extraction vs. DGGS Aggregation"}
+1. *Building height from footprints + LiDAR ($1\sigma$):* Roof and ground LiDAR noise ($0.07\text{ m}$ each) combine to $0.10\text{ m}$, yet ground-reference choice across a $3^\circ$-sloped $20\text{ m}$ building adds up to $1.0\text{ m}$ bias, roof max vs. median differs by $1\text{–}3\text{ m}$, $1\text{–}3\text{ m}$ misalignment adds $0.2\text{–}1.0\text{ m}$ after 1-cell erosion, and rasterizing an $11\text{ m}$ footprint onto a $2\text{ m}$ grid swings area/volume $-17\%$ to $+19\%$ (cell-centre) or $+19\text{–}62\%$ (all-touched) without area weighting.
+2. *Aggregating a $30\text{ m}$ DEM ($\sigma_z = 4.0\text{ m}$, $r \approx 300\text{ m}$) to H3 R8 ($A = 0.737\text{ km}^2, n \approx 820, a = 531\text{ m}$):* With $N_{\text{eff}} \approx (920/300)^2 \approx 9$, cell-mean uncertainty is $\sigma_{\bar{z}} \approx 1.3\text{ m}$, within-cell relief adds $\sigma_{\text{terrain}} \approx 60\text{ m}$, point quantization adds $343\text{ m}$ RMS horizontally, `min(z)` biases $-14.8\text{ m}$ ($3.7\sigma_z$), and R9-to-R8 roll-up across a $200\text{ m}$ scarp leaks up to $\frac{1}{14}\times 200 \approx 14.3\text{ m}$.
+:::
+
+## Historical Evolution
+
+Vector topology and global grids evolved from 19th-century curve theory and mid-century cartographic graphs into cloud-native spatial indexes (full chronology in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis). @peano1890sur and @hilbert1891ueber proved 1D continuous curves fill 2D squares, with @hilbert1891ueber preserving edge adjacency—operationalized in computing by @morton1966computer's bit-interleaved Z-order tape keys for CGIS and @finkel1974quad's quadtree (`⟨H⟩`). Globally, Fuller's 1946 Dymaxion icosahedron placed all 12 vertices in oceans, anticipating @snyder1992equal's equal-area projection and @sahr2003geodesic's DGGS taxonomy, while @hales2001honeycomb proved hexagonal perimeter optimality.
+
+In vector GIS, USGS **GIRAS** (1973) and @peucker1975cartographic introduced arc-node structures formalized algebraically by @corbett1979topological and deployed in **MOSS** (1979) and Esri's **ARC/INFO** (1982 `⟨H⟩`) coverages (`CLEAN`/`BUILD`). Terrain constraints advanced with @chew1989constrained's CDT, @hutchinson1989procedure's **ANUDEM**, @shewchuk1997adaptive's exact predicates (`Triangle` [@shewchuk1996triangle]), and @hobby1999practical's snap-rounding. After Esri's **Shapefile** (1998 `⟨H⟩`) dropped topology for portability, OGC Simple Features (1999), **JTS** (2000), **PostGIS** (2001), **GEOS** (2002), and **OpenStreetMap** (2004, `layer` tags) restored topological validation in open software. Web and cloud standards followed: **Geohash** [@niemeyer2008geohash], **GeoJSON** (2008 / RFC 7946 [@butler2016geojson]), **Google S2** (open-sourced 2011/2017 [@veach2017geometry]), **What3Words** (2013), **Plus Codes** (2014 `⟨H⟩` [@rinckes2014open]), **GeoPackage** (2014), **rHEALPix** [@gibb2016rhealpix], **Uber H3** (2018 [@brodsky2018uber]), **CityJSON** [@ledoux2019cityjson], **ISO 19170-1 / OGC Topic 21** [@ogc2017topic; @iso1917012021iso], and **GeoParquet** (2023).
+
+## Software Ecosystem
+
+Practitioners process 3D vectors, breaklines, and DGGS across open-source and commercial tools (full catalog in @sec-app-f):
+
+- **`GEOS`, `JTS`, `Shapely`, and `GDAL/OGR`:** Validity repair (`make_valid`), snap-rounding (`set_precision`), DE-9IM predicates, rasterization (`gdal_rasterize -at`), and PROJ compound-CRS transforms. *Caveat:* Core GEOS/Shapely predicates ignore `Z`, evaluating intersections in 2D.
+- **`PostGIS` + `postgis_sfcgal` and `CGAL`:** Transactional SQL topology, `ST_ForcePolygonCCW`, `ST_ReducePrecision`, and 3D queries (`ST_3DIntersects`, `TINZ`). *Caveat:* `postgis_sfcgal` must be enabled explicitly; standard PostGIS projects to 2D.
+- **`Triangle`, `GRASS GIS` (`v.clean`), `WhiteboxTools`, and `exactextract`:** CDT meshing (`Triangle`), arc-node cleaning (`v.clean`), least-cost culvert breaching (`WhiteboxTools`), and area-weighted statistics (`exactextract`). *Caveat:* `WhiteboxTools` breaching carves road embankments and must not replace hydro-flattened DTMs for cartography.
+- **`s2geometry`, `h3` (`h3-py`, `h3ronpy`), `DGGRID`, `rhealpixdggs-py`, and `DuckDB`/`BigQuery`/`Snowflake`:** 64-bit indexing, Rust raster-to-H3 conversion (`h3ronpy`), equal-area `ISEA3H`/`rHEALPix`, and SQL joins. *Caveat:* Normalizing ECEF vectors into S2 or H3 displaces points meridionally by up to $21.4\text{ km}$.
+- **Commercial suites (`Esri ArcGIS Pro`, `Safe Software FME`, `Bentley OpenRoads`):** Geodatabase topology, ANUDEM (`Topo to Raster`), CAD/BIM ETL (`FME`), and corridor breaklines (`OpenRoads`). *Caveat:* FME and CAD exporters pass `Z` through untouched unless explicit vertical datum transforms are set.
+
+## Standards and Guides
+
+Vector topology, breaklines, DGGS, and location codes map to international standards (master registry in @sec-app-d):
+
+- **ISO 19125-1:2004 / OGC Simple Feature Access (OGC 06-103r4) [@iso1912512011iso; @ogc2011opengis]:** 2.5D `Z`/`M` primitives, `TINZ`/`PolyhedralSurfaceZ`, and DE-9IM predicates.
+- **IETF RFC 7946 (2016) [@butler2016geojson], OGC GeoPackage 1.4 (2024) [@ogc2024ogc], and OGC GeoParquet 1.1:** Interchange formats differing in CRS support and winding (GeoJSON fixes WGS 84, CCW exteriors, ellipsoidal $h$).
+- **USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs] (succeeding TM 11-B4 [@heidemann2018lidar]):** 3D hydro-flattening breaklines ($\ge 2\text{ acres}$ ponds, $\ge 30\text{ m}$ rivers) and downstream monotonicity.
+- **OGC CityGML 3.0 / CityJSON 2.0 [@ledoux2019cityjson] and OGC 3D Tiles 1.1 [@ogc2023tiles]:** Semantic 3D urban solids (`LoD 0–3`) and ECEF (`EPSG:4978`) meshes.
+- **IHO S-57 Ed. 3.1 [@iho2000iho] and S-100 Ed. 5.2.0 [@iho2024s100]:** Hydrographic vector topology (`SOUNDG`, `DEPCNT`, `DEPARE`) enforcing shoal-biased contours.
+- **OGC Topic 21 (v2.0, 2021) / ISO 19170-1:2021 [@ogc2017topic; @iso1917012021iso] and OGC API – DGGS (Part 1, 2025):** DGGS reference frames, quantization, algebraic roll-ups, and web endpoints.
+- **FGDC-STD-011-2001 (USNG) [@fgdc2001united], DMA TM 8358.1 (MGRS) [@ngadma1990datums], and Open Location Code [@rinckes2014open]:** Open alphanumeric grid standards for dispatch and offline field use.
+
+## Common Pitfalls
+
+- **Treating GeoJSON `Z` as orthometric without checking** $\to$ RFC 7946 expects ellipsoidal $h$ while writers emit $H$, adding geoid offset $N$ ($\sim -30\text{ m}$ in CONUS) $\to$ check `Z` against a known DEM and document `v_crs`.
+- **Loading Clockwise Shapefiles into spherical engines** $\to$ `S2` and BigQuery `GEOGRAPHY` use CCW left-hand interiors, turning a CW lake into a $510 \times 10^6\text{ km}^2$ global complement $\to$ run `ST_ForcePolygonCCW` on ingest.
+- **Normalizing ECEF $(X, Y, Z)$ into S2 or H3** $\to$ injects geocentric $\theta_c$ instead of geodetic $\varphi$, displacing points meridionally up to $21.4\text{ km}$ at $45^\circ$ $\to$ convert ECEF to $(\varphi, \lambda, h)$ first.
+- **Rolling up H3 child stats via `cell_to_parent`** $\to$ Aperture-7 peripheral children leak $1/14 \approx 7.14\%$ across parent edges $\to$ recompute each H3 level from source pixels or use S2/`rHEALPix`.
+- **Assuming every H3 cell has 6 neighbors** $\to$ Euler's formula forces 12 five-neighbor pentagons per level $\to$ guard loops with `h3.is_pentagon`.
+- **Running flood models on a USGS hydro-flattened DTM** $\to$ intact road embankments impound phantom reservoirs $\to$ use a hydro-enforced DEM breached along culvert burnlines [@lindsay2015modelling].
+- **Storing UTM breaklines in `Float32`** $\to$ 7-digit Northing truncation quantizes to a $0.5\text{ m}$ ULP ($\pm 0.25\text{ m}$ jitter), creating slivers $\to$ use `Float64` and Hobby snap-rounding.
+- **Using 2.5D grids over multi-level bridges and tunnels** $\to$ DTMs sever highways while DSMs dam underpasses $\to$ maintain 3D `LineStringZ` graphs (`layer`) or Multi-Horizon Elevation Grids.
+- **Querying Geohash prefixes across `0°` seams** $\to$ Morton Z-order shares zero prefix bits across the Prime Meridian or Equator $\to$ expand queries to all 8 surrounding neighbors.
+- **Relying solely on What3Words in life-safety dispatch or archives** $\to$ homophone/plural collisions misdirect responders and closed licensing blocks offline decoding $\to$ cross-check with numeric coordinates, MGRS/USNG, or Plus Codes.
+
+## Key Takeaways
+
+- Vector `Z` values require an explicit vertical CRS, geoid model, and epoch; Simple Features predicates operate in 2D unless 3D kernels (`postgis_sfcgal`, `TINZ`, `CityJSON`) are invoked.
+- Enforce `ST_IsValid`, CCW exterior rings, Shewchuk exact predicates, Hobby snap-rounding, and `Float64` precision before meshing breaklines or running shallow-water solvers.
+- Separate cartographic hydro-flattening from culvert-breaching hydro-enforcement, treat contours as lossy ($\text{RMSE} \approx 0.2\text{–}0.3\,\Delta Z_{\text{CI}}$), and use area-weighted coverage for volume budgets.
+- Pick DGGS by invariant: **S2** for exact 1:4 quadtrees and Hilbert scans, **H3** for isotropic 6-neighbor gradients (recomputing each level directly and guarding the 12 pentagons), and **ISEA / rHEALPix** for exact equal area.
+- Convert ECEF $(X, Y, Z)$ to geodetic $(\varphi, \lambda, h)$ before spherical DGGS indexing to prevent a $21.4\text{ km}$ shift, and never sum unnormalized areas on Web Mercator tiles ($\sec^2\varphi$) or Geohash rectangles.
+- Use open, offline, locally bounded codes (MGRS/USNG or Plus Codes) with read-back verification and datum metadata rather than proprietary word triplets.

@@ -1,3 +1,399 @@
 # Metadata, Long-Term Archiving, and Discovery with STAC {#sec-ch44}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 9) -->
+*Closing the storage tier of Part IX between file encodings (@sec-ch42), compositing (@sec-ch43), and cloud-native processing (@sec-ch45), this chapter specifies what must travel with elevation numbers so they remain discoverable, auditable, and reproducible across decades.*
+
+**In this chapter.** You will define a non-negotiable metadata contract—the Seven Mandatory Pillars and full minimum element set—covering coordinate realizations, epochs, vertical datums, grid registration, surface semantics, lineage, and quantitative accuracy. You will map those elements onto **ISO 19115/19157**, **FGDC CSDGM**, **INSPIRE**, **OGC WKT2:2019**, **BAG/IHO S-102**, **USGS LBS**, and **STAC 1.1.0**, and automate generation from pipelines. You will design **OAIS (ISO 14721:2025)** archival packages that preserve the raw telemetry "reprocessing dividend," verify **SHA-256** fixity against silent bit rot, preserve transformation grids, track versioned **DOIs** and **W3C PROV** lineage, and rescue legacy smooth sheets, film, and tapes with era-based uncertainties. Finally, you will query **STAC API** and **STAC GeoParquet** catalogs, evaluate cloud-native assets by HTTP range reads, avoid undisclosed-provenance elevation APIs, and score candidates against explicit fitness criteria.
+
+---
+
+## Metadata: The Minimum Set and Core Standards
+
+A raster grid or point cloud without rigorous metadata is an anonymous array of numbers. It cannot defend an engineering contract, enter a nautical chart, or support multi-decadal change detection (@sec-ch36, @sec-ch47). Per the [Notation Reference](../front-matter/notation.qmd), every record must lock down vertical sign conventions—terrestrial **elevation** ($z$, ellipsoidal height $h$, orthometric height $H$) **positive upward ($\uparrow$)** versus bathymetric **depth** ($d = -z$) **positive downward ($\downarrow$)**—alongside local tangent frame ($\text{ENU}$ vs. $\text{NED}$) and physical surface ontology (@sec-ch04).
+
+### The Minimum Set and Seven Mandatory Pillars
+
+Nearly every operational failure in @sec-ch49 traces to one element in @tbl-ch44-minimum-metadata being absent, defaulted, or wrong. Together, the first seven specifications form the **Seven Mandatory Pillars** of an elevation record, completed by governance fields for resolution, licence, and persistent identity.
+
+| Element | Mandatory Content | Risk if Omitted or Ambiguous |
+| :--- | :--- | :--- |
+| **1. Horizontal CRS** | Datum, realization, epoch, projection, units, EPSG & WKT2:2019 | $1\text{–}2\text{ m}$ datum/epoch drift (@sec-ch08, @sec-ch10) |
+| **2. Vertical CRS & sign** | Datum, geoid/tidal model & version, epoch, unit, $+z\uparrow$ vs. $+d\downarrow$ | $0.1\text{–}60\text{ m}$ shifts or $2\times$ depth inversion (@sec-ch09) |
+| **3. Grid registration** | `PixelIsArea` (`GTRasterTypeGeoKey=1`) vs. `PixelIsPoint` (`2`) | Half-cell shift ($\le 15\text{ m}$ vertical on $30\text{ m}$ steep slopes) |
+| **4. Surface semantics** | DSM / DTM / DBM / TBDEM; bridges, buildings, canopy, water rules | $5\text{–}30\text{ m}$ canopy/structure bias (@sec-ch04, @sec-ch32) |
+| **5. Temporal window** | Acquisition start/end (ISO 8601 UTC) + per-cell date layer in mosaics | False change across composite seams (@sec-ch35, @sec-ch43) |
+| **6. Lineage & void masks** | Sensor, trajectory, software versions, gridding, void-fill mask | Undiagnosed interpolation and smoothing (@sec-ch29, @sec-ch34) |
+| **7. Quantitative accuracy** | Metric, method, reference uncertainty, checkpoint count & strata | False fitness-for-use claims (@sec-ch05, @sec-ch46) |
+| **Resolution & density** | Grid spacing $\Delta s$, source pulse/sounding density, effective resolution | Derivative bias on oversampled grids (@sec-ch38) |
+| **Licence & constraints** | SPDX identifier, attribution, sovereignty/redistribution rules | Contractual or legal non-compliance (@sec-ch59) |
+| **Identifier & version** | Responsible party, versioned DOI, semantic version, changelog | Silent overwrites under a fixed URL |
+
+: The minimum metadata set and Seven Mandatory Pillars for elevation and bathymetric products. {#tbl-ch44-minimum-metadata}
+
+**Coordinate reference systems, realizations, and epochs.** A CRS statement is complete only when another analyst can reproduce the exact transformation. `"WGS 84"` names an ensemble of eight realizations (original 1987 through G2296 of 2024) differing by $1\text{–}2\text{ m}$ horizontally, while saying nothing about vertical height. `"NAVD88"` is likewise incomplete without its hybrid geoid (`GEOID12B` vs. `GEOID18`, differing by centimetres to $> 0.1\text{ m}$ regionally) and epoch; coordinates on moving plates shift $2\text{–}10\text{ cm}\cdot\text{yr}^{-1}$ (@sec-ch10). Bathymetry requires the sounding datum (`MLLW`, `LAT`, chart datum), 19-year National Tidal Datum Epoch (NTDE), and separation model (`VDatum`, `VORF`). **OGC WKT2:2019** [@iso191622019iso] encodes full `COMPOUNDCRS` blocks while distinguishing the datum realization epoch (`DYNAMIC[FRAMEEPOCH[...]]`) from the coordinate epoch (`COORDINATEMETADATA[..., EPOCH[...]]`), and strict ISO 19162:2019 expresses geoid realizations via `BOUNDCRS`/`DERIVINGCONVERSION` (whereas `GEOIDMODEL[...]` is a widely supported vendor extension). **LAS 1.4** embeds WKT directly in VLR `2112`, whereas **GeoTIFF 1.1** [@ogcgeotiff112019ogc] relies on binary GeoKeys that omit geoid realizations; embed the fullest internal header the format permits and repeat the human-readable geoid and epoch statement in catalog metadata.
+
+**Grid node registration (`PixelIsArea` vs. `PixelIsPoint`).** GeoTIFF tag `GTRasterTypeGeoKey` (`1025`) declares whether tiepoint $(x_0, y_0)$ anchors pixel $(0,0)$ at its outer corner (`RasterPixelIsArea = 1`, USGS 3DEP) or center (`RasterPixelIsPoint = 2`, SRTM, Copernicus DEM [@ads2024copernicus], GMT gridline files). Although GDAL normalizes `AREA_OR_POINT=Point` headers outward by $(-\Delta x/2, +\Delta y/2)$ in its 6-parameter geotransform, custom loaders ignoring `GTRasterTypeGeoKey` shift entire DEMs by half a diagonal cell (@sec-ch31).
+
+**Surface semantics, dates, and accuracy evidence.** State explicitly whether bridges (`ASPRS Class 17`), piers, culverts, buildings, or water surfaces were stripped, hydro-flattened, or breached (@sec-ch04, @sec-ch33), and whether bathymetry is mean, CUBE, or shoal-biased. Record **acquisition** dates (plus per-cell date bands in mosaics), never processing timestamps. Report accuracy with its evidence: statistic, method, reference uncertainty, sample count, and strata. **ASPRS Positional Accuracy Standards Edition 2** (2023; v2 June 2024) [@asprs2024pas; @abdullah2023asprs] and **USGS Lidar Base Specification (LBS) 2025 rev. A** [@usgs2025lbs] report $\text{RMSE}_V$ and $\text{RMSE}_H$ directly with checkpoint uncertainty folded in quadrature (retaining NVA/VVA as strata, VVA report-only)—superseding **Edition 1 (2014/2015)** / pre-2024 LBS conventions ($1.96 \times \text{RMSE}_V$ for NVA and 95th-percentile VVA). Edition 2 also mandates standardized statements distinguishing data **"tested to meet"** a class (with observed NVA/VVA $\text{RMSE}_V$) from untested data **"produced to meet"** it, and requires disclosing in that same sentence whenever fewer than $N = 30$ checkpoints were tested.
+
+::: {.callout-warning title="Definitions That Bite: Resolution, WGS 84, and Availability"}
+1. **Resolution:** ISO 19115 provides one `spatialResolution` field routinely filled with grid spacing $\Delta s$. Resampling a $10\text{ m}$ source to $1\text{ m}$ yields a $1\text{ m}$ posting with $10\text{ m}$ effective resolution; always pair spacing with source density (@sec-ch38).
+2. **WGS 84:** Denotes an ellipsoid, a reference system, eight realizations, an EPSG:4326 ensemble ($2.0\text{ m}$ uncertainty), EGM96/EGM2008 geoids, and Web Mercator (`EPSG:3857`). Alone, it never defines a vertical surface.
+3. **Available:** Portals conflate *listed*, *downloadable*, *licensed for your use*, and *fit for purpose*. A non-commercial dataset is unavailable to a commercial engineer.
+:::
+
+### Formal Geospatial Metadata Standards and Domain Records
+
+Standards place the minimum set in predictable, machine-parseable fields [@tsou2002operational]:
+
+- **ISO 19115-1:2014 / 19115-2:2019 / 19115-3:2023 & ISO 19157-1:2023:** Core conceptual model (`19115-1` [@iso2014iso]), acquisition/sensor extension (`19115-2` [@iso2019isob]), XML schema (`19115-3`, replacing `ISO 19139`), and data quality (`19157-1` [@iso2023iso]), storing $\text{RMSE}_z$, method, and sample count under `DQ_AbsoluteExternalPositionalAccuracy` (`DQ_QuantitativeResult`).
+- **FGDC CSDGM:** `FGDC-STD-001-1998` (originating 1994 `⟨H⟩` under EO 12906) [@fgdc1998content], capturing horizontal and vertical positional accuracy tests in `horizpa` and `vertacc`, plus **Shoreline** (`FGDC-STD-001.2-2001` [@fgdc2001shoreline]) and **Remote Sensing** (`FGDC-STD-012-2002`) profiles—often richer in legacy USGS/NOAA test reports than auto-translated ISO XML.
+- **EU INSPIRE Elevation (v3.0, 2013):** Mandates vertical CRS (EVRS), DTM/DSM typing, breaklines, and ISO 19157 accuracy across Europe [@ecitwge2013specificatio].
+- **STAC 1.1.0, DataCite, schema.org, DCAT 3, OGC API – Records, NASA GCMD:** **STAC** (v1.0.0 2021 `⟨H⟩`; **v1.1.0** Sept 2024 [@hanson2021spatiotempor], adding core `bands` and `proj:code` in `proj` v2.0) organizes JSON Items/Collections via modular extensions (`proj`, `raster`, `pointcloud`, `processing`, `scientific`, `file`, `version`, `eo`, `sar`, `classification`). **DataCite Schema 4** handles versioned DOIs (`IsNewVersionOf`), **schema.org/Dataset** JSON-LD enables web search, **W3C DCAT 3** (and **GeoDCAT-AP**) exposes open-data catalog graphs, **OGC API – Records** aligns with STAC, and **NASA GCMD Keywords** standardize Earth-science discovery taxonomies.
+
+**Hydrographic and LiDAR survey records.** Hydrography enforces strict audit trails because charts carry liability (@sec-ch53). **IHO S-44 Edition 6.2.0** (October 2024) [@iho2024s44] defines five orders—Exclusive ($a = 0.15\text{ m}, b = 0.0075, \text{THU}_{\max} = 1.0\text{ m}$), Special ($a = 0.25\text{ m}, b = 0.0075, \text{THU}_{\max} = 2.0\text{ m}$), Order 1a/1b ($a = 0.50\text{ m}, b = 0.013, \text{THU}_{\max} = 5.0\text{ m} + 0.05d$), and Order 2 ($a = 1.00\text{ m}, b = 0.023, \text{THU}_{\max} = 20.0\text{ m} + 0.10d$)—all specified **at 95 % confidence** via $\text{TVU}_{\max}(d) = \sqrt{a^2 + (bd)^2}$ and a flexible Matrix. **NOAA HSSD** (modernized 2024 framework; v2025.0.00 and 2026 updates for coverage deviations, holiday justifications, BlueTopo, and S-100 alignment) [@noaa2025hssd] pairs every survey with a **Descriptive Report** logging offsets, patch tests, sound-speed casts, tidal/`ERS` uncertainty inputs, and crosslines. **BAG 2.0** [@onswg2022bathymetric] embeds ISO 19115/19139 XML, an uncertainty raster, and a node-override **tracking list**; **IHO S-102 Edition 3.0.0** (December 2024) [@iho2024s102] adds per-cell `QualityOfBathymetryCoverage` linking cells to survey dates, source IDs, and **CATZOC** tiers (@tbl-ch44-catzoc). Global **GEBCO** grids ship a **Type Identifier (TID)** layer distinguishing direct surveys (`10` single-beam, `11` multibeam, `15` LiDAR, `16` optical) from indirect predictions (`40` satellite gravity, `41` interpolation, `42–43` digitized contours) [@weatherall2015bathymetric; @gbcg2026gebco], while **IHO B-12 Edition 3.0.0** (2023) [@iho2023b12] sets lightweight contribution metadata for crowdsourced bathymetry (CSB) at the IHO DCDB.
+
+| CATZOC | Horizontal Position (95 %) | Depth Accuracy (95 %) | Seafloor Coverage & Feature Detection |
+| :--- | :--- | :--- | :--- |
+| **A1** | $\pm(5\text{ m} + 5\%\,d)$ | $0.5\text{ m} + 1\%\,d$ | Full area search; all significant features detected |
+| **A2** | $\pm 20\text{ m}$ | $1.0\text{ m} + 2\%\,d$ | Full area search; all significant features detected |
+| **B** | $\pm 50\text{ m}$ | $1.0\text{ m} + 2\%\,d$ | Full search not achieved; hazardous uncharted features unlikely |
+| **C** | $\pm 500\text{ m}$ | $2.0\text{ m} + 5\%\,d$ | Full search not achieved; depth anomalies may be expected |
+| **D** | Worse than C | Worse than C | Large depth anomalies may be expected |
+| **U** | Unassessed | Unassessed | Quality not assessed |
+
+: Category of Zone of Confidence (CATZOC) accuracy tiers from IHO S-57 Appendix A and S-67 [@iho2000iho; @iho2020mariners], carried into S-101/S-102. {#tbl-ch44-catzoc}
+
+**USGS LBS 2025 rev. A** [@usgs2025lbs] requires collection, control, processing, and QA/QC reports, classified **LAS 1.4 R15** [@asprs2019las] tiles with WKT VLRs, breaklines, checkpoint tables, and **SBET** trajectories (`100–200 Hz` pose and covariance needed for strip re-adjustment). Calibration records—boresight angles, lever arms, camera certificates, bundle reports—anchor systematic audits (@sec-ch25). Across domains, the quality metadata that actually drives downstream decisions is spatial and point-level (@sec-ch46, @sec-ch43): per-cell $1\sigma$ or $95\%$ **uncertainty rasters**, **checkpoint coordinate tables** (listing coordinates, land cover, reference vs. surface heights, and residuals so analysts can re-test subregions and detect road-clustered control), **ground-return/sounding/match density maps**, **interswath $\text{RMSD}_z$ and crossline statistics**, and plain-language *known-issue lists*.
+
+**Internal headers, automation, decay, and forensic reading.** Store machine-critical metadata (`GeoTIFF` GeoKeys/WKT2, `LAS` VLRs, `BAG`/`S-102` HDF5 tags, `NetCDF`/`Zarr` CF attributes) inside the file because sidecar `.aux.xml`/`.prj` files detach on copy. Auto-generate **STAC** (`pystac`) and **ISO XML** (`pygeometa`) as the final pipeline step, fail builds on blank mandatory fields, and hand-author a plain-language *Limitations* block. Even accurate records decay: **datum transitions** such as `NAVD 88` $\to$ **NAPGD2022 / GEOID2022** (final public beta Sept 15, 2026; legacy submission deadline Jan 13, 2027; official FGCS release 2027 [@ngs2021blueprint]) shift heights by $0.2\text{–}1.3\text{ m}$; newer surveys supersede tiles, requiring explicit STAC `successor-version`, DataCite `IsPreviousVersionOf`, and ISO maintenance links; and external URLs rot, demanding persistent DOIs resolving to version lists alongside **QA reports, checkpoint coordinate tables, and calibration files bundled directly inside the archive package**. When auditing accuracy claims against independent checkpoints, account for finite-sample precision: with $2\text{–}3\text{ cm}$ checkpoint $\sigma$ and $N = 30$ points, the $95\%$ sampling confidence interval around an estimated $10\text{ cm}$ RMSE spans roughly $8\text{–}13\text{ cm}$ (@sec-ch46). Read external records forensically (@sec-ch47): missing geoids imply software defaults, bare accuracy numbers imply untested specs, acquisition years equal to publication years imply mixed epochs, and identical quality prose across surveys exposes copied templates.
+
+```bash
+# Inspect internal GeoTIFF and COPC/LAS headers before trusting catalog records
+gdalinfo -json dem.tif | jq '{wkt: .coordinateSystem.wkt[0:160], nodata: [.bands[].noDataValue], tags: .metadata}'
+pdal info --metadata cloud.copc.laz | jq '.metadata | {creation_year, creation_doy, system_id, software_id, count, global_encoding}'
+```
+
+---
+
+## Long-Term Archiving, Versioning, and Provenance
+
+Every survey captures an unrepeatable Earth state. Archiving only final gridded products forfeits the **reprocessing dividend**: improved geoids, trajectory smoothers, waveform deconvolution, and machine-learning classifiers routinely triple feature resolution or halve vertical uncertainty when applied to archived 1995 multibeam `.all` datagrams, **SRTM** (2000) radar telemetry (**NASADEM** [@farr2007shuttle]), or **ICESat-2** photon streams [@neumann2019ice].
+
+### What to Keep, OAIS (ISO 14721:2025), and Trusted Repositories
+
+Under the **OAIS Reference Model** (**CCSDS 650.0-M-3**, 2024; adopted as **ISO 14721:2025** [@ccsds2024reference]), an **Archival Information Package (AIP)** preserves five tiers: (1) **raw sensor telemetry** (full waveforms/photons, `.all`/`.kmall`/`.s7k` sonar datagrams, full-depth raw imagery, InSAR Level-0/SLC); (2) **navigation & environmental logs** (`RINEX v3/v4`, raw IMU, `SBET` with covariances, `SVP` casts, tides); (3) **calibration & control** (lever arms with signs, boresight/patch tests, checkpoints); (4) **intermediates** (strip-adjusted unclassified clouds, pre-edited grids); and (5) **deliverables & environments** (surfaces with uncertainty/date/mask layers, `PDAL`/`Snakemake`/`Nextflow` manifests, container digests).
+
+OAIS maps **Submission (SIP)** $\to$ **AIP** (with **Preservation Description Information**: provenance, context, identifiers, fixity, rights) $\to$ **Dissemination (DIP)** for a **designated community**, adding mandatory *preservation watch* in ISO 14721:2025. Repository trust is certified via **ISO 16363:2012** [@iso2012iso] or **CoreTrustSeal** across national archives (**NOAA NCEI**, **USGS EROS**, **NASA DAACs**, **PDS**, **LINZ**, **swisstopo**, **UK EA**) and community repositories (**OpenTopography** [@crosby2020zero], **Zenodo**, **PANGAEA**, **IHO DCDB**), balancing **FAIR** [@wilkinson2016fair] openness with **CARE** Indigenous data governance [@carroll2020care; @carroll2021operationali]. Operationally, elevation archives satisfy **FAIR** across four pillars: **Findable** via persistent **DataCite** DOIs and machine-readable **STAC** / **ISO 19115** metadata; **Accessible** via open **HTTPS** and **S3** object-storage protocols without proprietary gatekeepers; **Interoperable** via open formats (**COG**, **COPC**, **BAG**, **WKT2:2019**) and controlled vocabularies (**EPSG**, **NASA GCMD**); and **Reusable** via explicit **SPDX** open licences (`CC0`, `CC BY 4.0`, public domain) paired with **W3C PROV** lineage.
+
+### Formats, Media Decay, Fixity, and Frame Preservation
+
+Archival formats must be **open, documented, self-describing, and multi-reader** (Library of Congress *Sustainability of Digital Formats*): **LAZ / COPC** [@isenburg2013laszip; @hobuinc2021cloud], **GeoTIFF / COG** [@ogccog102023ogc], **NetCDF-4/HDF5 (CF)**, **Zarr v3** [@zdt2023zarr], **BAG 2.0** / **S-102**, **RINEX**, and **PDF/A**. Avoid proprietary-only or dongle-locked binaries (recalling **SGI IRIX** in 2009 and **Adobe Flash** in 2020). For proprietary raw streams, archive (1) vendor raw bytes, (2) format specification PDFs, and (3) an open-format conversion—e.g., `MB-System` for multibeam sonar (`.kmall`, `.s7k`) and `PulseWaves` or `LAZ`/`COPC` for full-waveform/discrete LiDAR (`.rxp`)—running annual read-back checks to migrate before readers disappear.
+
+Media fail predictably: legacy tapes suffer polyurethane hydrolysis ("sticky-shed"), optical discs corrode in $5\text{–}15\text{ yr}$, unpowered NAND flash loses charge within $3\text{ months}$ (enterprise at $40\,^\circ\text{C}$) to $1\text{ yr}$ (client at $30\,^\circ\text{C}$) at rated end-of-endurance under JEDEC JESD218 (typically $1\text{–}3\text{ yr}$ for lightly worn media at room temperature), and hard disks exhibit uncorrectable read error rates ($\text{UBER} \approx 10^{-15}\text{ bit}^{-1}$)—where a single bit flip in an IEEE 754 `float32` exponent injects a $10^{10}\text{ m}$ spike or a flip in a `DEFLATE`/`ZSTD` Huffman table renders an entire tile unreadable. Guarantee end-to-end integrity by pairing whole-file **cryptographic digests** (**SHA-256** or **BLAKE3** in **BagIt [RFC 8493]** [@kunze2018bagit] manifests, superseding collision-vulnerable legacy **MD5**) against silent corruption and tampering with fast, non-cryptographic **chunk checksums** (HDF5 `Fletcher32`, Zarr/Icechunk `CRC32C`) to localize partial-read corruption, alongside **PREMIS v3** [@lc2015premis] logs. Replicate under the **3-2-1-1 rule** (at least 3 copies on 2 distinct media types, 1 off-site, and 1 immutable or air-gapped copy) backed by **Reed–Solomon erasure coding** and periodic active scrubbing to heal bit flips from parity shards. Always bundle exact **geoid and transformation grids** (`GEOID18`, `GEOID2022`, `NADCON 5.0`, `VDatum`, `PROJ-data`) inside the AIP via **OGC GGXF 1.0** [@ogc2024ggxf], specify retention custody in contracts (NOAA NAO 212-15, NARA, **IHO C-55**), and tag storage-region sovereignty constraints (@sec-ch59).
+
+### Versioning, Provenance, Economics, and Historical Data Rescue
+
+```{mermaid}
+%%| label: fig-ch44-pipeline-archiving
+%%| fig-cap: "End-to-end architecture linking OAIS Archival Information Packages, content-addressed versioned stores, STAC 1.1.0 / GeoParquet discovery, and quality layers."
+flowchart LR
+    subgraph OAIS_AIP["OAIS Archival Information Package (ISO 14721:2025)"]
+        RAW["Raw Telemetry (Waveforms, .kmall, RINEX/IMU, Images)"]
+        CAL["Calibration, SVPs, Geoid Grids (GGXF), Checkpoints"]
+        PIPE["Pinned Pipeline (Container Digest + W3C PROV)"]
+    end
+
+    subgraph Version_Store["Content-Addressed & Versioned Products"]
+        COG["COG / COPC / BAG / S-102 + Per-Tile Change Log"]
+        ICE["Zarr v3 / Icechunk Commits + Versioned DataCite DOI"]
+    end
+
+    subgraph Discovery["STAC 1.1.0 & Serverless Discovery"]
+        STAC["STAC API (/search + CQL2) & STAC GeoParquet (DuckDB)"]
+        QUAL["Quality Layers (Uncertainty, TID, Contributor, DEMIX)"]
+    end
+
+    RAW --> PIPE
+    CAL --> PIPE
+    PIPE --> COG --> ICE --> STAC
+    QUAL --> STAC
+```
+
+**Versioning and provenance.** Adapt **semantic versioning** (**major**: elevation/datum changes; **minor**: new coverage/layers; **patch**: metadata/packaging fixes), publish per-tile change logs and difference grids, and adopt **NOAA NBS / BlueTopo** [@nocs2024bluetopoa] supersession ranks (`Contributor` layers). Content-addressed engines—**Icechunk** (2024 `⟨H⟩`; v1.0 July 2025 [@earthmover2024icechunk]) over **Zarr v3**, **LakeFS**, and **DVC**—eliminate silent overwrites, paired with **versioned DataCite DOIs** (`IsNewVersionOf`). Record machine-queryable provenance in **W3C PROV-DM / PROV-O** [@w3c2013prov; @moreau2013prov] (`Entity`, `Activity`, `Agent`), translating automatically to ISO `LI_Lineage` and STAC `processing` properties, and sign **S-100** Part 15/17 chart exchange sets [@iho2024s100].
+
+**Storage economics and historical rescue.** Cloud deep-archive tiers ($\approx \$0.001\text{ GB}^{-1}\cdot\text{month}^{-1}$) and **LTO-9** tape ($18\text{ TB}$ cartridges) make retaining raw telemetry trivial next to acquisition. Compress clouds with lossless **LAZ / COPC** ($5\text{–}10\times$) and grids with `ZSTD`/`DEFLATE` (`PREDICTOR=3`) or **LERC** (`MAX_Z_ERROR` $\le 1\text{ mm}$ for $10\text{ cm}$ surveys); never use lossy JPEG/WebP compression on archival imagery intended for photogrammetric re-matching (reserve lossy compression for quicklooks only); never downsample trajectories or checkpoints; and define explicit sampling rules when full waveforms or water-column logs exceed budgets by $> 10\times$. Rescue deteriorating 19th-century **smooth sheets**, lead-line field books, vinegar-syndrome **aerial film**, and **magnetic tapes** in three stages: (1) **capture** losslessly (`400–800 dpi` sheets, `14–21` $\mu\text{m}$ film, and working legacy tape drives, baking sticky-shed magnetic tapes at $55\,^\circ\text{C}$ for one final read); (2) **georeference and re-reduce**, extracting projection, datum, and scale from sheet **title blocks**, measuring graticule ticks with logged transformation residuals, and archiving raw soundings separately from timestamps, tide observations, and staff-to-benchmark leveling so historical soundings can be re-reduced to modern datums; and (3) **assign granular era-based uncertainties** per @hare2011modelling and @jakobsson2012internationa (sextant three-point fixes vs. Decca vs. Loran-C vs. GPS; lead-line vs. uncorrected echo-sounder vs. corrected echo-sounder; staff-tide vs. predicted-tide reduction) as per-point attributes for honest composite weighting (@sec-ch43).
+
+::: {.callout-note title="Worked Example: Archival Economics of the Reprocessing Dividend"}
+A $500\text{ km}^2$ coastal topo-bathymetric LiDAR and multibeam survey costs $C_{\text{acq}} = \$750{,}000$. Final $1\text{ m}$ COG/BAG deliverables total $15\text{ GB}$, whereas the full raw AIP (`.rxp`, `.kmall`, `RINEX`, `IMU`, `SVP`, `COPC`) totals $V_{\text{raw}} = 8.0\text{ TB}$. In cloud deep archive at $\$12\text{ TB}^{-1}\cdot\text{yr}^{-1}$ for $25\text{ yr}$:
+$$C_{\text{storage}}(25\text{ yr}) = 8.0\text{ TB} \times \$12\text{ TB}^{-1}\cdot\text{yr}^{-1} \times 25\text{ yr} = \$2{,}400 \quad (0.32\% \text{ of } C_{\text{acq}}).$$
+Re-running the pinned pipeline for `NATRF2022 / NAPGD2022 (GEOID2022)` and improved waveform deconvolution costs $C_{\text{reproc}} \approx \$1{,}500$, delivering $\text{ROI}_{\text{archive}} \approx \mathbf{312\times}$ via @eq-ch44-archive-roi compared with re-flying the coast.
+:::
+
+---
+
+## Discovery with STAC, GeoParquet, and Quality-First Search
+
+Write requirements from @sec-ch03 before opening a portal: **where** (buffered polygon), **when** (epoch, leaf/snow/storm state—an older leaf-off LiDAR DTM often beats a newer stereo DSM), **surface** (DTM, DSM, DBM, TBDEM, bridge/water rules), **effective resolution and accuracy**, **vertical datum**, **licence**, **access format**, and **total cost**.
+
+### Major Catalogs and Cloud Registries
+
+Search national mapping/hydrographic agencies first, thematic aggregators second, global syntheses third, and cloud mirrors with awareness of release lag or stripped companion layers (@tbl-ch44-portals). Seamless national mosaics such as **USGS 3DEP** [@sugarbaker2014program; @stoker2022accuracy] splice multi-year projects, so fetch the **work-unit footprint index** with dates before elevations.
+
+| Portal / Catalog | Operator | Core Elevation & Bathymetric Holdings | Programmatic Access & Notes |
+| :--- | :--- | :--- | :--- |
+| **The National Map / 3DEP** | USGS | QL0–QL2 `LAZ`/`EPT`/`COPC` clouds, $1\text{ m}$ & $1/3''$ DEMs | TNM API, AWS Open Data, Planetary Computer; work-unit date index |
+| **Digital Coast & NCEI / NBS** | NOAA | Topo-bathy LiDAR, `CUDEM`, `CoNED`, raw multibeam, `BAG`, smooth sheets, **BlueTopo** | Custom extraction, `THREDDS`, S3 (`noaa-ocs-nationalbathymetry-pds`) |
+| **OpenTopography** | NSF / SDSC | Academic/3DEP LiDAR, UAV SfM, global DEM subsetting | REST API, on-demand TIN/spline gridding, versioned DOIs [@crosby2020zero] |
+| **NASA Earthdata / CMR** | NASA | `SRTM`, `NASADEM`, `ASTER`, `ICESat-2`, `GEDI`, `ArcticDEM`/`REMA` | CMR REST & STAC APIs (`earthaccess`); GCMD lineage (`1987` `⟨H⟩`) |
+| **Copernicus Data Space** | ESA / EC | `Copernicus DEM` (`GLO-30`, `GLO-90`, `EEA-10`), `Sentinel-1/2` | STAC API, `openEO`, AWS Open Data mirror |
+| **JAXA / DLR** | JAXA, DLR | `AW3D30` ($30\text{ m}$ PRISM DSM [@jaxaeorc2024alos]), `TanDEM-X` ($12/30/90\text{ m}$ InSAR DEM & HEM [@wessel2018accuracy]) | Registration; free $30/90\text{ m}$ science tiers ($12\text{ m}$ by proposal); HEM masks |
+| **National Portals** | National Agencies | UK EA ($1\text{ m}$), NL AHN ($0.5\text{ m}$), CH `swissALTI3D`, NZ LINZ, AU ELVIS, CA HRDEM, FR LiDAR HD, NO Høydedata, ES PNOA, JP GSI | Open licences (`CC0`, `CC BY 4.0`, OGL); verify national vertical datums |
+| **Marine Compilations** | IHO / EMODnet / GEBCO / LDEO | **GEBCO_2026** (28.7 % direct [@gbcg2026gebco]), **IHO DCDB**, **EMODnet** [@ebc2022emodnet], **GMRT** [@ryan2009global] | Grid + `TID` / source-ID layers; index by survey footprint |
+| **Cloud Hyperscalers & Co-op** | AWS, Microsoft, Google, Radiant | **Planetary Computer** (`STAC` + `GeoParquet`), **AWS Open Data**, **Earth Engine** (`Jsonnet`/STAC CI [@gorelick2017google]), **Source Cooperative** | Zero-download range reads (`COG`/`COPC`); watch requester-pays egress |
+
+: Key elevation discovery catalogs and programmatic registries (@sec-ch48 details individual products). {#tbl-ch44-portals}
+
+### STAC 1.1.0, Extensions, and STAC GeoParquet
+
+**STAC 1.1.0** [@hanson2021spatiotempor] builds on OGC API – Features [@butler2016geojson] with three JSON objects: **Catalog** (link tree), **Collection** (dataset extents, licence, providers), and **Item** (GeoJSON Feature representing a tile or swath with `datetime` or `start_datetime`/`end_datetime` and `assets`). **STAC 1.1.0** (September 2024) promoted `bands` to core Item/Asset metadata—unifying `raster:bands` and `eo:bands` while `raster` v2.0 keeps raster-specific fields (`nodata`, `spatial_resolution`)—and **proj** v2.0 replaced `proj:epsg` with authority-agnostic `proj:code` (e.g., `"EPSG:6350"`). **STAC API** exposes `/search` with spatial, temporal, and **CQL2** `filter` queries, converging with **OGC API – Records** (replacing **OGC CSW 2.0.2** [@ogc2007opengis]). Elevation Items rely on **proj** (`proj:code`, `proj:wkt2`, `proj:shape`, `proj:transform`), **raster** (core `bands` / `raster:bands`), **pointcloud** (`pc:count`, `pc:type`, `pc:encoding`, `pc:density`, `pc:schemas`, `pc:statistics`), **processing** (`processing:level`, `processing:lineage`, `processing:software`), **scientific** (`sci:doi`, `sci:citation`), **file** (`file:size`, `file:checksum` as a `1220...` `sha2-256` multihash), **version** (`version`, `deprecated`, `predecessor-version`/`successor-version`), **eo**/**sar** (`eo:cloud_cover`, `sar:instrument_mode`, `sar:polarizations` for optical/InSAR source imagery), and **classification** (`classification:classes`) extensions.
+
+```python
+# Illustrative STAC API search (Planetary Computer) + HTTP range read via rasterio
+import pystac_client, planetary_computer as pc, rasterio
+
+cat = pystac_client.Client.open(
+    "https://planetarycomputer.microsoft.com/api/stac/v1", modifier=pc.sign_inplace
+)
+aoi = {"type": "Polygon", "coordinates": [[[-122.52, 37.70], [-122.35, 37.70],
+       [-122.35, 37.83], [-122.52, 37.83], [-122.52, 37.70]]]}
+pcs = cat.search(collections=["3dep-lidar-copc"], intersects=aoi,
+                 datetime="2015-01-01/2024-12-31").item_collection()
+for it in pcs[:3]:
+    p = it.properties
+    print(it.id, p.get("start_datetime", "")[:10], p.get("3dep:usgs_id"),
+          p.get("pc:density"), p.get("proj:code") or p.get("proj:epsg"))
+
+dems = cat.search(
+    collections=["3dep-seamless"], intersects=aoi,
+    filter={"op": "=", "args": [{"property": "gsd"}, 1]},
+).item_collection()
+with rasterio.open(dems[0].assets["data"].href) as src:
+    overview = src.read(1, out_shape=(256, 256))
+```
+
+**STAC GeoParquet (2024).** Paginating millions of JSON Items over HTTP incurs minutes of latency. **STAC GeoParquet** compiles Item collections into partitioned columnar GeoParquet sorted along Hilbert or S2/H3 curves (@sec-ch41), letting **DuckDB** or **Polars** prune row groups via `bbox` statistics and query global catalogs over HTTP `Range` reads in milliseconds:
+
+```sql
+-- Illustrative serverless DuckDB query over STAC GeoParquet on object storage
+INSTALL spatial; LOAD spatial; INSTALL httpfs; LOAD httpfs;
+
+SELECT id, datetime, assets.elevation.href AS cog_url, "proj:code"
+FROM read_parquet('s3://stac-geoparquet-registry/global_elevation.parquet')
+WHERE bbox.xmax >= -122.5 AND bbox.xmin <= -122.3
+  AND bbox.ymax >= 37.7  AND bbox.ymin <= 37.9
+  AND ST_Intersects(geometry, ST_MakeEnvelope(-122.5, 37.7, -122.3, 37.9))
+  AND "raster:bands"[1].spatial_resolution <= 1.0
+  AND list_contains(assets.elevation.roles, 'dtm');
+```
+
+### Quality-First Search, Elevation APIs, and Cloud Access Patterns
+
+STAC 1.1.0 lacks a ratified **positional accuracy extension**: public catalogs cannot filter on `NVA_RMSE <= 0.10 m`. Bridge the gap using ISO 19157 records, **DEMIX** $10\text{ km}$ tile rankings [@bielski2024demix; @guth2024ranking], and range-read **companion layers** (`uncertainty`, `TID`, `HEM`, `Contributor`) filtered strictly by use (@tbl-ch44-use-filters).
+
+| Operational Use | Essential Catalog & Metadata Filters | High-Risk Datasets to Exclude |
+| :--- | :--- | :--- |
+| **Hydraulic flood modeling** | `roles: ["dtm"]`, hydro-enforced, $\Delta s \le 2\text{ m}$, verified vertical datum | DSMs (bridges act as dams); unbreached culverts |
+| **Solar / RF line-of-sight** | `roles: ["dsm"]`, includes buildings and canopy | Bare-earth DTMs (ignore signal-blocking structures) |
+| **Safety of navigation** | `roles: ["bathymetry"]`, shoal-biased decimation, `MLLW`/`LAT`, TVU/CATZOC | Mean-decimated grids (erode shoals); ellipsoidal heights |
+| **Fault-scarp / geomorphic change** | Bare-earth LiDAR DTM, matching seasons, per-tile epoch index | Contour-derived DEMs (terracing); cross-seam mixes |
+| **Coastal storm-surge mesh** | Seamless `TBDEM`, unified datum via `SEP` / `VDatum`, $+z\uparrow$ | Unharmonized land/chart joins (step cliff at coast) |
+
+: Quality-first semantic, datum, and provenance filters by engineering use (note: `"dtm"`, `"dsm"`, and `"bathymetry"` asset roles are community conventions rather than core STAC roles). {#tbl-ch44-use-filters}
+
+**Crowd, commercial, and elevation API traps.** **OpenStreetMap** and **IHO B-12** CSB [@goodchild2007citizens] supplement gaps, while commercial suites (**Maxar Precision3D**, **Airbus WorldDEM / Neo**, **Intermap NEXTMap**, **HxGN**) fill global coverage—always verify checkpoint methodology and licences. Conversely, point-query **elevation APIs** and terrain tile services lacking disclosed, versioned provenance—such as **Google Maps Platform Elevation API**, **Mapbox Terrain-RGB** ($0.1\text{ m}$ quantization step), **Cesium** quantized-mesh, or generic **Open-Elevation** instances—blend undisclosed sources without versioned datums or uncertainty; prefer direct datasets or source-disclosing wrappers (*Open Topo Data*, USGS *EPQS*).
+
+::: {.callout-caution title="Case File: Undisclosed APIs, GEBCO TIDs, and Legacy Tapes"}
+1. **Undisclosed elevation APIs:** Engineering memos citing virtual-globe terrain layers inherit unquantifiable errors of metres to tens of metres and fail reproducibility when providers silently refresh blends.
+2. **GEBCO TID (2014):** Prior to GEBCO_2014, unflagged gravity-predicted texture was mistaken for seafloor geology; per-cell `TID` rasters turned metadata into the global Seabed 2030 progress metric (**28.7 %** direct coverage at **GEBCO_2026** [@gbcg2026gebco]).
+3. **Lunar Orbiter tapes (2008):** Refurbishing the last working Ampex FR-900 drives recovered 1966–1967 frames at far higher fidelity than photographic prints—proving media migration must precede hardware extinction.
+:::
+
+**Pre-download evaluation and fallback.** Use **COG**, **COPC**, **EPT**, and **Zarr** range reads (`/vsicurl/`, `/vsis3/`, `pdal readers.copc`, `odc-stac`)—budgeting cloud egress ($\sim \$0.05\text{–}0.10\text{ GB}^{-1}$)—for five rapid checks: (1) native hillshade for seams or terracing (@sec-ch50); (2) forensic metadata review; (3) measured vs. void fraction; (4) project dates vs. site events; and (5) spot checks against benchmarks or **ICESat-2** [@neumann2019ice]. Log every fetch in a local manifest (URL, Item ID, version, SHA-256, date, licence). When nothing fits, choose explicitly between commissioning (@sec-ch26), enhancing (e.g., **FABDEM** [@hawker2022global]; @sec-ch38), or propagating coarse-DEM uncertainty (@sec-ch05, @sec-ch39).
+
+::: {.callout-tip title="Rule of Thumb: Pipeline Metadata, Cold Raw Telemetry, Ranked Discovery"}
+Generate structured STAC and ISO records from pipeline headers, hand-write only *Limitations*, archive raw telemetry in deep-tier open formats with SHA-256 fixity and geoid grids, and rank candidates by (1) surface semantics, (2) epoch, (3) source density, (4) accuracy evidence, (5) datum convertibility, and (6) licence—never by cell size alone.
+:::
+
+---
+
+## Mathematical Foundations
+
+Four quantitative expressions link metadata, archival integrity, and economics directly to elevation uncertainty (@fig-ch44-metadata-archiving-budgets).
+
+**Half-pixel grid registration bias.** For a grid of spacing $\Delta s$ and slope gradient $\nabla z = [z_x, z_y]^\top$ ($\tan\alpha = \|\nabla z\|_2$, [Notation Reference](../front-matter/notation.qmd)), a `PixelIsArea` vs. `PixelIsPoint` error $\Delta\mathbf{x}_{\text{half}} = [\pm \Delta s / 2, \mp \Delta s / 2]^\top$ induces first-order vertical bias:
+
+$$
+\Delta z_{\text{reg}} = \nabla z \cdot \Delta\mathbf{x}_{\text{half}} = \frac{\Delta s}{2}\left(\pm z_x \mp z_y\right), \qquad |\Delta z_{\text{reg}}|_{\max} = \frac{\sqrt{2}}{2}\,\Delta s\,\tan\alpha
+$$ {#eq-ch44-halfpixel}
+
+On a $30\text{ m}$ grid over a $35^\circ$ slope, $|\Delta z_{\text{reg}}|_{\max} = 21.21\text{ m} \times \tan(35^\circ) = 14.85\text{ m}$.
+
+**Metadata ambiguity variance inflation.** Unspecified realizations or epochs introduce stochastic ambiguity $\sigma_{\text{meta}}$ and regional systematic bias $b_{\text{meta}}$ atop measurement noise $\sigma_{\text{meas}}$:
+
+$$
+\text{RMSE}_{z,\text{eff}} = \sqrt{\sigma_{\text{meas}}^2 + \sigma_{\text{meta}}^2 + b_{\text{meta}}^2}
+$$ {#eq-ch44-meta-rmse}
+
+Whenever $|b_{\text{meta}}|$ or $\sigma_{\text{meta}}$ exceeds $\sigma_{\text{meas}}$, metadata ambiguity governs accuracy.
+
+**Silent bit-corruption survival.** Across $n_{\text{read}}$ full reads of volume $V_{\text{bytes}}$ ($B_{\text{bits}} = 8 V_{\text{bytes}}$) at uncorrectable read bit error rate $p_{\text{bit}}$ ($\text{UBER} \approx 10^{-15}\text{ bit}^{-1}$), the probability of at least one silent corruption event is:
+
+$$
+P(\ge 1\text{ silent error}) = 1 - \left(1 - p_{\text{bit}}\right)^{n_{\text{read}} B_{\text{bits}}} \approx 1 - \exp\!\left(-n_{\text{read}}\,p_{\text{bit}}\,B_{\text{bits}}\right)
+$$ {#eq-ch44-bitrot}
+
+With $r$ independent scrubbed replicas having interval corruption probability $p_{\text{rep}}$, joint unrecoverable loss falls to $p_{\text{rep}}^r$.
+
+**Archival reprocessing return on investment.** Over $T$ years with acquisition cost $C_{\text{acq}}$, ingest $C_{\text{ingest}}$, annual raw rate $c_{\text{tier}}(t)$ on volume $V_{\text{raw}}$, and reprocessing compute $C_{\text{reproc}}$:
+
+$$
+C_{\text{storage}}(T) = C_{\text{ingest}} + \sum_{t=1}^{T} V_{\text{raw}}\,c_{\text{tier}}(t), \qquad \text{ROI}_{\text{archive}} = \frac{C_{\text{acq}} - C_{\text{reproc}}}{C_{\text{storage}}(T)}
+$$ {#eq-ch44-archive-roi}
+
+```{python}
+#| label: fig-ch44-metadata-archiving-budgets
+#| fig-cap: "Quantitative impact of metadata ambiguity and archival integrity (seed 42): (a) half-cell PixelIsArea/PixelIsPoint registration bias vs. slope alongside datum-realization ambiguity bands relative to a 0.10 m 3DEP survey; (b) probability of at least one uncorrectable bit error at UBER = 1e-15 per bit across archival volumes for one vs. ten full reads."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.4), dpi=150)
+
+slopes_deg = np.linspace(0.0, 40.0, 240)
+tan_alpha = np.tan(np.radians(slopes_deg))
+for ds, col, ls in [(30.0, "#7f0000", "-"), (10.0, "#c0392b", "--"), (1.0, "#1f4e78", "-.")]:
+    dz_max = (np.sqrt(2.0) / 2.0) * ds * tan_alpha
+    ax1.plot(slopes_deg, dz_max, color=col, ls=ls, lw=1.9, label=f"Half-cell shift ({ds:g} m grid)")
+
+ax1.axhspan(0.10, 1.30, color="#fdebd0", alpha=0.55, label="NAVD 88 -> NAPGD2022 / EGM96-2008 band")
+ax1.axhline(0.10, color="#1b9e77", ls=":", lw=1.6, label="Nominal 3DEP survey RMSE_z (0.10 m)")
+ax1.set_yscale("log")
+ax1.set_xlim(0.0, 40.0)
+ax1.set_ylim(0.01, 40.0)
+ax1.set_xlabel("Terrain Slope Angle (deg)")
+ax1.set_ylabel("Induced Vertical Bias |dz| (m, log scale)")
+ax1.set_title("(a) Metadata & Registration Bias vs. 0.10 m Survey")
+ax1.legend(fontsize=7.5, loc="lower right", frameon=True)
+ax1.grid(alpha=0.28, which="both")
+
+vols_tb = np.logspace(-2, 2.5, 240)
+bits = vols_tb * 8.0e12
+uber = 1.0e-15
+p_1 = 100.0 * (1.0 - np.exp(-uber * bits))
+p_10 = 100.0 * (1.0 - np.exp(-10.0 * uber * bits))
+
+ax2.plot(vols_tb, p_1, color="#1f4e78", lw=2.0, label="1 full archive read (UBER = 1e-15)")
+ax2.plot(vols_tb, p_10, color="#c0392b", lw=2.0, ls="--", label="10 annual migrations/reads")
+ax2.axvline(8.0, color="#1b9e77", ls=":", lw=1.6)
+ax2.annotate(
+    "8 TB coastal raw AIP\n1 read: 6.2%; 10 reads: 47.3%\n25-yr deep archive: $2,400",
+    xy=(8.0, 47.3), xytext=(0.018, 48.0),
+    arrowprops=dict(arrowstyle="->", color="#145a32", lw=1.1),
+    fontsize=7.6, color="#145a32",
+    bbox=dict(facecolor="white", edgecolor="#1b9e77", alpha=0.92, pad=3.0),
+)
+ax2.set_xscale("log")
+ax2.set_xlim(0.01, 300.0)
+ax2.set_ylim(0.0, 102.0)
+ax2.set_xlabel("Archived Telemetry Volume (TB, log scale)")
+ax2.set_ylabel("P(>= 1 Uncorrectable Bit Error) (%)")
+ax2.set_title("(b) Silent Corruption Risk Without Scrubbing & Fixity")
+ax2.legend(fontsize=7.5, loc="upper left", frameon=True)
+ax2.grid(alpha=0.28, which="both")
+
+plt.tight_layout()
+plt.show()
+```
+
+---
+
+## Validation, Error Budgets, and Uncertainty
+
+Verify metadata, archive, and discovery claims using four concrete checks (@tbl-ch44-uncertainty-budget):
+
+1. **Record-versus-bytes cross-check:** Parse internal `GeoTIFF` WKT2, `nodata`, `GTRasterTypeGeoKey`, and `LAS`/`COPC` GPS-time bounds (respecting the $10^9\text{ s}$ adjusted-standard-time offset) and assert agreement with STAC/ISO records.
+2. **Datum ambiguity quantification:** Compute min–max difference grids between plausible realizations (`GEOID12B` vs. `GEOID18`, `EGM96` vs. `EGM2008`, `VDatum` vs. zoning); if range exceeds specification, check against $20\text{–}30$ GNSS checkpoints (@sec-ch46).
+3. **Fixity and annual read-back:** Re-verify `BagIt` SHA-256 digests on destination copies and open samples of every format—including vendor raw streams—annually with open readers (`GDAL`, `PDAL`, `MB-System`), logging `PREMIS` events.
+4. **Offline reproduction:** Rebuild a sample deliverable in its pinned container using only archived inputs, manifests, and archived `GGXF` geoid grids, verifying cell-by-cell or point-by-point agreement within a declared numerical reproduction tolerance (e.g., $\le 10^{-4}\text{ m}$ floating-point or $\le \text{LERC MAX\_Z\_ERROR}$) and reporting max and RMS differences.
+
+**Border-join worked verification.** Product A declares `"EGM96, SRTM-derived"` and Product B declares `"EGM2008, TanDEM-X-derived"` along a mountain border. Differencing the two geoids yields $-0.42\text{ to }+0.61\text{ m}$, which would create a $\sim 1\text{ m}$ artificial dam in a naive mosaic (@sec-ch52). Naming both geoids allows clean conversion via ellipsoidal height ($h = H + N$) to a shared datum—reducing systematic step bias via @eq-ch44-meta-rmse to zero.
+
+| Stage & Error Mechanism | Typical Vertical Magnitude | Dominates a $0.10\text{ m}$ Product? | Detection / Mitigation |
+| :--- | :--- | :--- | :--- |
+| **"WGS 84" vertical, $h$ vs. $H$ unstated** | $10\text{–}60\text{ m}$ | Always (gross blunder) | Check WKT2 `VERTCRS`; spot-check control marks |
+| **Depth ($+d\downarrow$) vs. elevation ($+z\uparrow$) unstated** | $2 \times \text{depth}$ | Always (gross blunder) | Verify shoreline sign ($z = -d$); inspect S-102/BAG |
+| **Tidal datum unstated (MLLW vs. MSL vs. LAT)** | $0.3\text{–}3.0\text{ m}$ | Always | Require tidal epoch + `SEP` / `VDatum` version |
+| **Geoid / model unstated (EGM96 vs. 2008; GEOID12B vs. 18)** | $0.02\text{–}1.0\text{ m}$ | Frequently | Require geoid name; archive `GGXF` grid in AIP |
+| **Half-cell registration mismatch (`Area` vs. `Point`)** | $\frac{\sqrt{2}}{2}\Delta s \tan\alpha$ (@eq-ch44-halfpixel) | Whenever $\Delta s \tan\alpha > 0.14\text{ m}$ | Enforce `GTRasterTypeGeoKey`; Nuth–Kääb check |
+| **DSM mistaken for DTM in forest or city** | $5\text{–}30\text{ m}$ | Wherever canopy/buildings exist | Inspect hillshade; enforce STAC `roles: ["dtm"]` |
+| **Legacy soundings without reduction record** | $0.3\text{–}2.0\text{ m} + 1\%\text{–}3\%\,d$ ($1\sigma$) | Always | Assign uncertainty per @hare2011modelling |
+| **Undisclosed elevation API blend** | Unbounded ($1\text{–}30\text{ m}$) | Always (unreproducible) | Avoid APIs lacking version, datum, and uncertainty |
+
+: Unified uncertainty budget spanning metadata ambiguity, archival gaps, and discovery-stage selection errors. {#tbl-ch44-uncertainty-budget}
+
+---
+
+## Historical Evolution
+
+Metadata began as cartographic marginalia: 19th-century hydrographic **smooth sheets** recorded vessel, dates, gear, tidal reduction, and scale in title blocks, lacking only empirical checkpoint tests. Early digital formats of the 1970s–1980s (**DTED**, early USGS DEMs) stripped context down to fixed-width spacing and datum headers.
+
+Standardized clearinghouses rebuilt that record: NASA launched its Master Directory and **GCMD Science Keywords** (`1987` `⟨H⟩`), Executive Order 12906 established the US NSDI and **FGDC CSDGM** (`1994` `⟨H⟩`, revised 1998), and **ISO 19115** (`2003` `⟨H⟩`, revised 2014) generalized the schema internationally alongside **OGC CSW** (2007) [@ogc2007opengis; @nebert2004developing].
+
+Cloud storage then shifted discovery from FTP portals [@goodchild2007sharing] toward API-first, compute-adjacent catalogs (@fig-ch44-pipeline-archiving): **Google Earth Engine** (`2010` `⟨H⟩` [@gorelick2017google]) paired curated DEMs with STAC/Jsonnet CI validation; **GEBCO_2014** added per-cell `TID` rasters [@weatherall2015bathymetric]; **OpenTopography** (`2009–` [@crosby2020zero]), **AWS Open Data**, and **Microsoft Planetary Computer** (`2020` `⟨H⟩`) exposed **COG** and **COPC** range reads; **STAC** (`2021` `⟨H⟩` [@hanson2021spatiotempor]; v1.1.0 and **STAC GeoParquet**, 2024) unified JSON and columnar queries; and **Icechunk** (`2024` `⟨H⟩` [@earthmover2024icechunk]) over **Zarr v3** alongside **OAIS ISO 14721:2025** [@ccsds2024reference] brought content-addressed reproducibility to terrain archives (@sec-app-c).
+
+---
+
+## Software Ecosystem
+
+- **Metadata & validation:** **pystac**, **stac-validator** / **stac-check**, **pygeometa** (YAML MCF $\to$ ISO 19139/19115-3 and STAC), **GeoNetwork**, **pycsw**, **mdEditor**/**mdTranslator**. *Caveat:* schema checks validate syntax, not truth.
+- **Internal headers & hydrography:** **GDAL** (`/vsicurl/`, `/vsis3/`, BAG/S-102, `LERC`, `GGXF`), **PDAL** (`pdal info`, `readers.copc`, `readers.ept`), **laspy**, **NOAA s100py**, **Pydro** (free/closed HSSD DR assembly), **CARIS HIPS/SIPS** / **Bathy DataBASE**, **QPS Qimera**, **ArcGIS Pro**, **FME** (*caveat:* lock-in or stale sync).
+- **Archiving & provenance:** **bagit-python** / **Bagger**, **Zarr** [@zdt2023zarr], **Icechunk** [@earthmover2024icechunk] (*caveat:* young spec requiring spec archival), **LakeFS**, **DVC**, **MB-System** (legacy datagram reader), **prov**, **Snakemake** / **Nextflow**, **Archivematica**.
+- **Discovery & range reads:** **pystac-client**, **stac-fastapi** / **pgstac**, **DuckDB** (STAC GeoParquet SQL), **odc-stac** / **stackstac**, **QGIS**, **earthaccess**, **icepyx** / **SlideRule**, **Google Earth Engine** (*caveat:* closed export reproducibility). See @sec-app-f.
+
+---
+
+## Standards and Guides
+
+- **ISO 19115-1:2014 / 19115-2:2019 / 19115-3:2023** [@iso2014iso; @iso2019isob] and **ISO 19157-1:2023** [@iso2023iso] — metadata model and data quality.
+- **ISO 19162:2019 (OGC WKT2)** [@iso191622019iso] and **OGC GGXF 1.0 (2024)** [@ogc2024ggxf] — compound CRSs, epochs, and geodetic grid exchange.
+- **FGDC-STD-001-1998** [@fgdc1998content], **FGDC-STD-001.2-2001** [@fgdc2001shoreline], **FGDC-STD-012-2002**, and **INSPIRE D2.8.II.1 v3.0 (2013)** [@ecitwge2013specificatio] — US federal and European mandates.
+- **STAC 1.0.0 (2021) / 1.1.0 (2024)** [@hanson2021spatiotempor], **STAC API 1.0.0 (2023)**, **STAC GeoParquet (2024)**, **OGC API – Records**, **W3C DCAT 3**, and **DataCite Schema 4** — catalog discovery and versioned DOIs.
+- **CCSDS 650.0-M-3 (2024) / ISO 14721:2025 (OAIS)** [@ccsds2024reference], **ISO 16363:2012** [@iso2012iso], **CoreTrustSeal**, **RFC 8493 (BagIt)** [@kunze2018bagit], **PREMIS v3** [@lc2015premis], **W3C PROV-DM/O** [@w3c2013prov], **FAIR** [@wilkinson2016fair], and **CARE** [@carroll2020care].
+- **USGS LBS 2025 rev. A** [@usgs2025lbs], **ASPRS LAS 1.4 R15** [@asprs2019las], and **ASPRS PAS Ed. 2 (2023; v2 June 2024)** [@asprs2024pas].
+- **IHO S-44 Ed. 6.2.0 (2024)** [@iho2024s44], **S-100 Ed. 5.2.0** [@iho2024s100], **S-102 Ed. 3.0.0** [@iho2024s102], **S-158:102 Ed. 1.0.0** [@iho2025s158], **B-12 Ed. 3.0.0** [@iho2023b12], **B-13 Ed. 1.0.0** [@iho2024b13], **ONSWG BAG 2.0** [@onswg2022bathymetric], and **NOAA HSSD** [@noaa2025hssd]. See @sec-app-d.
+
+---
+
+## Common Pitfalls
+
+- **Omitting the geoid model from `"NAVD88"` or writing `"WGS 84"` alone** $\to$ software omits realizations $\to$ emit WKT2 `DYNAMIC[FRAMEEPOCH[...]]`, `COORDINATEMETADATA[..., EPOCH[...]]`, and `BOUNDCRS`/`DERIVINGCONVERSION` (or `GEOIDMODEL`) in LAS VLRs and catalog builders, because GeoTIFF 1.1 GeoKeys omit geoid models.
+- **Ignoring `GTRasterTypeGeoKey` (`PixelIsArea` vs. `PixelIsPoint`)** $\to$ loaders drop GeoTIFF tags $\to$ adds $\frac{\sqrt{2}}{2}\Delta s\tan\alpha$ bias (@eq-ch44-halfpixel); verify tiepoints on ingest.
+- **Copying a prior project's metadata template** $\to$ leaves stale sensors and counts $\to$ diff quality blocks across deliveries and mandate fresh *Limitations* text.
+- **Recording processing year as acquisition date** $\to$ defaults to `"now"` $\to$ extract `GpsTime` ranges from LAS headers and attach per-tile date footprints.
+- **Deleting raw telemetry, `SBET`s, or calibrations after gridding** $\to$ budgets sized only for deliverables $\to$ forfeits the reprocessing dividend; retain raw AIPs in deep archive.
+- **Archiving vendor raw binaries without open readers or migration watches** $\to$ software vanishes $\to$ pair specs with open conversions and run annual read-back checks.
+- **Overwriting files behind a fixed DOI or URL** $\to$ corrupts change detection $\to$ mint versioned DOIs, use `Icechunk`, and ship difference grids.
+- **Omitting geoid/transformation grids from the AIP** $\to$ external URLs rot $\to$ bundle `GGXF` grids in the AIP and test offline transforms.
+- **Sorting catalogs by nominal pixel spacing alone** $\to$ hides oversampled coarse sources $\to$ inspect project footprints, `pc:density`, and range-read hillshades first.
+- **Citing unversioned elevation APIs as measurements** $\to$ undisclosed blends lack datum and uncertainty $\to$ fetch named datasets with a local SHA-256 manifest.
+
+---
+
+## Key Takeaways
+
+- Enforce the **Seven Mandatory Pillars** (horizontal CRS + epoch, vertical CRS + geoid + sign, pixel registration, surface semantics, acquisition dates, lineage + void masks, quantitative accuracy) plus resolution, licence, and version as correctness requirements.
+- Generate **STAC 1.1.0** and **ISO 19115/19157** automatically from pipelines, cross-check headers against catalog records, and author a candid *Limitations* paragraph.
+- Archive raw telemetry (`waveforms`, `.kmall`, `RINEX`/`IMU`/`SBET`, `SVP`, calibration, control) in open formats under **OAIS (ISO 14721:2025)** with **SHA-256** **BagIt** fixity, **3-2-1-1** replication (@eq-ch44-bitrot), and archived **GGXF** grids.
+- Track change with semantic versions, **BlueTopo**-style contributor/supersession layers, content-addressed arrays (**Zarr v3** / **Icechunk**), **W3C PROV**, and versioned DataCite DOIs.
+- Rescue smooth sheets, aerial film, and legacy tapes before hardware dies, assigning era-based uncertainties for honest composite weighting.
+- Drive discovery from written fitness criteria using **STAC API**, **STAC GeoParquet** (`DuckDB`), **COG**/**COPC** range reads, and **DEMIX** rankings—never trusting nominal spacing or unattributed elevation APIs.
