@@ -1,3 +1,380 @@
 # Topographic LiDAR {#sec-ch17}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 4) -->
+*Part IV moves from the unified ranging physics of @sec-ch16 to active optical laser scanning across terrestrial, mobile, airborne, and orbital platforms, before @sec-ch18 extends laser ranging across the air–water interface.*
+
+**In this chapter.** You will be able to compare pulsed time-of-flight, continuous-wave phase-shift, and coherent chirped FMCW laser ranging alongside discrete multi-return, full-waveform Gaussian decomposition, Geiger-mode, and single-photon detectors. You will evaluate how oscillating, polygonal, Palmer, Risley, and flash scanners govern swath density, footprint elongation, and slope-induced pulse stretching. You will write and linearize the LiDAR direct georeferencing equation to isolate trajectory, boresight roll, scan-mirror scale ("smile/frown"), latency ("corduroy"), and first-photon range-walk biases, and audit a strip adjustment. You will quantify how canopy transmission, leaf-off timing, salt-marsh pulse merging, and $1064/1550\text{ nm}$ water voids govern bare-earth DTM fidelity across airborne, UAV, mobile, and terrestrial surveys, integrate ICESat-2 and GEDI as sparse global truth, and verify deliverables against USGS Lidar Base Specification 2025 rev. A and ASPRS Edition 2.
+
+## Laser Ranging Architectures
+
+Topographic Light Detection and Ranging (LiDAR) determines 3D surface coordinates by pairing an active optical range measurement $\rho$ along an instantaneous beam direction $\hat{\mathbf{u}}_{\text{beam}}$ with platform position and attitude from GNSS/INS trajectories (@sec-ch11; @sec-ch12) [@wehr1999airborne; @vosselman2010airborne; @shan2018topographic]. Unlike passive photogrammetry (@sec-ch20), whose vertical precision degrades quadratically with flying height as $(H_{\text{agl}}/B)\,\text{GSD}$, laser ranging measures time-of-flight, optical beat frequency, or single-photon arrivals directly along the line of sight (@fig-ch17-architectures). Consequently, topographic LiDAR penetrates small canopy gaps to sample bare earth beneath vegetation, while its accuracy is bounded by trajectory calibration, scanner kinematics, timing discrimination, and waveform physics rather than stereo baseline geometry.
+
+```{mermaid}
+%%| label: fig-ch17-architectures
+%%| fig-cap: "Signal pathways of the three primary topographic LiDAR ranging and detection architectures: pulsed linear-mode full-waveform, coherent chirped FMCW, and single-photon or Geiger-mode counting."
+flowchart LR
+    subgraph Pulsed["1. Pulsed Linear-Mode Full-Waveform"]
+        L1["Pulsed Laser (1064 or 1550 nm, 1-5 ns)"] --> T1["Target and Canopy Backscatter"]
+        T1 --> D1["Linear APD or SiPM (Below Breakdown)"]
+        D1 --> A1["1-2 GHz Digitizer and Gaussian Decomposition"]
+    end
+
+    subgraph FMCW["2. Coherent Chirped FMCW"]
+        L2["Frequency-Chirped CW Laser (1550 nm)"] --> T2["Target Reflection Mixed with Local Oscillator"]
+        T2 --> D2["Balanced Coherent Photodetector"]
+        D2 --> A2["FFT Beat Frequencies (Range and Radial Doppler)"]
+    end
+
+    subgraph Photon["3. Single-Photon and Geiger-Mode"]
+        L3["High-PRF Picosecond Laser (DOE Array)"] --> T3["Single-Photon Echo and Etalon Filter"]
+        T3 --> D3["GmAPD or MCP-PMT (Above Breakdown)"]
+        D3 --> A3["Picosecond TDC and 3D Noise Filtering"]
+    end
+```
+
+### Pulsed Time-of-Flight, Range Walk, and Vertical Resolution
+
+In a pulsed Time-of-Flight (ToF) scanner, a Q-switched Nd:YAG ($\lambda = 1064\text{ nm}$) or fiber MOPA laser ($\lambda = 1550\text{ nm}$, higher eye-safe power, stronger wet-surface absorption) emits $0.5\text{–}8\text{ ns}$ FWHM pulses at $10\text{ kHz}$ to $>2\text{ MHz}$ per channel. Recording emission $t_{\text{emit}}$ and echo arrival $t_{\text{recv}}$ gives slant range $\rho = c_0 \Delta t / (2\bar{n}_{\text{g,air}})$ (@eq-ch17-range-tof). Because short pulses travel as wave packets at atmospheric **group velocity** $v_g = c_0/\bar{n}_{\text{g,air}}$ [@ciddor1996refractive]—where $(n_{\text{g,air}} - 1) \times 10^6 \approx 279.2\text{ ppm}$ at sea level ($1064\text{ nm}$)—using vacuum speed $c_0$ from $H_{\text{agl}} = 1500\text{ m}$ adds a $+0.42\text{ m}$ low-elevation bias.
+
+Three physical limits govern pulsed ToF performance:
+
+- **Range Walk vs. Constant Fraction Discrimination:** A **leading-edge threshold** triggers when receiver voltage $V(t)$ crosses fixed $V_{\text{th}}$. Bright targets (concrete, dry sand) rise faster than dark targets (wet asphalt, organic soil) at identical range, triggering earlier by $\delta t_{\text{walk}}$ (@eq-ch17-range-walk) and injecting $15\text{–}35\text{ cm}$ range jumps across reflectance boundaries for a $4\text{ ns}$ pulse. A **Constant Fraction Discriminator (CFD)** splits, attenuates ($f_{\text{CFD}} \in (0.2, 0.5)$), inverts, and delays the echo to clock its zero-crossing invariant to peak amplitude until saturation.
+- **Vertical Two-Target Resolution ($\Delta R_{\min}$):** Along-beam scatterers separate cleanly only beyond $\Delta R_{\min} \approx c_0 \tau_p / (2\bar{n}_{\text{g,air}})$ (@eq-ch17-range-tof), or $\sim 0.60\text{ m}$ at $\tau_p = 4.0\text{ ns}$. Echoes from low shrub, tundra, or salt marsh ($h_{\text{veg}} < 0.60\text{ m}$) merge with soil, biasing discrete DTMs upward by $15\text{–}45\text{ cm}$.
+- **Multiple-Time-Around (MTA) Ambiguity:** When $\text{PRF} > c_0/(2\rho)$, multiple pulses fly concurrently ($150\text{ m}$ unambiguous span at $1\text{ MHz}$, so ten pulses are airborne at $1500\text{ m}$ AGL). Pulse coding or prior terrain gating resolves echoes; misassignment over steep relief creates step zones at multiples of $c_0/(2\,\text{PRF})$.
+
+### Continuous-Wave Phase-Shift and Coherent FMCW
+
+In close-range terrestrial scanning ($\rho < 150\text{–}300\text{ m}$), **continuous-wave (CW) phase-shift** systems modulate optical power sinusoidally at hierarchical frequencies $f_{\text{mod},i}$ ($\lambda_{\text{mod},i} = c_0 / (\bar{n}_{\text{g,air}} f_{\text{mod},i})$). Quadrature phase differences $\Delta\phi_i$ yield $\sigma_\rho = (\lambda_{\text{mod}} / 4\pi)\sigma_\phi$ of $0.2\text{–}2.0\text{ mm}$ ($1\sigma$): a coarse modulation (e.g., $1.2\text{ MHz}$, $R_{\text{unamb}} = 125\text{ m}$) resolves integer half-cycles while a fine frequency ($150\text{ MHz}$, $1.0\text{ m}$) sets millimeter precision. Integrating phase over one beam, however, sums phasors $A_1 e^{i\phi_1} + A_2 e^{i\phi_2}$ whenever a spot splits across edges or wires, producing phantom **mixed-pixel ("veil") points** in mid-air.
+
+**Coherent Frequency-Modulated Continuous-Wave (FMCW)** LiDAR sweeps a narrow-linewidth laser ($\lambda_0 \approx 1550\text{ nm}$) across bandwidth $B_{\text{chirp}}$ ($1\text{–}10\text{ GHz}$) over symmetric up/down chirps of duration $T_{\text{chirp}}$ (@tbl-ch17-architectures). Heterodyne mixing with a Local Oscillator (LO) produces beat frequencies $f_b^+, f_b^-$ encoding both range $\rho$ and radial Doppler velocity $v_r$ (@eq-ch17-fmcw). Resolution $\Delta R_{\min,\text{FMCW}} = c_0/(2\bar{n}_{\text{g,air}} B_{\text{chirp}})$ depends purely on swept bandwidth ($3.0\text{ cm}$ at $5\text{ GHz}$), while coherent LO mixing delivers eye-safe CW power and immunity to solar glare and cross-talk.
+
+| Ranging Architecture | Wavelength $\lambda$ | Two-Target Resolution $\Delta R_{\min}$ | Range Precision ($1\sigma$) | Operational Range | Edge / Multi-Target Behavior | Typical Deployment |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Pulsed ToF (Linear)** | $905, 1064, 1550\text{ nm}$ | $15\text{–}75\text{ cm}$ ($\tau_p = 1\text{–}5\text{ ns}$) | $5\text{–}25\text{ mm}$ | $0.1\text{–}5+\text{ km}$ | True multi-return and full-waveform deconvolution | Airborne ALS, UAV, mobile, long-range TLS |
+| **CW Phase-Shift** | $650\text{–}1550\text{ nm}$ | Single integrated phase | $0.2\text{–}2.0\text{ mm}$ | $50\text{–}300\text{ m}$ | Mixed-pixel ("veil") phantom points on edges | Close-range TLS, architecture, tunnels |
+| **Coherent FMCW** | $1550\text{ nm}$ | $1.5\text{–}15\text{ cm}$ ($B = 1\text{–}10\text{ GHz}$) | $0.1\text{–}3.0\text{ mm}$ | $0.1\text{–}1.0\text{ km}$ | Multi-peak FFT spectrum plus Doppler $v_r$ | Autonomous mapping, structural vibration TLS |
+| **Single-Photon / GmAPD** | $532\text{ nm}$ (SPL), $1064\text{ nm}$ (GmAPD) | $2\text{–}25\text{ cm}$ ($\tau_p = 0.1\text{–}1.6\text{ ns}$) | $15\text{–}50\text{ mm}$ | $4\text{–}12\text{ km}$ (air), $500\text{ km}$ (orbit) | Statistical histogramming; dead-time masking | High-altitude regional ALS, ICESat-2 |
+
+: Comparison of topographic LiDAR ranging architectures, operational envelopes, and multi-target behavior [@shan2018topographic; @degnan2016scanning]. {#tbl-ch17-architectures}
+
+### Linear-Mode, Full-Waveform, Geiger-Mode, and Single-Photon Receivers
+
+Topographic receivers operate in two optoelectronic regimes:
+
+1. **Linear-Mode (Discrete Multi-Return vs. Full-Waveform):** Avalanche Photodiodes (Si/InGaAs APD) or Silicon Photomultipliers (SiPM) biased *below* breakdown ($V_{\text{bias}} < V_{\text{br}}$) output $i_{\text{det}}(t) \propto P_r(t)$, needing $\sim 250\text{–}1000\text{ photoelectrons}$ per pulse. **Discrete-return** hardware detects $4\text{–}15$ echoes in real time, separated by an electronic **dead time** $\tau_{\text{dead}} \approx 2.5\text{–}6\text{ ns}$ ($0.38\text{–}0.90\text{ m}$). **Full-waveform** receivers digitize $P_r(t)$ at $1\text{–}2\text{ GHz}$ ($7.5\text{–}15\text{ cm}$ bins) and fit Gaussian mixtures (@eq-ch17-waveform) [@wagner2006gaussian; @mallet2009full], resolving targets below $\Delta R_{\min}$, eliminating threshold range walk, extracting echo width $s_k$ (separating rough canopy from smooth ground), and calibrating backscatter cross-sections $\sigma_k$ (@sec-ch23) [@kashani2015review].
+2. **Geiger-Mode ($\text{GmAPD}$) and Single-Photon LiDAR ($\text{SPL}$):** Biasing above breakdown ($V_{\text{bias}} > V_{\text{br}}$) or using Micro-Channel Plate PMTs ($\text{MCP-PMT}$) triggers on a **single photoelectron**, cutting required pulse energy $10^2\text{–}10^3\times$ for $4\text{–}10\text{ km}$ AGL or orbital collection [@degnan2016scanning; @stoker2016evaluation]. **Geiger-mode** focal-plane arrays ($32 \times 128$ pixels, $1064\text{ nm}$) suffer $\tau_{\text{dead}} \approx 45\text{–}50\text{ ns}$ ($\sim 7\text{ m}$), recording one photon per pixel per pulse and relying on Palmer overlap for canopy penetration. **Single-photon** systems (e.g., Leica SPL100 splitting $532\text{ nm}$ picosecond pulses into $10 \times 10$ beamlets) recover within $\tau_{\text{dead}} \approx 1.6\text{–}3.2\text{ ns}$ ($24\text{–}48\text{ cm}$), capturing multiple returns per beamlet per shot.
+
+Single-photon sensitivity introduces three operational penalties:
+
+- **Solar Background Noise ($\lambda_{\text{bg}}$):** Daylight triggers random range-gate false hits (@eq-ch17-solar-bg), especially near $532\text{ nm}$, requiring tight fields of view, $30\text{–}150\text{ pm}$ Fabry–Pérot etalons, and 3D spatiotemporal clustering.
+- **First-Photon Bias ($\Delta R_{\text{FPB}}$):** Over bright targets ($\bar{N}_{\text{pe}} > 1$, e.g., snow, sand, concrete), the first photon triggers the detector and masks later arrivals (@eq-ch17-fpb), biasing elevations *upward* by $5\text{–}20\text{ cm}$ across dark-to-bright contacts unless dead-time lookup corrections are applied [@smith2019land].
+- **Canopy Ground Pruning:** Under closed forest ($>85\text{–}95\%$ cover), two-way attenuation leaves isolated true ground photons that aggressive isotropic noise filters prune out, creating DTM voids [@stoker2016evaluation].
+
+## Optomechanical Scanners and Footprint Geometry
+
+To sweep the laser line of sight across swath width $W = 2 H_{\text{agl}} \tan\theta_{\max}$, scanners trade spatial uniformity against mechanical simplicity and multi-look geometry [@wehr1999airborne; @baltsavias1999airborne; @shan2018topographic]:
+
+- **Oscillating Plane Mirrors:** Galvanometer-driven mirrors trace bidirectional zig-zag or sinusoidal paths; turnaround deceleration ($\dot{\theta} \to 0$) bunches points at swath edges and requires clipping the outer $5\text{–}10\%$ FOV.
+- **Rotating Polygonal Mirrors:** Multi-facet ($3\text{–}6$) prisms sweep unidirectional parallel lines at constant $\dot{\theta}$ for uniform cross-track spacing.
+- **Palmer (Nutating) Scanners:** A tilted rotating mirror sweeps a constant off-nadir cone ($\theta \approx 15^\circ\text{–}20^\circ$), sampling every target twice (forward and backward) to aid canopy penetration and boresight observability.
+- **Risley Dual-Wedge Prisms:** Counter-rotating wedges trace non-repetitive rosettes without reciprocating bearings (common in UAV and SPL sub-apertures), concentrating density near nadir.
+- **MEMS and 2D Flash Arrays:** Silicon torsion mirrors serve compact UAV/mobile payloads, whereas 2D flash arrays illuminate the full FOV per pulse onto a detector matrix, freezing motion at short range.
+
+Along slant range $\rho$ with full-angle $1/e^2$ divergence $\beta_t$ ($0.15\text{–}1.0\text{ mrad}$), the beam expands to $D_{\text{fp}}(\rho) = D_0 + \rho\beta_t$ ($0.36\text{ m}$ at $1200\text{ m}$ for $0.3\text{ mrad}$). At scan angle $\theta$ on flat ground, the spot elongates with minor axis $\rho\beta_t/\cos\theta$, major axis $\rho\beta_t/\cos^2\theta$, and area scaling as $\cos^{-3}\theta$ [@baltsavias1999airborne]. On terrain tilted by $\alpha$ to the beam-normal plane, photons strike the upslope edge earlier across $\rho\beta_t\tan\alpha$, broadening pulse variance in quadrature (@eq-ch17-slope-stretch) [@gardner1992ranging; @baltsavias1999airborne], lowering peak amplitude, and degrading range precision on cliffs ($\alpha > 60^\circ$) by $2\times\text{–}5\times$.
+
+## Direct Georeferencing, Calibration, and Strip Adjustment
+
+Every topographic LiDAR point is computed rather than directly observed. Using the handbook's right-handed Forward–Right–Down ($\text{FRD}$) body frame ($b$) and local mapping frame ($m$, such as $\text{NED}$ or $\text{ENU}$ via @eq-notation-enu-ned; [Notation Reference](../front-matter/notation.qmd)), the 3D coordinate vector of return $i$ is [@schenk2001modeling; @glennie2007rigorous; @shan2018topographic]:
+
+$$
+\mathbf{p}^m(t) = \mathbf{p}^m_{\text{IMU}}(t + \delta t_{\text{lat}}) + \mathbf{R}_b^m\!\big(\phi(t + \delta t_{\text{lat}}), \theta_{\text{p}}(t + \delta t_{\text{lat}}), \psi(t + \delta t_{\text{lat}})\big)\left[\mathbf{l}_{\text{arm}}^b + \mathbf{R}_s^b(\delta\omega, \delta\varphi_{\text{b}}, \delta\kappa)\,\mathbf{r}^s\big(\theta_{\text{scan}}(t), \rho(t)\big)\right]
+$$ {#eq-ch17-georef}
+
+where $\mathbf{p}^m_{\text{IMU}}$ is the post-processed GNSS/INS trajectory (reduced from the GNSS antenna phase center via surveyed IMU-to-antenna lever arm), $\mathbf{R}_b^m \in \text{SO}(3)$ is platform attitude (roll $\phi$, pitch $\theta_{\text{p}}$, heading $\psi$), $\mathbf{l}_{\text{arm}}^b$ is the IMU-to-scanner lever arm, $\mathbf{R}_s^b$ is the static boresight misalignment rotation ($\delta\omega, \delta\varphi_{\text{b}}, \delta\kappa$), $\delta t_{\text{lat}}$ is hardware synchronization latency, and $\mathbf{r}^s$ is the range vector in the scanner frame (@eq-ch17-rvec).
+
+Lever arms are surveyed mechanically to $\sim 1\text{ cm}$, whereas boresight angles require **in-flight calibration** to $0.001^\circ\text{–}0.005^\circ$ over opposing strips and cross-lines spanning gabled roofs and flat runways [@skaloud2006rigorous; @habib2010alternative]. Each angular error imprints a distinct signature across scan angle $\theta_{\text{scan}}$ (@eq-ch17-scan-sigs):
+
+- **Roll ($\delta\omega$):** Tilts the swath antisymmetrically ($\Delta z \approx -H_{\text{agl}}\,\delta\omega\tan\theta_{\text{scan}}$ in $\text{FRD}$ with $+z$ upward), creating opposing-strip seam steps.
+- **Pitch ($\delta\varphi_{\text{b}}$) and latency ($\delta t_{\text{lat}}$):** Shift points along track ($\Delta x \approx H_{\text{agl}}\,\delta\varphi_{\text{b}} + v_{\text{ac}}\,\delta t_{\text{lat}}$), offsetting roof ridges and fore–aft slopes.
+- **Heading ($\delta\kappa$):** Rotates outer swath edges along track in opposite directions ($\Delta x \approx -H_{\text{agl}}\tan\theta_{\text{scan}}\,\delta\kappa$).
+- **Scan-mirror scale ($\delta s_{\text{mirror}}$):** Bends *both* swath edges symmetrically ($\Delta z \approx H_{\text{agl}}\,\delta s_{\text{mirror}}\,\theta_{\text{scan}}\tan\theta_{\text{scan}}$), forming persistent U-shaped troughs ("frown") or ridges ("smile") along seams.
+
+Modern **strip adjustment** (`TerraMatch`, `BayesMap StripAlign`, `OPALS`, `RiPROCESS`) matches conjugate planes across overlaps and solves jointly by weighted Gauss–Markov least squares for boresight, mirror scale, range zero-offset $\Delta\rho_0$, and trajectory drift splines [@glira2015corresponden]. Unconstrained splines can absorb real sensor errors into trajectory warps, so projects must report calibration parameters alongside pre-/post-adjustment residuals.
+
+::: {.callout-caution title="Case File: Swath Corduroy and Mirror-Scale Smile Artifacts"}
+Flat aprons and dry lakebeds often reveal two defects hidden by checkpoint RMSE: **"corduroy"** ($2\text{–}5\text{ cm}$ across-track washboard ridges at scan-line spacing) and **"swath frown"** (symmetric $15\text{–}35\text{ cm}$ edge drooping at $\pm 30^\circ$). Corduroy stems from encoder-to-range latency skew between forward and backward oscillating sweeps; swath frown stems from $-500\text{ to }-1000\text{ ppm}$ dynamic mirror scale error that rigid boresight rotation cannot remove. Both corrupt slope, curvature, and flood routing; detect them with low-sun hillshades of flat overlaps and scan-angle residual curves $\overline{\Delta z}(\theta_{\text{scan}})$.
+:::
+
+## Vegetation Penetration, Water Voids, and Platform Regimes
+
+### Canopy Attenuation, Leaf-Off Timing, and Spectral Water Dropouts
+
+A DTM interpolates classified ground returns, so bare-earth accuracy under vegetation depends on the **ground-return fraction** rather than nominal pulse density. Under two-way Beer–Lambert attenuation (@eq-ch17-canopy-marsh), deciduous leaf-off flights achieve $30\text{–}60\%$ ground returns, dropping to $5\text{–}20\%$ in leaf-on seasons and $1\text{–}5\%$ in closed conifer or tropical rainforest ($\text{LAI} > 6$, $T_{\text{2-way}} < 0.3\%$). Vegetated RMSE reaches $2\text{–}3\times$ open-ground error [@hodgson2004accuracy] from canopy-gap interpolation and understory misclassification. In coastal salt marshes (*Spartina alterniflora*, $h_{\text{veg}} \approx 0.3\text{–}0.6\text{ m} < \Delta R_{\min}$), foliage and mud echoes merge inside a $4\text{ ns}$ pulse, biasing DTMs upward by $+15\text{ to }+45\text{ cm}$ (@eq-ch17-canopy-marsh) unless corrected via full-waveform decomposition or NDVI regression (`LEAN`) [@hladik2012accuracy; @buffington2016statistical; @rogers2018improving].
+
+Near-infrared lasers ($1064/1550\text{ nm}$) are strongly absorbed by liquid water ($\alpha_w(1064\text{ nm}) \approx 12.5\text{–}36\text{ m}^{-1}$, two-way $1/e$ penetration $<4\text{ cm}$) and reflect specularly off calm surfaces. Off nadir, pulses reflect away leaving **hydro-dropouts**; near nadir ($|\theta| < 2^\circ$), specular glint saturates on the water surface. Never let TIN interpolation bridge bank-to-bank across river voids (creating artificial hydraulic dams); enforce Class 9 hydro-breaklines (@sec-ch33) or fuse $532\text{ nm}$ bathymetric LiDAR (@sec-ch18) and sonar (@sec-ch19).
+
+::: {.callout-warning title="Definitions That Bite: Pulse Density vs. Point Density and Frame Signs"}
+1. **Pulse Density $\neq$ Point Density:** A single pulse hitting tree crowns can generate $5\text{–}10$ returns. USGS specifications [@usgs2025lbs] regulate **Aggregate Nominal Pulse Density ($\text{ANPD}$)** using *first returns* (excluding overlap/withheld flags) on open terrain, because counting multi-returns over forest inflates apparent sampling. A cloud advertising $20\text{ pts}\cdot\text{m}^{-2}$ in woodland may have $\text{ANPD} \le 4\text{ pulses}\cdot\text{m}^{-2}$.
+2. **Elevation Sign and Time Conventions:** Throughout this handbook, elevation $z$ is positive upward ($\uparrow$) and depth $d = -z$ is positive downward ($\downarrow$) ([Notation Reference](../front-matter/notation.qmd)). Furthermore, LAS 1.4 deliverables must distinguish **GPS Week Seconds** ($0\text{–}604{,}800\text{ s}$) from **Adjusted Standard GPS Time** ($t_{\text{GPS}} - 10^9\text{ s}$) via the `Global Encoding` bit; mislabeling time corrupts trajectory matching across midnight UTC/GPST rollovers (@sec-ch06).
+:::
+
+### Terrestrial, Mobile, and UAV Laser Scanning
+
+Platform geometry shifts which terms dominate @eq-ch17-georef (@sec-ch15):
+
+- **Terrestrial Laser Scanning ($\text{TLS}$):** Tripod mounting eliminates trajectory error, giving $1\text{–}5\text{ mm}$ ($1\sigma$) single-scan precision over $10\text{–}100\text{ m}$ ($5\text{–}10\text{ mm}$ to $6\text{ km}$ for long-range pulsed units) [@telling2017review]. Errors shift to multi-station **registration** (surveyed targets or ICP), oblique cliff broadening [@soudarissanane2011scanning], and CW mixed pixels; `ASTM E2807` (`E57`) stores native poses [@astminternatio2019e2807].
+- **Mobile Laser Scanning ($\text{MLS}$):** Scanners $2\text{–}3\text{ m}$ above roads at $\rho < 50\text{ m}$ keep attitude error $<1\text{ cm}$, while urban-canyon GNSS outages dominate [@puente2013review]. Open-sky accuracy ($2\text{–}5\text{ cm}$ vertical, $1\sigma$) degrades to decimeters in canyons without surveyed pavement marks (@sec-ch12).
+- **$\text{UAV}$ LiDAR:** Flying at $60\text{–}120\text{ m}$ AGL cuts $\rho\sin\theta\,\delta\omega$ by $10\text{–}20\times$, letting tactical MEMS/FOG IMUs match crewed accuracy ($2\text{–}5\text{ cm}$ RMSE) at $100\text{–}500\text{ pulses}\cdot\text{m}^{-2}$. Lower-cost automotive scanners (Livox, Hesai) with MEMS IMUs reach $5\text{–}15\text{ cm}$ when flown cleanly, but drift if operators hover, skip figure-8 alignments, or omit PPK base and geoid ties (@sec-ch09; @sec-ch12). Smartphone LiDARs ($5\text{ m}$ range) map outcrops at centimeter precision locally without trajectory ties [@luetzenburg2021evaluation].
+
+## Spaceborne LiDAR as Global Vertical Control
+
+From $400\text{–}600\text{ km}$ orbit, spaceborne laser altimeters acquire sparse ITRF profiles anchored by Precision Orbit Determination ($1.5\text{–}3\text{ cm}$ radial) and star trackers, serving as independent vertical control for global DEMs (@tbl-ch17-spaceborne; @sec-ch48):
+
+- **NASA ICESat GLAS (2003–2009):** Fired $1064\text{ nm}$ waveforms ($6\text{ ns}$, $40\text{ Hz}$) across a single $D_{\text{fp}} \approx 70\text{ m}$ footprint every $172\text{ m}$ (`GLA14`) [@zwally2002icesat; @schutz2005overview]. Flat-ice precision reached $2\text{–}5\text{ cm}$, but $70\text{ m}$ spots suffered severe slope broadening ($\frac{1}{2}D_{\text{fp}}\tan 10^\circ = 6.17\text{ m}$ relief), $1.03\text{ m}$ pointing errors per $2''$ on $10^\circ$ slopes, and $0.2\text{–}1.5\text{ m}$ bright-ice saturation bias (`d_satElevCorr`) [@fricker2005assessment; @sun2017icesat].
+- **NASA ICESat-2 ATLAS (2018–present):** Fires $532\text{ nm}$, $10\text{ kHz}$ photon-counting pulses split into **six beams in three pairs** ($3.3\text{ km}$ inter-pair; $90\text{ m}$ intra-pair with $4:1$ strong/weak energy ratio) of $11\text{–}17\text{ m}$ spots every $0.70\text{ m}$ [@markus2017ice; @neumann2019ice]. The $90\text{ m}$ pair resolves cross-track slope on a single pass and cuts within-footprint relief $>80\%$. `ATL03` geolocates photons; `ATL06` ($40\text{ m}$ segments) applies first-photon bias corrections for the $3.2\text{ ns}$ dead time ($<3\text{ cm}$ flat-ice precision) [@smith2019land]; `ATL08` (`DRAGANN`, $100\text{ m}$ segments) extracts terrain (`h_te_best_fit`, agreeing within $0.1\text{–}0.5\text{ m}$ of ALS on flat open ground) and canopy [@neuenschwander2019atl08]; `ATL24` maps shallow water to $\sim 40\text{ m}$ (@sec-ch18) [@parrish2019validation].
+- **ISS GEDI (2018–present):** Dithers three $1064\text{ nm}$ lasers ($14\text{ ns}$, $242\text{ Hz}$) into **eight tracks** ($600\text{ m}$ across, $25\text{ m}$ footprints every $60\text{ m}$ along track, $\pm 51.6^\circ$ latitude) [@dubayah2020global]. `L2A` Gaussian decomposition retrieves sub-canopy bare earth (`elev_lowestmode`) and $\text{RH98}$ canopy height, exposing $+5\text{ to }+28\text{ m}$ canopy domes in SRTM and Copernicus DEM used to train global bare-earth **FABDEM** and **GEDTM30** [@hawker2022global; @ho2025gedtm30]. Because ISS flexure leaves $\sigma_{\text{THU}} \approx 8\text{–}10\text{ m}$ ($1\sigma$), dense-forest calibration must filter slopes $>15^\circ\text{–}20^\circ$ and restrict to nocturnal, full-power beams (`sensitivity >= 0.95`, `quality_flag == 1`).
+
+| Mission | Wavelength and Mode | Beams and Swath | Footprint / Along-Track | Flat $\text{TVU}_{1\sigma}$ / $\text{THU}_{1\sigma}$ | Primary Land DEM Role |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **ICESat GLAS** (2003–2009) | $1064\text{ nm}$ full-waveform ($40\text{ Hz}$) | 1 nadir beam | $70\text{ m}$ / $172\text{ m}$ | $0.03\text{–}0.15\text{ m}$ / $2.4\text{–}10\text{ m}$ | Historical polar ice and SRTM calibration |
+| **ICESat-2 ATLAS** (2018–) | $532\text{ nm}$ photon-counting ($10\text{ kHz}$) | 6 beams (3 pairs, $6.6\text{ km}$) | $11\text{–}17\text{ m}$ / $0.70\text{ m}$ | $0.03\text{–}0.10\text{ m}$ / $2.5\text{–}3.5\text{ m}$ | Global vertical control, slopes, `ATL08` terrain, `ATL24` bathy |
+| **ISS GEDI** (2018–) | $1064\text{ nm}$ full-waveform ($242\text{ Hz}$) | 8 dithered tracks ($4.2\text{ km}$) | $25\text{ m}$ / $60\text{ m}$ | $0.15\text{–}0.50\text{ m}$ / $8\text{–}10\text{ m}$ | Sub-canopy `elev_lowestmode`, $\text{RH98}$, DSM canopy de-biasing |
+
+: Spaceborne LiDAR systems serving as sparse global vertical truth for DEM calibration and validation [@zwally2002icesat; @neumann2019ice; @dubayah2020global]. {#tbl-ch17-spaceborne}
+
+## Deliverables and Quality Assurance
+
+A production airborne LiDAR deliverable (@tbl-ch17-ql) comprises: (1) classified **ASPRS LAS 1.4 R15** (`PDRF 6–10`, Adjusted Standard GPS Time, OGC WKT2 CRS, scan angle, flight-line ID, intensity, and ASPRS classes: ground `2`, vegetation `3–5`, building `6`, noise `7`/`18`, water `9`, bridge `17`, plus **USGS LBS 2025 rev. A** Class `20` ignored ground, Class `21` perennial snowpack, and MSHR NoData alignment) [@asprs2019las; @usgs2025lbs]; (2) tiled bare-earth hydro-flattened DTM and DSM (GeoTIFF/COG); (3) hydro-breaklines and void polygons; (4) intensity rasters; (5) `SBET` trajectory and calibration report; (6) overlap difference rasters; and (7) independent checkpoint tables.
+
+| Quality Level | $\text{ANPD}$ ($\text{pulses}\cdot\text{m}^{-2}$) | $\text{NPS}$ ($\text{m}$) | Inter-Swath $\text{RMSD}_z$ ($\text{cm}$) | Non-Vegetated $\text{RMSE}_V$ ($\text{cm}$) | Legacy NVA 95% / VVA 95th ($\text{cm}$) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `QL0` | $\ge 8.0$ | $\le 0.35$ | $\le 4.0$ | $\le 5.0$ | $\le 9.8$ / $\le 15.0$ |
+| `QL1` | $\ge 8.0$ | $\le 0.35$ | $\le 8.0$ | $\le 10.0$ | $\le 19.6$ / $\le 30.0$ |
+| `QL2` | $\ge 2.0$ | $\le 0.71$ | $\le 8.0$ | $\le 10.0$ | $\le 19.6$ / $\le 30.0$ |
+| `QL3` | $\ge 0.5$ | $\le 1.41$ | $\le 16.0$ | $\le 20.0$ | $\le 39.2$ / $\le 60.0$ |
+
+: USGS Lidar Base Specification Quality Levels (`ANPD`/`NPS` first-return density, inter-swath relative consistency, ASPRS Edition 2 $\text{RMSE}_V$, and pre-2024 legacy 95% NVA/VVA thresholds) [@usgs2025lbs; @asprs2024pas; @asprs2015asprs]. {#tbl-ch17-ql}
+
+Reviewers audit deliverables in sequence because checkpoint RMSE alone misses spatially correlated flaws: (1) **coverage/voids** (water, dark targets, or collection gaps); (2) **first-return $\text{ANPD}$** ($\ge 90\%$ of open cells meeting threshold); (3) **relative accuracy** (intra-swath repeatability, mapped inter-swath $\text{RMSD}_z$, flat-surface hillshades for corduroy and frowns); (4) **absolute accuracy** (DTM and local ground planes vs. GNSS checkpoints, separating bias from scatter); (5) **classification integrity** (canopy leakage, roofs or Class 17 bridges in ground, noise spikes); and (6) **raster/metadata hygiene** (tile seams, monotonic hydro-flattening, GPS time bit, WKT2 CRS, geoid).
+
+## Mathematical Foundations
+
+**Pulsed ToF and FMCW ranging.** For vacuum speed $c_0 = 299\,792\,458\text{ m}\cdot\text{s}^{-1}$ and path-averaged atmospheric group refractive index $\bar{n}_{\text{g,air}} = \bar{n}_{\text{p,air}} - \lambda\frac{\partial \bar{n}_{\text{p,air}}}{\partial \lambda}$ [@ciddor1996refractive], pulsed slant range $\rho$ from round-trip delay $\Delta t = t_{\text{recv}} - t_{\text{emit}}$ and vertical two-target resolution for pulse FWHM $\tau_p$ are:
+
+$$
+\rho = \frac{c_0}{2\,\bar{n}_{\text{g,air}}}\,\Delta t, \qquad \Delta R_{\min} = \frac{c_0\,\tau_p}{2\,\bar{n}_{\text{g,air}}}
+$$ {#eq-ch17-range-tof}
+
+$$
+\Delta R_{\text{walk}}(A) = -\frac{c_0\,\sigma_{t,0}}{2\,\bar{n}_{\text{g,air}}}\sqrt{2\ln\!\left(\frac{A}{V_{\text{th}}}\right)}, \qquad \sigma_{t,0} = \frac{\tau_p}{2\sqrt{2\ln 2}}
+$$ {#eq-ch17-range-walk}
+
+where @eq-ch17-range-walk gives leading-edge range walk relative to pulse centroid for peak voltage $A > V_{\text{th}}$. In coherent triangular-chirp FMCW LiDAR with swept optical bandwidth $B_{\text{chirp}}$ over chirp half-period $T_{\text{chirp}}$ and up/down beat frequencies $f_b^+, f_b^-$, range, radial Doppler velocity $v_r$, and two-target resolution obey:
+
+$$
+\rho = \frac{c_0\,T_{\text{chirp}}}{4\,\bar{n}_{\text{g,air}}\,B_{\text{chirp}}}\left(f_b^+ + f_b^-\right), \qquad v_r = \frac{\lambda_0}{4}\left(f_b^- - f_b^+\right), \qquad \Delta R_{\min,\text{FMCW}} = \frac{c_0}{2\,\bar{n}_{\text{g,air}}\,B_{\text{chirp}}}
+$$ {#eq-ch17-fmcw}
+
+**Full-waveform decomposition and slope broadening.** Modeling the received power $P_r(t)$ from $K$ vertical scatterers as a sum of Gaussians over background $P_{\text{bg}}$ [@wagner2006gaussian] yields echo centroids $t_k$, widths $s_k$, and range- and stretch-corrected backscatter cross-section $\sigma_k$:
+
+$$
+P_r(t) = P_{\text{bg}} + \sum_{k=1}^{K} A_k \exp\!\left(-\frac{(t - t_k)^2}{2 s_k^2}\right), \qquad \sigma_k = C_{\text{cal}}\,A_k\,s_k\,\rho_k^4 \exp\!\left(2\int_0^{\rho_k}\alpha_{\text{ext}}(r)\,dr\right)
+$$ {#eq-ch17-waveform}
+
+For a circular Gaussian beam of $1/e^2$ full-angle divergence $\beta_t$ ($1\sigma$ transverse spatial radius $\sigma_r = \rho\beta_t/4$) striking a surface tilted by angle $\alpha$ to the beam-normal plane, two-way pulse stretching adds geometrically in quadrature, bounding single-shot range precision via the Cramér–Rao Lower Bound at integrated energy signal-to-noise ratio $\text{SNR}$ [@gardner1992ranging; @baltsavias1999airborne]:
+
+$$
+\sigma_{t,\text{stretch}}^2 = \sigma_{t,0}^2 + \left(\frac{\rho\,\beta_t\tan\alpha}{2\,c_0}\right)^2, \qquad \sigma_\rho^2(\alpha) \ge \frac{1}{\text{SNR}}\left[\left(\frac{c_0\,\sigma_{t,0}}{2\,\bar{n}_{\text{g,air}}}\right)^2 + \left(\frac{\rho\,\beta_t\tan\alpha}{4\,\bar{n}_{\text{g,air}}}\right)^2\right]
+$$ {#eq-ch17-slope-stretch}
+
+**Direct georeferencing and scan-angle error signatures.** In a right-handed scanner frame aligned with $+x_s$ forward, $+y_s$ starboard (cross-track scan), and $+z_s$ down ($\text{FRD}$), the cross-track range vector at encoder angle $\theta_{\text{scan}}$ is:
+
+$$
+\mathbf{r}^s\big(\theta_{\text{scan}}, \rho\big) = \rho\begin{bmatrix} 0 \\ \sin\theta_{\text{scan}} \\ \cos\theta_{\text{scan}} \end{bmatrix}, \qquad \sigma_z^2 \approx \sigma_{z,\text{GNSS}}^2 + \sigma_{l_z}^2 + (\rho\sin\theta_{\text{scan}})^2\!\left(\sigma_\phi^2 + \sigma_{\delta\omega}^2 + \sigma_{\theta_{\text{scan}}}^2\right) + \cos^2\theta_{\text{scan}}\,\sigma_\rho^2
+$$ {#eq-ch17-rvec}
+
+For level flight at altitude $H_{\text{agl}} = \rho\cos\theta_{\text{scan}}$ with small boresight errors $(\delta\omega, \delta\varphi_{\text{b}}, \delta\kappa)$, mirror encoder scale error $\delta s_{\text{mirror}}$, and synchronization skew $\delta t_{\text{lat}}$, the first-order cross-track, along-track, and vertical point displacements on flat ground are:
+
+$$
+\Delta y \approx H_{\text{agl}}\left(-\delta\omega + \delta s_{\text{mirror}}\,\theta_{\text{scan}}\right), \qquad \Delta x \approx H_{\text{agl}}\,\delta\varphi_{\text{b}} - H_{\text{agl}}\tan\theta_{\text{scan}}\,\delta\kappa + v_{\text{ac}}\,\delta t_{\text{lat}}
+$$
+
+$$
+\Delta z(\theta_{\text{scan}}) \approx \underbrace{-H_{\text{agl}}\,\delta\omega\tan\theta_{\text{scan}}}_{\text{Odd Roll Tilt}} + \underbrace{H_{\text{agl}}\,\delta s_{\text{mirror}}\,\theta_{\text{scan}}\tan\theta_{\text{scan}}}_{\text{Even Smile/Frown}} - \cos\theta_{\text{scan}}\,\Delta\rho_0 - \rho\sin\theta_{\text{scan}}\,\dot{\phi}\,\delta t_{\text{lat}}
+$$ {#eq-ch17-scan-sigs}
+
+*(Signs follow the right-handed $\text{FRD}$ body frame with $+z$ upward elevation; the odd $\delta\omega\tan\theta_{\text{scan}}$ vs. even $\delta s_{\text{mirror}}\theta_{\text{scan}}\tan\theta_{\text{scan}}$ parity is frame-invariant.)*
+
+**Single-photon solar noise and first-photon range walk.** For a Lambertian surface of reflectance $\rho_{\text{surf}}$, top-of-atmosphere solar spectral irradiance $E_{\odot,\lambda}$, bandpass filter width $\Delta\lambda_{\text{filt}}$, receiver area $A_{\text{rx}}$, solid-angle field of view $\Omega_{\text{FOV}}$, quantum efficiency $\eta_{\text{QE}}$, and two-way atmospheric transmittance $T_{\text{atm}}^2$, the mean solar background photoelectron rate is:
+
+$$
+\lambda_{\text{bg}} = \frac{\eta_{\text{QE}}\,\lambda}{h\,c_0}\,E_{\odot,\lambda}\,\Delta\lambda_{\text{filt}}\,A_{\text{rx}}\,\Omega_{\text{FOV}}\,\frac{\rho_{\text{surf}}}{\pi}\,\cos\theta_{\odot}\,T_{\text{atm}}^2
+$$ {#eq-ch17-solar-bg}
+
+When a single-photon detector with dead time $\tau_{\text{dead}} \gg \sigma_{t,0}$ receives $\bar{N}_{\text{pe}}$ expected signal photoelectrons from a Gaussian pulse of PDF $f(t)$ and CDF $F(t)$, censoring after the first avalanche induces an upward elevation bias $\Delta z_{\text{FPB}} > 0$:
+
+$$
+\Delta z_{\text{FPB}}(\bar{N}_{\text{pe}}) = -\frac{c_0}{2\,\bar{n}_{\text{g,air}}}\,\frac{\int_{-\infty}^{\infty} t\,\bar{N}_{\text{pe}}\,f(t)\exp\!\big(-\bar{N}_{\text{pe}}\,F(t)\big)\,dt}{1 - \exp(-\bar{N}_{\text{pe}})}
+$$ {#eq-ch17-fpb}
+
+**Canopy transmission and marsh pulse merging.** Two-way canopy gap transmission $T_{\text{2-way}}$ and composite-return salt-marsh upward elevation bias $\Delta z_{\text{marsh}}$ for vegetation of Leaf Area Index $\text{LAI}$, foliage orientation factor $G$, clumping $\Omega$, mean centroid height $\bar{h}_{\text{veg}} < \Delta R_{\min}$, and reflectances $\rho_{\text{veg}}, \rho_{\text{soil}}$ follow:
+
+$$
+T_{\text{2-way}}(\theta_{\text{scan}}) = \exp\!\left(-\frac{2\,\Omega\,G\,\text{LAI}}{\cos\theta_{\text{scan}}}\right), \qquad \Delta z_{\text{marsh}} = \frac{(1 - T_{\text{2-way}})\,\rho_{\text{veg}}\,\bar{h}_{\text{veg}}}{(1 - T_{\text{2-way}})\,\rho_{\text{veg}} + T_{\text{2-way}}\,\rho_{\text{soil}}}
+$$ {#eq-ch17-canopy-marsh}
+
+## Validation, Error Budgets, and Uncertainty
+
+Validating topographic LiDAR requires three layers (@sec-ch05; @sec-ch46):
+
+1. **Internal Consistency:** Map intra-swath repeatability (forward vs. backward scan-line RMS) and inter-swath $\text{RMSD}_z$ across overlaps. Under USGS LBS 2025 rev. A [@usgs2025lbs], smooth-surface intra-swath precision and inter-swath $\text{RMSD}_z$ limits are $\le 3\text{ cm}$ and $\le 4\text{ cm}$ for `QL0`, relaxing to $\le 6\text{ cm}$ intra-swath and $\le 8\text{ cm}$ inter-swath $\text{RMSD}_z$ ($\le 16\text{ cm}$ max) for `QL1`–`QL2`, and doubling for `QL3`. Always plot $\overline{\Delta z}(\theta_{\text{scan}})$: scalar RMS conceals corner tilts and mirror frowns.
+2. **External Accuracy:** Compare both the DTM and local Class 2 point planes against $\ge 30$ independent static/RTK GNSS checkpoints per class to separate interpolation error from sensor error. **ASPRS Edition 2 (v2, June 2024)** [@asprs2024pas; @abdullah2023asprs] and USGS LBS 2024/2025 rev. A report $\text{RMSE}_V$ and $\text{RMSE}_H$ directly, fold checkpoint uncertainty in quadrature ($\text{RMSE}_{\text{product}}^2 = \text{RMSE}_{\text{obs}}^2 + \sigma_{\text{ckpt}}^2$), keep NVA/VVA as land-cover strata, and treat VVA as informational; pre-2024 legacy contracts instead report $1.96\times\text{RMSE}_z$ (NVA) and 95th-percentile VVA [@asprs2015asprs]. Always separate mean bias $\mu_e$ (datum/geoid error) from $\sigma_e$.
+3. **Spatial Correlation:** Because trajectory drift, boresight residuals, and canopy gaps correlate errors over tens to thousands of meters, map overlap residuals or semivariograms before propagating DTMs into change detection (@sec-ch36) [@lague2013accurate].
+
+::: {.callout-important title="Uncertainty Budget: QL2 Airborne vs. UAV and Mobile LiDAR (1σ)"}
+Representative $1\sigma$ vertical error budgets on flat open terrain after calibration and strip adjustment, contrasted with vegetated terrain (values in $\text{cm}$):
+
+| Error Source ($1\sigma$) | Airborne QL2 ($1500\text{ m}$, Nadir) | Airborne QL2 ($1500\text{ m}$, $20^\circ$ Edge) | Survey UAV ($80\text{ m}$, $25^\circ$ Edge) | Mobile Van ($25\text{ m}$, Open / Canyon) |
+| :--- | :---: | :---: | :---: | :---: |
+| GNSS vertical ($\text{PPK}$) | $4.0$ | $4.0$ | $2.5$ | $3.0$ / $15.0\text{–}30.0$ |
+| Attitude + boresight residual | $0.0$ | $5.6$ ($0.005^\circ$ + $0.003^\circ$) | $1.6$ ($0.025^\circ$) | $0.5$ ($0.015^\circ$) |
+| Range + slope effect (flat) | $2.0$ | $2.0$ | $1.5$ | $1.0$ |
+| Lever arm + timing skew | $1.0$ | $1.5$ | $1.0$ | $1.5$ |
+| Geoid model (if orthometric $H$) | $2.5$ | $2.5$ | $2.5$ | $2.5$ |
+| **Combined RSS ($\text{RMSE}_V$, open)** | **$5.2$** | **$7.7$** | **$4.3$** | **$4.3$ / $15\text{–}30$** |
+| Vegetated terrain ($\text{VVA}$) | $20\text{–}60$ (95th) | $20\text{–}60$ (95th) | $10\text{–}40$ (95th) | — |
+
+Vegetated errors are heavy-tailed and non-Gaussian because gap interpolation and low-vegetation misclassification dominate over laser range precision.
+:::
+
+::: {.callout-note title="Worked Example: Slope Stretching, First-Photon Bias, and Waveform Recovery"}
+For an airborne linear-mode scanner ($\lambda = 1064\text{ nm}$, $\bar{n}_{\text{g,air}} = 1.00028$, $H_{\text{agl}} = 1200\text{ m}$, $\beta_t = 0.50\text{ mrad}$, $\tau_p = 4.0\text{ ns} \implies \sigma_{t,0} = 1.699\text{ ns}$) and a $532\text{ nm}$ single-photon system ($\tau_{\text{FWHM}} = 1.50\text{ ns}$):
+
+1. **Slope Broadening:** By @eq-ch17-range-tof, $\Delta R_{\min} = 0.599\text{ m}$. On a $60^\circ$ cliff at nadir ($\rho = 1200\text{ m}$, $D_{\text{fp}} \approx 0.60\text{ m}$), @eq-ch17-slope-stretch broadens $\sigma_{t,0}$ from $1.699\text{ ns}$ to $2.43\text{ ns}$ ($1.43\times$), inflating single-shot range variance $\sigma_\rho^2$ by $2.04\times$ (i.e., $\sigma_\rho$ by $1.43\times$ at fixed integrated-energy $\text{SNR}$, or $2.04\times$ under peak-voltage thresholding where peak $\text{SNR}$ also drops $1.43\times$).
+2. **Waveform Recovery:** Over a $0.45\text{ m}$ shrub ($\rho_{\text{shrub}} = 1000.00\text{ m}$, $\rho_{\text{ground}} = 1000.45\text{ m}$, $\Delta t = 3.00\text{ ns} < 4.0\text{ ns}$), @fig-ch17-waveform-fpb (a) shows a single-peak trigger locking onto $6674.00\text{ ns}$ ($+32.3\text{ cm}$ upward bias), whereas two-Gaussian fitting (@eq-ch17-waveform) recovers ground at $6675.78\text{ ns}$ ($+5.7\text{ cm}$ error).
+3. **First-Photon Bias:** Evaluating @eq-ch17-fpb at $\tau_{\text{FWHM}} = 1.50\text{ ns}$ (@fig-ch17-waveform-fpb (b)) yields $+0.67\text{ cm}$ upward bias on dark basalt ($\bar{N}_{\text{pe}} = 0.25$), $+2.65\text{ cm}$ at $1.0$, $+13.14\text{ cm}$ on bright sand ($8.0$), and $+17.69\text{ cm}$ on glint ($20.0$)—a $12.5\text{ cm}$ false step across a basalt–sand contact.
+:::
+
+```{python}
+#| label: fig-ch17-waveform-fpb
+#| fig-cap: "Simulated waveform decomposition and single-photon range walk (seed 42): (a) two-Gaussian decomposition resolving a 45 cm shrub over soil below the 60 cm two-target limit of a 4.0 ns pulse; (b) upward first-photon bias vs. mean detected photoelectrons per pulse for a 1.5 ns single-photon system."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.optimize import curve_fit
+from scipy.stats import norm
+
+rng = np.random.default_rng(42)
+c_air = 299_792_458.0 / 1.00028
+
+def two_gauss(t, A1, t1, s1, A2, t2, s2, bg):
+    return A1 * np.exp(-0.5 * ((t - t1) / s1) ** 2) + A2 * np.exp(-0.5 * ((t - t2) / s2) ** 2) + bg
+
+t_bins = np.linspace(6665.0, 6685.0, 41)
+t_shrub = (2.0 * 1000.00 / c_air) * 1e9
+t_ground = (2.0 * 1000.45 / c_air) * 1e9
+P_rx = two_gauss(t_bins, 85.0, t_shrub, 1.85, 60.0, t_ground, 1.70, 5.0) + rng.normal(0.0, 1.2, size=t_bins.shape)
+t_peak = t_bins[np.argmax(P_rx)]
+popt, _ = curve_fit(two_gauss, t_bins, P_rx, p0=[70.0, t_peak - 1.0, 1.7, 50.0, t_peak + 2.0, 1.7, 5.0],
+                    bounds=([10, 6668, 1.2, 10, 6672, 1.2, 0], [150, 6676, 3.5, 150, 6680, 3.5, 20]))
+t_fine = np.linspace(6665.0, 6685.0, 300)
+
+sig_t = 1.50e-9 / (2.0 * np.sqrt(2.0 * np.log(2.0)))
+t_grid = np.linspace(-5.0 * sig_t, 5.0 * sig_t, 2001)
+n_pes = np.logspace(-1.3, 1.4, 60)
+dz_fpb = [
+    -0.5 * c_air * np.trapezoid(
+        t_grid * n * norm.pdf(t_grid, 0, sig_t) * np.exp(-n * norm.cdf(t_grid, 0, sig_t)) / (1.0 - np.exp(-n)),
+        t_grid
+    ) * 100.0
+    for n in n_pes
+]
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.0))
+ax1.plot(t_bins - 6670.0, P_rx, "ko", ms=4, label="Digitized Rx (2 GHz)")
+ax1.plot(t_fine - 6670.0, two_gauss(t_fine, *popt), "C0-", lw=2, label="2-Gaussian Fit")
+ax1.plot(t_fine - 6670.0, popt[0] * np.exp(-0.5 * ((t_fine - popt[1]) / popt[2]) ** 2) + popt[6], "C2--", lw=1.2, label="Shrub Mode")
+ax1.plot(t_fine - 6670.0, popt[3] * np.exp(-0.5 * ((t_fine - popt[4]) / popt[5]) ** 2) + popt[6], "C3--", lw=1.2, label="Ground Mode")
+ax1.axvline(t_peak - 6670.0, color="0.4", ls=":", label=f"Naive Peak (+32.3 cm)")
+ax1.axvline(t_ground - 6670.0, color="C3", ls=":", lw=1.4, label=f"True Ground")
+ax1.set_xlabel("Two-Way Time Offset t - 6670 (ns)")
+ax1.set_ylabel("Received Signal (DN)")
+ax1.set_title("(a) Sub-Pulse-Width Gaussian Decomposition")
+ax1.legend(fontsize=8, frameon=False)
+
+ax2.semilogx(n_pes, dz_fpb, "C1-", lw=2)
+ax2.scatter([0.25, 8.0], [0.67, 13.14], color=["0.2", "C3"], zorder=5)
+ax2.annotate("Dark Basalt (0.25 pe: +0.7 cm)", xy=(0.25, 0.67), xytext=(0.12, 4.5),
+             arrowprops={"arrowstyle": "->", "color": "0.3"}, fontsize=8)
+ax2.annotate("Bright Sand (8.0 pe: +13.1 cm)", xy=(8.0, 13.14), xytext=(0.9, 14.5),
+             arrowprops={"arrowstyle": "->", "color": "C3"}, fontsize=8)
+ax2.set_xlabel(r"Mean Detected Photoelectrons per Pulse $\bar{N}_{\mathrm{pe}}$")
+ax2.set_ylabel("Upward First-Photon Bias (cm)")
+ax2.set_title(r"(b) First-Photon Range Walk ($\tau_{\mathrm{FWHM}} = 1.5$ ns)")
+ax2.grid(True, which="both", alpha=0.3)
+plt.tight_layout()
+plt.show()
+```
+
+::: {.callout-tip title="Try It: Auditing Swath Overlaps with PDAL and GDAL"}
+Split ground points (`Classification == 2`) by flight-line `PointSourceId` in a LAZ/COPC tile, grid each strip at $1\text{ m}$, and difference overlaps. On a well-adjusted open block, mean difference stays within $\pm 2\text{ cm}$ and standard deviation within $3\text{–}6\text{ cm}$; cross-track ramps indicate residual roll or mirror scale.
+
+```bash
+for id in 101 102; do
+  pdal translate tile.laz swath_${id}.tif range \
+    --filters.range.limits="Classification[2:2],PointSourceId[$id:$id]" \
+    --writers.gdal.resolution=1.0 --writers.gdal.output_type=mean \
+    --writers.gdal.nodata=-9999
+done
+gdal_calc.py --extent=intersect -A swath_101.tif -B swath_102.tif --outfile=overlap_diff.tif \
+  --calc="(A-B)*((A!=-9999)&(B!=-9999))+(-9999)*((A==-9999)|(B==-9999))" --NoDataValue=-9999
+gdalinfo -stats overlap_diff.tif
+```
+:::
+
+## Historical Evolution
+
+Ole Rømer's 1676 timing of Io's eclipses established light's finite speed (`⟨H⟩` @schwehr2024gis), fixing the time-to-range scale factor $c_0/2$. Active optical ranging awaited Theodore Maiman's ruby laser in 1960 (`⟨H⟩`) and Hughes Aircraft's 1961 *Colidar* rangefinder (`⟨H⟩`), followed by early NASA Wallops airborne profilers demonstrating sub-decimeter agreement with ground survey [@maiman1960stimulated; @krabill1984airborne]. Operational 3D mapping emerged between 1988 and 1995 when Stuttgart University trials coupled carrier-phase differential GPS with strapdown IMUs [@ackermann1999airborne], NASA flew the conical-scanning ATM over Greenland [@krabill1995accuracy], and Optech, TopEye, and Riegl launched commercial scanners.
+
+Standardization and compression made national coverage practical: ASPRS published `LAS 1.0` in 2003 (`⟨H⟩`) alongside NASA's *ICESat* GLAS launch (`⟨H⟩`) [@zwally2002icesat]; full-waveform digitizers arrived in 2004 [@wagner2006gaussian]; `LASzip` (`LAZ`) lossless compression [@isenburg2013laszip], `LAS 1.4`, and `PDAL` (`⟨H⟩`, 2011) [@butler2021pdal] enabled national programs like USGS 3DEP and the Netherlands' AHN; single-photon and Geiger-mode airborne sensors scaled wide-area collection from 2015–2017 [@degnan2016scanning; @stoker2016evaluation]; *ICESat-2* and *GEDI* launched in 2018 (`⟨H⟩`) [@neumann2019ice; @dubayah2020global]; and Cloud Optimized Point Clouds (`COPC 1.0`, 2021 `⟨H⟩`) [@hobuinc2021cloud] brought random HTTP `Range` streaming to petabyte archives (full timeline in @sec-app-c).
+
+## Software Ecosystem
+
+Practitioners combine open-source engines and commercial suites (full catalog in @sec-app-f):
+
+- **`PDAL` [@butler2021pdal]:** Streaming JSON pipelines (`readers.copc`, `filters.outlier`, `filters.smrf` [@pingel2013improved], `filters.pmf` [@zhang2003progressive], `filters.csf` [@zhang2016easy], `writers.gdal`). *Caveat:* Ground filters need per-landscape slope tuning and tile collar buffers.
+- **`LASzip` [@isenburg2013laszip] / `LAStools`:** Open LGPL I/O (`laszip`, `lasinfo`, `las2las`) plus licensed processing (`lasground` [@axelsson2000generation], `lasoverlap`, `lastile`). *Caveat:* Core compression is open while classification/gridding tools are licensed.
+- **`CloudCompare` / `py4dgeo`:** 3D inspection, ICP, and `M3C2` normal-projected change detection with $\text{LoD}_{95\%}$ [@lague2013accurate]. *Caveat:* Needs stable bedrock control to bound registration uncertainty.
+- **`lidR` [@roussel2020lidr] & `WhiteboxTools` [@lindsay2016whitebox]:** Out-of-core R `LAScatalog` forestry/DTM tools and Rust LiDAR-to-hydrology workflows. *Caveat:* `lidR` defaults emphasize canopy metrics over hydro-breaklines.
+- **Orbital Toolkits (`SlideRule Earth`, `PhoREAL`, `icepyx`, `pyGEDI`):** Cloud-native ICESat-2/GEDI subsetting and `DRAGANN`/waveform filtering. *Caveat:* Unfiltered daytime/coverage GEDI or steep-slope `ATL08` segments inject meter-scale error.
+- **Commercial Suites (`TerraScan`/`TerraMatch`/`TerraModeler`, `RiPROCESS`/`RiANALYZE`, `BayesMap StripAlign`, `Leica HxMap`/`Cyclone`, `OPALS`, `POSPac`/`Inertial Explorer`):** Production `SBET` trajectories, Gaussian waveform decomposition, joint strip alignment, and 3D breaklines. *Caveat:* Over-parameterized trajectory splines can hide real sensor scale flaws.
+
+## Standards and Guides
+
+Key specifications governing topographic LiDAR (master registry in @sec-app-d):
+
+- **USGS *Lidar Base Specification* 2025 rev. A** [@usgs2025lbs] (June 2025; succeeding 2024 rev. A [@usgs2024lidar] and v1.3 [@heidemann2018lidar]): Quality Levels `QL0`–`QL3`, $\text{ANPD}$/$\text{NPS}$, intra-/inter-swath checks, Class `20`/`21`, MSHR NoData alignment, hydro-flattening, and ASPRS Ed. 2 alignment.
+- **ASPRS *Positional Accuracy Standards*, Edition 2 (v2, June 2024)** [@asprs2024pas; @abdullah2023asprs]: Direct $\text{RMSE}_V$/$\text{RMSE}_H$, NVA/VVA strata, $\ge 30$ checkpoints/class, and quadrature checkpoint error; supersedes Edition 1 [@asprs2015asprs] ($1.96\times\text{RMSE}_z$ NVA, 95th-percentile VVA).
+- **ASPRS *LAS 1.4 – R15*** [@asprs2019las]: Binary point format (`PDRF 6–10`, 8-bit classes, WKT2 CRS), **`COPC 1.0`** octree streaming [@hobuinc2021cloud], and **`ASTM E2807` (`E57`)** terrestrial exchange [@astminternatio2019e2807].
+- **International Guides:** NRCan *Federal Airborne LiDAR Acquisition Guideline* (v3.1 / CSA W229.1), **ICSM** *LiDAR Specifications* [@icsm2010icsm], Toitū Te Whenua LINZ *National Aerial LiDAR Base Specification*, and **ISO 19157-1** [@iso2023iso].
+
+## Common Pitfalls
+
+- **Point density mistaken for resolution** $\to$ multi-returns inflate counts while ground $\text{ANPD}$ drops below $0.5\text{ pulses}\cdot\text{m}^{-2}$ $\to$ measure first-return open $\text{ANPD}$ and ground-distance maps (@sec-ch38).
+- **GPS-time convention mismatches** $\to$ mixing Week Seconds with Adjusted Standard GPS Time shifts trajectories across midnight rollovers $\to$ check `Global Encoding` bit 0 before matching.
+- **Wide scan angles and banking turns** $\to$ attitude errors scale as $\rho\sin\theta_{\text{scan}}$ and latency couples with turn roll rate $\dot{\phi}$ $\to$ clip outer scan angles and exclude turns.
+- **Treating mirror-scale "frown/smile" as roll error** $\to$ odd roll ($\propto\tan\theta$) cannot remove even encoder scale ($\propto\theta\tan\theta$) $\to$ solve $\delta s_{\text{mirror}}$ jointly and check $\overline{\Delta z}(\theta_{\text{scan}})$.
+- **Leaf-on or salt-marsh clouds sold as bare-earth DTM** $\to$ canopy occlusion and sub-pulse merging ($h_{\text{veg}} < c_0\tau_p/2$) bias DTMs upward by $15\text{–}45\text{ cm}$ in marshes and meters in forest $\to$ enforce leaf-off timing, waveform fitting, or `LEAN` NDVI correction.
+- **TIN-bridging $1064/1550\text{ nm}$ water dropouts** $\to$ NIR absorption and specular loss leave river voids that become hydraulic dams $\to$ enforce Class 9 breaklines and fuse $532\text{ nm}$ ALB or sonar.
+- **Ignoring first-photon range walk in SPL/GmAPD** $\to$ $\bar{N}_{\text{pe}} > 1$ triggers early on snow, sand, or glint $\to$ audit dead-time corrections across dark-to-bright contacts.
+- **Reporting only global open-ground RMSE** $\to$ scalar RMSE hides heavy-tailed vegetated outliers and swath tilts $\to$ report bias separately, stratify NVA/VVA, and map overlaps.
+- **Unbuffered tiling and legacy `PDRF 0–5` truncation** $\to$ unbuffered filters create tile seams and 5-bit classes overflow above 31 $\to$ use $25\text{–}50\text{ m}$ collars and `LAS 1.4 PDRF 6–10`.
+- **Hovering or omitting figure-8 alignment in UAV surveys** $\to$ zero acceleration starves MEMS heading observability $\to$ fly dynamic alignments before/after flights and verify building overlaps.
+
+## Key Takeaways
+
+- **Trajectory and calibration govern accuracy:** At $1500\text{ m}$ AGL, GNSS vertical and $\rho\sin\theta_{\text{scan}}$ attitude/boresight terms dominate the $5\text{–}9\text{ cm}$ ($1\sigma$) open-ground budget over $1\text{–}2\text{ cm}$ range noise.
+- **Ranging architectures trade range for resolution:** Pulsed ToF scales to kilometer swaths, CW phase-shift gives sub-millimeter TLS with mixed-pixel edge veils, and coherent FMCW pairs centimeter bandwidth resolution with Doppler $v_r$ and solar immunity.
+- **Waveform and photon-counting solve opposite limits:** Gaussian decomposition resolves sub-pulse vegetation below $c_0\tau_p/2$ and calibrates backscatter; GmAPD/SPL trade solar noise and first-photon range walk for high-altitude efficiency.
+- **Scanners set spatial error signatures:** Oscillating mirrors produce edge bunching and corduroy, polygons yield parallel lines, Palmer scanners give constant-angle double looks, and Risley prisms trace rosettes.
+- **DTM fidelity is ecological and spectral:** Leaf-off timing, canopy transmission, salt-marsh merging, and NIR water voids constrain DTMs more than laser specs.
+- **Orbital LiDAR anchors global DEMs:** ICESat-2 (`ATL06`/`ATL08`) and nocturnal full-power GEDI (`L2A`) provide independent ITRF profiles once slope effects are filtered.
+- **Audit sequentially:** Check voids, open $\text{ANPD}$, mapped overlap $\text{RMSD}_z$ and hillshades, ASPRS Ed. 2 checkpoints (plus bias), classification, and LAS 1.4 / LBS 2025 rev. A metadata.

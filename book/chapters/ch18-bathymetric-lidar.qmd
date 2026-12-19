@@ -1,3 +1,374 @@
 # Bathymetric LiDAR and the Air-Water Interface {#sec-ch18}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 4) -->
+*Part IV bridges the topographic LiDAR systems of @sec-ch17 and the underwater acoustic sonars of @sec-ch19, examining the green-wavelength airborne and spaceborne laser systems engineered to map across the air–water interface.*
+
+**In this chapter.** You will explain why frequency-doubled green ($532\text{ nm}$) pulses penetrate natural waters while near-infrared ($1064\text{ nm}$) and short-wave infrared ($1550\text{ nm}$) beams extinguish at the water skin, and how the diffuse attenuation coefficient $K_d$ and Secchi disk depth $Z_{\text{SD}}$ bound surveyable depth. You will diagnose surface return ambiguity and resolve it using co-aligned $1064\text{ nm}$ infrared, $647\text{ nm}$ water Raman, and polarized $532\text{ nm}$ channels. You will apply 3D Snell refraction using the phase refractive index $n_p$ for ray bending and the group refractive index $n_g$ for pulse slowdown—preventing a $+1.6\%\text{–}1.8\%$ systematic depth bias—while quantifying wave-slope noise, the shallow "white ribbon" dead zone, and competing forward-scattering deep and shoal biases. Finally, you will compare operational airborne, UAV, and ICESat-2 photon-counting architectures, produce ASPRS LAS 1.4 Topo-Bathy and IHO S-102 deliverables, and audit uncertainty against IHO S-44 Edition 6.2.0.
+
+## Optical Physics Across the Air–Water Interface
+
+Vertical coordinates follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z$, ellipsoidal height $h$, orthometric height $H$) is **positive upward ($\uparrow$)**, whereas **bathymetric depth** ($d$) is **positive downward ($\downarrow$)** below the water surface or chart datum ($z = -d$ on a common zero). Aerospace and marine trajectories use the right-handed Forward–Right–Down ($\text{FRD}$) body frame and North–East–Down ($\text{NED}$) local tangent plane.
+
+Crossing from air into water turns laser ranging from straight-line propagation into dispersive refraction and exponential scattering: a pulse slows by $\sim 25\%$, bends toward the local wave normal, spreads into a wide forward-scattering cone, and decays exponentially over two-way optical depth.
+
+### Spectral Window: Why $532\text{ nm}$ Works Where $1064\text{ nm}$ and $1550\text{ nm}$ Fail
+
+By the Beer–Lambert law, a collimated beam at wavelength $\lambda$ decays over path $r$ in pure water as $E(r,\lambda) = E_0(\lambda)\exp(-c_{\text{beam}}(\lambda)r)$, where $c_{\text{beam}}(\lambda) = a_w(\lambda) + b_w(\lambda)$ sums molecular absorption $a_w$ and Rayleigh scattering $b_w$.
+
+Topographic LiDAR (@sec-ch17) uses $1064\text{ nm}$ (Nd:YAG fundamental) or $1550\text{ nm}$ (Er:Yb fiber), where dry soils and foliage reflect strongly and corneal absorption raises eye-safe energy limits at $1550\text{ nm}$. In liquid water, both infrared bands hit intense O–H vibrational overtones [@kou1993refractive]: $1064\text{ nm}$ has $a_w \approx 14.4\text{ m}^{-1}$ ($L_a = 1/a_w \approx 69\text{ mm}$, extinguishing $99\%$ of two-way photons within $\sim 16\text{ cm}$), while $1550\text{ nm}$ has $a_w \approx 1{,}200\text{ m}^{-1}$ ($L_a \approx 0.83\text{ mm}$). Frequency-doubling $1064\text{ nm}$ to **$532\text{ nm}$ green** drops pure-water absorption by more than two orders of magnitude to $a_w \approx 0.0447\text{ m}^{-1}$ ($L_a \approx 22.4\text{ m}$, $b_w \approx 0.0019\text{ m}^{-1}$) [@pope1997absorption].
+
+Although clear open-ocean water (Jerlov Oceanic Type I) transmits farthest near $460\text{–}480\text{ nm}$ ($a_w \approx 0.011\text{–}0.015\text{ m}^{-1}$), coastal and inland waters carry **Colored Dissolved Organic Matter ($\text{CDOM}$)** and chlorophyll-$a$ (peaking near $440\text{ nm}$). Strong blue $\text{CDOM}$ absorption shifts minimum attenuation into the **$515\text{–}540\text{ nm}$** coastal window [@guenther1985airborne; @philpot2019airborne], making frequency-doubled $532\text{ nm}$ Nd:YAG optimal while co-producing $1064\text{ nm}$ for topography and water-skin ranging (@tbl-ch18-wavelengths).
+
+| Wavelength $\lambda$ | Source / Mechanism | Pure-Water $a_w$ ($\text{m}^{-1}$) | Scale Depth $L_a$ | Role in Topobathymetric LiDAR |
+| :--- | :--- | :---: | :---: | :--- |
+| **$480\text{–}490\text{ nm}$** | OPO / Ti:Sapphire | $0.013\text{–}0.015$ | $66\text{–}77\text{ m}$ | Deep oligotrophic reef sounding; degraded by coastal $\text{CDOM}$ |
+| **$532\text{ nm}$** | $2\omega$ Nd:YAG | $0.045$ | $22.4\text{ m}$ | **Primary bathymetric channel** (coastal window); shallow & deep channels |
+| **$647\text{ nm}$** | $\text{H}_2\text{O}$ Stokes Raman from $532\text{ nm}$ | $0.33$ | $3.03\text{ m}$ | **Specular-independent surface lock** (isotropic in top decimeters) |
+| **$1064\text{ nm}$** | $1\omega$ Nd:YAG | $14.4$ | $69\text{ mm}$ | **Topographic channel** & rough water skin (drops out on glassy water) |
+| **$1550\text{ nm}$** | Er:Yb fiber | $1{,}200$ | $0.83\text{ mm}$ | High-density topography; instantaneous water-skin extinction |
+
+: Optical wavelengths across the air–water interface [@kou1993refractive; @pope1997absorption]. {#tbl-ch18-wavelengths}
+
+### Water-Column Extinction, Secchi Depth, and Bathymetric Waveforms
+
+Natural-water attenuation is dominated by suspended sediment, organic detritus, and phytoplankton, which absorb ($a$) and scatter ($b$). Because particulate Mie scattering is strongly forward-peaked (Petzold asymmetry $g = \langle\cos\psi\rangle \approx 0.92\text{–}0.96$), small-angle scattered photons stay inside the wide receiver field of view ($\text{FOV}_{\text{rx}} \approx 15\text{–}50\text{ mrad}$). Thus the effective **system attenuation coefficient** $k_{\text{sys}}$ sits between the **diffuse attenuation coefficient** $K_d$ and beam attenuation $c_{\text{beam}} = a + b$ [@gordon1982interpretati; @guenther1985airborne; @mandlburger2022review]:
+
+$$
+K_d(\lambda) \le k_{\text{sys}}(\lambda) \le c_{\text{beam}}(\lambda), \qquad K_d(\lambda) \approx \frac{a(\lambda) + b_b(\lambda)}{\cos\theta_w},
+$$ {#eq-ch18-ksys}
+
+where $b_b \approx 0.018\,b$ is backscattering and $\theta_w$ is the refracted nadir angle. Green $K_d$ spans $0.03\text{–}0.10\text{ m}^{-1}$ (oligotrophic ocean), $0.10\text{–}0.50\text{ m}^{-1}$ (coastal shelves), and $> 1.0\text{ m}^{-1}$ (turbid estuaries). The field proxy **Secchi disk depth** $Z_{\text{SD}}$ relates via $K_d Z_{\text{SD}} \approx 1.44\text{–}1.70$. Because two-way power decays as $\exp(-2\,k_{\text{sys}}\,d)$, clarity—not laser power—bounds depth: **topobathymetric channels** ($0.1\text{–}1.5\text{ mJ}$, $50\text{–}700\text{ kHz}$) reach $K_d d_{\max} \approx 1.5\text{–}2.5$ ($\approx 1.0\text{–}1.7\,Z_{\text{SD}}$, $10\text{–}25\text{ m}$ coastal), whereas **deep hydrographic channels** ($3\text{–}10\text{ mJ}$, $10\text{–}40\text{ kHz}$) reach $K_d d_{\max} \approx 4.0\text{–}6.0$ by day ($\approx 2.5\text{–}3.5\,Z_{\text{SD}}$, $35\text{–}70\text{ m}$ on clear reefs, $< 2\text{ m}$ in $1\text{ m}$ Secchi estuaries). A full-waveform green receiver records four sequential parts (@fig-ch18-waveform-extinction): the surface peak, an exponential column-backscatter wedge $P_{\text{vol}}(d) \propto \beta(\pi)\exp(-2 k_{\text{sys}} d)$ whose log-slope measures $k_{\text{sys}}$, the broadened benthic echo, and the noise floor.
+
+```{python}
+#| label: fig-ch18-waveform-extinction
+#| fig-cap: "Bathymetric LiDAR waveform structure and clarity-limited depth envelope (seed 42): (a) simulated 532 nm waveforms at d = 12 m in clear (K_d = 0.12 m^-1) and moderate-turbidity (K_d = 0.30 m^-1) water compared against a shallow white-ribbon return (d = 0.35 m) merged into the surface trailing edge; (b) nominal maximum depth versus Secchi disk depth Z_SD for topobathymetric and deep-channel systems."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.0), constrained_layout=True)
+
+t_ns = np.linspace(-6.0, 130.0, 800)
+dt_m = 2.0 * 1.364 / (0.299792458 * np.cos(np.deg2rad(14.8)))
+t12, t035 = 12.0 * dt_m, 0.35 * dt_m
+surf = 120.0 * np.exp(-0.5 * (t_ns / 1.2) ** 2)
+onset = 0.5 * (1.0 + np.tanh(t_ns / 0.9))
+
+for kd, col, lbl in [
+    (0.12, "#0072B2", r"Clear ($K_d=0.12\ \mathrm{m}^{-1},\ d=12\ \mathrm{m}$)"),
+    (0.30, "#D55E00", r"Moderate ($K_d=0.30\ \mathrm{m}^{-1},\ d=12\ \mathrm{m}$)"),
+]:
+    vol = np.where((t_ns > 0) & (t_ns <= t12), 20.0 * (kd / 0.12) * np.exp(-2.0 * kd * np.maximum(t_ns / dt_m, 0.0)), 0.0) * onset
+    bot = 50.0 * np.exp(-2.0 * kd * 12.0) * np.exp(-0.5 * ((t_ns - t12) / (1.8 + 1.2 * kd * 12.0)) ** 2)
+    wf = np.maximum(surf + vol + bot + 0.08 + rng.normal(0.0, 0.01, t_ns.size), 0.03)
+    ax1.semilogy(t_ns, wf, color=col, lw=1.6, label=lbl)
+
+wf_sh = np.maximum(surf + 55.0 * np.exp(-0.5 * ((t_ns - t035) / 1.3) ** 2) + 0.08 + rng.normal(0.0, 0.008, t_ns.size), 0.03)
+ax1.semilogy(t_ns, wf_sh, color="#009E73", ls="--", lw=1.5, label=r"White ribbon ($d=0.35\ \mathrm{m}$ merged)")
+ax1.axvline(0.0, color="0.4", ls=":", lw=1.0)
+ax1.axvline(t12, color="0.4", ls=":", lw=1.0)
+ax1.text(2.5, 95.0, "Surface (t=0)", fontsize=8)
+ax1.text(t12 - 22.0, 6.5, "Bottom (12 m)", fontsize=8)
+ax1.text(35.0, 0.045, "Noise floor", fontsize=8, color="0.35")
+ax1.set_xlim(-6.0, 130.0); ax1.set_ylim(0.03, 250.0)
+ax1.set_xlabel("Two-way time relative to water surface (ns)")
+ax1.set_ylabel("Received power (log scale)")
+ax1.set_title("(a) 532 nm Bathymetric Waveforms")
+ax1.legend(fontsize=8, loc="upper right"); ax1.grid(True, which="both", alpha=0.25)
+
+z_sd = np.linspace(0.5, 30.0, 150)
+ax2.plot(z_sd, 1.5 * z_sd, color="#0072B2", lw=2.0, label=r"Topobathy ($\approx 1.5\,Z_{\mathrm{SD}}$)")
+ax2.plot(z_sd, 3.0 * z_sd, color="#D55E00", lw=2.0, label=r"Deep channel ($\approx 3.0\,Z_{\mathrm{SD}}$)")
+ax2.fill_between(z_sd, 1.0 * z_sd, 1.7 * z_sd, color="#0072B2", alpha=0.15)
+ax2.fill_between(z_sd, 2.5 * z_sd, 3.5 * z_sd, color="#D55E00", alpha=0.15)
+ax2.axhline(0.4, color="#009E73", ls="--", lw=1.3, label=r"White-ribbon minimum ($\approx 0.4\ \mathrm{m}$)")
+ax2.set_xlim(0.5, 30.0); ax2.set_ylim(0.0, 80.0)
+ax2.set_xlabel(r"Secchi disk depth $Z_{\mathrm{SD}}$ (m)")
+ax2.set_ylabel(r"Achievable maximum depth $d_{\max}$ (m)")
+ax2.set_title("(b) Clarity-Limited Depth Envelope")
+ax2.legend(fontsize=8, loc="upper left"); ax2.grid(True, alpha=0.25)
+plt.show()
+```
+
+### Dual-Wavelength ($1064 / 532\text{ nm}$), $647\text{ nm}$ Water Raman, and Polarized Surface Locking
+
+Every depth depends on the air–water entry point $(x_s, y_s, z_s)$, yet relying solely on $532\text{ nm}$ introduces **surface return ambiguity** [@guenther1994multiple; @peeri2007increasing]. At $\theta_a = 20^\circ$, flat-water Fresnel reflectance ($n_p \approx 1.341$) is only $\approx 2.1\%$, transmitting $\sim 98\%$ of green energy into the top $0.2\text{–}1.5\text{ m}$ where microbubbles and particulates backscatter strongly. Weak Fresnel glint and strong subsurface backscatter merge into an apparent green "surface" peak biased **$10\text{–}35\text{ cm}$ deep**. Three complementary channels resolve this bias (@fig-ch18-surface-channels):
+
+1. **Co-aligned $1064\text{ nm}$ NIR:** Extinguished within decimeters ($a_w \approx 14.4\text{ m}^{-1}$, $L_a \approx 69\text{ mm}$ [@kou1993refractive]), NIR marks the true water skin when capillary waves exist ($U_{10} > 2\text{ m}\cdot\text{s}^{-1}$), but suffers **specular dropout** on glassy calm water (Beaufort 0–1) and **upward foam bias** on whitecaps.
+2. **$647\text{ nm}$ water Raman:** Green $532\text{ nm}$ light excites inelastic O–H stretch Raman emission ($\Delta\tilde{\nu}_{\text{OH}} \approx 3400\text{ cm}^{-1}$) centered near $647\text{–}649\text{ nm}$ [@peeri2007increasing]. Emitted only by liquid $\text{H}_2\text{O}$ and **isotropically** across all sea states, it avoids calm-water dropout while strong red absorption ($a_w \approx 0.33\text{ m}^{-1}$) restricts return depth to the top decimeters, locking $z_s$ within $\pm 2\text{–}4\text{ cm}$ ($1\sigma$).
+3. **Polarized $532\text{ nm}$ ($532_\parallel / 532_\perp$):** Linearly polarized transmission lets receivers separate polarization-preserving surface Fresnel reflection ($532_\parallel$) from depolarized volume and seabed scatter ($532_\perp$).
+
+```{mermaid}
+%%| label: fig-ch18-surface-channels
+%%| fig-cap: "Multi-channel surface detection combining 1064 nm NIR, polarized 532 nm, and 647 nm inelastic water Raman receivers to resolve surface return ambiguity across calm and rough sea states."
+flowchart TD
+    Tx["Dual Transmitter (1064 nm NIR + 532 nm Green)"] --> Int["Air-Water Interface (z_s, Waves, Foam)"]
+    Int -->|"1064 nm (a_w ~ 14.4 m^-1): Wind Skin / Calm Dropout"| RxNIR["1064 nm NIR Receiver"]
+    Int -->|"532 nm Fresnel (~2%) + Volume Scatter"| RxPol["Co/Cross-Polarized 532 nm"]
+    Int -->|"532 nm Excites H2O O-H Stretch"| Ram["647 nm Water Raman (Isotropic, a_w ~ 0.33 m^-1)"]
+    Ram --> RxRam["647 nm Red Raman Receiver"]
+    RxNIR --> Fus["Surface Logic & Patch Model (x_s, y_s, z_s)"]
+    RxPol --> Fus
+    RxRam --> Fus
+```
+
+### Refraction, Group Velocity, and Palmer Conical Scanning
+
+Correcting subsurface points requires separate refractive indices for ray direction and pulse speed in dispersive water [@quan1995empirical; @guenther1985airborne; @philpot2019airborne]:
+
+- **Phase index ($n_p$)** governs wavefront bending via Snell's Law, $\sin\theta_w = (n_a/n_p)\sin\theta_a$ ($n_a \approx 1.00028$ [@ciddor1996refractive]). At $532\text{ nm}$, @quan1995empirical yields $n_p \approx 1.3350$ (freshwater, $20^\circ\text{C}$) to $1.3415\text{–}1.3420$ (seawater, $15\text{–}20^\circ\text{C}, 35\text{ PSU}$).
+- **Group index ($n_g = n_p - \lambda\,\partial n_p/\partial\lambda$)** governs pulse-envelope speed $v_g = c_0/n_g$. Normal dispersion ($\partial n_p/\partial\lambda \approx -4.2\times 10^{-5}\text{ nm}^{-1}$) raises $n_g$ to **$1.3566$ (freshwater)** and **$1.3638\text{–}1.3651$ (seawater)**.
+
+::: {.callout-warning title="Definitions That Bite: Phase Index vs. Group Index and Vertical Datum Mixing"}
+Using $n_p$ ($1.335\text{–}1.342$) instead of $n_g$ ($1.357\text{–}1.365$) to convert travel time $\Delta t_w$ into range overstates depth by $\mathbf{+1.6\%\text{ to }+1.8\%}$ ($+33\text{ cm}$ at $d = 20\text{ m}$); omitting refraction altogether overstates depth by $\sim 30\%$. Equally hazardous, mixing orthometric land heights ($\text{NAVD 88}$) with tidal depths ($\text{MLLW}$) in one LAS creates $0.3\text{–}1.7\text{ m}$ shoreline steps—store one vertical datum and attach the separation model (@sec-ch09).
+:::
+
+Dedicated ALB scanners (CZMIL, Chiroptera/HawkEye, VQ-880-G) use a **Palmer nutating conical scan** at fixed $\theta_a \approx 15^\circ\text{–}20^\circ$ ($\theta_w \approx 14.8^\circ$), avoiding blinding nadir specular spikes, stabilizing Fresnel transmittance ($\approx 97.9\%$) and slant ratio $d/s_w = \cos\theta_w \approx 0.967$, and providing forward/aft looks on $360^\circ$ loops. Wind waves tilt the local normal with variance $\sigma_\eta^2 = 0.003 + 0.00512\,U_{12}\text{ rad}^2$ [@cox1954measurement], perturbing refracted rays by $\sim 0.27\,d\,\sigma_\eta$ laterally and $\sim 0.07\,d\,\sigma_\eta$ vertically [@westfeld2017analysis; @mandlburger2019feasibility]. Fitting a smooth **water-surface model** over $10\text{–}30\text{ m}$ patches suppresses capillary noise while slightly smoothing long swell.
+
+## Shallow Ambiguity, Turbidity, and Scattering Biases
+
+### The White Ribbon Shallow Dead Zone
+
+Along beaches and reef crests, bathymetric LiDAR meets a minimum-depth limit where the benthic echo overlaps the surface trailing edge. A system pulse of width $\tau_p$ (FWHM) cannot separate both peaks by simple peak picking below:
+
+$$
+d_{\min} \approx \frac{c_0\,\tau_p\,\cos\theta_w}{2\,n_g}.
+$$ {#eq-ch18-dmin}
+
+At $\theta_w = 14.8^\circ$ ($n_g = 1.364$), $\tau_p = 4.0\text{ ns}$ gives $d_{\min} \approx 0.43\text{ m}$, and short-pulse ($1.2\text{–}1.5\text{ ns}$) topobathy lasers hit peak-picking limits near $0.15\text{–}0.20\text{ m}$ (@fig-ch18-waveform-extinction a)—historically leaving an unmapped **"white ribbon"** between sonar launches and land topography. Waveform deconvolution, $1064/647\text{ nm}$ template subtraction, and pulse-broadening classifiers push recovery down to $0.10\text{–}0.20\text{ m}$; flying at low spring tide exposes tidal flats for $1064\text{ nm}$ mapping, while residual gaps must be declared rather than interpolated.
+
+### Forward-Scattering Cone: Shoal Bias vs. Multipath Deep Bias
+
+Although an airborne beam illuminates a $0.4\text{–}2.0\text{ m}$ spot on the water surface, multiple small-angle Mie scattering over optical depth $b\,d \approx 2\text{–}15$ expands the **benthic footprint diameter** to roughly half to one full water depth [@guenther1984effects; @guenther1985airborne]:
+
+$$
+D_{\text{benthic}}(d) \approx \sqrt{D_{\text{air}}^2 + \big(2\,d\,\tan\phi_{\text{scatter}}\big)^2} \approx 0.5\,d\text{ to }1.0\,d \quad (10\text{–}20\text{ m at }d = 20\text{ m}).
+$$ {#eq-ch18-footprint}
+
+This wide cone induces two competing systematic biases:
+
+- **Multipath deep bias ($\Delta d_{\text{deep}} > 0$):** On flat beds, off-axis scattered photons travel longer zig-zag paths than $s_w = d/\cos\theta_w$, delaying the centroid by $+5\text{ to }+25\text{ cm}$ as $k_{\text{sys}} d$ increases [@guenther1984effects]; firmware applies Monte Carlo bias tables indexed by $k_{\text{sys}} d$ and $\theta_w$.
+- **Slant-slope and pinnacle shoal bias ($\Delta d_{\text{shoal}} < 0$):** On seabed slopes $\beta_s$ or coral pinnacles, the upslope rim of the $0.5\,d\text{–}1.0\,d$ cone triggers leading-edge detectors before the central ray arrives, biasing depths shallower by $\Delta d_{\text{shoal}} \approx -(D_{\text{benthic}}/2)\tan\beta_s$ while smoothing sub-footprint micro-relief.
+
+Turbid nepheloid plumes, dense seagrass/kelp, and fish schools create false mid-water bottoms; breaking surf entrains air bubbles that leave persistent voids; and $532\text{ nm}$ bottom albedo varies from $\sim 5\%$ (dark mud/basalt) to $40\%\text{–}60\%$ (coral sand), shifting maximum range by $\sim 1\,Z_{\text{SD}}$ across adjacent substrates.
+
+## Operational Systems, Spaceborne Photon Bathymetry, and Multi-Sensor Integration
+
+### Airborne and UAV Bathymetric LiDAR Families
+
+Operational systems divide into high-PRF small-footprint **topobathy** sensors ($50\text{–}700\text{ kHz}$, $\sim 1.5\,Z_{\text{SD}}$), low-PRF high-energy **deep-channel** sensors ($10\text{–}40\text{ kHz}$, $\sim 3\,Z_{\text{SD}}$), dual-mode systems, and **UAV scanners** (@tbl-ch18-systems). Multi-wavelength topographic scanners carrying a green channel (such as the Optech Titan at $532 / 1064 / 1550\text{ nm}$) also capture shallow clear water [@fernandezdiaz2014early].
+
+| System (Manufacturer) | Channels | Bathy PRF | Nominal Limit | Altitude / Scan | Niche & Reference |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **CZMIL SuperNova** (Teledyne Optech) | $532$ deep/shallow, $1064$, RGB/HSI | $10\text{ kHz}$ deep | $\approx 3\,Z_{\text{SD}}$ deep | $400\text{–}600\text{ m}$ / $20^\circ$ circ. | USACE NCMP workhorse [@tuell2010overview] |
+| **Chiroptera 4X / 5** (Leica) | $532$ bathy + $1064$ topo | $140\text{ kHz}$ (4X) / $200\text{ kHz}$ (5) | $\approx 1.5\,Z_{\text{SD}}$ | $400\text{–}600\text{ m}$ / Palmer | High-density topobathy mapping |
+| **HawkEye 4X / 5** (Leica) | Chiroptera + $532$ deep | $40\text{ kHz}$ deep | $\approx 3\,Z_{\text{SD}}$ deep | $400\text{–}600\text{ m}$ / Palmer | Dual-mode shelf hydrography |
+| **VQ-880-G / -GII** (Riegl) | $532$ bathy, opt. $1064$ | $200\text{–}700\text{ kHz}$ | $\approx 1.5\,Z_{\text{SD}}$ | $400\text{–}600\text{ m}$ / $20^\circ$ circ. | Dense river & littoral mapping [@kinzel2013mapping] |
+| **VQ-840-G / -GL** (Riegl) | Compact $532\text{ nm}$ | $50\text{–}200\text{ kHz}$ | $\approx 1.7\text{–}2.0\,Z_{\text{SD}}$ | $50\text{–}150\text{ m}$ UAV–$600\text{ m}$ | UAV/helicopter corridors [@mandlburger2020concept] |
+| **ASTRALiTe edge** (ASTRALiTe) | $532$ pol. ($\parallel / \perp$) | $20\text{ kHz}$ | $\approx 1.5\,Z_{\text{SD}}$ | $20\text{–}40\text{ m}$ UAV / linear | UAV polarimetric shallow-water mapping |
+| **RAMMS** (Fugro) | $532$ push-broom | Proprietary | $\approx 3\,Z_{\text{SD}}$ | $\approx 400\text{ m}$ | Compact offshore mobilization |
+| **EAARL / EAARL-B** (NASA/USGS) | $532$ waveform | $3\text{–}5\text{ kHz}$ | $\approx 1.5\,Z_{\text{SD}}$ | $300\text{ m}$ | Legacy reef/sub-canopy benchmark [@nayegandhi2009small] |
+
+: Operational airborne and UAV bathymetric LiDAR families under clear, sandy-bottom benchmarks. {#tbl-ch18-systems}
+
+### Spaceborne Photon-Counting Bathymetry (`ICESat-2 ATLAS`)
+
+NASA's **ICESat-2 ATLAS** fires $532\text{ nm}$ micro-pulses at $10\text{ kHz}$ across six beams ($0.7\text{ m}$ along-track spacing, $\sim 11\text{ m}$ footprint) [@markus2017ice; @neumann2019ice]. @parrish2019validation showed that `ATL03` photon clouds resolve clear-water bottoms to $\sim 40\text{ m}$ ($\approx 1\,Z_{\text{SD}}$) with **$0.43\text{–}0.60\text{ m}$ $\text{RMSE}$** against airborne ALB after refraction correction. Pointing within $0.5^\circ$ of nadir simplifies vertical refraction to $d \approx (n_a/n_g)\,d_{\text{apparent}} \approx 0.733\,d_{\text{apparent}}$ relative to surface photons, using density clustering in place of waveforms. Sparse $91\text{-day}$ profiles cannot replace swath charting, but provide (1) calibration depths for Satellite-Derived Bathymetry (@sec-ch22) [@babbel2021icesat; @thomas2021space; @forfinskisarko2019active], (2) audits of outdated charts, and (3) pre-mobilization clarity scouting.
+
+### Bathymetric LiDAR vs. Topographic LiDAR vs. Sonar
+
+Topographic LiDAR (@sec-ch17), ALB, and multibeam sonar ($\text{MBES}$, @sec-ch19) occupy complementary coastal niches (@tbl-ch18-sensors). Neither dry-land LiDAR nor launch sonar (unsafe inshore of $\sim 2\text{–}10\text{ m}$ in surf and reefs) samples the shallow littoral strip, which ALB bridges at $2\text{–}5\times$ topographic cost yet $10\text{–}100\times$ below shallow-launch sonar cost per $\text{km}^2$.
+
+| Property | Topographic LiDAR ($1064 / 1550\text{ nm}$) | Bathymetric LiDAR ($532\text{ nm}$) | Multibeam Sonar ($\text{MBES}$) |
+| :--- | :--- | :--- | :--- |
+| **Medium & range** | Air only; water gives voids/glint | Air & clear water ($\sim 0.2\text{–}70\text{ m}$, $1\text{–}3\,Z_{\text{SD}}$) | Water only; unsafe $< 1\text{–}2\text{ m}$ or in surf |
+| **Footprint** | $0.2\text{–}0.5\text{ m}$ | $0.5\text{–}3\text{ m}$ surface; $0.5\,d\text{–}1.0\,d$ seabed | $0.5\%\text{–}2\%$ of depth |
+| **Accuracy ($1\sigma$)** | $3\text{–}5\text{ cm}$ (open terrain) | $10\text{–}20\text{ cm}$ (clear, depth-dependent) | $5\text{–}15\text{ cm}$ shallow; $0.1\%\text{–}0.25\%$ deep |
+| **Coverage rate** | $200\text{–}1{,}000\text{ km}^2\cdot\text{day}^{-1}$ | $100\text{–}300\text{ km}^2\cdot\text{day}^{-1}$ | $5\text{–}50\text{ km}^2\cdot\text{day}^{-1}$ (shallow launch) |
+| **Relative cost** | Baseline ($1\times$) | $2\text{–}5\times$ topographic LiDAR | $10\text{–}100\times$ ALB in $< 10\text{ m}$ water |
+| **Turbidity & mud** | N/A | Fails if $Z_{\text{SD}} < 1\text{ m}$; tracks top of mud/kelp | Unaffected by turbidity; dual-freq penetrates fluid mud (@sec-ch24) |
+| **Hazard detection** | N/A | Footprint-limited below $< 1\text{ m}$ targets | Full ensonification meets S-44 Exclusive |
+
+: Comparison of topographic LiDAR, airborne bathymetric LiDAR, and multibeam sonar. {#tbl-ch18-sensors}
+
+Programs such as USACE **NCMP / JALBTCX** [@wozencraft2005airborne], **USGS CoNED** [@danielson2016topobathymet; @thatcher2016creating], **NOAA OCS/NGS**, and **Litto3D** fuse ALB with land LiDAR and sonar on one vertical datum (@sec-ch09, @sec-ch43, @sec-ch56) [@quadros2008integration], scheduling flights around seasonal water-clarity climatology.
+
+## Processing Pipelines and Hydrographic Deliverables
+
+ALB processing executes eight steps: (1) PPK/PPP GNSS + IMU $\text{SBET}$ trajectory (@sec-ch11, @sec-ch12); (2) land boresight calibration plus dry-beach green–NIR range tie and submerged-flat verification (@sec-ch25); (3) full-waveform decomposition or shallow deconvolution; (4) patch water-surface modeling fusing $1064\text{ nm}$, $647\text{ nm}$ Raman, and $532_\parallel$ returns; (5) 3D Snell refraction using $n_p$ and $n_g$; (6) per-point $\text{TPU}$ propagation; (7) cleaning of fish, kelp, and surf noise; and (8) export.
+
+Deliverables follow **ASPRS LAS 1.4 R15** [@asprs2019las] **Topo-Bathy Profile** classes [@asprs2013las]—**40** (Bathymetric Bottom), **41** (Water Surface), **42** (Derived Water Surface), **43** (Submerged Object), **44** (IHO S-57 Object), and **45** ("No Bottom Found At," documenting maximum penetrated depth on extinction-limited shots rather than an ambiguous void; @sec-ch34)—paired with **$\text{COG}$**, **$\text{BAG}$** [@onswg2022bathymetric], or **IHO S-102 Edition 3.0.0** [@iho2024s102] uncertainty grids (@sec-ch42). Unrefracted vendor exports can be corrected to first order in PDAL [@butler2021pdal] via Python (production pipelines trace full 3D rays against local wave normals):
+
+```python
+# refract.py — PDAL Python filter: pdal translate in.laz out.laz python \
+#   --filters.python.script=refract.py --filters.python.function=refract
+# Note: omits n_a = 1.00028 in Snell's law (< 1 mm depth effect at 10 m) and
+# uses legacy 1-deg ScanAngleRank assuming an East-West flight line (cross-track
+# along +Y); general headings require ScanAngle and flight azimuth in 3D.
+import numpy as np
+
+N_P, N_G = 1.3415, 1.3638  # 532 nm seawater (20 C, 35 PSU)
+
+def refract(ins, outs):
+    cls, sa = ins["Classification"], np.deg2rad(np.abs(ins["ScanAngleRank"].astype(float)))
+    z, y, zs = ins["Z"].astype(float), ins["Y"].astype(float), ins["WaterSurface"].astype(float)
+    bot = (cls == 40) & (z < zs)
+    s_air = (zs[bot] - z[bot]) / np.cos(sa[bot])
+    th_w = np.arcsin(np.sin(sa[bot]) / N_P)           # Snell bending: phase index n_p
+    s_w = s_air / N_G                                  # Slant range: group index n_g
+    z[bot] = zs[bot] - s_w * np.cos(th_w)
+    y[bot] -= np.sign(ins["ScanAngleRank"][bot]) * (s_air * np.sin(sa[bot]) - s_w * np.sin(th_w))
+    outs["Z"], outs["Y"] = z, y
+    return True
+```
+
+At $\theta_a = 20^\circ$ and $10.00\text{ m}$ apparent depth, this yields $7.55\text{ m}$ depth and a $1.65\text{ m}$ nadir shift (versus $7.67\text{ m}$ if $n_p$ were misused for range).
+
+## Mathematical Foundations
+
+From the @quan1995empirical dispersion polynomial over $\lambda \in [400, 700]\text{ nm}$, temperature $T \in [0^\circ\text{C}, 30^\circ\text{C}]$, and salinity $S \in [0, 35]\text{ PSU}$, the phase index $n_p$ and group index $n_g$ govern in-water range $R_w$ for two-way travel time $\Delta t_w$ ($c_0 = 299\,792\,458\text{ m}\cdot\text{s}^{-1}$) [@philpot2019airborne]:
+
+$$
+n_g(\lambda, T, S) = n_p(\lambda, T, S) - \lambda\frac{\partial n_p(\lambda, T, S)}{\partial\lambda}, \qquad R_w = \frac{c_0\,\Delta t_w}{2\,n_g(\lambda, T, S)}.
+$$ {#eq-ch18-quan-fry}
+
+Let a ray strike modeled water surface $\mathbf{P}_s$ along downward unit vector $\hat{\mathbf{u}}_a$ with upward surface normal $\hat{\mathbf{n}}$ and incidence $\cos\theta_a = -\hat{\mathbf{u}}_a \cdot \hat{\mathbf{n}}$. With $n_a \approx 1.00028$ and $\sin\theta_w = (n_a/n_p)\sin\theta_a$, the refracted unit vector $\hat{\mathbf{u}}_w$ and bottom point $\mathbf{P}_b$ (for apparent air slant length $s_a = c_0\Delta t_w/2$) are:
+
+$$
+\hat{\mathbf{u}}_w = \frac{n_a}{n_p}\hat{\mathbf{u}}_a + \left(\frac{n_a}{n_p}\cos\theta_a - \cos\theta_w\right)\hat{\mathbf{n}}, \qquad \mathbf{P}_b = \mathbf{P}_s + \frac{s_a}{n_g}\,\hat{\mathbf{u}}_w.
+$$ {#eq-ch18-snell-3d}
+
+Differentiating @eq-ch18-snell-3d at fixed total travel time with respect to surface height error $\delta z_s$ gives bottom-elevation error $\delta z_b$ (positive up) and depth-below-surface error $\delta d$ [@mandlburger2019feasibility; @westfeld2017analysis]:
+
+$$
+\delta z_b \approx \left(1 - \frac{1}{n_g}\right)\delta z_s \approx +0.27\,\delta z_s, \qquad \delta d \approx \frac{1}{n_g}\delta z_s \approx +0.73\,\delta z_s.
+$$ {#eq-ch18-surface-sens}
+
+An unmodeled wave tilt $\delta\alpha$ ($\text{rad}$) perturbs refracted angle by $\delta\theta_w = \big(1 - \frac{n_a\cos\theta_a}{n_p\cos\theta_w}\big)\delta\alpha$, shifting bottom position by $\delta x_b = d\,\delta\theta_w \approx 0.275\,d\,\delta\alpha$ laterally and $\delta d = -d\tan\theta_w\,\delta\theta_w \approx -0.073\,d\,\delta\alpha$ vertically at $\theta_a = 20^\circ$.
+
+::: {.callout-note title="Worked Example: 3D Vector Refraction, Group Delay, and Wave-Slope Shift at 20 m Depth"}
+A $532\text{ nm}$ Palmer scanner ($\theta_a = 20.0^\circ$) sounds seawater ($15^\circ\text{C}, 35\text{ PSU}$, giving $n_p = 1.3420, n_g = 1.3643$ [@quan1995empirical]), recording $\Delta t_w = 186.20\text{ ns}$ under $U_{12} = 7\text{ m}\cdot\text{s}^{-1}$ winds:
+
+1. **Snell refraction ($n_p$):** $\theta_w = \arcsin\!\big(\frac{1.00028}{1.3420}\sin 20.0^\circ\big) = \mathbf{14.770^\circ}$.
+2. **Range & depth ($n_g$):** $s_w = \frac{c_0\,\Delta t_w}{2\times 1.364315} = \mathbf{20.458\text{ m}}$, giving $d = 20.458\cos 14.770^\circ = \mathbf{19.782\text{ m}}$ and $5.215\text{ m}$ horizontal offset. Misusing $n_p = 1.3420$ for range gives $20.111\text{ m}$—a **$+32.9\text{ cm}$ ($+1.66\%$) deep bias**.
+3. **Wave-slope scatter:** @cox1954measurement gives $\sigma_\eta = \sqrt{0.003 + 0.00512(7)} = 0.197\text{ rad}$ ($11.3^\circ$); footprint averaging leaves $\sigma_{\eta,\text{eff}} \approx 5.0^\circ = 0.0873\text{ rad}$, injecting $1\sigma$ seafloor scatter of $\sigma_{x,\text{wave}} \approx \mathbf{0.47\text{ m}}$ laterally and $\sigma_{d,\text{wave}} \approx \mathbf{0.13\text{ m}}$ vertically.
+:::
+
+For bottom reflectance $\rho_b$, aperture $A_r$, optical efficiency $\eta$, altitude $H_{\text{agl}}$, and two-way surface transmittance $T_s^2$, benthic peak power $P_b(d)$, depth limit $d_{\max}$, and **IHO S-44** parametric $1\sigma$ vertical variance $\sigma_z^2(d)$ obey [@guenther1985airborne; @eren2019total; @iho2024s44]:
+
+$$
+P_b(d) = P_0\,\frac{\rho_b\,A_r\,\eta}{\pi\,(n_w H_{\text{agl}} + d)^2}\,T_s^2\,e^{-2\,k_{\text{sys}}\,d}, \qquad d_{\max} \approx \frac{1}{2\,k_{\text{sys}}}\ln\!\left(\frac{P_0\,\rho_b\,A_r\,\eta\,T_s^2}{\pi\,(n_w H_{\text{agl}})^2\,P_{\min}}\right),
+$$ {#eq-ch18-power-depth}
+
+$$
+\sigma_z^2(d) = a_{\text{ALB}}^2 + (b_{\text{ALB}}\,d)^2, \qquad a_{\text{ALB}}^2 = \sigma_{\text{traj}}^2 + \sigma_{\text{surf}}^2 + \sigma_{\text{det},0}^2 + \sigma_{\text{wl}}^2, \qquad b_{\text{ALB}}^2 = \left(\frac{\sigma_n}{n_g}\right)^2 + \beta_{\text{det}}^2 + \left(\frac{\gamma_{\text{eff}}\tan\alpha}{2}\right)^2,
+$$ {#eq-ch18-tvu}
+
+where doubling laser power $P_0$ adds only $\ln 2/(2k_{\text{sys}}) = 1.73\text{ m}$ at $k_{\text{sys}} = 0.20\text{ m}^{-1}$, $\sigma_n/n_g \approx 0.0015$, $\beta_{\text{det}} \approx 0.003\text{–}0.008$, and $\gamma_{\text{eff}}$ is the scattering-widened angular spread across slope $\alpha$.
+
+## Validation, Error Budgets, and Uncertainty
+
+ALB validation inherits sub-aerial overlap and checkpoint checks (@sec-ch17) and adds four water-specific audits:
+
+1. **Dry-beach green–NIR tie:** Compare $532\text{ nm}$ and $1064\text{ nm}$ heights on hard flat land; offsets $> 2\text{–}3\text{ cm}$ reveal range or boresight errors. Report land NVA/VVA directly as $\text{RMSE}_V$ and $\text{RMSE}_H$ under **ASPRS PAS Edition 2 v2** [@asprs2024pas] (distinct from Edition 1's $1.96\times$ NVA multiplier).
+2. **Submerged reference surfaces:** Compare ALB against flat multibeam or wading-GNSS benchmarks stratified by depth and substrate. Depth-growing bias flags $n_g$ or pulse-stretching errors (@fig-ch18-refraction-tvu a), whereas substrate-specific bias (e.g., $+0.15\text{ m}$ on seagrass, $0.00\text{ m}$ on sand) reflects canopy versus bed definitions.
+3. **Bathymetric crosslines:** Check orthogonal swaths; cross-track trends absent on land indicate surface-model or refraction errors.
+4. **Achieved-depth & hazard audits:** Publish Class 40/45 achieved-depth maps, $Z_{\text{SD}}$ logs, surf-void polygons, and empirical target detection on wrecks/cubes (since $D_{\text{benthic}} \approx 0.5\,d\text{–}1.0\,d$ limits S-44 small-object recovery).
+
+::: {.callout-important title="Uncertainty Budget: Topobathymetric LiDAR at 5 m and 20 m vs. IHO S-44 Ed. 6.2.0"}
+Component $1\sigma$ vertical uncertainties ($\text{m}$) for topobathy ALB ($H_{\text{agl}} = 500\text{ m}$, $\theta_a = 20^\circ$, $10^\circ$ slope) versus **IHO S-44 Edition 6.2.0** [@iho2024s44] $95\%$ TVU limits ($\sqrt{a^2 + (b\,d)^2}$):
+
+| Error Component ($1\sigma$, $\text{m}$) | $d = 5\text{ m}$ | $d = 20\text{ m}$ | Behavior |
+| :--- | :---: | :---: | :--- |
+| Trajectory, attitude $\times$ range, boresight | $0.06$ | $0.06$ | Additive (@sec-ch17) |
+| Water-surface model ($0.20\text{ m}$ wave residual $\times 0.27$) | $0.05$ | $0.05$ | Additive; sea-state dependent |
+| Refractive index ($\pm 0.15\%$ of depth) | $0.01$ | $0.03$ | Depth-proportional |
+| Pulse stretching & detection bias | $0.03$ | $0.12$ | Grows with $k_{\text{sys}} d$ |
+| Footprint slope ($D_{\text{eff}} = 1.5\text{–}2.0\text{ m}, 10^\circ$) | $0.07$ | $0.09$ | Widens with depth |
+| **Ellipsoidal RSS ($1\sigma$)** | **$0.11\text{ m}$** | **$0.17\text{ m}$** | Tide-independent |
+| Water-level + $\text{SEP}$ reduction (@sec-ch09) | $0.05\text{–}0.10$ | $0.05\text{–}0.10$ | Regional systematic |
+| **Reduced-depth $\text{TVU}_{95\%}$ ($1.96\sigma$)** | **$0.24\text{–}0.29\text{ m}$** | **$0.35\text{–}0.39\text{ m}$** | **Passes Order 1a/1b** ($0.50 / 0.56\text{ m}$); **Fails Special** ($0.25 / 0.29\text{ m}$) except $5\text{ m}$ calm |
+:::
+
+```{python}
+#| label: fig-ch18-refraction-tvu
+#| fig-cap: "Refraction bias and IHO S-44 Ed. 6.2.0 compliance (seed 42): (a) systematic deep bias from misusing n_p instead of n_g (+1.62% to +1.66%), or freshwater n_g on seawater (+0.57%); (b) 95% TVU curves for clear/calm versus moderate-wave/turbid ALB against IHO S-44 Ed. 6.2.0 Exclusive, Special, and Order 1a/1b bounds."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.0), constrained_layout=True)
+
+d_grid = np.linspace(0.5, 35.0, 150)
+ax1.plot(d_grid, d_grid * (1.3643 / 1.3420 - 1.0) * 100.0, color="#D55E00", lw=2.0,
+         label=r"Misusing $n_p$ instead of $n_g$ (seawater: $+1.66\%$)")
+ax1.plot(d_grid, d_grid * (1.3566 / 1.3350 - 1.0) * 100.0, color="#E69F00", ls="--", lw=1.8,
+         label=r"Misusing $n_p$ instead of $n_g$ (freshwater: $+1.62\%$)")
+ax1.plot(d_grid, d_grid * (1.3643 / 1.3566 - 1.0) * 100.0, color="#0072B2", ls="-.", lw=1.8,
+         label=r"Freshwater $n_g$ applied to seawater ($+0.57\%$)")
+ax1.set_xlim(0.0, 35.0); ax1.set_ylim(0.0, 65.0)
+ax1.set_xlabel(r"True water depth $d$ (m)"); ax1.set_ylabel("Systematic deep bias (cm)")
+ax1.set_title("(a) Refractive Index Range Bias"); ax1.legend(fontsize=8, loc="upper left"); ax1.grid(True, alpha=0.25)
+
+ax2.plot(d_grid, np.sqrt(0.50 ** 2 + (0.0130 * d_grid) ** 2), "k-", lw=1.8, label="IHO S-44 Ed. 6.2.0 Order 1a/1b")
+ax2.plot(d_grid, np.sqrt(0.25 ** 2 + (0.0075 * d_grid) ** 2), "k--", lw=1.6, label="IHO S-44 Ed. 6.2.0 Special Order")
+ax2.plot(d_grid, np.sqrt(0.15 ** 2 + (0.0075 * d_grid) ** 2), "k:", lw=1.5, label="IHO S-44 Ed. 6.2.0 Exclusive Order")
+ax2.plot(d_grid, 1.96 * np.sqrt(0.11 ** 2 + (0.0060 * d_grid) ** 2), color="#009E73", lw=2.0, label=r"ALB Clear & Calm ($1.96\sigma$)")
+ax2.plot(d_grid, 1.96 * np.sqrt(0.16 ** 2 + (0.0110 * d_grid) ** 2), color="#CC79A7", lw=2.0, label=r"ALB Moderate Wave/Turbid ($1.96\sigma$)")
+ax2.set_xlim(0.0, 35.0); ax2.set_ylim(0.0, 0.90)
+ax2.set_xlabel(r"Water depth $d$ (m)"); ax2.set_ylabel("95% Total Vertical Uncertainty (m)")
+ax2.set_title("(b) ALB TVU vs. IHO S-44 Ed. 6.2.0"); ax2.legend(fontsize=8, loc="upper left"); ax2.grid(True, alpha=0.25)
+plt.show()
+```
+
+In a reef-flat audit ($d = 3\text{–}18\text{ m}$), $4{,}120$ ALB points ($\sigma_z^2 = 0.10^2 + (0.006\,d)^2$) compared against multibeam sonar at $d = 12\text{ m}$ ($\sigma_{\text{MBES}} \approx 0.08\text{ m}$) yield mean $(\text{ALB} - \text{MBES}) = +0.11\text{ m}$ and $\sigma = 0.17\text{ m}$ (matching expected $\sqrt{0.10^2 + 0.072^2 + 0.08^2} = 0.15\text{ m}$; standard error $0.17/\sqrt{50} = 0.024\text{ m}$ across $\sim 50$ independent patches). Dry-beach green–NIR ($-0.01\text{ m}$) and bare $5\text{ m}$ sand ($+0.03\text{ m}$) rule out datum offsets, isolating algal-turf canopy detection versus acoustic substrate—requiring an extra $+0.10\text{ m}$ uncertainty term at depth.
+
+::: {.callout-tip title="Rule of Thumb: Schedule Around Optical Clarity, Not Laser Power"}
+Because maximum depth scales only logarithmically with pulse energy (@eq-ch18-power-depth) yet inversely with turbidity $k_{\text{sys}}$, flying after storms, river plumes, or plankton blooms halves depth capability. Schedule flights around seasonal $Z_{\text{SD}}$ climatology, ocean-color turbidity forecasts, and ICESat-2 clarity reconnaissance.
+:::
+
+## Historical Evolution
+
+Airborne laser bathymetry began in Cold War naval optics (full chronology in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis). @hickman1969application demonstrated pulsed green laser sounding in 1969 `⟨H⟩`, followed by NASA's Airborne Oceanographic Lidar [@hoge1980water]—pioneering $647\text{ nm}$ Raman surface tracking—Australia's WRELADS (1977), and Canada's Larsen 500 (1985). @guenther1985airborne codified the radiative-transfer and group-velocity physics still governing system design. Operational hydrography launched in the 1990s with Australia's LADS (1993), USACE/Optech **SHOALS** (1994) [@irish1999scanning], and Sweden's Hawk Eye. In the 2010s, **CZMIL** [@tuell2010overview], **Chiroptera/HawkEye**, and **Riegl VQ-880-G** raised pulse rates by two orders of magnitude while pairing NIR topography with green bathymetry. Since 2018, UAV green scanners [@mandlburger2020concept] and **ICESat-2** [@parrish2019validation] have broadened optical bathymetry while ellipsoidally referenced LAS 1.4 and S-102 grids replaced tide-reduced soundings.
+
+## Software Ecosystem
+
+Practitioners process and audit bathymetric LiDAR across specialized tools (full catalog in @sec-app-f):
+
+- **PDAL & `PROJ` / `pyproj`:** [@butler2021pdal; @evers2017transformati] Custom Python refraction filters and datum/separation pipelines. *Caveat:* Vendor exports differ on whether refraction is pre-applied; check Extra Bytes before processing.
+- **CloudCompare (`M3C2`) & `MB-System` / `GMT`:** [@lague2013accurate] 3D ALB–MBES differencing and sonar reference gridding. *Caveat:* Match footprint scales ($1\text{–}3\text{ m}$ ALB vs. decimeter MBES) on steep reefs.
+- **SlideRule, `icepyx`, & OpenAltimetry:** ICESat-2 `ATL03` photon access and bathymetric clustering. *Caveat:* Standard `ATL03` heights are unrefracted and WGS 84 ellipsoidal; apply $n_g$ refraction and tidal reduction.
+- **NOAA Digital Coast & `VDatum`:** [@parker2003national] Public topobathy archives and separation grids. *Caveat:* `VDatum` returns `NoData` upland and inside choked lagoons.
+- **Vendor suites (Leica LSS, Optech HydroFusion, Riegl RiHYDRO, CARIS HIPS & SIPS, QPS Qimera, TerraSolid):** Waveform decomposition, water-surface modeling, TPU, and BAG/S-102 export. *Caveat:* Proprietary surface and propagation-bias models lack cross-vendor transparency; archive raw waveforms.
+
+## Standards and Guides
+
+Bathymetric LiDAR follows interlocking hydrographic and topographic specifications (master registry in @sec-app-d):
+
+- **IHO S-44 Edition 6.2.0 (Oct 2024):** [@iho2024s44] Exclusive ($a=0.15\text{ m}, b=0.0075$), Special ($a=0.25\text{ m}, b=0.0075$), Order 1a/1b ($a=0.50\text{ m}, b=0.013$), and Order 2 ($a=1.00\text{ m}, b=0.023$) TVU/THU and feature-detection limits.
+- **IHO S-100 Ed. 5.2.0, S-102 Ed. 3.0.0 (Dec 2024), & S-158:102 Ed. 1.0.0 (Dec 2025):** [@iho2024s102; @iho2025s158] Operational HDF5 gridded bathymetry with $95\%$ uncertainty and validation checks, alongside **ONS BAG** [@onswg2022bathymetric].
+- **NOAA HSSD (2024+; v2025.0.00 / 2026 updates) & FPM:** [@noaa2025hssd; @noaa2020fpm] Charting requirements for ALB holiday/coverage justifications, TPU, and S-100 alignment.
+- **USACE EM 1110-2-1003 (2013), USGS LBS 2025 rev. A (Jun 2025), & ASPRS LAS 1.4 R15:** [@usace2013hydrographic; @usgs2025lbs; @asprs2019las; @asprs2013las] Navigation ALB tolerances and Topo-Bathy classes 40–45.
+- **ASPRS Positional Accuracy Standards Edition 2 v2 (Jun 2024):** [@asprs2024pas] Direct $\text{RMSE}_V / \text{RMSE}_H$ reporting across NVA/VVA strata with checkpoint uncertainty in quadrature.
+
+## Common Pitfalls
+
+- **Misusing phase index $n_p$ instead of group index $n_g$ for travel-time range** $\to$ applies $1.335\text{–}1.342$ instead of $1.357\text{–}1.365$ to pulse speed $\to$ injects a $+1.6\%\text{–}1.8\%$ deep bias; audit depth-binned residuals over flat submerged benchmarks.
+- **Applying seawater indices over freshwater lakes (or vice versa)** $\to$ shifts $n_g$ by $\sim 0.57\%$ ($\sim 11\text{ cm}$ at $20\text{ m}$) $\to$ set @quan1995empirical parameters from field salinity and temperature.
+- **Relying solely on $1064\text{ nm}$ NIR for the water surface on calm days** $\to$ specular dropout forces fallback to volume-biased $532\text{ nm}$ ($10\text{–}35\text{ cm}$ deep bias) $\to$ fuse $647\text{ nm}$ water Raman or polarized $532_\parallel$ surface locks.
+- **Ignoring wave- or foam-biased water-surface models** $\to$ $1\text{ m}$ surface error shifts depth by $\sim 0.73\text{ m}$ and ellipsoidal bed height by $\sim 0.27\text{ m}$ $\to$ inspect water overlap swaths for cross-track curvature absent on land.
+- **Interpolating surf-zone voids as smooth bars** $\to$ entrained air extinguishes pulses above the bed $\to$ map breaking surf from imagery, deliver void polygons, and retain Class 45 markers.
+- **Presenting turbidity-extinction horizons as the seabed** $\to$ deepest murky returns trace laser range limit rather than depth $\to$ deliver Class 45 achieved-depth maps and verify against sonar or ICESat-2.
+- **Classifying kelp canopies, plumes, or fish as seabed** $\to$ mid-water scatterers mimic bottom echoes $\to$ inspect waveforms and assign Class 43 or vegetation.
+- **Mixing orthometric ($\text{NAVD 88}$) and tidal ($\text{MLLW}$) datums in one LAS** $\to$ produces $0.3\text{–}1.7\text{ m}$ shoreline steps $\to$ store one vertical datum and attach the separation grid.
+- **Treating wide-footprint shoal bias as true elevation** $\to$ $D_{\text{benthic}} \approx 0.5\,d\text{–}1.0\,d$ causes early upslope triggers on banks and coral heads $\to$ account for footprint width before comparing against narrow-beam sonar.
+- **Treating ICESat-2 `ATL03` tracks as a hydrographic survey** $\to$ sparse $11\text{ m}$ profiles miss hazards ($0.43\text{–}0.60\text{ m}$ $\text{RMSE}$) $\to$ restrict to SDB calibration, chart audits, and clarity scouting.
+
+## Key Takeaways
+
+- Green $532\text{ nm}$ penetrates the Jerlov coastal window ($a_w \approx 0.045\text{ m}^{-1}$), whereas $1064\text{ nm}$ and $1550\text{ nm}$ extinguish within millimeters to decimeters of the water skin.
+- Achievable depth scales linearly with Secchi depth ($\approx 1.5\,Z_{\text{SD}}$ topobathy; $\approx 3\,Z_{\text{SD}}$ deep channel) and only logarithmically with laser power; water clarity governs operations.
+- Multi-channel surface locking pairs $1064\text{ nm}$ NIR (rough skin), $647\text{ nm}$ isotropic water Raman (calm-water immune), and polarized $532_\parallel$ to remove the $10\text{–}35\text{ cm}$ green surface bias.
+- Always use **phase index $n_p$** ($\approx 1.335\text{–}1.342$) in Snell's Law for ray bending and **group index $n_g$** ($\approx 1.357\text{–}1.365$) for pulse slowdown to prevent a $+1.6\%\text{–}1.8\%$ deep bias.
+- Forward Mie scattering expands seabed footprints to $0.5\,d\text{–}1.0\,d$, inducing multipath deep bias on flat beds and leading-edge shoal bias on slopes and pinnacles.
+- Below $d_{\min} \approx 0.15\text{–}0.43\text{ m}$, merged echoes create the "white ribbon" dead zone; deconvolution, template subtraction, and low-tide NIR flights narrow the gap.
+- Deliver single-datum LAS 1.4 classes 40–45 (preserving Class 45 extinction horizons) and IHO S-102 / BAG uncertainty grids, validated by dry-beach NIR ties and depth-stratified sonar benchmarks.

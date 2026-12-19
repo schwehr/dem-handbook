@@ -1,3 +1,360 @@
 # Collection Platforms and Opportunistic Infrastructure {#sec-ch15}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 4) -->
+*Part IV opens by asking where the sensor sits before asking what it measures; the chapters that follow (@sec-ch16 through @sec-ch24) examine the measurement physics, active and passive modalities, and subsurface horizons of each sensor class.*
+
+**In this chapter.** A sensor's platform fixes its vantage point, and the vantage point fixes most of the error envelope: standoff range, look geometry, trajectory quality, dwell time, revisit cadence, and legal access arrive with the carrier rather than the laser or transducer. You will evaluate every platform tier—from a surveyor on foot, tripod laser scanner, and smartphone LiDAR through road and rail mobile mapping systems, kites, balloons, rolling- and global-shutter UAS, crewed aircraft, ships, USVs, ROVs, AUVs, and submarines, up to spaceborne optical, radar, and laser missions from CORONA to SWOT and NISAR. You will also quantify opportunistic fixed and crowdsourced infrastructure—coastal video (`Argus`), marine X-band radar, `GNSS-IR` tide gauges, dark telecom fiber `DAS`, crowdsourced bathymetry, and marine biologging—and select and budget platforms across accuracy, coverage, and regulatory regimes.
+
+## Humans on Foot, Tripods, and Smartphones
+
+The oldest elevation platform remains the metrological reference against which airborne, marine, and orbital surfaces are judged. Pedestrian and static surveys anchor vertical datums (@sec-ch09), supply independent checkpoints (@sec-ch46), enter canopies and overhangs opaque overhead (@sec-ch34), and bridge the breaking surf zone. Frame conventions follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is positive upward ($\uparrow$) in East–North–Up ($\text{ENU}$), **depth** ($d = -z$) is positive downward ($\downarrow$), and mobile aerospace/marine platforms use North–East–Down ($\text{NED}$) with Forward–Right–Down ($\text{FRD}$) body axes.
+
+### Static Leveling, Total Stations, and Tripod Laser Scanners
+
+- **Differential Barcode Leveling:** Digital levels on tensioned invar staves ($\alpha_T \approx 0.8 \times 10^{-6}\text{ K}^{-1}$) balance sight lengths ($L_{\text{BS}} = L_{\text{FS}} \le 50\text{ m}$) to cancel collimation, curvature, and symmetric refraction [@fgcc1984standards], bounding First-Order Class I uncertainty to $\sigma_{\Delta H} \le 0.5\text{ mm}\sqrt{K}$ ($K$ in $\text{km}$) for tying $\text{TGBM}$s to $\text{CORS}$.
+- **Robotic Total Stations ($\text{RTS}$):** Pairing $0.5''\text{–}5''$ encoders with $\text{EDM}$ reaches $3\text{–}15\text{ mm}$ ($1\sigma$) over $1\text{–}1{,}000\text{ m}$ after group refractive index correction ($1^\circ\text{C}$ or $3.5\text{ hPa}$ adds $1\text{ ppm}$ scale bias) [@rueger1996electronic]. Over heated sand or water inversions, vertical refraction $k_{\text{refr}}$ ($-0.5$ to $+1.0$ vs. $+0.13$ nominal) injects quadratic bias $s^2\Delta k_{\text{refr}}\sin^2\zeta/(2R_\oplus)$ ($-24.1\text{ mm}$ at $s = 800\text{ m}, \zeta = 89.5^\circ, k_{\text{true}} = -0.35$) unless reciprocal sights are observed. Kinematic prism tracking requires modeling $360^\circ$ facet shifts ($\pm 1\text{–}2.5\text{ mm}$), updating additive prism constants ($23\text{–}57\text{ mm}$ bias if swapping circular and $360^\circ$ prisms without firmware updates), and compensating angular–range latency ($5\text{–}25\text{ ms}$).
+- **Tripod Terrestrial Laser Scanners ($\text{TLS}$):** Firing $10^5\text{–}2 \times 10^6\text{ pts}\cdot\text{s}^{-1}$ at $\sigma_r \approx 1\text{–}3\text{ mm}$, static $\text{TLS}$ excels on cliffs, dams, and scarps [@soudarissanane2011scanning; @telling2017review]. On flat terrain from $h_{\text{scan}} \approx 1.8\text{ m}$, grazing incidence ($\theta_{\text{inc}} \to 88^\circ\text{–}89^\circ$) stretches footprints quadratically ($\propto s^2/h_{\text{scan}}$), collapses density as $h_{\text{scan}}/r_{\text{horiz}}^3$, and casts shadows $L_{\text{shadow}} = \Delta h_{\text{obj}}\,r_{\text{horiz}}/h_{\text{scan}}$ (@eq-ch15-tls-grazing): at $r_{\text{horiz}} = 50\text{ m}$ ($h_{\text{scan}} = 1.80\text{ m}, d_0 = 5\text{ mm}, \beta_{\text{div}} = 0.30\text{ mrad}$), $\theta_{\text{inc}} = 87.94^\circ$, footprint length reaches $55.6\text{ cm}$, and a $12\text{ cm}$ tussock hides $3.33\text{ m}$ of ground.
+
+### GNSS Rover Poles, Backpack SLAM, Smartphones, and Surf-Zone Wading
+
+**GNSS $\text{RTK}/\text{PPK}$ rover poles** ($L_{\text{pole}} = 2.000\text{ m}$) deliver $1\text{–}3\text{ cm}$ ($1\sigma$) open-sky checkpoints [@zilkoski1997guidelines]. An uncompensated $8^\circ$ tilt offsets positions $27.8\text{ cm}$ horizontally and $-19.5\text{ mm}$ vertically; $\text{IMU}$-tilt-compensated rovers remove this bias ($\text{TVU}_{95\%} = 29.46\text{ mm}$ vs. $29.40\text{ mm}$ plumb at $\sigma_{z,\text{ARP}} = 15\text{ mm}, \sigma_\theta = 0.20^\circ$) without magnetometers, yet **cannot detect tip sinkage** ($2\text{–}15\text{ cm}$ in mud, peat, or snow), requiring a $5\text{–}10\text{ cm}$ flat topographic shoe. Under canopy or in caves, **backpack/handheld LiDAR-SLAM** rigs deskew $1.5\text{–}2.5\text{ Hz}$ gait impulses ($1\text{–}3\text{ g}$) (@sec-ch14) to $1\text{–}3\text{ cm}$ relative precision, needing loops and control against $0.1\%\text{–}1\%$ drift. **Smartphones** pair L1/L5 $\text{GNSS}$ ($0.5\text{–}1.5\text{ m}$ horizontal, $2\text{–}5\text{ m}$ $\text{TVU}_{95\%}$) with $940\text{ nm}$ $\text{VCSEL}$/$\text{SPAD}$ dToF LiDAR capped at **$5.0\text{ m}$ range** [@luetzenburg2021evaluation; @tavani2022smartphone] ($1\text{–}3\text{ cm}$ relative on $<10\text{ m}$ outcrops, $2\%\text{–}5\%$ VIO drift beyond), while `ODK` [@hartung2010open], `Rockd`, `FieldKit`, and `Google Ground` capture land-cover metadata. Across the **$0\text{–}4\text{ m}$ surf "white ribbon"**, low-tide **wading rods** with perforated footplates (or the $10.7\text{ m}$ **$\text{CRAB}$** buggy [@birkemeier1984crab]) overlap high-tide **personal watercraft (jet-ski)** carrying $\text{RTK-GNSS}$ and $192\text{–}235\text{ kHz}$ sonar [@macmahan2001hydrographic; @ruggiero2005seasonal] across a $1\text{–}2\text{ m}$ band at $4\text{–}10\text{ cm}$ $\text{TVU}_{95\%}$.
+
+## Ground Vehicles and Rail Mobile Mapping
+
+**Mobile Mapping Systems ($\text{MMS}$)** mount roof-gantry LiDARs, panoramic cameras (deployed globally by Google Street View in 2007–2008 [@anguelov2010google]), and tightly coupled $\text{GNSS}/\text{INS}$ onto road vehicles and rail cars [@schwarz1993viasat; @puente2013review]. Dual $1\text{–}2\text{ MHz}$ scanners pitched $\sim 45^\circ$ and skewed $\pm 30^\circ\text{–}45^\circ$ sweep crisscrossing helices across pavement, curbs, façades, and bridge soffits: at $15\text{ m}\cdot\text{s}^{-1}$ ($54\text{ km}\cdot\text{h}^{-1}$) and $200\text{ Hz}$, scan lines sit $7.5\text{ cm}$ apart along-track with millimeter cross-track spacing ($2{,}000\text{–}15{,}000\text{ pts}\cdot\text{m}^{-2}$).
+
+### Trajectory Aiding, Pavement Profilers, and Rail Cars
+
+Because roads cross **urban canyons** ($\theta_{\text{mask}} \approx 70^\circ\text{–}85^\circ$, high $\text{VDOP}$, $+5\text{–}60\text{ m}$ NLOS multipath), road $\text{MMS}$ trajectories add three aids inside Rauch–Tung–Striebel smoothers (@sec-ch12):
+
+1. **Dual-Antenna $\text{GNSS}$ Azimuth ($\text{GAMS}$):** Resolves static/slow heading to $\sim 0.09^\circ$ ($1.5\text{ mrad}$) over a $1.5\text{–}2.0\text{ m}$ baseline.
+2. **Wheel Encoder ($\text{DMI}$):** Counts rear-axle pulses ($1024\text{–}4096\text{ /rev}$) and triggers Zero-Velocity Updates ($\text{ZUPT}$); live calibration absorbs $0.1\%\text{–}0.5\%$ tire scale drift.
+3. **Non-Holonomic Constraints ($\text{NHC}$):** Constraining lateral/vertical tire slip ($v_y^w \approx 0, v_z^w \approx 0$) couples speed to pitch ($v_z^n \approx v_x^w\sin\theta$) [@dissanayake2001aiding; @niu2007accurate]. Over a $30\text{ s}$ ($300\text{ m}$) outage, free-inertial tactical $\text{INS}$ drifts $\sim 1.25\text{ m}$ vertically, whereas $\text{DMI}+\text{NHC}$ holds $\sim 10.3\text{ cm}$, and B-spline $\text{ICP}$ strip adjustment cuts pass-to-pass error to $\le 3\text{–}5\text{ mm}$ RMS.
+
+**Highway pavement profilers** pair $16+\text{ kHz}$ downward lasers with accelerometers for International Roughness Index ($\text{IRI}$) and $4\text{ m}$ transverse rut/cross-slope scans ($0.5\text{ mm}$ vertical precision) [@elseicy2022combined]; **rail geometry/clearance cars** ride steel rails to measure $1435\text{ mm}$ gauge, cant, ballast, catenary sag, and tunnel clearances by track chainage unless geodetically tied. Road $\text{MMS}$ reaches $1\text{–}3\text{ mm}$ local precision ($1\text{–}2.5\text{ cm}$ open $\text{RMSE}_V$; $10\text{–}30\text{ cm}$ canyon)—resolving gutter grades ($0.3\%\text{–}0.5\%$), catch basins, $\text{ADA}$ ramps ($8.33\%$ running, $2.0\%$ cross-slope), bridge clearances, and $\text{HD}$ maps—yet from $h_s = 2.25\text{ m}$, a parked SUV ($1.80\text{ m}$ at $3.60\text{ m}$) casts a $14.40\text{ m}$ curb shadow and roofs remain unseen, requiring off-peak scans or airborne fusion.
+
+## Tethered Aerostats, Kites, UAS, and Crewed Aircraft
+
+Overhead platforms replace grazing terrestrial shadows with near-nadir viewing ($\theta \in [0^\circ, 30^\circ]$), growing swath width as $W = 2 H_{\text{AGL}}\tan(\text{FOV}/2)$ while linearly amplifying attitude error along the off-nadir lever arm $H_{\text{AGL}}\tan\theta\,\sigma_{\phi,\theta}$ (@eq-ch15-airborne-tvu) [@baltsavias1999airborne; @glennie2007rigorous; @toth2016remote].
+
+### Balloons, Blimps, Kites, and Poles
+
+Tethered **helium blimps/aerostats** ($\sim 1.056\text{ kg}\cdot\text{m}^{-3}$ gross sea-level lift), **kites** ($4\text{–}12\text{ m}\cdot\text{s}^{-1}$ wind with self-leveling Picavet rigs), and **$6\text{–}15\text{ m}$ poles** remain viable $\text{SfM}$ carriers [@verhoeven2009providing; @bryson2013kite; @duffy2018location]. They avoid $70\text{–}85\text{ dBA}$ rotor disturbance near wildlife, emit zero motor $\text{EMI}$ for magnetometry, bypass lithium-battery shipping limits and drone bans, and—as tethered aerostats—stare continuously for days. Wind drag induces catenary blowdown ($\tan\theta_{\text{blow}} = D_{\text{aero}}/(F_{\text{net}} + L_{\text{aero}})$), leaving DEM accuracy tied strictly to ground control.
+
+### Uncrewed Aerial Systems (UAS): Airframes, Rolling Shutter, and LiDAR
+
+$\text{UAS}$ lead all platforms by project count [@colomina2014unmanned; @nex2014uav]. **Multirotors** ($20\text{–}45\text{ min}$, $3\text{–}12\text{ m}\cdot\text{s}^{-1}$, $0.5\text{–}6\text{ kg}$; plus $400\text{ V DC}$ tethered units) obey momentum hover scaling $P_{\text{hover}} \propto m_{\text{tot}}^{3/2}\,\rho_{\text{air}}(z)^{-1/2}$ ($+26\%$ power at $4{,}500\text{ m}$ MSL), trading endurance under heavy LiDARs for $<2\text{ km}^2$ sites and cliff hover. **Fixed-wing and $\text{VTOL}$ hybrids** ($60\text{–}180\text{ min}$, $14\text{–}26\text{ m}\cdot\text{s}^{-1}$) map $2\text{–}15\text{ km}^2\cdot\text{day}^{-1}$, with $\text{VTOL}$ quadplanes/tilt-rotors trading $10\%\text{–}18\%$ dead-weight for $5 \times 5\text{ m}$ vertical launches.
+
+::: {.callout-warning title="Definitions That Bite: Platform Standoff, Frame Signs, and Shutter Timing"}
+Direct georeferencing obeys $\mathbf{r}_{\text{sensor}}^{\text{M}}(t_k) = \mathbf{r}_{\text{GNSS}}^{\text{M}}(t_{\text{trig}}) + \mathbf{R}_{\text{B}}^{\text{M}}\,\boldsymbol{\ell}_{\text{GNSS}\to\text{sensor}}^{\text{B}} + \mathbf{v}_g^{\text{M}}\,\Delta t_{\text{sync}}$: at $20\text{ m}\cdot\text{s}^{-1}$, a $5\text{ ms}$ trigger delay shifts exposures $10.0\text{ cm}$ forward, biasing focal length across opposing strips. Likewise, **global/mechanical shutters** ($t_{\text{readout}} \le 1\text{–}3\text{ ms}$) expose simultaneously, whereas **electronic rolling shutters** ($t_{\text{readout}} \approx 15\text{–}35\text{ ms}$) at $v_g = 15\text{ m}\cdot\text{s}^{-1}$, $H_{\text{AGL}} = 100\text{ m}$, $\omega_p = 5^\circ\cdot\text{s}^{-1}$, and $\tau_{\text{readout}} = 30\text{ ms}$ shear rows $45.0\text{ cm}$ translationally plus $26.2\text{ cm}$ rotationally ($71.2\text{ cm}$ total, @eq-ch15-rolling-shutter), driving $\sim 0.50\text{ m}$ vertical doming unless modeled [@vautherin2016photogrammet].
+:::
+
+$\text{RTK}/\text{PPK}$ reduces control density, yet zero-checkpoint blocks retain centimeter-to-decimeter self-calibration biases [@james2014mitigating]. **UAS LiDAR** ($905/1550\text{ nm}$ or $5\text{–}12\text{ kg}$ green $532\text{ nm}$ topo-bathymetric units [@mandlburger2020concept]) penetrates canopy, requiring isolators tuned well below $100\text{–}375\text{ Hz}$ rotor harmonics and figure-8 alignment turns for single-antenna $\text{MEMS}$ heading. Mounting the LiDAR/IMU on soft elastomeric dampers while bolting the $\text{GNSS}$ antenna to the rigid airframe invalidates the fixed lever-arm vector $\boldsymbol{\ell}_{\text{GNSS}\to\text{sensor}}^{\text{B}}$ under g-loading, so antennas and payloads must share a rigid sub-frame. **FAA 14 CFR Part 107** ($<25\text{ kg}$, $\text{VLOS}$, $122\text{ m}$ / $400\text{ ft}$ ceiling, Remote ID) and **EASA Regulation (EU) 2019/947** [@euasa2019commission] bound sorties, while $8\text{–}10\text{ m}\cdot\text{s}^{-1}$ gusts cause $15^\circ\text{–}25^\circ$ crabbing and blur.
+
+::: {.callout-tip title="Rule of Thumb: Drone SfM Vertical Error vs. GSD and Wind Limits"}
+On hard textured ground, global-shutter $\text{UAS}$ $\text{SfM}$ with $\ge 75\%$ forward / $\ge 65\%$ side overlap, $15^\circ\text{–}25^\circ$ oblique cross-strips, and $\ge 1\text{–}5$ checkpoints reaches $\text{RMSE}_V \approx 1\text{–}2 \times \text{GSD}$ ($2\text{–}5\text{ cm}$), degrading to $3\text{–}5 \times \text{GSD}$ or failure without oblique strips or over snow, water, or canopy.
+:::
+
+### Crewed Fixed-Wing Aircraft and Helicopters
+
+Regional programs ($10^3\text{–}10^6\text{ km}^2$) such as **USGS $\text{3DEP}$** [@sugarbaker2014program] and **USACE/NOAA $\text{JALBTCX}$** [@wozencraft2005airborne] rely on **crewed fixed-wing aircraft**: unpressurized turboprops (Caravan, Twin Otter, DA62 MPP) and pressurized twins/jets (King Air, Learjet) carry $50\text{–}400\text{ kg}$ at $55\text{–}150\text{ m}\cdot\text{s}^{-1}$ for $4\text{–}8\text{ h}$ ($200\text{–}1{,}500+\text{ km}^2\cdot\text{day}^{-1}$). At $1{,}800\text{ m}$ AGL ($36^\circ$ FOV, $65\text{ m}\cdot\text{s}^{-1}$, $1\text{ MHz}$ pulse rate, $30\%$ sidelap), a $1{,}170\text{ m}$ swath yields $\sim 19\text{ pulses}\cdot\text{m}^{-2}$ ($\text{ANPD}$), satisfying USGS $\text{QL1}$ ($\ge 8\text{ pulses}\cdot\text{m}^{-2}$ $\text{ANPD}$) and $\text{QL2}$ ($\ge 2\text{ pulses}\cdot\text{m}^{-2}$ $\text{ANPD}$, $\text{RMSE}_V \le 10\text{ cm}$) [@usgs2025lbs]. Pressurized windows bow under $35\text{–}60\text{ kPa}$ $\Delta P$ and shift off-nadir rays ($\Delta r_{\text{win}} = 6.70\text{ mm}$ at $\theta = 25^\circ$ in $38\text{ mm}$ BK7 glass), requiring calibration; heavy $532\text{ nm}$ bathymetric LiDARs ($60\text{–}150\text{ kg}$) reach $2\text{–}3.5\times$ Secchi depth using $n_p \approx 1.335\text{–}1.342$ and $n_g \approx 1.357\text{–}1.365$. **Helicopters** fly $30\text{–}300\text{ m}$ AGL ($15\text{–}45\text{ m}\cdot\text{s}^{-1}$) with hardpoint pods for $100\text{–}300\text{ pts}\cdot\text{m}^{-2}$ powerline catenaries and cliffs [@skaloud2006rigorous], or tow $30\text{–}40\text{ m}$ cable-slung geophysical birds carrying laser altimeters and $\text{GNSS}$. Between aircraft and satellites, stratospheric **high-altitude pseudo-satellites ($\text{HAPS}$)**—solar-electric aircraft and balloons loitering at $18\text{–}22\text{ km}$—have flown demonstration imaging payloads, though payload mass limits and lack of operational DEM products keep them prospective.
+
+## Marine Surface and Subsurface Platforms
+
+Seawater attenuates radio within millimeters ($\delta_{\text{EM}} \approx 6\text{–}13\text{ mm}$ at $1.57\text{ GHz}$) and high-frequency sound within tens to hundreds of meters, dividing marine carriers into **$\text{GNSS}$-referenced surface hulls** and **$\text{GNSS}$-denied submerged vehicles** (@sec-ch13, @sec-ch19).
+
+### Crewed Hydrographic Launches, Ships, and Uncrewed Surface Vessels
+
+Hydrographic launches ($7\text{–}25\text{ m}$ LOA) run $200\text{–}400\text{ kHz}$ $\text{MBES}$ in $2\text{–}200\text{ m}$ water; research ships ($60\text{–}130\text{ m}$) run $12\text{–}30\text{ kHz}$ down to $11{,}000\text{ m}$. **Flush hull mounts** suffer **bubble sweepdown** ($20\text{–}40\text{ dB}$ $\text{SNR}$ loss); **blisters and gondolas** ($1\text{–}2\text{ m}$ below keel) clear aerated flow into Sea State 5–6; **moonpools** damp heave; and **over-the-side poles** flex aft as $v_{\text{ship}}^2$ and shed **Kármán vortices** at $f_s = \text{St}\,v_{\text{ship}}/D_{\text{pole}}$ ($\text{St} \approx 0.20$), requiring stay wires, helical strakes, and a head-mounted $\text{IMU}$ [@hughesclarke2003dynamic].
+
+Over $5\text{–}15\text{ s}$ deep-water pings, vessels undergo 6-DoF motion and waterline shifts (@eq-ch15-waterline):
+
+- **Heave vs. $\text{ERS}$:** Causal heave filters ($T_c \approx 15\text{–}25\text{ s}$) inject phase lag and $10\text{–}30\text{ cm}$ post-turn settling ramps over $30\text{–}90\text{ s}$; zero-phase **delayed heave** or **Ellipsoidally Referenced Surveying ($\text{ERS}$)** via $\text{PPK-GNSS}/\text{INS}$ removes them [@noaa2025hssd].
+- **Fuel, Salinity, and Squat:** In tidal reductions, burning $40\text{ t}$ fuel ($A_{\text{WP}} = 325\text{ m}^2$) raises a ship $+12.0\text{ cm}$ (**deep bias**); entering freshwater sinks a $5\text{ m}$-draft hull $12.5\text{ cm}$; and Bernoulli **dynamic squat** sinks hulls as $C_B(v^2/g)f(\text{Fr}_h)$ where $\text{Fr}_h = v/\sqrt{gh}$ [@tuck1966shallow; @barrass2004ship] (**shoal bias**).
+
+**Uncrewed Surface Vessels ($\text{USV}$s)** span $1\text{–}4\text{ m}$ catamarans/kayaks in $0.2\text{–}50\text{ m}$ reefs, calving glacier fronts, and tailings ponds (needing $\ge 0.8\text{–}1.5\text{ m}$ dual-antenna baselines against $>30^\circ\text{–}50^\circ\cdot\text{s}^{-1}$ chop and crabbing), and $6\text{–}24\text{ m}$ endurance ocean $\text{USV}$s (semi-submersible *DriX*, wing-sailed *Saildrone Surveyor* with $\text{EM2040}/\text{EM304}$) steaming autonomously for weeks at low noise and cost.
+
+::: {.callout-caution title="Case File: Over-the-Side Sonar Pole Flexure and Shallow-Water Squat"}
+A $10\text{ m}$ launch ($C_B = 0.45$, empirical confinement coefficient $S_b = 0.085$ in $f(\text{Fr}_h) = S_b/\sqrt{1 - \text{Fr}_h^2}$, mapping to Tuck's $C_S\nabla_{\text{disp}}/L_{\text{PP}}^2 = C_B S_b h$ in @eq-ch15-waterline) in a $h = 5.0\text{ m}$ channel squats $1.7\text{ cm}$ at $4\text{ kn}$ ($\text{Fr}_h = 0.294$) versus $31.5\text{ cm}$ at $12\text{ kn}$ ($\text{Fr}_h = 0.882$)—a $29.8\text{ cm}$ shoal step failing **IHO S-44 Ed. 6.2.0** Special Order ($\text{TVU}_{\max}(5\text{ m}) = 25.3\text{ cm}$ [@iho2024s44]). On an unbraced $0.10\text{ m}$ pole at $4.0\text{ m}\cdot\text{s}^{-1}$ in $25\text{ m}$ water, $8.0\text{ Hz}$ Kármán shedding with $\pm 0.4^\circ$ roll oscillates $60^\circ$ beams by $\pm 0.30\text{ m}$ every $0.50\text{ m}$ [@hughesclarke2003dynamic]. Brace poles, co-locate a subsea $\text{IMU}$, and process via $\text{ERS}$.
+:::
+
+### Submerged Platforms: Deep-Tow, ROVs, AUVs, and Submarines
+
+At $4{,}000\text{ m}$ depth, a $1^\circ$ ship multibeam casts a $69.8\text{ m}$ nadir footprint ($279\text{ m}$ at $60^\circ$), smoothing away scarps; submerging to $h_{\text{alt}} = 5\text{–}50\text{ m}$ restores resolution [@wynn2014autonomous]:
+
+- **Deep-Towed Sleds:** On $1{,}000\text{–}10{,}000\text{ m}$ cables, straight-line layback ($\sqrt{L_c^2 - Z^2}$) overestimates curved catenaries (@eq-ch15-catenary) [@chapman1984towed] by hundreds of meters ($3{,}354\text{ m}$ vs. $2{,}980\text{ m}$ at $L_c = 4{,}500\text{ m}, Z = 3{,}000\text{ m}$); **$\text{USBL}$** cuts $\text{THU}$ from $100\text{–}500\text{ m}$ to $3\text{–}10\text{ m}$.
+- **Remotely Operated Vehicles ($\text{ROV}$s):** From US\$1,000 micro-$\text{ROV}$s (**OpenROV**, 2011 `⟨H⟩` [@schwehr2024gis]) to $6{,}500\text{ m}$ work-class $\text{ROV}$s with Tether Management Systems ($\text{TMS}$), hovering at $0.5\text{–}15\text{ m}$ aims multibeams, $1\text{–}3\text{ MHz}$ imaging sonars, $532\text{ nm}$ laser scanners, and stereo cameras horizontally or upward onto overhangs.
+- **Autonomous Underwater Vehicles ($\text{AUV}$s):** Untethered vehicles (*HUGIN*, *Sentry*, *Autosub*) fly $24\text{–}72\text{ h}$ at $h_{\text{alt}} = 5\text{–}50\text{ m}$ ($400\text{ kHz}$ $\text{MBES}$ footprint $21.8\text{ cm}$ at $25\text{ m}$, **$320\times$ finer** than a ship; $2\text{–}5\text{ cm}$ with Synthetic Aperture Sonar [@caress2008high]). TEOS-10/Saunders–Fofonoff pressure bounds depth to $0.1\text{–}0.5\text{ m}$ [@saunders1976conversion; @fofonoff1983algorithms; @ioc2010teos], while $\text{DVL}/\text{INS}$ horizontal drift ($0.05\%\text{–}0.2\%$ of distance) requires $\text{USBL}/\text{LBL}$ and bathymetric $\text{SLAM}$ (`mbnavadjust` [@caress1996improved; @roman2007self; @paull2014auv]).
+- **Submarines:** Submersibles (*Alvin*) and **$\text{SCICEX}$** nuclear submarines (1993–1999) mapped beneath Arctic pack ice with downward swath sonars and upward ice-draft profilers [@edwards2001evidence].
+
+## Spaceborne Platforms: From CORONA to SWOT and NISAR
+
+Orbital platforms ($H = 400\text{–}1{,}336\text{ km}$, $v_g \approx 6.7\text{–}7.1\text{ km}\cdot\text{s}^{-1}$) trade proximity for global coverage: $1''$ ($4.85\ \mu\text{rad}$) pointing error shifts ground targets $2.91\text{ m}$ at $H = 600\text{ km}$ ($1.68\text{ m}$ vertically on $30^\circ$ slopes), while reaction-wheel and solar-array **jitter** ($f_k \in [0.5, 150]\text{ Hz}$) imprints cross-track ripples of wavelength $\Lambda_k = v_g / f_k \approx 45\text{ m}\text{–}14\text{ km}$.
+
+### Orbital Geometry, Film-Return Archives, and Optical Tri-Stereo
+
+Optical stereo satellites favor **$\sim 10:30$ Sun-Synchronous Orbits ($\text{SSO}$)** ($i \approx 97^\circ\text{–}99^\circ$, $J_2$ precession $+0.9856^\circ\cdot\text{day}^{-1}$) for clean terrain shadows ahead of afternoon cumulus clouds; active radar missions favor **dawn–dusk ($\sim 06:00/18:00$) $\text{SSO}$** for continuous solar power and minimal ionospheric gradients; and altimeters/profilers (`TOPEX/Poseidon`, `SWOT` at $i = 77.6^\circ$, `ICESat-2` at $92^\circ$, `ISS GEDI` at $51.6^\circ$) use non-$\text{SSO}$ orbits to avoid aliasing solar tides ($S_2$) or reach high latitudes.
+
+- **Declassified Film-Return (`CORONA` & `HEXAGON`, 1959–1986):** `CORONA KH-4B` (1967–1972) tilted twin panoramic lenses $\pm 15^\circ$ ($B/H \approx 0.54$, $1.8\text{ m}$ GSD) with mid-air capsule recovery [@dashora2007repository]; `HEXAGON KH-9` (1971–1986 program; mapping camera 1973–1980) paired $0.6\text{ m}$ panoramics with a metric frame camera bearing 1,081 glass reseau crosses removing film shrinkage to $<2\ \mu\text{m}$ [@maurer2019acceleration; @dehecq2020automated], yielding $2\text{–}10\text{ m}$ 1960s–1970s baseline DEMs.
+- **Civil & Agile Optical Stereo:** Fixed pushbrooms (`Terra ASTER`, `ALOS PRISM` tri-stereo `AW3D30` [@tadono2016generation]) evolved into agile $\text{CMG}$-slewed telescopes (`Ikonos` 1999 [@dial2003ikonos], `WorldView-1/2/3/Legion` to $0.31\text{ m}$ GSD behind `ArcticDEM`/`REMA` [@noh2015automated; @porter2018arcticdem], `Pléiades 1A/1B/Neo`, and `Planet SkySat/Pelican` [@bhushan2021automated]) distributed via Rational Polynomial Coefficients ($\text{RPC}$s) [@grodecki2003block]. Single-pass **tri-stereo** ($+14^\circ/0^\circ/-14^\circ$) combines wide-baseline intersection with near-nadir canyon visibility and enables refractive reef bathymetry ($d_{\text{true}}/d_{\text{app}} \approx 1.34\text{–}1.48$) [@dietrich2017bathymetric; @hodul2018satellite]. Agile $1\text{–}3\text{-day}$ revisit is not cloud-free revisit ($5\text{–}10\times$ sparser on cloudy coasts).
+
+### Spaceborne Radar Altimetry, InSAR, and Laser Altimetry
+
+- **Radar Altimetry & Marine Gravity:** `GEOSAT` (1985), `TOPEX/Poseidon` (1992), `CryoSat-2`, and `Sentinel-6` invert sea-surface slopes into abyssal bathymetry ($\lambda_{\text{topo}} \in [15, 160]\text{ km}$) tied to ship swaths (`SRTM15+`, `GEBCO`) [@smith1997global; @tozer2019global].
+- **Single-Pass & Multi-Band InSAR:** `SRTM` (Feb 2000, $60\text{ m}$ Shuttle mast, $p = 1$, C/X-band [@farr2007shuttle]) and `TanDEM-X` (2010–, Helix formation, $B_\perp = 120\text{–}500\text{ m}$, producing `Copernicus GLO-30` [@krieger2007tandem]) eliminated temporal decorrelation, whereas `Sentinel-1` optimizes repeat deformation. `SWOT` (Dec 2022) deploys a $10\text{ m}$ Ka-band mast (`KaRIn`, $\lambda = 0.84\text{ cm}$, $\theta_{\text{inc}} < 4^\circ$) mapping 2D water-surface elevations ($\sim 10\text{ cm}$) and sharpening gravity bathymetry to $\sim 8\text{ km}$ half-wavelengths [@fu2024surface]; `NISAR` (L+S band, 2025 [@rosen2021nasa]) and `ESA Biomass` (P-band, $\lambda = 69\text{ cm}$, 2025 [@quegan2019european]) penetrate canopies for sub-canopy topography and deformation.
+- **Spaceborne Laser Altimeters:** Profiling lasers supply global vertical control: `ICESat GLAS` (2003–2009, $70\text{ m}$ footprints), **`ICESat-2 ATLAS`** (2018–, 6 beams in 3 $90\text{ m}$ slope-resolving pairs, $532\text{ nm}$ photon counting at $0.7\text{ m}$ step, $11\text{–}13\text{ m}$ footprints, delivering `ATL08` land [@markus2017ice; @neuenschwander2019atl08] and `ATL24` bathymetry to $30\text{–}40\text{ m}$ [@parrish2019validation]), and **`ISS GEDI`** (2018–, 8 beams, $25\text{ m}$ waveforms within $\pm 51.6^\circ$ separating canopy and ground [@dubayah2020global]).
+
+## Fixed Infrastructure, Opportunistic Sensing, and the Crowd
+
+Stationary and opportunistic platforms trade mobility for continuous time series ($\Delta t \sim 1\text{ s}\text{–}1\text{ h}$) that capture peak storms and floods when aircraft and boats stand down [@holman2013remote]:
+
+- **Coastal Video (`Argus`, `CoastSnap`) & X-Band Radar:** Coastal cameras (`Argus`, 1992– [@holman2007history]) rectify $10\text{-min}$ `timex` foam bands into intertidal DEMs ($\sigma_z \approx 0.10\text{–}0.20\text{ m}$) and apply **`cBathy`** [@holman2013cbathy] wave inversion for subtidal depth ($\sigma_z \approx 0.30\text{–}0.60\text{ m}$). Grazing X-band radars (`WaMoS II`, $9.4\text{ GHz}$) invert 3D sea-clutter spectra $S(k_x, k_y, \omega)$ day and night out to $3\text{–}5\text{ km}$ for depth and currents [@bell1999shallow; @senet2001near]; both overestimate surf depths without nonlinear corrections (@eq-ch15-wave-gnssir) [@catalan2008remote]. Moreover, `cBathy` loses sensitivity in deep water where $\sigma_h \approx \frac{2kh + \sinh(2kh)}{2k^2}\sigma_k$ diverges as $kh \to \pi$ ($h \to L/2$), while unmodeled opposing currents ($\mathbf{k}\cdot\mathbf{U} < 0$) slow apparent phase speed and induce a shoal bias unless $\mathbf{U}$ is jointly inverted.
+- **Permanent $\text{GNSS}$ Reflectometry (`GNSS-IR`):** Low-elevation ($5^\circ\text{–}25^\circ$) multipath $\text{SNR}$ fringes at $\text{CORS}$ yield reflector height $H_{\text{refl}} = \lambda f_{\text{SNR}}/2$ via Lomb–Scargle analysis (`gnssrefl` [@larson2009can; @larson2013accidental; @larson2024gnssrefl]), tracking sea level ($1\text{–}1.5\text{ cm}$ daily $1\sigma$), snow depth, and soil moisture in $\text{ITRF}$ alongside monument subsidence.
+- **Permanent Scanners, Slope Radar, Cameras, and Gauges:** Automated $\text{TLS}$ resolves hourly rockfalls [@williams2018optimising]; Ku-band radars (`IBIS`, `SSR`) detect sub-millimeter pit precursors [@casagli2010monitoring]; municipal/$\text{DOT}$ cameras registered to LiDAR via $\text{PnP}$ extract flood stage ($\sigma_z \approx 0.05\text{–}0.15\text{ m}$) [@moydevitry2019scalable]; and bridge $\text{FMCW}$ radars ($\sigma_z \le 1\text{ cm}$) or ultrasonic gauges ($c_{\text{air}}(T_C) \approx 331.3 + 0.606\,T_C\text{ m}\cdot\text{s}^{-1}$) track river stage.
+- **Distributed Acoustic Sensing ($\text{DAS}$):** $\Phi\text{-OTDR}$ interrogators turn $50\text{–}100\text{ km}$ of dark fiber into $1\text{–}10\text{ m}$ Rayleigh strain channels ($\Delta\phi \propto \varepsilon_{xx}$) [@lindsey2019illuminating; @williams2019distributed], inverting bottom wave pressure ($\Delta P_b \propto \operatorname{sech}(kh)$) for water depth and Scholte waves for cable scour.
+- **The Crowd & Biologging:** Smartphones supply barometric increments ($1\text{–}2\text{ m}$), beach photos (`CoastSnap` [@harley2019shoreline]), and global ionospheric mapping [@smith2024mapping]; fishing/recreational sounders supply **Crowdsourced Bathymetry ($\text{CSB}$)** under **IHO B-12** [@iho2023b12; @mayer2018nippon] (mandatory draft/offset metadata because an unknown $2\text{ m}$ draft at $10\text{ m}$ depth is a $20\%$ bias); and **seal $\text{CTD-SRDL}$ tags** (`MEOP`, 1986 heritage [@padman2010seals; @universityofpr2017marine]) expose $100\text{–}400\text{ m}$ troughs beneath Antarctic sea ice. All crowd feeds demand trust models and anonymization (@sec-ch47, @sec-ch59).
+
+## Platform Selection Across Operational Regimes
+
+Platform selection maps environment, extent, resolution, accuracy, cadence, budget, and permits to candidate carriers (@fig-ch15-platform-selection, @tbl-ch15-matrix, @sec-ch03, @sec-ch28). Where an environment defeats every tier (mangroves in turbid water, cloud-locked ridges), practitioners relax cadence, fuse tiers, or re-frame the metric.
+
+```{mermaid}
+%%| label: fig-ch15-platform-selection
+%%| fig-cap: "Platform-selection decision tree from operational environment, spatial extent, and vertical accuracy tier to candidate carrier-sensor combinations."
+flowchart TD
+    Req["Survey Requirement (Extent, Environment, Target TVU)"] --> Env{"Operational Environment?"}
+    Env -->|"Land: Open or Urban"| AreaL{"Extent and Corridor?"}
+    Env -->|"Land: Dense Canopy or Indoor"| SubCan["Backpack/Handheld SLAM, Pedestrian GNSS, or Drone/P-band Radar"]
+    Env -->|"Water: Shallow (0 to 40 m)"| Clar{"Water Clarity and Surf?"}
+    Env -->|"Water: Deep (> 200 m)"| DeepW{"Resolution Needed?"}
+    Env -->|"Continuous Hazard Monitoring"| Fix["Fixed TLS, Slope Radar, Argus/cBathy, GNSS-IR, or Fiber DAS"]
+
+    AreaL -->|"Site (< 5 sq km)"| UAS["UAS SfM (Global Shutter) or UAS LiDAR + RTK Checkpoints"]
+    AreaL -->|"Road or Rail Corridor"| MMS["Car/Rail MMS (DMI + NHC + B-Spline Strip Adjustment)"]
+    AreaL -->|"Regional / Global"| AirSat["Crewed ALS (3DEP) or Satellite Stereo / InSAR + ICESat-2"]
+
+    Clar -->|"Clear + Low Surf"| BathyL["Airborne Bathy LiDAR (532 nm), SDB, or ICESat-2 ATL24"]
+    Clar -->|"Turbid or Surf Zone"| Launch["Wading Rod + Jet-Ski, Micro-USV, or Launch MBES (ERS)"]
+
+    DeepW -->|"Regional (20-150 m grid)"| Ship["Research Ship or Ocean USV Gondola MBES"]
+    DeepW -->|"Micro-Relief (< 1 m)"| Sub["Terrain-Following AUV (INS+DVL+USBL) or Hovering ROV"]
+```
+
+| Platform Tier | Daily Rate | Resolution / Density | Open-Ground $\text{RMSE}_V$ ($1\sigma$) | Ideal Domain | Primary Constraint |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Level / $\text{RTS}$ / $\text{GNSS}$ Pole** | $100\text{–}300$ pts | Pointwise / mm | $0.5\text{ mm}/\sqrt{K}$; $1\text{–}3\text{ cm}$ ($\text{RTK}$) | Checkpoints, $\text{TGBM}$, wading | Throughput; soft tip sinkage |
+| **Tripod $\text{TLS}$ / Phone LiDAR** | $0.01\text{–}0.5\text{ ha}$ | $1\text{–}50\text{ mm}$ | $0.3\text{–}3\text{ cm}$ (steep / $<5\text{ m}$) | Cliffs, dams, trenches, caves | Grazing shadows; $5\text{ m}$ phone cap |
+| **Backpack / Handheld $\text{SLAM}$** | $1\text{–}10\text{ ha}$ | $5\text{–}30\text{ mm}$ | $2\text{–}5\text{ cm}$ rel.; $\text{dm}$ open-loop | Canopy, indoor, mines | Loop-closure drift ($0.1\%\text{–}1\%$) |
+| **Road / Rail $\text{MMS}$** | $100\text{–}400\text{ lane-km}$ | $2{,}000\text{–}15{,}000\text{ pts}\cdot\text{m}^{-2}$ | $1\text{–}3\text{ cm}$ open; $10\text{–}30\text{ cm}$ canyon | Curbs, $\text{ADA}$, tunnels, $\text{IRI}$ | $\text{GNSS}$ canyons; parked cars |
+| **Kite / Blimp / Aerostat** | $0.05\text{–}0.5\text{ km}^2$ | $0.5\text{–}3\text{ cm}$ GSD | $2\text{–}10\text{ cm}$ (control-driven) | Wildlife, no-drone sites | Wind window; no onboard $\text{INS}$ |
+| **Multirotor / $\text{VTOL}$ $\text{UAS}$** | $0.2\text{–}15\text{ km}^2$ | $1\text{–}5\text{ cm}$ GSD; $50\text{–}500\text{ pts}\cdot\text{m}^{-2}$ | $2\text{–}5\text{ cm}$ ($\text{SfM}$); $3\text{–}8\text{ cm}$ (LiDAR) | Quarries, reaches, bluffs | Part 107 / EASA ceiling; wind |
+| **Crewed Aircraft / Heli** | $200\text{–}1{,}500\text{ km}^2$ | $2\text{–}30\text{ pts}\cdot\text{m}^{-2}$ (to $300$) | $5\text{–}10\text{ cm}$ topo; $10\text{–}25\text{ cm}$ bathy | $\text{3DEP}$, $\text{JALBTCX}$, lines | Cost; airspace; turbidity |
+| **Launch / $\text{USV}$ ($\text{MBES}$)** | $5\text{–}50\text{ km}^2$ | $0.05\text{–}2.0\text{ m}$ ($0.5\%\text{–}1\%\,d$) | $4\text{–}15\text{ cm}$ (S-44 Special/1a) | Harbors, rivers, glaciers | Squat; bubble sweepdown |
+| **Ship / Ocean $\text{USV}$** | $1{,}000\text{–}5{,}000\text{ km}^2$ | $10\text{–}150\text{ m}$ ($1\%\text{–}2\%\,d$) | $0.2\%\text{–}0.5\%$ of depth | Continental slope, abyss | Outer-beam $\text{SVP}$; UNCLOS |
+| **$\text{AUV}$ / $\text{ROV}$ / Deep-Tow** | $0.01\text{–}50\text{ km}^2$ | $0.001\text{–}2.0\text{ m}$ | $0.1\text{–}0.5\text{ m}$ abs. (pressure) | Vents, wrecks, reefs | Horizontal $\text{DVL}/\text{USBL}$ drift |
+| **Space Optical / $\text{InSAR}$ / Laser** | $10^3\text{–}10^6\text{ km}^2$ | $0.3\text{–}30\text{ m}$; $11\text{–}25\text{ m}$ laser | $0.2\text{–}4\text{ m}$ img; $0.1\text{ m}$ laser | Global baselines, WSE, ice | Clouds; jitter; canopy bias |
+| **Fixed & Crowd** | Site / opportunistic | $1\text{–}50\text{ m}$ / sparse | $0.01\text{–}0.6\text{ m}$ fixed; $\text{m}$ crowd | Storms, tides, discovery | Indirect model; metadata |
+
+: Cross-platform performance envelope, resolution, accuracy, and operational constraints [@toth2016remote; @usgs2025lbs; @iho2024s44]. {#tbl-ch15-matrix}
+
+## Mathematical Foundations
+
+### Grazing-Incidence Terrestrial Laser Scanning
+
+For a tripod scanner at height $h_{\text{scan}}$ above flat ground at radial distance $r_{\text{horiz}}$ (slant range $s = \sqrt{r_{\text{horiz}}^2 + h_{\text{scan}}^2}$, incidence $\theta_{\text{inc}} = \arctan(r_{\text{horiz}}/h_{\text{scan}})$, beam exit diameter $d_0$, divergence $\beta_{\text{div}}$, angular step $\Delta\alpha$), footprint axes, point density, and obstruction shadow behind height $\Delta h_{\text{obj}}$ obey [@soudarissanane2011scanning]:
+
+$$
+d_{\text{minor}} = d_0 + s\beta_{\text{div}}, \qquad d_{\text{major}} = \frac{s(d_0 + s\beta_{\text{div}})}{h_{\text{scan}}}, \qquad \rho_{\text{pts}}(r_{\text{horiz}}) = \frac{h_{\text{scan}}}{r_{\text{horiz}}\left(r_{\text{horiz}}^2 + h_{\text{scan}}^2\right)(\Delta\alpha)^2}, \qquad L_{\text{shadow}} = \Delta h_{\text{obj}}\frac{r_{\text{horiz}}}{h_{\text{scan}}}.
+$$ {#eq-ch15-tls-grazing}
+
+### Airborne Direct Georeferencing and Rolling-Shutter Shear
+
+From height $H_{\text{AGL}}$ at off-nadir angle $\theta$ over slope $\alpha$, vertical variance combines trajectory, range, attitude/boresight lever arm, and slope-coupled $\text{THU}_{1\sigma}$:
+
+$$
+\sigma_z^2(H_{\text{AGL}}, \theta, \alpha) = \sigma_{z,\text{GNSS/INS}}^2 + \sigma_r^2\cos^2\theta + H_{\text{AGL}}^2\tan^2\theta\,\sigma_{\phi,\theta}^2 + \tan^2\alpha\,\sigma_{xy}^2(H_{\text{AGL}}, \theta).
+$$ {#eq-ch15-airborne-tvu}
+
+For a rolling-shutter camera with readout duration $\tau_{\text{readout}}$, speed $v_g$, and pitch rate $\omega_p$, row $r \in [0, R_{\text{rows}}]$ shears along-track by [@vautherin2016photogrammet]:
+
+$$
+\Delta x_{\text{ground}}(r) = \left(v_g + H_{\text{AGL}}\,\omega_p\right)\tau_{\text{readout}}\left(\frac{r}{R_{\text{rows}}} - \frac{1}{2}\right).
+$$ {#eq-ch15-rolling-shutter}
+
+### Marine Dynamic Waterline, Squat, and Deep-Tow Catenary
+
+In tidal reductions, instantaneous downward transducer depth $z_{\text{waterline}}(v, t)$ depends on initial static draft $z_{\text{static},0}$ at reference seawater density $\rho_{\text{sea}}$, fuel/ballast burn $\Delta m$, ambient water density $\rho_w$, waterplane area $A_{\text{WP}}$, displaced volume $\nabla_{\text{disp}}$, length $L_{\text{PP}}$, and depth Froude number $\text{Fr}_h = v/\sqrt{gh}$ via Tuck–ICORELS theory [@tuck1966shallow; @barrass2004ship], where the empirical confinement parameterization $C_B(v^2/g)f(\text{Fr}_h)$ with $f(\text{Fr}_h) = S_b/\sqrt{1-\text{Fr}_h^2}$ maps to Tuck's coefficient via $C_S\nabla_{\text{disp}}/L_{\text{PP}}^2 = C_B S_b h$:
+
+$$
+z_{\text{waterline}}(v, t) = z_{\text{static},0} - \frac{\Delta m(t)}{\rho_w A_{\text{WP}}} + z_{\text{static},0}\left(\frac{\rho_{\text{sea}}}{\rho_w} - 1\right) + C_S\frac{\nabla_{\text{disp}}}{L_{\text{PP}}^2}\frac{\text{Fr}_h^2}{\sqrt{1 - \text{Fr}_h^2}}, \qquad \text{Fr}_h = \frac{v}{\sqrt{gh}}.
+$$ {#eq-ch15-waterline}
+
+Along a deep-tow cable of arclength $s \in [0, L_c]$, diameter $d_c$, submerged unit weight $w_c$, and drag coefficients $(C_n, C_t)$ in flow $v_{\text{rel}}$, tension $T(s)$ and inclination $\phi(s)$ integrate to layback $X_{\text{layback}}$ [@chapman1984towed]:
+
+$$
+\frac{dT}{ds} = w_c\sin\phi + \frac{1}{2}\rho_w d_c C_t \pi v_{\text{rel}}^2\cos^2\phi, \qquad T\frac{d\phi}{ds} = w_c\cos\phi - \frac{1}{2}\rho_w d_c C_n v_{\text{rel}}^2\sin^2\phi, \qquad X_{\text{layback}} = \int_0^{L_c}\cos\phi\,ds.
+$$ {#eq-ch15-catenary}
+
+### Spaceborne Stereo, InSAR Sensitivity, and Jitter Wavelength
+
+For convergence angle $\theta_c$ ($B/H \approx 2\tan\theta_c$), disparity precision $\sigma_{p,\text{px}}$, relative jitter $\sigma_{\Delta\theta}$, and vibration mode $f_k$; and for InSAR wavelength $\lambda$, slant range $R$, incidence $\theta_{\text{inc}}$, perpendicular baseline $B_\perp$, phase noise $\sigma_\phi$, and $p \in \{1, 2\}$ ($p=1$ bistatic, $p=2$ repeat-pass):
+
+$$
+\sigma_{z,\text{stereo}}^2 \approx \left(\frac{H}{B}\,\text{GSD}\,\sigma_{p,\text{px}}\right)^2 + \left(\frac{H}{\cos^2\theta_c}\frac{H}{B}\,\sigma_{\Delta\theta}\right)^2, \qquad \Lambda_k = \frac{v_g}{f_k}, \qquad h_a = \frac{\lambda R\sin\theta_{\text{inc}}}{p B_\perp}, \qquad \Delta\phi = -\frac{2\pi p}{\lambda}\frac{B_\perp}{R\sin\theta_{\text{inc}}}\Delta z, \qquad \sigma_z^{\text{InSAR}} = \frac{h_a}{2\pi}\sigma_\phi.
+$$ {#eq-ch15-space-stereo-insar}
+
+### Opportunistic Wave Dispersion and GNSS-IR
+
+In nearshore wave inversion with current $\mathbf{U}$ and breaker height $H_w$, and in `GNSS-IR` with vertical surface rate $\dot{H}_{\text{refl}}$ [@holman2013cbathy; @catalan2008remote; @larson2013accidental]:
+
+$$
+(\omega - \mathbf{k}\cdot\mathbf{U})^2 = g k \tanh(kh) \;\xrightarrow{\mathbf{U}=\mathbf{0}}\; h \approx \frac{1}{k}\tanh^{-1}\!\left(\frac{\omega^2}{gk}\right) - \alpha_{\text{NL}}H_w, \qquad H_{\text{refl, corr}} = \frac{\lambda\,f_{\text{SNR}}}{2} - \dot{H}_{\text{refl}}\frac{\tan e}{\dot{e}}.
+$$ {#eq-ch15-wave-gnssir}
+
+## Validation, Error Budgets, and Uncertainty
+
+Platform validation isolates four error channels before blaming the sensor (@sec-ch46): (1) **trajectory consistency** via flat-surface strip overlap ($\text{RMSD}_z \le 3\text{–}6\text{ cm}$ airborne) or `S-44` crosslines; (2) **coverage geometry** via void fractions and footprint maps rather than nominal density; (3) **environmental/epoch state** (wind, sea state, Secchi depth, leaf-off, tide); and (4) **independent cross-tier checks** (`ICESat-2` or airborne LiDAR for satellites, $\ge 30$ ground checkpoints per stratum for aircraft/drones [@asprs2024pas], launches/crosslines for ships). Across all platform tiers, standoff range $R$ scales both nominal footprint size and off-nadir attitude-induced vertical error linearly (@fig-ch15-platform-scaling).
+
+```{python}
+#| label: fig-ch15-platform-scaling
+#| fig-cap: "Platform scaling across six decades of standoff range (seed 42): (a) standoff range R versus nominal spatial footprint or GSD color-coded by domain with angular-resolution isolines; (b) 20 deg off-nadir attitude-induced vertical error sigma_z = R sin(20 deg) sigma_phi across inertial and star-tracker grades relative to the 0.10 m USGS 3DEP threshold."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+pts = [
+    ("Phone dToF", 2.0, 0.010, "#1b4f72", "Terrestrial", 0.70, 2.20),
+    ("ROV Stereo/ULS", 5.0, 0.004, "#117864", "Marine", 1.25, 0.72),
+    ("MMS Car", 8.0, 0.008, "#1b4f72", "Terrestrial", 1.28, 0.90),
+    ("Launch MBES", 20.0, 0.35, "#117864", "Marine", 0.14, 1.48),
+    ("Tripod TLS", 40.0, 0.015, "#1b4f72", "Terrestrial", 1.25, 0.58),
+    ("AUV MBES", 40.0, 0.35, "#117864", "Marine", 1.25, 1.38),
+    ("UAS SfM", 80.0, 0.020, "#b9770e", "Airborne", 1.25, 0.65),
+    ("UAS LiDAR", 80.0, 0.080, "#b9770e", "Airborne", 1.25, 1.25),
+    ("Crewed ALS", 1500.0, 0.38, "#b9770e", "Airborne", 1.25, 0.70),
+    ("Ship Deep MBES", 4000.0, 70.0, "#117864", "Marine", 0.28, 1.50),
+    ("GEDI", 415000.0, 25.0, "#7d3c98", "Spaceborne", 0.42, 1.50),
+    ("ICESat-2", 496000.0, 12.0, "#7d3c98", "Spaceborne", 0.35, 0.55),
+    ("WorldView/Pleiades", 600000.0, 0.35, "#7d3c98", "Spaceborne", 0.04, 1.50),
+]
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.3), dpi=150)
+
+R_grid = np.logspace(0, 6.2, 200)
+for theta_rad, lbl, r_txt in [
+    (1e-6, "1 urad", 2.0e4),
+    (2.5e-4, "0.25 mrad", 3.5e3),
+    (1e-3, "1 mrad", 3.5e3),
+    (np.deg2rad(1.0), "1 deg", 1.3e2),
+]:
+    ax1.loglog(R_grid, R_grid * theta_rad, "--", color="#95a5a6", lw=0.9, zorder=1)
+    ax1.text(r_txt, r_txt * theta_rad * 1.18, lbl, fontsize=7.2, color="#566573", rotation=27)
+
+seen_dom = set()
+for label, R, fp, col, dom, dx, dy in pts:
+    leg = dom if dom not in seen_dom else None
+    seen_dom.add(dom)
+    ax1.scatter(R, fp, s=40, color=col, edgecolors="white", linewidths=0.7, zorder=4, label=leg)
+    ax1.annotate(label, (R, fp), xytext=(R * dx, fp * dy), fontsize=7.1, color="#1c2833")
+
+ax1.set_xlim(1.0, 2.0e6)
+ax1.set_ylim(2e-3, 300.0)
+ax1.set_xlabel("Standoff Range R (m)")
+ax1.set_ylabel("Nominal Footprint or GSD (m)")
+ax1.set_title("(a) Standoff Range vs. Spatial Resolution")
+ax1.legend(fontsize=7.2, loc="upper left", framealpha=0.9)
+ax1.grid(True, which="both", alpha=0.2)
+
+R_att = np.logspace(0.7, 5.8, 200)
+sin_off = np.sin(np.deg2rad(20.0))
+curves = [
+    ("MEMS IMU (0.015 deg)", np.deg2rad(0.015), "#c0392b", "-"),
+    ("Tactical FOG (0.005 deg)", np.deg2rad(0.005), "#d35400", "-."),
+    ("Nav RLG/FOG (0.0025 deg)", np.deg2rad(0.0025), "#1b4f72", "-"),
+    ("Space Star Tracker (1 arcsec)", np.deg2rad(1.0 / 3600.0), "#7d3c98", ":"),
+]
+for lbl, sig, col, ls in curves:
+    ax2.loglog(R_att, R_att * sin_off * sig, ls=ls, lw=1.9, color=col, label=lbl)
+
+ax2.axhline(0.10, color="#27ae60", ls="--", lw=1.1, label="0.10 m (3DEP RMSE_V)")
+ax2.set_xlim(5.0, 8.0e5)
+ax2.set_ylim(1e-4, 10.0)
+ax2.set_xlabel("Standoff Range R (m)")
+ax2.set_ylabel("20 deg Off-Nadir Attitude Error (1-sigma, m)")
+ax2.set_title("(b) Attitude Error Amplification with Range")
+ax2.legend(fontsize=7.2, loc="upper left")
+ax2.grid(True, which="both", alpha=0.2)
+
+plt.tight_layout()
+plt.show()
+```
+
+### Worked Examples Across Air, Sea, and Space
+
+1. **UAS vs. Crewed Turboprop ($\theta = 20^\circ, \alpha = 15^\circ$):** At $80\text{ m}$ AGL ($\text{MEMS}$ $\sigma_{\phi,\theta} = 0.015^\circ, \sigma_\psi = 0.040^\circ, \sigma_{z,\text{GNSS}} = 2.5\text{ cm}, \sigma_r = 1.5\text{ cm}$), $\sigma_{z,\text{att}} = 0.76\text{ cm}$ and $\text{THU}_{1\sigma} = 3.71\text{ cm}$ yield $\sigma_z = 3.13\text{ cm}$. At $1{,}800\text{ m}$ with navigation $\text{FOG}$ ($\sigma_{\phi,\theta} = 0.0025^\circ, \sigma_\psi = 0.005^\circ, \sigma_{z,\text{GNSS}} = 4.0\text{ cm}$), $\sigma_{z,\text{att}} = 2.86\text{ cm}$ and $\sigma_z = 5.90\text{ cm}$ pass $\text{3DEP}$; flying the $\text{MEMS}$ $\text{IMU}$ at $1{,}800\text{ m}$ inflates $\sigma_{z,\text{att}}$ to $17.15\text{ cm}$ ($\sigma_z = 25.8\text{ cm}$, failing $\text{3DEP}$ $2.6\times$).
+2. **Spaceborne Stereo vs. InSAR ($H \approx 500\text{ km}$):** Agile optical stereo ($\theta_c = 16^\circ, B/H = 0.5735, \text{GSD} = 0.50\text{ m}, \sigma_{p,\text{px}} = 0.20\text{ px}$) with $0.08''$ jitter yields $0.174\text{ m}$ matching plus $0.366\text{ m}$ jitter ($\sigma_{z,\text{rel}} = 0.405\text{ m}$). `TanDEM-X` ($R = 615\text{ km}, \theta_{\text{inc}} = 35^\circ, \lambda = 3.11\text{ cm}, B_\perp = 250\text{ m}, p = 1$) gives $h_a = 43.88\text{ m}$ and $\sigma_z = 0.98\text{ m}$ ($\sigma_\phi = 8^\circ$), while a $1\text{ mm}$ parallel baseline error ($\delta B_\parallel$) tilts heights $-1.41\text{ m}$.
+3. **GNSS-IR & Surf-Zone Bias:** During a rising tide ($\dot{H}_{\text{refl}} = -0.36\text{ m}\cdot\text{h}^{-1}$) on a rising satellite pass ($\bar{e} = 12^\circ, \dot{e} = +1.10 \times 10^{-4}\text{ rad}\cdot\text{s}^{-1}$), @eq-ch15-wave-gnssir adds $+0.193\text{ m}$, so omitting the rate term biases reflector height $H_{\text{refl}}$ by $-0.193\text{ m}$ (equivalent to biasing the inferred water level $+0.193\text{ m}$ high). In breaking surf ($h = 2.00\text{ m}, H_w = 1.10\text{ m}$), linear Airy inversion overestimates sandbar depth $+0.46\text{ m}$ ($\alpha_{\text{NL}} = 0.42$) to $+0.94\text{ m}$ ($+47\%$ on foam rollers, $\alpha_{\text{NL}} = 0.85$).
+
+::: {.callout-important title="Uncertainty Budget: Platform-Level Vertical Error (1σ)"}
+Representative $1\sigma$ vertical errors ($\text{m}$) showing how the platform—not the transducer—governs the budget (full sensor budgets in @sec-ch17 and @sec-ch19):
+
+| Component ($1\sigma$) | Drone LiDAR ($80\text{ m}$) | Crewed ALS ($1{,}800\text{ m}$) | Launch MBES ($20\text{ m}$) | Ship MBES ($3{,}000\text{ m}$) |
+| :--- | :---: | :---: | :---: | :---: |
+| $\text{GNSS}/\text{INS}$ vertical | $0.025$ | $0.040$ | $0.030$ ($\text{RTK}$) / $0.10$ (tide) | $0.10$ ($\text{PPP}$) |
+| Attitude $\times$ range ($20^\circ$ / outer) | $0.008$ | $0.029$ | $0.015$ | $1.0\text{–}1.5$ |
+| Range / sound speed | $0.015$ | $0.015$ | $0.030$ | $1.5$ ($0.05\%\,d$) |
+| Lever arm / boresight / slope | $0.015$ | $0.030$ | $0.020$ | $0.30$ |
+| Heave / squat residual | — | — | $0.030$ ($\text{ERS}$) / $0.08$ (causal) | $0.10$ |
+| **Combined RSS ($1\sigma$)** | **$\approx 0.034$** | **$\approx 0.059$** | **$\approx 0.055\text{–}0.13$** | **$\approx 1.8\text{–}2.2$** |
+:::
+
+## Historical Evolution
+
+Platform history shows standoff climbing outward for coverage and plunging back toward the surface for detail (full chronology in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis). Subsea standoff began with enclosed diving craft (1562 `⟨H⟩`, Bourne 1578, Drebbel 1620), advancing to *Alvin* (1964), `SCICEX` under-ice submarines (1993–1999) [@edwards2001evidence], and **OpenROV** micro-vehicles (2011 `⟨H⟩`). Overhead mapping began in 1858 `⟨H⟩` when Nadar sensitized plates inside a captive balloon $80\text{ m}$ over Petit-Becêtre, followed by Batut's kite camera (1888) and Lawrence's 1906 San Francisco kite panorama.
+
+Spaceborne geodesy opened with *Sputnik 1* (1957 `⟨H⟩`) and **CORONA** (`KH-1` to `KH-4B`, 1959 `⟨H⟩`–1972 [@dashora2007repository]), whose film-return buckets and `KH-9 HEXAGON` frames (1971–1986 program; mapping camera 1973–1980) yield 1960s–1970s baselines. *Ranger 7* (1964 `⟨H⟩`), *Apollo 17*'s camera triad and $\text{ALSE}$ sounder (1972 `⟨H⟩`), and *Landsat 1* (1972 `⟨H⟩`) and *Landsat 5* (1984 `⟨H⟩`) established orbital mapping, while NOAA archival fish tags (1986 `⟨H⟩`) pioneered autonomous pressure–depth biologging later extended by marine-mammal $\text{CTD-SRDL}$ tags (`MEOP` [@padman2010seals; @universityofpr2017marine]) that revealed Antarctic sub-ice-shelf troughs.
+
+The modern layered stack formed between 1993 and 2025: NASA Ames `VEVI` (1993 `⟨H⟩`), *Ikonos* (1999 `⟨H⟩`), **SRTM** (Feb 2000 `⟨H⟩` [@farr2007shuttle]), Shipley's Wi-Fi "wardriving" (2000 `⟨H⟩`), **DJI** drones (2006 `⟨H⟩`), **Google Street View** fleets (2007–2008 `⟨H⟩` [@anguelov2010google]), **Planet Labs** CubeSats (2010 `⟨H⟩`), `TanDEM-X` (2010), `Sentinel-1` (2014 `⟨H⟩`), `ICESat-2` and `GEDI` (2018 `⟨H⟩`), `FieldKit` (2017 `⟨H⟩`), `Google Ground` (2018 `⟨H⟩`), `SWOT` (2022), phone ionospheric mapping (2024 [@smith2024mapping]), `ESA Biomass` (2025 `⟨H⟩`), and `NISAR` (2025).
+
+## Software Ecosystem
+
+Practitioners select platform-specific planning, trajectory, and inversion tools (full catalog in @sec-app-f):
+
+- **`ArduPilot` & `PX4`:** $\text{UAS}/\text{USV}$ planners with terrain following and microsecond `CAM`/`TRIG` logs. *Caveat:* Default terrain caches use coarse `SRTM`/`GLO-30` grids unless custom GeoTIFF $\text{DSM}$s are uploaded.
+- **`OpenDroneMap` (`ODM`), `COLMAP`, & `RTKLIB`:** Open $\text{SfM}$ with rolling-shutter modeling (`--rolling-shutter`), $\text{RTK}/\text{PPK}$ priors, and carrier-phase $\text{GNSS}$ [@takasu2009development]. *Caveat:* Needs calibrated readout $\tau_{\text{readout}}$ and independent checkpoints.
+- **`MB-System`:** [@caress1996improved] Swath processing (`mbprocess`), dynamic squat/draft tables (`DRAFTMODE:2`), and subsea tie inversion (`mbnavadjust`). *Caveat:* Unconstrained splines absorb refraction curls as false track shifts.
+- **`NASA ASP` & `xdem`:** [@beyer2018ames; @glaciohack2024xdem] `OpticalBar` (`CORONA`), reseau (`KH-9`), `RPC` tri-stereo, `jitter_solve`, and `ICESat-2` alignment. *Caveat:* High relief needs prior `mapproject` orthoprojection.
+- **`cBathy`, `gnssrefl`, `PDAL`, & `DASCore`:** Wave inversion [@holman2013cbathy], Lomb–Scargle `GNSS-IR` [@larson2024gnssrefl], point-cloud filtering [@butler2021pdal], and fiber $\text{DAS}$. *Caveat:* `cBathy` overestimates breaking surf without nonlinear corrections; `gnssrefl` needs `subdaily` $\dot{H}_{\text{refl}}$ compensation.
+- **Commercial Suites (`POSPac MMS`, `Inertial Explorer`, `RiPROCESS`, `Kongsberg SIS`, `Qinsy`, `Hypack`, `UgCS`):** `SBET`/`SMRMSG` smoothers, B-spline strip adjustment, $\text{S-44}$ `CUBE` acquisition, and radar terrain following. *Caveat:* Mixing vendor axis signs (`FRD`/`NED` vs. `RFU`/`ENU`) causes systematic lever-arm errors.
+
+## Standards and Guides
+
+Platform operations and deliverables are governed by domain standards (master registry in @sec-app-d):
+
+- **Aviation & $\text{UAS}$:** **FAA 14 CFR Part 107** (2016; Remote ID 2023) and **EASA Regulations (EU) 2019/947 & 2019/945** [@euasa2019commission] govern $<25\text{ kg}$ $\text{VLOS}$, $120\text{–}122\text{ m}$ ($400\text{ ft}$) $\text{AGL}$ ceilings, $\text{LAANC}$, and $\text{SORA}$ $\text{BVLOS}$.
+- **Terrestrial & Airborne:** **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs] ($\text{QL1}/\text{QL2}$, $\text{RMSD}_z \le 0.08\text{ m}$), **ASPRS Positional Accuracy Standards Edition 2** (2023; v2 June 2024) [@asprs2024pas] reporting $\text{RMSE}_V$/$\text{RMSE}_H$ with checkpoint uncertainty in quadrature ($1.96 \times \text{RMSE}_V$ NVA is legacy Ed. 1), **ASPRS LAS 1.4 R15** [@asprs2019las], and **FGCS (1984)** [@fgcc1984standards].
+- **Marine & Crowdsourced:** **IHO S-44 Ed. 6.2.0** (Oct 2024) [@iho2024s44] defining Exclusive ($a=0.15\text{ m}, b=0.0075, \text{THU}_{\max}=1.0\text{ m}$), Special ($a=0.25\text{ m}, b=0.0075, \text{THU}_{\max}=2.0\text{ m}$), Order 1a/1b ($a=0.50\text{ m}, b=0.013$), and Order 2 ($a=1.00\text{ m}, b=0.023$); **IHO S-100 Ed. 5.2.0** and **S-102 Ed. 3.0.0** [@iho2024s102]; **IHO B-12 Ed. 3.0.0** (2023 [@iho2023b12]); **IHO B-13 Ed. 1.0.0** (2024 [@iho2024b13]); **NOAA HSSD** (2025/2026) and **FPM** [@noaa2020fpm; @noaa2025hssd]; **IOC TEOS-10** [@ioc2010teos]; and **UNCLOS Part XIII** [@unitednations1982united].
+
+## Common Pitfalls
+
+- **Choosing platforms by availability over requirement** $\to$ 40 drone sorties over $50\text{ km}^2$ yield inconsistent tides and high cost $\to$ benchmark area rates before mobilizing.
+- **Surveying mud or snow with a pointed $\text{GNSS}$ tip** $\to$ $3\text{–}15\text{ cm}$ sinkage fakes positive LiDAR bias $\to$ fit a $5\text{–}10\text{ cm}$ flat shoe.
+- **Using long-range tripod $\text{TLS}$ on flat terrain** $\to$ beyond $30\text{–}40\text{ m}$ ($\theta_{\text{inc}} > 87^\circ$), beams graze grass crests and cast $3+\text{ m}$ shadows $\to$ elevate scanners on masts or $\text{UAS}$.
+- **Gridding urban $\text{MMS}$ without strip adjustment or parking clearance** $\to$ $10\text{–}30\text{ cm}$ outages split curbs while SUVs cast $14\text{ m}$ shadows $\to$ scan off-peak with B-spline $\text{ICP}$.
+- **Flying fast rolling-shutter $\text{UAS}$ nadir-only blocks** $\to$ readout shear biases focal length and bows DEMs $\to$ use global shutters, rolling-shutter models, and $15^\circ\text{–}25^\circ$ cross-strips.
+- **Mixing lever-arm or body-frame signs across software** $\to$ swapping $\text{FRD}/\text{NED}$ and $\text{RFU}/\text{ENU}$ injects systematic offsets $\to$ maintain one axis diagram and patch-test.
+- **Omitting squat, fuel burn, and pole bracing on launches** $\to$ shallow $\text{Fr}_h$ squat biases shoalward ($30+\text{ cm}$), fuel burn deep, and unbraced poles vibrate $\to$ use $\text{ERS}$, stay wires, and head $\text{IMU}$s.
+- **Using straight-line layback for deep-tow or unaligned $\text{AUV}$ tracks** $\to$ catenary sag and currents misplace features $100\text{–}500\text{ m}$ $\to$ track via $\text{USBL}/\text{LBL}$ and invert ties in `mbnavadjust`.
+- **Equating agile satellite revisit with cloud-free revisit, or ignoring jitter** $\to$ clouds cut cadence $5\text{–}10\times$ while reaction wheels imprint $\Lambda_k = v_g/f_k$ stripes $\to$ run `jitter_solve` + `ICESat-2` alignment.
+- **Applying linear dispersion in surf or omitting $\dot{H}_{\text{refl}}$ in `GNSS-IR`** $\to$ foam bores overestimate depth $20\%\text{–}50\%$ while fast tides alias `GNSS-IR` $\to$ apply roller terms, `subdaily` corrections, and `B-12` metadata.
+
+## Key Takeaways
+
+- Carrier platforms fix most of the DEM error budget before measurement: standoff range scales attitude error linearly ($H\tan\theta\,\sigma_{\phi,\theta}$), and trajectory error usually outweighs ranging noise.
+- Observability inverts across media: open-sky terrestrial and surface marine carriers lock horizontal coordinates via $\text{GNSS}$, whereas submerged $\text{AUV}$s lock depth via TEOS-10 pressure while drifting horizontally on $\text{DVL}/\text{INS}$.
+- Grazing setups ($h_s \approx 1.8\text{–}2.25\text{ m}$ tripods and road $\text{MMS}$) cast wide shadows behind micro-relief and parked vehicles, requiring overhead fusion for complete $\text{DSM}$s.
+- On $\text{UAS}$, shutter physics, trigger latency ($\mathbf{v}_g\Delta t_{\text{sync}}$), rotor vibration isolation, and oblique cross-strips govern accuracy alongside pixel count.
+- Marine surface surveys require $\text{ERS}$ or calibrated fuel-burn and Froude-squat models plus delayed heave; abyssal sub-meter mapping requires submerging sensors onto $\text{AUV}$s or $\text{ROV}$s.
+- Spaceborne tiers complement one another: `CORONA`/`HEXAGON` supply 1960s–1970s baselines, optical tri-stereo delivers sub-meter geometry, `SWOT`/`TanDEM-X`/`NISAR`/`Biomass` pierce clouds and canopy, and `ICESat-2`/`GEDI` supply vertical control.
+- Fixed and crowd infrastructure (`Argus`/`cBathy`, X-band radar, `GNSS-IR`, $\text{DAS}$ fiber, `B-12` $\text{CSB}$, `MEOP`) capture storm dynamics when governed by physics-based inversions and provenance filters.
+- Archive raw trajectories (`SBET`/`SMRMSG`, `.bin`/`.ulg`, draft/squat logs, `RPC`/ephemeris) with final grids so re-processing can repair platform artifacts.

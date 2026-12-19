@@ -1,3 +1,360 @@
 # Unified Measurement Physics: Ranging, Parallax, Phase, and Inversion {#sec-ch16}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 4) -->
+*Every elevation and bathymetry sensor reduces to one of five physical principles, organizing the instrument-specific chapters of Parts IV and V into a single mathematical and error-budget framework.*
+
+**In this chapter.** You will reduce optical, acoustic, microwave, and geophysical mapping instruments to five physical measurement paradigms: round-trip ranging, angular triangulation, coherent phase interferometry, radiometric inversion, and potential-field inversion. You will derive and compare their error-scaling laws—additive timing floors, multiplicative medium-speed scales, quadratic versus linear parallax propagation, interferometric ambiguity heights, and exponential inversion amplification—and predict how optical and acoustic refraction bend and slow rays across air–water and stratified ocean interfaces. You will compute sensor footprints from beamwidth and range to explain why physical sensors act as spatial low-pass filters that bound effective resolution below nominal point spacing. Finally, you will apply a sensor–material interaction matrix and Neyman–Pearson detection theory to identify *which physical surface* an instrument actually measures and why detection thresholds inevitably generate heavy-tailed residuals.
+
+## Five Physical Measurement Paradigms
+
+Anchored to platforms in @sec-ch15, every sensor in @sec-ch17 through @sec-ch24 maps terrain through one of five physical observables (@fig-ch16-five-paradigms), connecting raw signal to elevation $z$ ($\uparrow$) or depth $d$ ($\downarrow$; [Notation Reference](../front-matter/notation.qmd)).
+
+```{mermaid}
+%%| label: fig-ch16-five-paradigms
+%%| fig-cap: "Unified physical architecture mapping the five elevation and bathymetric measurement paradigms from raw observable to dominant error-scaling structure."
+flowchart LR
+    OBS["Physical Observable"] --> R["1. Ranging (Time / Beat Freq)"]
+    OBS --> P["2. Parallax (Image Disparity)"]
+    OBS --> I["3. Interferometry (Phase Diff)"]
+    OBS --> RAD["4. Radiometry (Radiance / Shade)"]
+    OBS --> POT["5. Potential Field (Gravity / Geoid)"]
+
+    R --> R1["R = v * tau / 2"]
+    P --> P1["Z = f_cam * B / p"]
+    I --> I1["dphi = -(2*pi*p / lam) * (B_perp / R sin theta) * dz"]
+    RAD --> RAD1["L = L_inf + (L_b - L_inf) * exp(-2 K_d d)"]
+    POT --> POT1["dg(k) = 2*pi*G*drho * exp(-k d_0) * Phi * H(k)"]
+
+    R1 --> R2["Additive clock + Scale dv/v + Snell angle"]
+    P1 --> R2_P["Z^2 at fixed B (or Z at fixed B/H) + Interior cal"]
+    I1 --> R2_I["h_a phase noise + 2*pi*k jumps + Volume phase center"]
+    RAD1 --> R2_RAD["exp(+2 K_d d) blowup + Albedo / water bias"]
+    POT1 --> R2_POT["exp(+k d_0) high-k blowup + 15-160 km bandpass"]
+```
+
+No single paradigm spans every medium and scale. Active ranging achieves centimeter precision in air and clear water yet attenuates in cloud or turbidity; triangulation produces dense textured models yet degrades quadratically at fixed baseline and drops out on featureless snow or water; interferometry maps continents with millimeter phase sensitivity yet requires $2\pi$ unwrapping and penetrates canopies and dry firn; passive inversions bridge wide unmapped gaps at the cost of exponential noise amplification and strong forward-model assumptions.
+
+| Paradigm | Representative Sensors | Primary Observable | Measured Surface | Dominant Error Scaling |
+| :--- | :--- | :--- | :--- | :--- |
+| **Ranging** | LiDAR, MBES/SBES, radar altimetry | Two-way $\tau$, CW phase, FMCW $f_b$ | Echo or acoustic interface | Additive clock + $\delta v/v \cdot R$ |
+| **Parallax** | Aerial/UAV SfM, stereo, laser line | Disparity $p$ or ray angle | Visible textured surface | $\propto Z^2$ (fixed $B$) or $\propto Z$ (fixed $B/H$) |
+| **Interferometry** | Single-/repeat-pass InSAR, phase sonar | Phase $\Delta\phi \pmod{2\pi}$ | Volume phase center / split angle | Linear in $R$ via $h_a$, plus $2\pi k$ |
+| **Radiometric** | SDB, photoclinometry, shadows | Radiance $L(\lambda)$, shading, $L_{\text{shad}}$ | Radiance-weighted bed or slope | $\propto e^{+2 K_d d}$ (SDB) or slope walk |
+| **Potential Field** | Altimetry bathymetry, aerogravity | Geoid height / gravity $\Delta g$ | Density interface ($\rho_c - \rho_w$) | $\propto e^{+k d_0}$ ($15\text{–}160\text{ km}$ band) |
+
+## Time-of-Flight and Frequency-Modulated Ranging
+
+Ranging infers slant distance $R$ from round-trip wave travel time $\tau = t_1 - t_0$ at speed $v$ (@eq-ch16-range-tof; @baltsavias1999airborne; @lurton2010introduction) using three modulation schemes:
+
+1. **Pulsed time-of-flight (TOF):** Emits $1\text{–}10\text{ ns}$ optical pulses ($0.3\text{–}3\text{ m}$ in air) or $0.05\text{–}10\text{ ms}$ acoustic pulses ($0.075\text{–}15\text{ m}$ in water), timestamped via leading-edge, constant-fraction, or Gaussian waveform fitting [@wagner2006gaussian; @shan2018topographic]. Because $c_0/2 \approx 0.15\text{ m}\cdot\text{ns}^{-1}$, $1\text{ ns}$ jitter equals $0.15\text{ m}$ in air; waveform decomposition reaches $1\text{–}2\text{ cm}$ range precision on hard targets.
+2. **CW phase-shift ranging:** Modulates a continuous wave at frequency $f_m$ and extracts $R = \frac{v}{2}\left(\frac{\Delta\phi_m}{2\pi f_m} + \frac{k}{f_m}\right)$ across multiple modulation tones to resolve integer ambiguity $k$. Total stations and phase scanners reach millimeter precision at short range but create mixed-pixel artifacts on edges and lack multi-return separation.
+3. **FMCW / chirp compression:** Sweeps bandwidth $B$ over duration $T_{\text{sweep}}$ and measures beat frequency $f_b = \frac{2 R}{v}\frac{B}{T_{\text{sweep}}}$, achieving range resolution $\Delta R = v/(2B)$ ($0.15\text{ m}$ in air at $B = 1\text{ GHz}$; $0.075\text{ m}$ in water for $10\text{ kHz}$ chirp sonar; @sec-ch19).
+
+### Medium Propagation Speeds and Snell Refraction
+
+Medium speeds differ by five orders of magnitude, reversing error budgets. Light travels in vacuum at $c_0 = 299\,792\,458\text{ m}\cdot\text{s}^{-1}$ [@bipm2019si]; in air at $1064\text{ nm}$, group index $n_{g,\text{air}} \approx 1.00027\text{–}1.00030$ [@ciddor1996refractive] slows pulses by $\sim 0.3\text{ mm}\cdot\text{m}^{-1}$. In seawater at $532\text{ nm}$, dispersion separates ray geometry from pulse timing:
+
+- **Phase refractive index ($n_p$):** Controls Snell's Law bending $n_a \sin\theta_a = n_p \sin\theta_w$ ($n_p \approx 1.335\text{–}1.342$; @quan1995empirical).
+- **Group refractive index ($n_g$):** Controls pulse envelope speed $v_g = c_0 / n_g$ ($n_g = n_p - \lambda\frac{\partial n_p}{\partial\lambda} \approx 1.357\text{–}1.365$; @guenther2000meeting; @mandlburger2022review).
+
+Using $n_p$ for travel time instead of $n_g$ adds a $+1.6\%\text{–}1.8\%$ depth overstatement ($+17.2\text{ cm}$ at $10\text{ m}$), while neglecting water refraction altogether overstates depth by $+30\%\text{–}34\%$ and shifts oblique spots horizontally (@sec-ch18; @westfeld2017analysis). Underwater sound travels at $c(T, S, p) \approx 1450\text{–}1550\text{ m}\cdot\text{s}^{-1}$ [@mackenzie1981nine; @delgrosso1974equation; @ioc2010teos], shifting by $+4.0\text{ m}\cdot\text{s}^{-1}\cdot{}^\circ\text{C}^{-1}$, $+1.3\text{ m}\cdot\text{s}^{-1}\cdot\text{PSU}^{-1}$, and $+1.7\text{ m}\cdot\text{s}^{-1}$ per $100\text{ m}$ depth [@urick1983principles; @medwin1998fundamentals]. Consequently, LiDAR range errors reflect timing and target physics, whereas sonar errors are dominated by water-column speed scales and continuous Snell ray curvature $p_{\text{ray}} = \sin\theta(d)/c(d)$ (@eq-ch16-snell-ray; @dinn1995effect; @beaudoin2004application).
+
+## Triangulation, Stereo Parallax, and Active Projection
+
+Triangulation recovers range from intersection angles across baseline $B$ [@jensen2007remote; @hartley2004multiple]. In the normal stereo case (parallel axes, focal length $f_{\text{cam}}$, pixel pitch $p_{\text{pixel}}$ at standoff $H_{\text{agl}}$), horizontal disparity $p_{\text{disp}} = x_L - x_R$ satisfies $H_{\text{agl}} = f_{\text{cam}} B / p_{\text{disp}}$ (@eq-ch16-stereo). Differentiating gives:
+
+$$\sigma_z = \frac{H_{\text{agl}}^2}{f_{\text{cam}} B}\,\sigma_{p,\text{m}} = \frac{H_{\text{agl}}}{B}\,\text{GSD}\,\frac{\sigma_{p,\text{m}}}{p_{\text{pixel}}}, \qquad \text{GSD} = \frac{H_{\text{agl}}}{f_{\text{cam}}}\,p_{\text{pixel}}$$
+
+where $\sigma_{p,\text{m}}/p_{\text{pixel}}$ is sub-pixel matching precision ($0.1\text{–}0.3\text{ px}$ on textured ground; @szeliski2022computer). Two regimes emerge:
+
+- **Fixed baseline ($B = \text{const}$):** RGB-D cameras, underwater stereo rigs, and structured-light or laser-line projectors suffer **quadratic** degradation $\sigma_z \propto H_{\text{agl}}^2$, giving sub-millimeter precision under $2\text{ m}$ before intersection angles collapse.
+- **Fixed $B/H_{\text{agl}}$:** Aerial and orbital stereo blocks scale $B$ with altitude. A UAV at $H_{\text{agl}} = 100\text{ m}$ ($f_{\text{cam}}/p_{\text{pixel}} = 8000\text{ px}$, $\text{GSD} = 1.25\text{ cm}$, $B = 30\text{ m}$, $0.3\text{ px}$) yields $\sigma_z = 1.25\text{ cm}$; orbital $0.5\text{ m}$ stereo scales to meters.
+
+Angular error budgets depend on camera calibration ($f_{\text{cam}}$, radial/tangential distortion) and baseline ($\delta B/B$) rather than clocks (@sec-ch20). Unmodeled radial distortion domes flat ground, while featureless snow, calm water, or deep shadows produce matching voids.
+
+## Coherent Phase Interferometry
+
+Interferometry converts phase difference $\Delta\phi$ into path difference $\Delta R = \frac{\lambda}{2\pi p}\,\Delta\phi$, trading modulo-$2\pi$ wrapping for sub-wavelength sensitivity [@elachi2006introduction; @rosen2000synthetic]. In **InSAR**, two passes or antennas separated by $B_\perp$ at range $R$ and incidence $\theta_i$ sense relief $\Delta z$ via (@eq-ch16-insar; @bamler1998synthetic; @hanssen2001radar):
+
+$$\Delta\phi_{\text{InSAR}} = -\frac{2\pi p}{\lambda_{\text{SAR}}}\frac{B_\perp}{R\sin\theta_i}\Delta z, \qquad h_a = \frac{\lambda_{\text{SAR}} R\sin\theta_i}{p B_\perp}$$
+
+with $p = 1$ (single-pass bistatic: SRTM, TanDEM-X) and $p = 2$ (repeat-pass monostatic). Smaller **height of ambiguity** $h_a$ tightens $\sigma_z = h_a\,\sigma_\phi/(2\pi)$ yet packs dense fringes prone to slope decorrelation and 2D unwrapping errors [@zebker1992decorrelatio]; larger $h_a$ unwraps cleanly across steep relief yet scales noise linearly (why repeat-pass Sentinel-1 favors deformation over DEM mapping; @sec-ch21).
+
+In underwater acoustics, **phase-differencing sonar** places receiver staves separated by $d_{\text{stave}}$ across-track, converting inter-stave phase $\Delta\phi = \frac{2\pi d_{\text{stave}}\sin\theta}{\lambda_{\text{ac}}}$ into arrival angle $\theta$ [@lurton2010introduction], while **split-aperture** multibeam detectors locate zero phase crossings between half-arrays to sharpen outer-beam bottom picks (@sec-ch19).
+
+## Radiometric and Potential-Field Inversion
+
+When active geometric waves cannot reach the surface—such as mapping shallow coastal bathymetry across thousands of square kilometers from multispectral satellites, inferring planetary crater slopes from monocular images, or charting the global deep ocean floor between sparse ship tracks—practitioners invert indirect radiometric or gravitational fields through forward physical models.
+
+### Radiometric Inversion: Satellite-Derived Bathymetry, Photoclinometry, and Shadows
+
+Passive **Satellite-Derived Bathymetry (SDB)** inverts exponential Beer–Lambert attenuation of solar irradiance in water [@lyzenga1978passive; @stumpf2003determinatio]. In Lyzenga's log-linear model (@eq-ch16-sdb), water-leaving radiance $L_i = L_{\infty,i} + (L_{b,i} - L_{\infty,i})\,e^{-g_i d}$ decays toward deep-water radiance $L_{\infty,i}$ at two-way rate $g_i \approx 2 K_d(\lambda_i)$ near nadir. Propagating sensor noise $\sigma_L$ yields exponential depth uncertainty $\sigma_d \propto e^{+2 K_d d}$, hitting an extinction wall near $1\text{–}1.5$ Secchi depths ($2 K_d d \approx 3\text{–}5$; @fig-ch16-error-scaling). Spatially variable bottom albedo $L_{b,i}$ or turbidity $K_d$ adds direct depth bias; Stumpf's band ratio $\ln(n R_{\text{blue}})/\ln(n R_{\text{green}})$ [@stumpf2003determinatio] reduces uniform albedo dependence yet still requires local calibration depths and breaks across water masses (@sec-ch22).
+
+**Shape-from-shading (photoclinometry)** inverts brightness $I(x, y) = \rho_0(x, y)\,\mathcal{R}(z_x, z_y; \mathbf{s}, \mathbf{v})$ into slopes $(z_x, z_y)$ via a reflectance model and integrates to relative height [@horn1970shape; @horn1990height; @alexandrov2018multiview]. Essential for sparse planetary coverage (@sec-ch58), albedo shifts $\delta\rho_0/\rho_0$ masquerade as slope, and slope integration suffers long-wavelength random-walk drift without laser or stereo control. **Shadow-length heights** $h = L_{\text{shad}}\tan\alpha_{\text{sun}}$ estimate obstacle relief on flat terrain, bounded by shadow-tip precision and ground slope.
+
+### Potential-Field Inversion: Altimetry-Predicted Bathymetry and Gravity
+
+Away from ship tracks, deep-ocean bathymetry in GEBCO and SRTM15+ is inverted from satellite radar altimetry of the marine geoid [@smith1994bathymetric; @smith1997global; @tozer2019global]. Seafloor relief $H(\mathbf{k})$ (around mean depth $d_0$) with density contrast $\Delta\rho = \rho_c - \rho_w \approx 1675\text{ kg}\cdot\text{m}^{-3}$ excites free-air gravity $\Delta g(\mathbf{k})$ at wavenumber $k = 2\pi/\lambda_{\text{topo}}$ through @parker1973rapid's first-order transfer function (@eq-ch16-parker). At $\lambda_{\text{topo}} \gtrsim 160\text{ km}$, isostasy ($\Phi_{\text{iso}} \to 0$) hides crustal relief; at $\lambda_{\text{topo}} \lesssim 15\text{ km}$, upward continuation attenuates signals as $e^{-k d_0}$, forcing unregularized inversions to amplify short-wavelength noise by $e^{+k d_0}$ ($8.1\times$ at $\lambda_{\text{topo}} = 12\text{ km}$ and $535\times$ at $4\text{ km}$ for $d_0 = 4\text{ km}$). Wiener damping (@fig-ch16-error-scaling) restricts recovery to the $15\text{–}160\text{ km}$ band ($\sim 6\text{–}12\text{ km}$ resolution, $\pm 100\text{–}200\text{ m}$ $\text{RMSE}$ uncertainty, worse over thick sediments; @sec-ch22), paralleling airborne gravity inversions beneath polar ice (@sec-ch57).
+
+```{python}
+#| label: fig-ch16-error-scaling
+#| fig-cap: "Unified error-scaling structures across paradigms: (a) vertical 1-sigma precision versus standoff range or depth R across geometric ranging, fixed-B and fixed-B/H stereo, X-band InSAR, and multibeam sonar; (b) exponential noise amplification exp(x) shared by radiometric SDB (x = 2 K_d d) and potential-field upward continuation (x = k d_0), alongside Wiener-regularized damping."
+import numpy as np
+import matplotlib.pyplot as plt
+
+R = np.logspace(0, 6, 400)
+sig_lidar = np.sqrt(0.015**2 + (0.3 * R * 2.5e-4 * np.tan(np.deg2rad(10)))**2)
+sig_stereo_B = (R**2 / (3000.0 * 0.3)) * 0.2
+sig_stereo_BH = (R / (0.3 * 8000.0)) * 0.3
+ha_R = 0.031 * R * np.sin(np.deg2rad(35.0)) / (1.0 * 250.0)
+sig_insar = ha_R * (10.0 / 360.0)
+R_sonar = np.logspace(0.7, 4, 200)
+sig_sonar = np.sqrt(
+    0.01**2
+    + (0.0033 * R_sonar)**2
+    + (0.25 * R_sonar * np.deg2rad(1.0) * np.tan(np.deg2rad(5.0)))**2
+)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.3), dpi=150)
+
+ax1.loglog(R, sig_lidar, lw=2.0, color="#1b9e77", label="Pulsed LiDAR (1.5 cm + 0.25 mrad slope)")
+ax1.loglog(R, sig_stereo_B, lw=2.0, ls="--", color="#d95f02", label="Stereo fixed B = 0.3 m (Z^2)")
+ax1.loglog(R, sig_stereo_BH, lw=2.0, color="#7570b3", label="Stereo fixed B/H = 0.3 (linear Z)")
+ax1.loglog(R[R >= 1e3], sig_insar[R >= 1e3], lw=2.0, ls="-.", color="#e7298a", label="InSAR (X-band, B_perp = 250 m)")
+ax1.loglog(R_sonar, sig_sonar, lw=2.0, color="#2b5c8f", label="MBES sonar (0.33% SVP + 1 deg beam)")
+ax1.set_xlim(1, 1e6)
+ax1.set_ylim(1e-4, 1e3)
+ax1.set_xlabel("Standoff Range or Water Depth R (m)")
+ax1.set_ylabel("1-sigma Vertical Uncertainty sigma_z (m)")
+ax1.set_title("(a) Geometric Standoff Error Scaling")
+ax1.grid(True, which="both", alpha=0.25)
+ax1.legend(fontsize=7.3, loc="upper left")
+
+x = np.linspace(0.0, 4.8, 300)
+amp = np.exp(x)
+reg = 0.04
+wiener_amp = np.exp(-x) / (np.exp(-2.0 * x) + reg)
+ax2.semilogy(x, amp, lw=2.2, color="#c0392b", label="Unregularized gain exp(x)")
+ax2.semilogy(x, wiener_amp, lw=2.0, ls="--", color="#2b5c8f", label="Wiener-damped inversion (lambda = 0.04)")
+ax2.axvspan(2.5, 3.6, color="#1b9e77", alpha=0.12)
+ax2.axvline(3.0, color="#1b9e77", ls=":", lw=1.6)
+ax2.text(
+    3.08,
+    2.4,
+    "Practical cutoff:\nSDB ~1 Secchi (2 K_d d ~ 3)\nGravity lambda ~ 2 d_0 (k d_0 ~ 3)",
+    fontsize=7.4,
+    color="#146c50",
+)
+ax2.set_xlim(0.0, 4.8)
+ax2.set_ylim(0.8, 150.0)
+ax2.set_xlabel("Dimensionless Attenuation Exponent x (2 K_d d or k d_0)")
+ax2.set_ylabel("Relative Noise Amplification Factor")
+ax2.set_title("(b) Exponential Inversion Noise Amplification")
+ax2.grid(True, which="both", alpha=0.25)
+ax2.legend(fontsize=7.5, loc="upper left")
+
+plt.tight_layout()
+plt.show()
+```
+
+## Footprint Geometry and Spatial Low-Pass Filtering
+
+Every active beam diverges and every pixel subtends an instantaneous field of view, averaging relief over a **footprint**. For full angular beamwidth $\theta_{\text{beam}}$ (laser $1/e^2$ divergence or $-3\text{ dB}$ acoustic width in radians) at range $R$ and incidence $\theta_i$, nadir diameter $D = R\theta_{\text{beam}}$ elongates along-track to $D_{\parallel} = d\,\theta_{\text{beam}}/\cos\theta_i$ and across-track to $D_{\perp} = d\,\theta_{\text{beam}}/\cos^2\theta_i$ (@eq-ch16-footprint; @hughesclarke2018impact): $0.375\text{ m}$ for $0.25\text{ mrad}$ airborne LiDAR at $1500\text{ m}$; $\approx 11\text{ m}$ for ICESat-2 ($17\ \mu\text{rad}$, $500\text{ km}$; @neumann2019ice); $25\text{ m}$ for GEDI [@dubayah2020global]; and $69.8\text{ m}$ at nadir to $279.3\text{ m}$ across-track ($\theta_i = 60^\circ$) for $1^\circ$ multibeam sonar at $4000\text{ m}$ depth.
+
+Integrating target geometry across Gaussian laser profiles or $\operatorname{sinc}^2$ transducer main lobes turns **the physical sensor into a spatial low-pass filter**. Wavelengths shorter than $\sim 2 D$ attenuate before sampling, making **footprint size—not point spacing—the physical effective resolution floor** (@sec-ch38). Gridding finer than $D/2$ oversamples a smoothed surface, while slope $\alpha$ spreads single-beam vertical returns across $\Delta z_{\text{spread}} = D_{\perp}\tan\alpha$ ($49.2\text{ m}$ of simultaneous relief at $4000\text{ m}$, $60^\circ$, and $10^\circ$ slope).
+
+::: {.callout-tip title="Rule of Thumb: Footprint Before Grid Spacing"}
+Grid no finer than footprint $D$, expecting $2\text{–}3\,D$ effective resolution: $D \approx d\,\theta_{\text{beam}}$ for MBES ($4\times$ wider across-track at $60^\circ$), $0.2\text{–}0.5\text{ m}$ for airborne LiDAR, and $3\text{–}5 \times \text{GSD}$ for stereo matching patches. Exceptions—FMCW/InSAR range cells ($\Delta R = v/(2B)$) and Synthetic Aperture Sonar (SAS)—derive resolution from bandwidth and Doppler synthesis rather than real-aperture beamwidth (@sec-ch19, @sec-ch21).
+:::
+
+## Surface Definitions and the Sensor–Material Interaction Matrix
+
+A common error in multi-sensor elevation analysis is treating two physically distinct surfaces as noisy estimates of the same bare ground. Whether an instrument measures canopy top, mid-canopy scatterers, snow surface, firn interior, water surface, or seabed depends on wavelength, pulse width, and receiver design (@sec-ch04):
+
+1. **LiDAR return hierarchy:** Pulses ($1\text{–}3\text{ m}$ long) hitting foliage or wires return discrete **first** and **last** echoes, full waveforms [@wagner2006gaussian], or single photons [@neumann2019ice]. Last returns reach bare ground only through canopy gaps, making a LiDAR DTM a classification product (@sec-ch30, @sec-ch32).
+2. **Microwave volume penetration:** Penetration scales with radar wavelength $\lambda_{\text{SAR}}$ and inversely with dielectric loss [@dall2007insar]. In forest, X-band ($3.1\text{ cm}$) tracks upper canopy while L/P-band ($24/70\text{ cm}$) reaches branches and trunks. In **dry snow and firn**, TanDEM-X X-band phase centers sit meters—up to $\sim 10\text{ m}$—below the physical surface [@rizzoli2017characteriza], and L-band penetrates meters of dry sand [@mccauley1982subsurface]; wet media collapse penetration to centimeters.
+3. **Optical water-column absorption:** Pure water hits minimum absorption ($a \approx 0.0046\text{ m}^{-1}$ at $420\text{ nm}$, $0.044\text{ m}^{-1}$ at $532\text{ nm}$; @pope1997absorption) in blue–green light (@fig-ch16-detection-tails) before rising to $\approx 14\text{ m}^{-1}$ at $1064\text{ nm}$ [@kou1993refractive]. NIR LiDAR extinguishes at the water surface, while $532\text{ nm}$ LiDAR reaches $1.5\text{–}3$ Secchi depths (@sec-ch18; @parrish2019validation).
+4. **Acoustic seabed frequencies:** High-frequency multibeams ($200\text{–}400\text{ kHz}$, $\lambda_{\text{ac}} \approx 4\text{–}8\text{ mm}$) detect the top of fluid mud, whereas low-frequency sounders ($12\text{–}38\text{ kHz}$) penetrate to consolidated sediment beneath (@sec-ch24).
+
+| Material / Medium | NIR LiDAR ($1064\text{ nm}$) | Green LiDAR ($532\text{ nm}$) | X/C-Band InSAR | L/P-Band InSAR | Optical Stereo / SfM | MBES ($200\text{–}400\text{ kHz}$) | MBES ($12\text{–}30\text{ kHz}$) |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Bare rock & soil** | Surface | Surface | Surface | Surface | Surface | — | — |
+| **Dense vegetation** | Canopy + sparse last-return ground | Canopy + sparse ground | Upper canopy ($5\text{–}30\text{ m}$ bias) | Partial penetration (meter bias) | Canopy top; no ground | — | — |
+| **Clear shallow water** | Surface or void; no bottom | Surface + bottom ($\le 1.5\text{–}3\,Z_{\text{SD}}$) | Specular void / low return | Specular void | Bottom to $\sim 1\,Z_{\text{SD}}$ (SDB) | Bottom (cm precision) | Bottom (footprint-limited) |
+| **Turbid water** | Surface or void | Surface; bottom $< 1\,Z_{\text{SD}}$ | Specular void | Specular void | Water surface / void | Bottom; fluid-mud ambiguity | Consolidated bed below mud |
+| **Dry snow / firn** | Surface | Surface | Phase center meters deep | Deeper volume bias | Surface if textured; void if flat | — | — |
+| **Wet snow / ice** | Surface | Surface | Near-surface ($\text{cm}$) | Near-surface | Surface | — | — |
+| **Clouds & fog** | Void or false echoes | Void or attenuated | Transparent | Transparent | Void | — | — |
+| **Smoke & steam** | Partial; attenuation & false echoes | Partial; attenuated | Transparent | Transparent | Void or haze bias | — | — |
+| **Specular glass / calm water** | Specular void or multipath ghost | Specular void / flat surface | Specular dark void | Specular dark void | False reflection matches | — | — |
+| **Soft fluid mud** | — | Weak mud-top echo | — | — | — | Top of fluid mud | Deeper consolidated bed |
+
+::: {.callout-warning title="Definitions That Bite: Physically Distinct Surfaces Are Not Errors"}
+At a single coastal coordinate in $10\text{ m}$ of water, "seabed depth" ($+d \downarrow$) reported by passive Satellite-Derived Bathymetry (radiance-weighted bottom under uniform $K_d$ assumptions), $532\text{ nm}$ airborne LiDAR (refracted optical range centroid inside a $1\text{–}3\text{ m}$ footprint), and $200\text{ kHz}$ vs. $38\text{ kHz}$ sonar (acoustic impedance boundary at or beneath soft sediment) represent **physically distinct surfaces**. Systematic discrepancies of $0.2\text{–}1.0\text{ m}$ among them—or multi-meter offsets between TanDEM-X and ICESat-2 over dry polar firn—reflect physical surface definitions rather than random instrument failure (@sec-ch04, @sec-ch36). Always state whether coordinates follow elevation ($+z \uparrow$) or depth ($+d \downarrow$) and distinguish incidence angle $\theta_i$ (from normal) from grazing angle $\theta_g = 90^\circ - \theta_i$ before comparing sensors.
+:::
+
+## Detection Theory and Heavy-Tailed Residuals
+
+Active ranging and interferometric receivers decide at every range gate between *signal plus noise* ($H_1$) and *noise alone* ($H_0$) [@kay1998fundamentals]. Under Neyman–Pearson / Constant False Alarm Rate (CFAR) thresholding against solar background, thermal noise, reverberation, or speckle, lowering the threshold recovers weak targets while admitting more false alarms:
+
+- **Missed detections (Type II):** Weak echoes from asphalt, grazing wet sand, or steep outer beams drop below threshold, leaving voids or locking onto later understory, sidelobe, or multipath returns.
+- **False alarms (Type I):** Noise crosses threshold—daylight solar photons in ICESat-2 ATLAS (requiring `ATL03`$\to$`ATL08` density clustering against megahertz backgrounds; @neumann2019ice; @smith2019land), bubbles, fish, clouds, or birds—producing isolated fliers cleaned in @sec-ch30.
+
+Detection decisions render DEM residuals **heavy-tailed** (@fig-ch16-detection-tails): timing and trajectory jitter form a Gaussian core ($\sim 0.3\%$ past $3\sigma$), yet detection failures put $1\%\text{–}5\%$ of points beyond $3\sigma$, breaking RMSE-only summaries and demanding median/NMAD and empirical quantiles (@sec-ch05; @hohle2009accuracy).
+
+```{python}
+#| label: fig-ch16-detection-tails
+#| fig-cap: "Physical origin of wavelength-dependent surfaces and non-Gaussian error tails: (a) pure-water absorption scale length 1/a(lambda) spanning the 532 nm bathymetric window and 1064 nm NIR cutoff; (b) Gaussian timing core (sigma = 0.05 m) contaminated by 3% false alarms and missed-detection tails (seed 42), inflating RMSE to 2.9x NMAD."
+import numpy as np
+import matplotlib.pyplot as plt
+
+lam_nm = np.array([400, 420, 450, 490, 532, 600, 650, 700, 800, 900, 980, 1064])
+abs_m1 = np.array([0.0066, 0.0046, 0.0092, 0.015, 0.044, 0.22, 0.35, 0.65, 2.0, 6.8, 43.0, 14.0])
+
+rng = np.random.default_rng(42)
+n_core = 1940
+e_core = rng.normal(0.0, 0.05, size=n_core)
+e_tail = np.concatenate([rng.uniform(0.25, 1.40, size=35), -rng.uniform(0.25, 1.10, size=25)])
+e_all = np.concatenate([e_core, e_tail])
+
+rmse = float(np.sqrt(np.mean(e_all**2)))
+nmad = 1.4826 * float(np.median(np.abs(e_all - np.median(e_all))))
+frac_3sig = float(np.mean(np.abs(e_all) > 3.0 * 0.05) * 100.0)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.3), dpi=150)
+
+ax1.semilogy(lam_nm, 1.0 / abs_m1, lw=2.2, color="#2b5c8f", marker="o", ms=4, label="Pure water 1/a(lambda)")
+ax1.axvline(532, color="#1b9e77", ls="--", lw=1.6)
+ax1.axvline(1064, color="#c0392b", ls="--", lw=1.6)
+ax1.text(545, 45.0, "532 nm (Green ALB)\n1/a ~ 23 m (pure)", fontsize=7.8, color="#146c50")
+ax1.text(780, 0.032, "1064 nm (NIR Topo)\n1/a ~ 0.07 m", fontsize=7.8, color="#c0392b")
+ax1.annotate("", xy=(1058, 1.0 / 14.0), xytext=(950, 0.045), arrowprops=dict(arrowstyle="->", color="#c0392b"))
+ax1.set_xlim(380, 1100)
+ax1.set_ylim(0.015, 350.0)
+ax1.set_xlabel("Optical Wavelength lambda (nm)")
+ax1.set_ylabel("Absorption Scale Length 1 / a(lambda) (m)")
+ax1.set_title("(a) Pure-Water Penetration Window vs. NIR Cutoff")
+ax1.grid(True, which="both", alpha=0.25)
+ax1.legend(fontsize=8, loc="upper right")
+
+bins = np.linspace(-0.5, 0.5, 41)
+ax2.hist(e_core, bins=bins, density=True, alpha=0.65, color="#2b5c8f", label=f"Timing core (n={n_core}, sigma=0.05 m)")
+ax2.hist(e_all, bins=bins, density=True, histtype="step", lw=1.8, color="#c0392b", label=f"With 3% detection tails (RMSE={rmse:.3f} m)")
+ax2.axvline(nmad, color="#1b9e77", lw=1.8, ls="-", label=f"NMAD = {nmad:.3f} m")
+ax2.axvline(rmse, color="#c0392b", lw=1.8, ls="--", label=f"RMSE = {rmse:.3f} m ({frac_3sig:.1f}% > 3*sigma_core)")
+ax2.set_xlim(-0.5, 0.5)
+ax2.set_ylim(0.0, 10.8)
+ax2.set_xlabel("Elevation Residual e (m)")
+ax2.set_ylabel("Probability Density (m^-1)")
+ax2.set_title("(b) Detection Thresholds Create Heavy Tails")
+ax2.grid(alpha=0.25)
+ax2.legend(fontsize=7.3, loc="upper left")
+
+plt.tight_layout()
+plt.show()
+```
+
+## Mathematical Foundations
+
+Governing equations unifying the five measurement paradigms and their first-order sensitivities (see [Notation Reference](../front-matter/notation.qmd) and @sec-app-b):
+
+**Two-way ranging and differential sensitivity:**
+$$R = \frac{v\,\tau}{2}, \qquad \frac{dR}{R} = \frac{dv}{v} + \frac{d\tau}{\tau} \implies dR = \frac{R}{v}\,dv + \frac{v}{2}\,d\tau, \qquad \Delta R_{\text{FMCW}} = \frac{v}{2B}.$$ {#eq-ch16-range-tof}
+
+**Optical interface refraction ($n_p$ vs. $n_g$) and continuous acoustic ray bending:**
+$$n_a \sin\theta_a = n_p \sin\theta_w, \qquad s_w = \frac{c_0\,\tau_w}{2\,n_g}, \qquad d_{\text{water}} = s_w\cos\theta_w, \qquad p_{\text{ray}} = \frac{\sin\theta(d)}{c(d)} = \text{const}, \qquad R_c = \frac{1}{p_{\text{ray}}\,(dc/dd)}.$$ {#eq-ch16-snell-ray}
+
+**Stereo triangulation and quadratic-to-linear error propagation:**
+$$Z = \frac{f_{\text{cam}}\,B}{p_{\text{disp}}}, \qquad \sigma_z = \frac{Z^2}{f_{\text{cam}}\,B}\,\sigma_{p,\text{m}} = \frac{Z}{B}\,\text{GSD}\,\frac{\sigma_{p,\text{m}}}{p_{\text{pixel}}}.$$ {#eq-ch16-stereo}
+
+**InSAR phase sensitivity, height of ambiguity, and baseline-geometry coupling:**
+$$\Delta\phi_{\text{InSAR}} = -\frac{2\pi p}{\lambda_{\text{SAR}}}\frac{B_\perp}{R\sin\theta_i}\Delta z, \qquad h_a = \frac{\lambda_{\text{SAR}} R \sin\theta_i}{p\,B_\perp}, \qquad \sigma_z = h_a\frac{\sigma_\phi}{2\pi}, \qquad \delta z_{\text{base}} = R\sin\theta_i\left(\frac{B_\parallel}{B_\perp}\frac{\delta B}{B} - \delta\alpha_B\right).$$ {#eq-ch16-insar}
+
+**Radiometric SDB inversion and exponential depth-noise blowup:**
+$$L_i = L_{\infty,i} + (L_{b,i} - L_{\infty,i})\,e^{-g_i d}, \qquad \sigma_d = \frac{\sigma_L}{g_i (L_{b,i} - L_{\infty,i})}\,e^{+g_i d} \quad (g_i \approx 2 K_d(\lambda_i)).$$ {#eq-ch16-sdb}
+
+**Potential-field upward-continuation transfer function (first-order Parker):**
+$$\Delta g(\mathbf{k}) = 2\pi G (\rho_c - \rho_w)\,e^{-k d_0}\,\Phi_{\text{iso}}(k)\,H(\mathbf{k}), \qquad \sigma_H(\mathbf{k}) = \frac{e^{+k d_0}}{2\pi G (\rho_c - \rho_w)\,\Phi_{\text{iso}}(k)}\,\sigma_g(\mathbf{k}).$$ {#eq-ch16-parker}
+
+**Beam footprint geometry and Nyquist resolution floor:**
+$$D_{\text{nadir}} = R\,\theta_{\text{beam}}, \qquad D_{\parallel} = \frac{d\,\theta_{\text{beam}}}{\cos\theta_i}, \qquad D_{\perp} = \frac{d\,\theta_{\text{beam}}}{\cos^2\theta_i}, \qquad \Delta z_{\text{spread}} = D_{\perp}\tan\alpha, \qquad \lambda_{\text{eff}} \ge 2 D.$$ {#eq-ch16-footprint}
+
+::: {.callout-note title="Worked Example: Refraction, Footprint, and Ambiguity Height"}
+Three rapid calculations illustrate how @eq-ch16-snell-ray, @eq-ch16-insar, and @eq-ch16-footprint govern survey design:
+
+1. **Bathymetric LiDAR refraction ($d = 10.00\text{ m}$ at $\theta_a = 20^\circ$):** With $n_a = 1.00029$, $n_p = 1.341$, and $n_g = 1.364$, Snell's Law gives $\theta_w = \arcsin(\frac{1.00029\sin 20^\circ}{1.341}) = 14.78^\circ$ and slant path $s_w = 10.00/\cos 14.78^\circ = 10.342\text{ m}$. Treating the water pulse as if it traveled in air ($n = 1, \theta_a = 20^\circ$) yields $d_{\text{air}} = 1.364 \times 10.342 \times \cos 20^\circ = 13.26\text{ m}$ ($+3.26\text{ m}$ bias); using $n_p$ instead of $n_g$ for travel time yields $d_{n_p} = (1.364/1.341)\times 10.00 = 10.172\text{ m}$ ($+17.2\text{ cm}$ systematic bias).
+2. **Deep-water multibeam footprint ($d = 4000\text{ m}$, $\theta_{\text{beam}} = 1.0^\circ = 0.01745\text{ rad}$):** Nadir footprint is $69.8\text{ m}$. At $\theta_i = 60^\circ$, $D_\parallel = 139.6\text{ m}$ and $D_\perp = 279.3\text{ m}$; on a $10^\circ$ continental slope, $\Delta z_{\text{spread}} = 279.3 \tan 10^\circ = 49.2\text{ m}$ of vertical seabed relief sits inside a single outer beam.
+3. **InSAR ambiguity height:** For single-pass TanDEM-X-like geometry ($p = 1$, $\lambda_{\text{SAR}} = 3.1\text{ cm}$, $R = 600\text{ km}$, $\theta_i = 35^\circ$, $B_\perp = 250\text{ m}$), $h_a = 42.7\text{ m}$ so $\sigma_\phi = 10^\circ$ yields $\sigma_z = 1.19\text{ m}$ before multilooking. For repeat-pass Sentinel-1 ($p = 2$, $\lambda_{\text{SAR}} = 5.55\text{ cm}$, $R = 850\text{ km}$, $\theta_i = 39^\circ$, $B_\perp = 100\text{ m}$), $h_a = 148.4\text{ m}$, giving $\sigma_z = 4.12\text{ m}$ at $\sigma_\phi = 10^\circ$.
+:::
+
+## Validation, Error Budgets, and Uncertainty
+
+Five residual diagnostics isolate physics failures without awaiting sensor-specific pipelines (@sec-ch05, @sec-ch46, @sec-ch47):
+
+1. **Speed errors scale linearly with range/depth:** Regressing overlap residuals against $R$ or $d$ exposes sound-speed biases and outer-beam smiles [@beaudoin2004application].
+2. **Refraction and baseline tilts stratify by angle:** Binning residuals against $\theta_i$ reveals unmodeled air–water refraction curls and InSAR cross-swath tilts $\propto R\sin\theta_i\,\delta\alpha_B$.
+3. **Footprint smoothing scales with slope and curvature:** Stratifying against $\alpha$ and $\nabla^2 z$ isolates crest truncation, valley fill, and $(D\tan\alpha)^2$ variance growth.
+4. **Surface-definition offsets track land cover:** Restrict cross-sensor audits to bare rock, pavement, or hard sand, or model canopy/firn penetration explicitly (@sec-ch04).
+5. **Detection failures populate non-Gaussian tails:** Pair $\text{RMSE}_z$ with Q–Q plots, $m_e$, $\text{NMAD}$, $Q_{0.95}(|e_i|)$, and $> 3\,\text{NMAD}$ outlier rates [@hohle2009accuracy; @jcgm2008jcgm].
+
+::: {.callout-important title="Uncertainty Budget: Unified Physics-Level Error Signatures Across Sensor Families"}
+Summary of governing error-propagation structures treated in detail across @sec-ch17 through @sec-ch22 (typical $1\sigma$ or $\text{RMSE}$ magnitudes unless noted):
+
+| Error Mechanism | Functional Scaling | Residual Diagnostic Signature | Typical Magnitude | Primary Chapters |
+| :--- | :--- | :--- | :--- | :--- |
+| **Timing / phase jitter** | Additive ($\frac{v}{2}\sigma_\tau$, $h_a\frac{\sigma_\phi}{2\pi}$) | White zero-mean core | $1\text{–}3\text{ cm}$ (LiDAR); $1\text{–}3\text{ m}$ (InSAR) | @sec-ch06, @sec-ch17, @sec-ch21 |
+| **Medium propagation speed** | Multiplicative ($\frac{\delta v}{v} R$) | Linear slope vs. range/depth | $0.1\%\text{–}1\%\,d$ (sonar); $< 0.03\%$ (air LiDAR) | @sec-ch17, @sec-ch19 |
+| **Interface / ray refraction** | Angle-coupled ($\theta_i \times R$) | Parabolic swath smile/frown | $+30\%$ raw ALB; $\text{dm}$ edge MBES | @sec-ch18, @sec-ch19 |
+| **Parallax geometry** | $\propto Z^2$ (fixed $B$) or $\propto Z$ (fixed $B/H$) | Range-squared dropoff; doming | $\text{mm}$ at $1\text{ m}$; $\text{cm}$ UAV; $\text{m}$ satellite | @sec-ch20 |
+| **Inversion attenuation** | Exponential ($e^{+2 K_d d}$ or $e^{+k d_0}$) | Extinction wall; missing small relief | $> 100\%$ noise past $1.5\,Z_{\text{SD}}$; $\pm 150\text{ m}$ $\text{RMSE}$ (gravity) | @sec-ch22 |
+| **Footprint smoothing** | Slope/curvature ($D\tan\alpha$, $D^2\nabla^2 z$) | Truncated peaks, filled troughs | $\text{cm}$ (ALS) to tens of $\text{m}$ (deep MBES) | @sec-ch38, @sec-ch46 |
+| **Surface definition** | Material & $\lambda$ bias | Land-cover step offsets | $0\text{–}30\text{ m}$ (canopy); $0\text{–}10\text{ m}$ (X-band firn) | @sec-ch04, @sec-ch21, @sec-ch32 |
+| **Detection thresholding** | Non-Gaussian heavy tails | $1\%\text{–}5\%$ outliers $> 3\,\text{NMAD}$ | Decimeters to hundreds of meters | @sec-ch05, @sec-ch30 |
+:::
+
+## Historical Evolution
+
+Each of the five paradigms crystallized from classical optics, acoustics, and potential theory into modern digital elevation instruments (full chronology in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis). Triangulation rests on Thales and Snellius's geodetic arcs, digitized into photogrammetry through Carl Pulfrich's stereocomparator (1901) and mechanical stereo plotters of the 1920s. Acoustic ranging began after the 1912 *Titanic* disaster with Reginald Fessenden's oscillator (1914) and routine echo sounders of the 1920s, maturing into deep-water multibeam swath sonar with Sea Beam in 1977 [@renard1979sea; @demoustier1988state].
+
+Optical ranging awaited @maiman1960stimulated's ruby laser (1960 `⟨H⟩`), Hughes Aircraft's 1961 *Colidar* rangefinder (`⟨H⟩`), and @fiocco1963detection's first optical radar atmospheric returns (1963 `⟨H⟩`), progressing from airborne profiling in the 1970s–1980s [@guenther1985airborne] to scanning topographic and waveform LiDAR in the mid-1990s [@wehr1999airborne; @wagner2006gaussian]. L. C. Graham (1974; dual-antenna airborne X-band SAR interferometry, *Proc. IEEE* 62:763–768) demonstrated topographic radar interferometry before @zebker1986topographic, ERS-1, and the single-pass Shuttle Radar Topography Mission in 2000 [@farr2007shuttle] turned InSAR into a global DEM engine alongside phase-differencing sonar. Finally, @lyzenga1978passive launched passive radiometric bathymetry from Landsat, and @smith1994bathymetric turned satellite radar altimetry into global gravity-predicted bathymetry [@weatherall2015bathymetric; @tozer2019global]. Recent advances—single-photon LiDAR [@degnan2016scanning; @neumann2019ice], multi-sector FM multibeams, and bistatic TanDEM-X formations [@krieger2007tandem; @zink2021tandem]—have pushed every paradigm to its physical noise floor, exposing heavy-tailed detection statistics and wavelength-dependent surface offsets as primary challenges.
+
+## Software Ecosystem
+
+Open-source and commercial tools translate these physical equations into calibrated elevation models (full catalog in @sec-app-f):
+
+- **`PDAL` [@butler2021pdal]:** Point-cloud pipelines supporting custom Python filters for Snell refraction, scan-angle stratification, and outlier screening. *Caveat:* Built-in readers assume coordinates are already refracted and georeferenced unless explicitly overridden.
+- **`xdem` [@glaciohack2024xdem]:** Co-registration, slope-stratified residual analysis, and variogram uncertainty diagnostics across multi-sensor DEMs. *Caveat:* Comparing InSAR and LiDAR DEMs over snow or forest without a stable-terrain mask conflates penetration bias with vertical error.
+- **`MB-System` [@caress1996improved], `GSW` (TEOS-10) [@ioc2010teos], & `arlpy`:** Acoustic ray tracing (`mbvelocitytool`, `arlpy`), sound-speed profile correction, and thermodynamic seawater properties. *Caveat:* Default ray tracers require timely casts; stale profiles leave residual outer-beam smiles.
+- **`ISCE2`, `GMTSAR`, & ESA `SNAP` [@rosen2012insar; @sandwell2011open]:** InSAR interferogram formation, $h_a$ calculation, and 2D minimum-cost-flow unwrapping. *Caveat:* Unwrapping failures across steep layover or decorrelated canopy produce discrete $k\,h_a$ elevation steps.
+- **`GMT` [@wessel2019generic] & `icepyx`/SlideRule [@neumann2019ice]:** Potential-field FFT gravimetry/bathymetry (`gravfft`) and photon-level ICESat-2 (`ATL03`/`ATL08`) cloud access. *Caveat:* FFT gravity inversions amplify high-wavenumber noise severely without tuned Wiener cutoffs.
+- **Commercial Suites (`CARIS HIPS`, `QPS Qimera`, `Riegl RiHYDRO`, `Leica LSS`, `GAMMA`, `Agisoft Metashape`):** Vendor ray-tracing, TPU propagation, waveform bathymetric refraction, and bundle adjustments. *Caveat:* Proprietary TPU and refraction modules often embed undocumented default water-surface or sound-speed models.
+
+## Standards and Guides
+
+Physical error structures directly motivate key operational mapping standards (master registry in @sec-app-d):
+
+- **JCGM 100:2008 (GUM) [@jcgm2008jcgm]:** Universal framework propagating additive, multiplicative, and angle-coupled terms in @eq-ch16-range-tof–@eq-ch16-footprint into combined standard uncertainty.
+- **IHO S-44 Edition 6.2.0 (October 2024) [@iho2024s44] & Publication C-13:** S-44 encodes the multiplicative sound-speed and refraction scaling of @eq-ch16-range-tof directly inside its depth-dependent Total Vertical Uncertainty limit $\text{TVU}_{\max}(d) = \sqrt{a_{\text{IHO}}^2 + (b_{\text{IHO}}\,d)^2}$, alongside IHO Publication B-13 Ed. 1.0.0 [@iho2024b13] for SDB limits and **IHO C-13** (*Manual on Hydrography*, Ed. 1.0.0, 2005, corr. 2011) for acoustic propagation, sound speed, and refraction procedures.
+- **ASPRS Positional Accuracy Standards Edition 2, Version 2 (2024) [@asprs2024pas]:** Separates non-vegetated ($\text{NVA}$) and vegetated ($\text{VVA}$) reporting strata to isolate footprint smoothing and canopy surface-definition offsets, reporting $\text{RMSE}_V$ and $\text{RMSE}_H$ directly.
+- **USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs]:** Standardizes discrete/waveform point classification and hydro-flattening to account for $1064\text{ nm}$ NIR extinction over water.
+- **Spaceborne Mission Cal/Val Specs (TanDEM-X / ICESat-2) [@rizzoli2017generation; @markus2017ice]:** Define $h_a$, volume penetration characterization, and photon signal-to-background classification rules.
+
+## Common Pitfalls
+
+- **Treating different physical surfaces as vertical error** $\to$ differencing an X-band InSAR DEM and a bare-earth LiDAR DTM over forest or dry snow conflates $5\text{–}30\text{ m}$ canopy/firn offsets with sensor noise $\to$ consult the sensor–material matrix first and stratify audits by land cover.
+- **Applying phase index $n_p$ to bathymetric LiDAR travel time** $\to$ ignores optical dispersion between wavefront phase speed and pulse group speed $n_g$ $\to$ introduces a $+1.6\%\text{–}1.8\%$ depth bias that grows linearly with water depth; verify $n_g$ in waveform processors.
+- **Using constant sound speed in stratified ocean water** $\to$ ignores thermocline gradients and $p_{\text{ray}}$ curvature $\to$ creates depth-proportional scale biases and parabolic outer-beam "smiles"; acquire dense sound-speed casts and surface sound-speed feeds.
+- **Gridding at point spacing rather than physical footprint** $\to$ oversampling a $70\text{ m}$ deep-water sonar footprint onto a $5\text{ m}$ raster creates false detail while hiding $D\tan\alpha$ slope smoothing $\to$ enforce grid spacing $\ge D$ (@sec-ch38).
+- **Expecting fixed-baseline triangulation to hold accuracy at long range** $\to$ vertical error scales as $Z^2$ when $B$ is constant $\to$ enlarge $B$ proportionally with standoff ($B/H_{\text{agl}} \ge 0.2\text{–}0.4$) or switch to active ranging.
+- **Selecting short InSAR baselines solely for easy unwrapping** $\to$ enlarging $h_a$ linearly amplifies phase noise $\sigma_\phi$ into multi-meter height scatter $\to$ balance $h_a$ against required vertical precision and multilooking.
+- **Extrapolating radiometric SDB beyond calibrated bottom and water domains** $\to$ $\sigma_d \propto e^{+2 K_d d}$ explodes past $\sim 1$ Secchi depth and albedo shifts mimic shoals $\to$ bound operational depth by optical extinction and re-calibrate per water mass.
+- **Treating missing seamounts in gravity-predicted bathymetry as flat seafloor** $\to$ upward continuation $e^{-k d_0}$ erases relief narrower than $\sim 15\text{ km}$ $\to$ inspect source-identification masks (SID) before planning deep-water navigation or cables.
+- **Summarizing heavy-tailed detection residuals with RMSE alone** $\to$ $1\%\text{–}5\%$ missed detections and false alarms dominate squared residuals $\to$ report $m_e$, $\text{NMAD}$, $Q_{0.95}(|e_i|)$, and $> 3\,\text{NMAD}$ outlier fractions.
+
+## Key Takeaways
+
+- Every elevation sensor is a clock/beat meter (ranging), protractor (triangulation), phase meter (interferometry), radiometer with an attenuation/reflectance model, or gravimeter with an upward-continuation model; its error structure follows from that physics.
+- Standoff scaling distinguishes paradigms: ranging pairs an additive clock floor with $\delta v/v \cdot R$ scale error; fixed-baseline stereo degrades as $Z^2$ (linear $Z$ at fixed $B/H_{\text{agl}}$); InSAR scales linearly with $R$ via $h_a$; and both SDB and gravity suffer exponential inversion noise blowup.
+- Light in air is fast and nearly unrefracted; light in water bends via $n_p$, travels at $c_0/n_g$, and dies in turbidity or NIR ($1064\text{ nm}$); sound in seawater is slow ($5\times 10^{-6}\,c_0$) and continuously bent by $dc/dd$.
+- Sensor footprints ($D = R\theta_{\text{beam}}$, widening as $1/\cos^2\theta_i$) act as low-pass filters that bound effective resolution coarser than point spacing and spread returns over $D\tan\alpha$ on slopes.
+- Identify *which physical surface* each sensor measures—last return, X/L-band scattering center, $532\text{ nm}$ bed vs. $1064\text{ nm}$ void, or fluid-mud horizon—before comparing DEMs.
+- Neyman–Pearson detection thresholds produce heavy-tailed outliers from missed detections and false alarms, requiring median, $\text{NMAD}$, and empirical quantiles alongside RMSE.

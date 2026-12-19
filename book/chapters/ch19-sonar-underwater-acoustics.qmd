@@ -1,3 +1,386 @@
 # Sonar Systems and Underwater Acoustics {#sec-ch19}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 4) -->
+*Part IV moves beneath the air–water interface (@sec-ch18), where conductive seawater extinguishes electromagnetic waves within centimeters and acoustic propagation—slow, refracted, and frequency-limited—produces nearly all bathymetry deeper than a few meters.*
+
+**In this chapter.** You will analyze how seawater temperature, salinity, and pressure govern sound speed ($1{,}440\text{–}1{,}550\text{ m}\cdot\text{s}^{-1}$), chemical-relaxation absorption, array directivity, and amplitude versus split-aperture phase bottom detection. You will compare single-beam (SBES), Mills-cross multibeam (MBES), phase-differencing/interferometric (PDBS), side-scan (SSS), synthetic aperture (SAS/InSAS), sub-bottom profilers (SBP), and ADCP/fisheries sonars, and derive the depth- and angle-dependent footprint scaling that forces variable-resolution gridding. You will integrate motion, latency, lever arms, draft/squat, surface sound speed versus water-column profiles, and tidal or ellipsoidal reductions, and calibrate boresight offsets via the four-step patch test. Finally, you will execute circular-arc ray tracing, diagnose refraction smiles and frowns, propagate Total Propagated Uncertainty (TPU) into CUBE/CHRT surfaces, and audit surveys against IHO S-44 Edition 6.2.0.
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is **positive upward ($\uparrow$)**, **depth** ($d$) is **positive downward ($\downarrow$)** with $z = -d$ on a shared datum, vessel axes are **Forward–Right–Down ($\text{FRD}$)**, and the marine local frame is **North–East–Down ($\text{NED}$)**.
+
+## Underwater Acoustic Physics and Sound Speed
+
+Conductive seawater ($\sigma \approx 3\text{–}5\text{ S}\cdot\text{m}^{-1}$) attenuates L-band GNSS within $\sim 1\text{ cm}$ (@sec-ch13) and limits $532\text{ nm}$ bathymetric LiDAR to $1\text{–}3$ Secchi depths (@sec-ch18). Over $99\%$ of ocean mapping therefore relies on compressional sound waves traveling roughly five orders of magnitude slower than light.
+
+### Sound Speed in Seawater and Stratification
+
+By the Newton–Laplace relation, $c = \sqrt{K_S / \rho} = (\rho\beta_S)^{-1/2}$ from adiabatic bulk modulus $K_S = \beta_S^{-1}$ and density $\rho$. Seawater sound speed spans $1{,}440\text{ m}\cdot\text{s}^{-1}$ (cold, fresh, shallow) to $1{,}550\text{ m}\cdot\text{s}^{-1}$ (warm, saline, deep)—a $7\%$ natural range driven by temperature ($T$), salinity ($S$), and pressure ($P$ or depth $d$). Near $T = 10^\circ\text{C}$, $S = 35\text{ PSU}$, $d = 0\text{ m}$, partial sensitivities are $\partial c/\partial T \approx +4.0\text{ to }+4.5\text{ m}\cdot\text{s}^{-1}\cdot{^\circ\text{C}}^{-1}$, $\partial c/\partial S \approx +1.3\text{ to }+1.4\text{ m}\cdot\text{s}^{-1}\cdot\text{PSU}^{-1}$, and $\partial c/\partial P \approx +0.016\text{ m}\cdot\text{s}^{-1}\cdot\text{dbar}^{-1}$ ($\approx +0.017\text{ s}^{-1}$ in depth). Operational conversions use Mackenzie's nine-term depth polynomial [@mackenzie1981nine] ($0.070\text{ m}\cdot\text{s}^{-1}$ standard error), the Chen–Millero UNESCO algorithm [@chen1977speed], Del Grosso's deep-ocean formulation [@delgrosso1974equation] ($\pm 0.05\text{ m}\cdot\text{s}^{-1}$ accuracy), or the Gibbs-potential standard **TEOS-10** [@ioc2010teos].
+
+Vertical stratification shapes $c(d)$ into four acoustic regimes:
+
+1. **Surface mixed layer ($0\text{–}100\text{ m}$):** Wind mixing keeps $T$ uniform so pressure yields $dc/dd \approx +0.017\text{ s}^{-1}$, trapping shallow rays in a surface duct.
+2. **Thermoclines ($50\text{–}1{,}000\text{ m}$):** Rapid cooling produces strong negative gradients ($dc/dd \approx -0.1\text{ to }-1\text{ s}^{-1}$) that bend rays downward; calm sunny afternoons add a $1\text{–}5\text{ m}$ **diurnal thermocline** beneath the hull (the **Afternoon Effect**), bending shallow rays downward to create a near-surface acoustic shadow zone.
+3. **SOFAR axis and deep isothermal layer:** Around $800\text{–}1{,}200\text{ m}$, temperature stabilizes ($2\text{–}4^\circ\text{C}$) and hydrostatic compression creates a sound-speed minimum ($c_{\min} \approx 1{,}480\text{ m}\cdot\text{s}^{-1}$) above a linearly increasing abyssal column.
+4. **Estuarine haloclines:** Fresh river plumes ($S \approx 0\text{ PSU}$, $1{,}450\text{ m}\cdot\text{s}^{-1}$) over seawater ($S \approx 34\text{ PSU}$, $1{,}500\text{ m}\cdot\text{s}^{-1}$) create $20\text{–}50\text{ m}\cdot\text{s}^{-1}$ steps across sub-meter interfaces.
+
+### Frequency, Absorption, Directivity, and the Sonar Equation
+
+Acoustic energy decays via spherical spreading ($20\log_{10} R$ one-way) plus frequency-dependent chemical relaxation absorption $\alpha(f)R_{\text{km}}$ [@francois1982sound; @ainslie1998simplified]: boric acid $\text{B(OH)}_3$ dominates below $3\text{ kHz}$, magnesium sulfate $\text{MgSO}_4$ dominates across $10\text{–}100\text{ kHz}$, and pure-water shear viscosity ($\propto f^2$) takes over above $200\text{ kHz}$. Diffraction sets the $-3\text{ dB}$ beamwidth of an unshaded linear array of length $L$ at $\theta_{-3\text{dB}} \approx 0.886\,\lambda/L$ ($1.03\,\lambda/D$ for a circular piston of diameter $D$, $\lambda = c/f$). Thus a $1^\circ$ beam demands a $\sim 7\text{ m}$ array at $12\text{ kHz}$ versus $\sim 0.3\text{ m}$ at $300\text{ kHz}$ (@tbl-ch19-freq).
+
+| Frequency $f$ | $\alpha(f)$ ($10^\circ\text{C}, 35\text{ PSU}$) | Practical Range | Array Length ($1^\circ$ beam) | Primary Survey Domain |
+| :--- | :---: | :---: | :---: | :--- |
+| $12\text{ kHz}$ | $1.0\text{–}1.5\text{ dB}\cdot\text{km}^{-1}$ | $0\text{–}11{,}000\text{ m}$ | $6.3\text{–}8.0\text{ m}$ | Abyssal plains and trenches |
+| $30\text{ kHz}$ | $6.5\text{ dB}\cdot\text{km}^{-1}$ | $1{,}000\text{–}5{,}000\text{ m}$ | $2.5\text{–}3.5\text{ m}$ | Continental slope and ridges |
+| $70\text{–}100\text{ kHz}$ | $25\text{–}35\text{ dB}\cdot\text{km}^{-1}$ | $100\text{–}1{,}200\text{ m}$ | $0.8\text{–}1.2\text{ m}$ | Continental shelf |
+| $200\text{–}400\text{ kHz}$ | $60\text{–}120\text{ dB}\cdot\text{km}^{-1}$ | $5\text{–}250\text{ m}$ | $0.2\text{–}0.4\text{ m}$ | Harbors, channels, AUV surveys |
+| $700\text{–}1{,}000\text{ kHz}$ | $250\text{–}450\text{ dB}\cdot\text{km}^{-1}$ | $1\text{–}50\text{ m}$ | $0.08\text{–}0.15\text{ m}$ | Structures, archaeology, imaging |
+
+: Acoustic frequency trade-offs balancing absorption, array length, and operational depth [@francois1982sound; @lurton2010introductiona]. {#tbl-ch19-freq}
+
+Unshaded linear arrays exhibit $-13\text{ dB}$ sidelobes (reduced to $-25\text{ to }-35\text{ dB}$ with amplitude shading at the expense of main-lobe broadening). Strong specular nadir echoes leaking into outer-beam sidelobes trigger early detections, forming semicircular "omega" or "tunnel" artifacts. The active **sonar equation** [@urick1983principles; @lurton2010introductiona] governs detection threshold:
+
+$$
+\text{EL} = \text{SL} - 2\,\text{TL} + \text{BS} + 10\log_{10} A, \qquad \text{SNR} = \text{EL} - (\text{NL} - \text{DI}),
+$$ {#eq-ch19-sonar-eq}
+
+with source level $\text{SL}$ ($200\text{–}240\text{ dB re }1\,\mu\text{Pa at }1\text{ m}$), one-way loss $\text{TL} = 20\log_{10} R + \alpha(f)R_{\text{km}}$, bottom backscattering strength $\text{BS}$ ($-10\text{ to }-40\text{ dB}\cdot\text{m}^{-2}$), ensonified area $A$, noise level $\text{NL}$, and directivity index $\text{DI}$. Outer beams fail first as $R$ grows, grazing $\text{BS}$ falls, and echoes smear across time.
+
+### Bottom Detection: Amplitude vs. Split-Aperture Phase
+
+Multibeam receivers switch between two bottom detectors per beam [@demoustier1988state; @lurton2010measurement; @hughesclarke2018multibeam] (@fig-ch19-mills-cross):
+
+- **Amplitude (near nadir, $|\theta_b| \lesssim 15^\circ\text{–}25^\circ$):** Computes the **Weighted Center of Gravity (WCOG)** of the short, peaked power envelope $P(t)$.
+- **Split-aperture phase (oblique, $|\theta_b| \gtrsim 20^\circ\text{–}75^\circ$):** Where grazing incidence smears the amplitude envelope, the receive aperture splits into two sub-arrays ($d_{\text{sub}}$ spacing), computing phase difference $\Delta\phi(t) = (2\pi/\lambda)\,d_{\text{sub}}\sin\delta\theta(t)$ and picking the linear-fit **zero-crossing ($\Delta\phi = 0$)** on the beam axis. Systems report per-beam detection flags and quality factors [@lurton2010measurement].
+
+```{mermaid}
+%%| label: fig-ch19-mills-cross
+%%| fig-cap: "Mills-cross multibeam geometry intersecting an along-track transmit fan with athwartships receive beams, paired with near-nadir amplitude WCOG and oblique split-aperture phase zero-crossing bottom detection."
+flowchart LR
+    subgraph Mills["Mills-Cross Orthogonal Array"]
+        Tx["Keel Transmit Array (Tx): Narrow Along-Track, Wide Across-Track Fan"]
+        Rx["Athwartships Receive Array (Rx): Wide Along-Track, Beamformed Across-Track"]
+        Tx --> Intersect["Two-Way Beam Footprint: Product B_Tx x B_Rx"]
+        Rx --> Intersect
+    end
+    subgraph Detect["Per-Beam Bottom Detection"]
+        Intersect -->|"Near Nadir (abs(theta_b) < 20 deg)"| Amp["Amplitude WCOG Detector (Sharp Envelope Peak)"]
+        Intersect -->|"Oblique Beams (abs(theta_b) > 20 deg)"| Phase["Split-Aperture Phase Ramp: Zero-Crossing (Delta_phi = 0)"]
+    end
+    Amp --> Ray["Ray Trace Through SVP c(d) + Attitude/GNSS Georeferencing"]
+    Phase --> Ray
+```
+
+## The Sonar Family Tree
+
+Hydrographic and subsea mapping spans seven distinct acoustic architectures (@tbl-ch19-taxonomy).
+
+**Lead line and wire drag.** Weighted lines supplied single-point casts for millennia. **Wire drag** (USC&GS, 1904–1990) towed a horizontal wire between two launches at certified depth to *prove the absence* of hazards above that depth [@hawley1928hydrographic; @umbach1976hydrographic].
+
+**Single-beam echosounders (SBES).** SBES fires a wide ($8^\circ\text{–}25^\circ$) downward cone at $1\text{–}20\text{ Hz}$, triggering on the first return. Over a seabed sloping at angle $\alpha$, the nearest reflector lies orthogonally upslope at $R_{\min} = d_{\text{nadir}}\cos\alpha$, causing a **slope shoal bias** $\Delta d = -d_{\text{nadir}}(1 - \cos\alpha)$ and upslope shift $\Delta x = d_{\text{nadir}}\sin\alpha\cos\alpha$ ($6.0\text{ m}$ too shallow, $32.1\text{ m}$ upslope on a $20^\circ$ slope at $100\text{ m}$). Point targets produce hyperbolic arcs $R(x) = \sqrt{(x - x_0)^2 + (d_0 - h_0)^2}$. **Dual-frequency SBES** ($33/200\text{ kHz}$ or $38/200\text{ kHz}$) separates fluid-mud tops or submerged vegetation from the consolidated bed (@sec-ch24).
+
+**Multibeam echosounders (MBES).** The **Mills-cross** array [@demoustier1988state; @hughesclarke2018multibeam] pairs an along-keel transmit fan with an orthogonal beamformed receive array to form $256\text{–}1{,}024$ narrow ($0.5^\circ\text{–}2.0^\circ$) beams over $120^\circ\text{–}170^\circ$ nominal swaths at $1\text{–}50\text{ Hz}$. Modern units add **multi-sector FM chirp** (3–8 frequency-separated fans steered for pitch/yaw), **dual-swath** (two along-track fans per ping), **dual-head** V-mounts ($\beta \approx \pm 30^\circ\text{–}40^\circ$), and **water-column imaging (WCI)** [@colbo2014review].
+
+**Phase-differencing / interferometric bathymetric sonars (PDBS).** Using a wide side-scan fan and 3–10 vertical receive staves spaced by $d_{\text{stave}}$, PDBS measures inter-stave phase $\Delta\phi(t)$ via multi-baseline Vernier disambiguation—converting phase to arrival angle through $\sin\theta(t) = \lambda\,\Delta\phi(t)/(2\pi d_{\text{stave}})$ alongside slant range $R(t) = ct/2$—to map $8\times\text{–}12\times$ depth swaths in $2\text{–}20\text{ m}$ water with co-registered backscatter [@lurton2010introductiona]. Weaknesses are a nadir gap and severe phase-wrapping noise from multipath off quay walls, pilings, or wrecks.
+
+**Side-scan sonar (SSS), synthetic aperture sonar (SAS), and InSAS.** Towed or AUV SSS maps seafloor backscatter texture without direct depths, estimating obstacle height $h_{\text{obj}}$ from shadow length $L_{\text{shadow}}$, sonar altitude $H_{\text{sonar}}$, and target slant range $R_{\text{target}}$:
+
+$$
+h_{\text{obj}} = \frac{H_{\text{sonar}}\,L_{\text{shadow}}}{R_{\text{target}} + L_{\text{shadow}}}.
+$$ {#eq-ch19-sss-shadow}
+
+Real-aperture SSS along-track resolution degrades with range ($\delta x_{\text{real}} = R\,\lambda/L$). **SAS** coherently synthesizes consecutive pings along track, achieving range-independent resolution $\delta x_{\text{SAS}} = L_{\text{phys}}/2$ ($2\text{–}5\text{ cm}$ at $100\text{–}300\text{ m}$), while **InSAS** pairs two vertical arrays for centimeter-scale 3D bathymetry [@hayes2009synthetic; @hansen2011introduction]. SAS demands millimeter-level trajectory stability from AUV DVL-aided INS and displaced-phase-center micronavigation.
+
+**Sub-bottom profilers (SBP).** Low-frequency profilers image buried stratigraphy via impedance ($Z = \rho c$) reflectivity $\mathcal{R} = (Z_2 - Z_1)/(Z_2 + Z_1)$. **FM chirp** ($1\text{–}24\text{ kHz}$) resolves $5\text{–}15\text{ cm}$ layers down to $10\text{–}80\text{ m}$; **boomers/sparkers** ($0.2\text{–}4\text{ kHz}$) penetrate $50\text{–}500\text{ m}$ to bedrock; **parametric SBPs** mix two $\sim 100\text{ kHz}$ primaries nonlinearly to form a $1^\circ\text{–}2.5^\circ$ difference beam ($0.5\text{–}15\text{ kHz}$) with zero sidelobes. Free biogenic methane gas causes acoustic wipeout ($c < 500\text{ m}\cdot\text{s}^{-1}$). In cohesive harbor fluid mud, high-frequency MBES tracks the upper lutocline while SBP resolves the consolidated bed, and **PIANC Report 121** [@pianc2014harbour] sets **nautical depth** at $\rho = 1{,}200\text{ kg}\cdot\text{m}^{-3}$ (@sec-ch24).
+
+**ADCPs, split-beam fisheries, and imaging sonars.** Four-beam Janus **ADCPs/DVLs** ($75\text{–}1{,}200\text{ kHz}$) yield opportunistic bottom-track depths and AUV velocity aiding (@sec-ch13). Scientific **split-beam** fisheries sounders achieve absolute calibration with tungsten-carbide spheres [@demer2015calibrationa] and contribute transit depths to crowdsourced bathymetry [@iho2023b12]. High-frequency ($0.7\text{–}3\text{ MHz}$) forward-looking imaging sonars support ROV piloting and subsea SLAM (@sec-ch14).
+
+::: {.callout-warning title="Definitions That Bite: Brochure Swath vs. Usable Swath"}
+Brochures quote swath width ($140^\circ\text{–}170^\circ$ or $5.5\times d$) for flat, reflective sand in calm seas. The **usable swath** meeting project $\text{TVU}_{\max}$ and $\text{THU}_{\max}$ is typically $20^\circ\text{–}40^\circ$ narrower over soft mud, steep slopes, or stratified water; planning line spacing on the brochure figure guarantees holidays.
+:::
+
+| Sonar Class | Frequency | Resolution / Beamwidth | Swath Coverage | Penetration | Vertical Quality ($95\%$) | Primary Failure Modes |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **SBES** | $24\text{–}200\text{ kHz}$ | $8^\circ\text{–}25^\circ$ cone | 1D line under keel | $0\text{ m}$ | $\pm 0.1\text{ m}$ flat; $\pm 5\text{ m}$ slope | Slope shoal bias; hyperbolic pinnacle smear |
+| **MBES (Mills cross)** | $12\text{–}700\text{ kHz}$ | $0.5^\circ\text{–}2.0^\circ$ cells | $2\times\text{–}7\times d$ ($90^\circ\text{–}140^\circ$ usable; $120^\circ\text{–}170^\circ$ brochure) | $0\text{ m}$ | $0.05\text{ m}\text{–}0.3\%\,d$ | SVP smile/frown; SVS tilt; outer-beam roll |
+| **PDBS (Interferometric)** | $100\text{–}500\text{ kHz}$ | $0.2^\circ\text{–}1.0^\circ$ continuous | $8\times\text{–}12\times d$ ($<20\text{ m}$) | $0\text{ m}$ | $\pm 0.1\text{–}0.3\text{ m}$ | 3D multipath phase-wrapping; nadir gap |
+| **SSS / SAS / InSAS** | $100\text{–}900\text{ kHz}$ | SSS $\propto R$; SAS $2\text{–}5\text{ cm}$ | $10\times\text{–}20\times$ altitude | $0\text{ m}$ | InSAS $\pm 0.02\text{–}0.05\text{ m}$ | Towfish layback (SSS); micronavigation (SAS) |
+| **Chirp / Parametric SBP** | $0.5\text{–}24\text{ kHz}$ | $1^\circ\text{–}30^\circ$; $5\text{–}15\text{ cm}$ vert. | 1D vertical profile | $5\text{–}80\text{ m}$ mud | $\pm 0.05\text{–}0.15\text{ m}$ | Sediment velocity bias; gas wipeout; multiples |
+| **ADCP / Split-Beam** | $75\text{–}1{,}200\text{ kHz}$ | $2^\circ\text{–}7^\circ$ per beam | 4 beams or 1 beam | $0\text{ m}$ | $\pm 0.2\text{–}0.5\text{ m}$ | Sparse coverage; pitch/roll coupling; kelp locks |
+
+: Comparative taxonomy of underwater acoustic mapping sensors [@lurton2010introductiona; @hayes2009synthetic; @hughesclarke2018multibeam]. {#tbl-ch19-taxonomy}
+
+## Swath Geometry, Resolution, and Platform Trade-Offs
+
+Multibeam footprint size grows linearly with depth $d$ and nonlinearly with launch angle $\theta_b$ for transmit and receive beamwidths $\theta_T, \theta_R$ ($\text{rad}$):
+
+- **Nadir footprint:** $w_{\text{nadir}} = 2d\tan(\theta_R/2) \approx d\,\theta_R$ ($0.35\text{ m}$ for $1^\circ$ at $20\text{ m}$; $70\text{ m}$ at $4{,}000\text{ m}$).
+- **Oblique footprint:** At slant range $R = d/\cos\theta_b$, $w_{\text{across}} \approx d\,\theta_R/\cos^2\theta_b$ and $w_{\text{along}} \approx d\,\theta_T/\cos\theta_b$. At $60^\circ$, across-track width quadruples ($70\text{ m} \times 35\text{ m}$ for a $1^\circ \times 1^\circ$ beam in $1{,}000\text{ m}$ depth).
+
+Two-way outer-beam travel time $\tau_{\max} \approx 2d/(c\cos\theta_{\max})$ caps ping rate: at $8\text{ kn}$ ($4.1\text{ m}\cdot\text{s}^{-1}$), swaths fall $1.6\text{ m}$ apart at $100\text{ m}$ depth ($\tau_{\max} \approx 0.4\text{ s}$) versus $40\text{ m}$ apart at $4{,}000\text{ m}$ ($\tau_{\max} \approx 10\text{ s}$). Gridding finer than the nadir footprint oversamples noise, driving **depth-banded** or **variable-resolution (VR)** grids ($\Delta s \approx 1\%\text{–}5\%$ of $d$; @calder2017computationa; @sec-ch38; @sec-ch40).
+
+Platform geometry controls achievable resolution (@sec-ch15): **ships** ($12\text{–}30\text{ kHz}$) cover $2\times\text{–}3\times d$ swaths with $50\text{–}150\text{ m}$ footprints; **launches and USVs** ($200\text{–}400\text{ kHz}$) map shelves at decimeter footprints (USVs experience stronger motion); **AUVs** flying $30\text{–}80\text{ m}$ above a $3{,}000\text{ m}$ bed recover decimeter relative detail bounded horizontally to meters by acoustic positioning (@sec-ch13; @caress2008high). Bubble sweep-down and prop wash require forward pole mounts, drop keels, or gondolas.
+
+::: {.callout-tip title="Rule of Thumb: Line Spacing and Variable-Resolution Gridding"}
+Plan line spacing at $3\times\text{–}4\times d$ in shallow water ($200\text{–}400\text{ kHz}$) and $2\times\text{–}2.5\times d$ in deep water ($12\text{–}30\text{ kHz}$), narrowing by $25\%$ over mud, slopes, or stratified columns. Grid no finer than the deepest nadir footprint (or use CHRT/VR quadtrees), and specify $200\%$ overlap or side-scan for feature detection.
+:::
+
+## Sensor Integration, Sound Speed, Water Levels, and the Patch Test
+
+A georeferenced sounding sums GNSS/INS trajectory, lever arms, attitude, ray-traced sonar vector, and water-level reduction:
+
+- **Motion and heave:** Roll bias $\delta\phi$ tilts outer soundings vertically by $d\tan\theta_b\,\delta\phi$ ($0.1^\circ$ at $60^\circ$ in $50\text{ m}$ equals $15\text{ cm}$); pitch bias $\delta\theta$ shifts along track by $d\,\delta\theta$; heading bias $\delta\psi$ shears outer beams by $d\tan\theta_b\,\delta\psi$. Inertial **heave** filters ($\pm 5\text{ cm}$ or $5\%$, $1\sigma$) fail on long-period swell or turns ("heave hooks") and require **induced-heave** lever-arm compensation; PPK GNSS height removes heave drift.
+- **Latency:** Timing offset $\delta t$ shifts soundings along track by $v\,\delta t$ ($4.1\text{ m}$ for $1\text{ s}$ at $8\text{ kn}$) and couples roll rate $\dot{\phi}$ into swath tilt; hardware PPS timestamps (@sec-ch06) minimize but do not eliminate latency checks.
+- **Lever arms, draft, and squat:** Dimensional survey measures antenna, IMU, and sonar offsets to $\sim 1\text{ cm}$ in a single signed convention. Tide-reduced surveys must track fuel-burn draft and hydrodynamic **squat** ($\propto v^2$, $2\text{–}20\text{ cm}$ on launches; @barrass2004ship) calibrated via RTK speed trials.
+- **Surface ($c_0$) vs. profile ($c(d)$) sound speed:** A hull SVS feeds $c_0$ for real-time phased-array steering ($\sin\theta_{\text{steer}} = c_0\Delta\tau_{\text{steer}}/d_{\text{elem}}$), whereas CTD/MVP casts supply $c(d)$ for ray tracing. Stale $c(d)$ causes symmetric outer-beam **smiles** or **frowns**, while faulty $c_0$ tilts rolling or V-mounted arrays into dynamic wobbles [@beaudoin2004application; @dinn1995effect].
+- **Water levels and ERS:** Tide-reduced surveys subtract zoned gauges (@sec-ch09). **Ellipsoidally Referenced Surveying (ERS)** carries PPK/PPP-AR GNSS height down through lever arms and applies a separation surface ($\text{SEP}$, e.g., VDatum or HyVSEP; @dodd2011ellipsoidall; @mills2014ellipsoidall; @robin2016hydrographic), canceling draft, squat, heave, and gauge-zoning errors together.
+
+After installation or repair, a four-step **patch test** [@godin1998calibration; @hughesclarke2003reassessment] calibrates latency and IMU–sonar boresight offsets in strict causal order (@tbl-ch19-patch).
+
+| Step (Strict Order) | Line Geometry | Target Seabed | Observable Signature | Governing Formula |
+| :--- | :--- | :--- | :--- | :--- |
+| 1. **Latency ($\delta t$)** | Coincident lines, same heading, $v_1 \neq v_2$ | Steep slope or ridge | Along-track contour shift $\Delta x_{\text{speed}}$ | $\delta t = \Delta x_{\text{speed}} / (v_1 - v_2)$ |
+| 2. **Pitch ($\delta\theta$)** | Reciprocal lines, same speed | Steep slope or pinnacle near nadir | Opposing along-track shift $\Delta x_{\text{recip}}$ | $\delta\theta \approx \Delta x_{\text{recip}} / (2d)$ |
+| 3. **Roll ($\delta\phi$)** | Reciprocal lines, same speed | Flat, smooth seabed | Opposing cross-track edge spread $\Delta d_{\text{edge}}$ | $\delta\phi \approx \Delta d_{\text{edge}} / (2d\tan\theta_b)$ |
+| 4. **Yaw ($\delta\psi$)** | Parallel same-heading lines overlapping off nadir | Discrete target at offset $y$ | Opposite along-track shear $\Delta x_{\text{overlap}}$ | $\delta\psi \approx \Delta x_{\text{overlap}} / (2y)$ |
+
+: Standard four-step multibeam patch-test calibration sequence [@godin1998calibration; @noaa2025hssd]. {#tbl-ch19-patch}
+
+## Backscatter, Multispectral MBES, and Water-Column Imaging
+
+MBES and side-scan systems log echo amplitude alongside travel time. Reducing intensity to calibrated **backscattering strength** requires stripping source level, transmission loss, gain, beam pattern, projected ensonified area, and grazing-angle curves via Angular Range Analysis [@fonseca2007remote; @lurton2015backscatter; @lamarche2018recommendati] (@sec-ch23). Because absolute cross-system radiometry varies by tens of decibels unless sphere- or patch-calibrated [@demer2015calibrationa], **multispectral MBES** ($100/200/400\text{ kHz}$ ping-alternation) improves relative sediment discrimination. **Water-column imaging (WCI)** records the entire water column per beam [@colbo2014review], enabling recovery of **least depths** over wreck masts or kelp missed by seafloor-biased detectors and diagnosing bubble sweep-down, gas flares, fish schools, and nadir sidelobes.
+
+## Mathematical Foundations
+
+### Constant-Gradient Circular-Arc Ray Tracing
+
+Discretize the water column below transducer draft $d_0$ into layers $[d_{k-1}, d_k]$ with gradient $g_k = (c_k - c_{k-1})/(d_k - d_{k-1})$. For launch angle $\theta_{b,0}$ from downward nadir and Snell invariant $p_{\text{ray}} = \sin\theta_b(d)/c(d) = \sin\theta_{b,0}/c_0$, differentiating along arc length $ds = dd/\cos\theta_b$ gives constant ray curvature:
+
+$$
+\frac{d\theta_b}{ds} = p_{\text{ray}}\,g_k \implies R_{\text{arc},k} = \frac{1}{|p_{\text{ray}}\,g_k|},
+$$ {#eq-ch19-ray-curv}
+
+so each constant-gradient layer traces an exact circular arc. Integrating across layer $k$ with $\sin\theta_{b,k} = p_{\text{ray}} c_k$ gives across-track step $\Delta x_k$ and one-way travel time $\Delta t_k$:
+
+$$
+\Delta x_k = \frac{\cos\theta_{b,k-1} - \cos\theta_{b,k}}{p_{\text{ray}}\,g_k}, \qquad \Delta t_k = \frac{1}{g_k}\ln\!\left(\frac{c_k}{c_{k-1}}\frac{1 + \cos\theta_{b,k-1}}{1 + \cos\theta_{b,k}}\right) = \frac{1}{g_k}\ln\!\left(\frac{\tan(\theta_{b,k}/2)}{\tan(\theta_{b,k-1}/2)}\right).
+$$ {#eq-ch19-ray-step}
+
+Retaining the **signed** gradient $g_k$ in @eq-ch19-ray-step is essential: in a negative thermocline ($g_k < 0$), $\theta_{b,k} < \theta_{b,k-1}$ makes the logarithm negative, so $1/g_k < 0$ preserves $\Delta t_k > 0$. Limiting cases are $\Delta x_k = 0, \Delta t_k = g_k^{-1}\ln(c_k/c_{k-1})$ at nadir ($p_{\text{ray}} \to 0$) and $\Delta x_k = \Delta d_k\tan\theta_{b,k-1}, \Delta t_k = \Delta d_k/(c_{k-1}\cos\theta_{b,k-1})$ for isovelocity layers ($g_k \to 0$). Accumulating layers until half the measured two-way time $\tau/2$ is exhausted returns $(x_{\text{across}}, d_{\text{bottom}})$.
+
+### Refraction Sensitivity: Smiles, Frowns, and Phased-Array Steering
+
+Perturbing $d = \tfrac{1}{2}\bar{c}\,\tau\cos\theta_b$ at fixed travel time ($\delta\tau = 0$) gives $\delta d/d = \delta\bar{c}/\bar{c} - \tan\theta_b\,\delta\theta_b$. For surface sound-speed error $\delta c_0$ and depth-mean profile error $\delta\bar{c}$ [@hare1995accuracy; @beaudoin2004application]:
+
+$$
+\frac{\delta d}{d} \approx \frac{\delta\bar{c}}{\bar{c}} - \tan^2\theta_b\left(\frac{\delta\bar{c}}{\bar{c}} - \frac{\delta c_0}{c_0}\right).
+$$ {#eq-ch19-refrac-sens}
+
+Three regimes follow directly from @eq-ch19-refrac-sens. First, when $c_0$ is accurate ($\delta c_0 = 0$) but the profile is stale ($\delta\bar{c} \neq 0$), $\delta d/d = (1 - \tan^2\theta_b)\,\delta\bar{c}/\bar{c}$: nadir scales linearly ($+\delta\bar{c}/\bar{c}$), $\theta_b = 45^\circ$ cancels identically, and $\theta_b = 70^\circ$ ($\tan^2 70^\circ = 7.55$) amplifies the error by $-6.55\times$, curling a flat seabed upward into a **smile** ($\delta\bar{c} > 0$, positive $\Delta z = -\delta d$) or downward into a **frown** ($\delta\bar{c} < 0$) (@fig-ch19-svp-refraction). Second, a uniform bias ($\delta c_0 = \delta\bar{c}$) cancels $\tan^2\theta_b$, leaving a flat vertical scale offset invisible to swath inspection (under a linear-gradient chord approximation with $\delta c_0 = \tfrac{1}{2}\delta\bar{c}$, @eq-ch19-refrac-sens reduces to Lurton's $\delta d/d \approx (1 - \tfrac{1}{2}\tan^2\theta_b)\,\delta\bar{c}/\bar{c}$; @lurton2010introductiona). Third, on a level flat phased array ($\beta = 0$), electronic steering fixes $p_{\text{ray}} = \Delta\tau_{\text{steer}}/d_{\text{elem}}$ independently of $c_0$; however, vessel roll $\phi(t)$ or V-head tilt ($\beta \neq 0$) breaks cancellation and injects dynamic gull-wing wobbles proportional to $[\tan\theta_b - \tan(\theta_b - \beta)]\tan\theta_b\,\delta c_0/c_0$ [@hughesclarke2003dynamic; @beaudoin2004application].
+
+```{python}
+#| label: fig-ch19-svp-refraction
+#| fig-cap: "Constant-gradient circular-arc ray tracing over a flat 100 m seabed (draft 2 m, identical c_0 at transducer face): (a) true stratified SVP vs. +10 m/s (too fast) and -10 m/s (too slow) thermocline perturbations; (b) 0 deg, 35 deg, and 70 deg refracted rays vs. an unrefracted straight ray; (c) across-track elevation anomalies (Delta z = -Delta d, positive up) showing outer-beam smile and frown artifacts crossing zero near 45 deg (|x| ~ 100 m) and violating IHO S-44 Ed. 6.2.0 Special Order and Order 1a limits."
+import numpy as np
+import matplotlib.pyplot as plt
+
+def trace_ray(d_arr, c_arr, th0_deg, target_t=None, target_d=None):
+    th0 = np.radians(th0_deg)
+    p = np.sin(th0) / c_arr[0]
+    x, t, th = 0.0, 0.0, th0
+    xs, ds = [0.0], [d_arr[0]]
+
+    def step(da, ca, tha, db, cb, g):
+        if abs(p * cb) >= 1.0:
+            return None
+        thb = np.arcsin(p * cb)
+        dd = db - da
+        if abs(p) < 1e-10:
+            return 0.0, (dd / ca if abs(g) < 1e-8 else np.log(cb / ca) / g), thb
+        if abs(g) < 1e-8:
+            return dd * np.tan(tha), dd / (ca * np.cos(tha)), thb
+        return (np.cos(tha) - np.cos(thb)) / (p * g), np.log(np.tan(0.5 * thb) / np.tan(0.5 * tha)) / g, thb
+
+    for i in range(len(d_arr) - 1):
+        d0, d1, c0, c1 = d_arr[i], d_arr[i + 1], c_arr[i], c_arr[i + 1]
+        dd, g = d1 - d0, (c1 - c0) / (d1 - d0)
+        res = step(d0, c0, th, d1, c1, g)
+        if res is None:
+            break
+        dx, dt, th_nxt = res
+        if target_t is not None and t + dt >= target_t:
+            lo, hi, rem = 0.0, dd, target_t - t
+            for _ in range(48):
+                mid = 0.5 * (lo + hi)
+                rm = step(d0, c0, th, d0 + mid, c0 + g * mid, g)
+                lo, hi = (lo, mid) if (rm is None or rm[1] > rem) else (mid, hi)
+            de = d0 + 0.5 * (lo + hi)
+            dxe, dte, _ = step(d0, c0, th, de, c0 + g * (de - d0), g)
+            return x + dxe, de, t + dte, np.array(xs + [x + dxe]), np.array(ds + [de])
+        if target_d is not None and d1 >= target_d:
+            dxe, dte, _ = step(d0, c0, th, target_d, c0 + g * (target_d - d0), g)
+            return x + dxe, target_d, t + dte, np.array(xs + [x + dxe]), np.array(ds + [target_d])
+        x, t, th = x + dx, t + dt, th_nxt
+        xs.append(x); ds.append(d1)
+    return x, d_arr[-1], t, np.array(xs), np.array(ds)
+
+d_grid = np.linspace(2.0, 120.0, 119)
+c_true = 1505.0 - 17.0 * np.tanh((d_grid - 28.0) / 10.0) + 0.017 * d_grid
+pert = 10.0 * np.exp(-((d_grid - 38.0) / 30.0) ** 2) * (1.0 - np.exp(-(d_grid - 2.0) / 4.0))
+c_fast, c_slow = c_true + pert, c_true - pert
+d_bed, angles = 100.0, np.linspace(-70.0, 70.0, 141)
+
+xf_list, zs_list, xs_list, zf_list = [], [], [], []
+for ang in angles:
+    _, _, tt, _, _ = trace_ray(d_grid, c_true, abs(ang), target_d=d_bed)
+    xf, df, _, _, _ = trace_ray(d_grid, c_fast, abs(ang), target_t=tt)
+    xs, ds, _, _, _ = trace_ray(d_grid, c_slow, abs(ang), target_t=tt)
+    s = -1.0 if ang < 0 else 1.0
+    xf_list.append(s * xf); xs_list.append(s * xs)
+    zs_list.append(-(df - d_bed)); zf_list.append(-(ds - d_bed))
+
+tvu_sp, tvu_1a = np.hypot(0.25, 0.0075 * d_bed), np.hypot(0.50, 0.0130 * d_bed)
+fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(11.4, 3.85), gridspec_kw={"width_ratios": [1.0, 1.35, 1.45]})
+ax1.plot(c_true, d_grid, "#1B9E77", lw=2.2, label="True SVP")
+ax1.plot(c_fast, d_grid, "#D95F02", lw=1.8, ls="--", label="Model Too Fast (Smile)")
+ax1.plot(c_slow, d_grid, "#2B4C6F", lw=1.8, ls=":", label="Model Too Slow (Frown)")
+ax1.axhline(d_bed, color="#555555", lw=1.0, ls="-.")
+ax1.set(xlabel="Sound Speed $c$ (m/s)", ylabel="Depth $d$ (m, + down)", title="(a) Stratified SVPs", ylim=(105, 0), xlim=(1474, 1532))
+ax1.grid(True, alpha=0.3); ax1.legend(loc="lower left", fontsize=7.3, frameon=True)
+
+for a in [0, 35, 70]:
+    _, _, tts, rxt, rdt = trace_ray(d_grid, c_true, a, target_d=d_bed)
+    ax2.plot(rxt, rdt, "#1B9E77", lw=1.8, label="True Ray" if a == 70 else None)
+    if a == 70:
+        _, _, _, rxf, rdf = trace_ray(d_grid, c_fast, a, target_t=tts)
+        _, _, _, rxs, rds = trace_ray(d_grid, c_slow, a, target_t=tts)
+        ax2.plot(rxf, rdf, "#D95F02", lw=1.8, ls="--", label="Fast Model (70 deg)")
+        ax2.plot(rxs, rds, "#2B4C6F", lw=1.8, ls=":", label="Slow Model (70 deg)")
+        ax2.plot([0, (d_bed - 2.0) * np.tan(np.radians(70))], [2.0, d_bed], "#999999", lw=1.0, ls="-.", label="Straight Ray (70 deg)")
+ax2.axhline(d_bed, color="#444444", lw=1.2)
+ax2.set(xlabel="Across-Track Distance $x$ (m)", ylabel="Depth $d$ (m, + down)", title="(b) Ray Bending Through Thermocline", ylim=(105, 0), xlim=(-5, 280))
+ax2.grid(True, alpha=0.3); ax2.legend(loc="lower left", fontsize=7.3, frameon=True)
+
+ax3.axhline(0.0, color="#1B9E77", lw=1.5, label="True Seabed ($z = -100$ m)")
+ax3.plot(xf_list, zs_list, "#D95F02", lw=2.2, label="Smile ($c_{\\mathrm{model}} > c_{\\mathrm{true}}$)")
+ax3.plot(xs_list, zf_list, "#2B4C6F", lw=2.2, ls="--", label="Frown ($c_{\\mathrm{model}} < c_{\\mathrm{true}}$)")
+ax3.axhspan(-tvu_1a, tvu_1a, color="#1B9E77", alpha=0.10, label=rf"S-44 Order 1a ($\pm{tvu_1a:.2f}$ m)")
+ax3.axhline(tvu_sp, color="#7570B3", lw=1.0, ls=":", label=rf"S-44 Special ($\pm{tvu_sp:.2f}$ m)")
+ax3.axhline(-tvu_sp, color="#7570B3", lw=1.0, ls=":")
+ax3.set(xlabel="Across-Track Distance $x$ (m)", ylabel="Elevation Error $\\Delta z$ (m, + up)", title="(c) Outer-Beam Smile and Frown", xlim=(-275, 275), ylim=(-2.6, 3.6))
+ax3.grid(True, alpha=0.3); ax3.legend(loc="upper center", fontsize=7.2, frameon=True)
+plt.tight_layout(); plt.show()
+```
+
+### 3D Direct Georeferencing, TPU Propagation, and CUBE Estimation
+
+In the marine $\text{NED}$ frame and $\text{FRD}$ body frame ([Notation Reference](../front-matter/notation.qmd)), the sounding position $\mathbf{P}_s^n = [N_s, E_s, D_s]^\top$ from ray-traced sonar vector $\mathbf{r}_b(t) = [0, x_{\text{across}}, d_{\text{below}}]^\top$ is:
+
+$$
+\mathbf{P}_s^n = \mathbf{P}_{\text{GNSS}}^n(t) + \mathbf{R}_b^n\bigl(\phi(t),\theta(t),\psi(t)\bigr)\left[\mathbf{l}_{\text{trans}}^b - \mathbf{l}_{\text{GNSS}}^b + \mathbf{R}_s^b(\delta\phi,\delta\theta,\delta\psi)\,\mathbf{r}_b(t)\right],
+$$ {#eq-ch19-georef}
+
+where $\mathbf{P}_{\text{GNSS}}^n = [N_{\text{ant}}, E_{\text{ant}}, -h_{\text{ant}}]^\top$ carries positive-up ellipsoidal height $h_{\text{ant}}$, $\mathbf{l}_{\text{trans}}^b$ and $\mathbf{l}_{\text{GNSS}}^b$ are vessel lever arms, $\mathbf{R}_s^b$ is the patch-test boresight matrix, and $\mathbf{R}_b^n$ is dynamic attitude. In ERS mode, chart-datum elevation is $z_{\text{CD}} = -D_s - \text{SEP}_{\text{ellip}\to\text{CD}}(\varphi,\lambda)$ (@sec-ch09).
+
+Jacobian propagation $\boldsymbol{\Sigma}_{NED} = \mathbf{J}\boldsymbol{\Sigma}_{\mathbf{X}}\mathbf{J}^\top$ [@hare1995accuracy; @hare1995depth; @hare2001error] yields vertical variance $\sigma_z^2$ at depth $d$ and launch angle $\theta_b$:
+
+$$
+\sigma_z^2 \approx \left(d\tan\theta_b\,\sigma_\phi\right)^2 + \sigma_h^2 + \left(d\,\frac{\sigma_{c_p}}{c}\bigl(1 - \tan^2\theta_b\bigr)\right)^2 + \left(d\tan^2\theta_b\,\frac{\sigma_{c_s}}{c}\right)^2 + \left(\cos\theta_b\,\sigma_\rho\right)^2 + \sigma_o^2 + \sigma_w^2,
+$$ {#eq-ch19-tpu}
+
+combining roll ($\sigma_\phi$), heave/GNSS ($\sigma_h$), profile and surface sound speed ($\sigma_{c_p}, \sigma_{c_s}$), range detection ($\sigma_\rho$), lever-arm/draft ($\sigma_o$), and water-level/separation ($\sigma_w$), with $\text{TVU}_{95\%} = 1.96\,\sigma_z$ and circular Rayleigh $\text{THU}_{95\%} = 2.4477\,\sigma_{1\text{D}}$ from $\sigma_{xy}^2 \approx \sigma_{\text{pos}}^2 + (d\tan\theta_b\,\sigma_\psi)^2 + \dots$. **CUBE** [@calder2003automatic] propagates soundings into grid nodes by inflating vertical variance $\sigma_{v,i}^2$ with node distance $r_i$ and horizontal uncertainty $\sigma_{h,i}$ relative to cell spacing $\Delta s$, updating running Kalman depth hypotheses and branching a new hypothesis when $|z_i - \hat{z}|$ exceeds tolerance:
+
+$$
+\sigma_{\text{eff},i}^2 = \sigma_{v,i}^2\left[1 + \left(\frac{r_i + \sigma_{h,i}}{\Delta s}\right)^{\alpha_{\text{dist}}}\right], \qquad \hat{z}_{\text{new}} = \frac{\hat{z}/\hat{\sigma}^2 + z_i/\sigma_{\text{eff},i}^2}{1/\hat{\sigma}^2 + 1/\sigma_{\text{eff},i}^2}.
+$$ {#eq-ch19-cube}
+
+## Validation, Error Budgets, and Uncertainty
+
+Calibration supplies TPU inputs; field validation proves compliance against **IHO S-44 Edition 6.2.0** [@iho2024s44], which defines $95\%$ vertical allowance $\text{TVU}_{\max}(d) = \sqrt{a^2 + (b\,d)^2}$ alongside $\text{THU}_{\max}$ and feature detection (@tbl-ch19-s44).
+
+| IHO S-44 Ed. 6.2.0 Order | $\text{THU}_{\max}$ ($95\%$) | TVU $a$ ($\text{m}$) | TVU $b$ | Feature Detection / Typical Domain |
+| :--- | :--- | :---: | :---: | :--- |
+| **Exclusive Order** | $1.0\text{ m}$ | $0.15$ | $0.0075$ | Strictest minimum-UKC berths and critical channels |
+| **Special Order** | $2.0\text{ m}$ | $0.25$ | $0.0075$ | $1\text{ m}$ cubic features; harbors and approaches |
+| **Order 1a** | $5.0\text{ m} + 0.05\,d$ | $0.50$ | $0.013$ | $2\text{ m}$ cubes ($\le 40\text{ m}$) or $10\%\,d$ ($> 40\text{ m}$); coastal |
+| **Order 1b** | $5.0\text{ m} + 0.05\,d$ | $0.50$ | $0.013$ | Under-keel clearance not critical ($< 100\text{ m}$) |
+| **Order 2** | $20.0\text{ m} + 0.10\,d$ | $1.00$ | $0.023$ | Deep offshore morphology ($> 100\text{ m}$) |
+
+: IHO S-44 Edition 6.2.0 (October 2024) bathymetric uncertainty allowances at $95\%$ confidence [@iho2024s44]. {#tbl-ch19-s44}
+
+Verification follows a five-tier hierarchy: (1) **swath-internal flatness** by beam angle (curls indicate SVP, tilt indicates roll, ribbing indicates heave/latency); (2) **adjacent overlap statistics**; (3) **crosslines** ($4\text{–}5\%$ of mainscheme length on different tides, casts, and speeds, tested against $\text{TVU}_{\max}$); (4) **repeat reference surfaces** (@sec-ch25); and (5) **independent control** (bathymetric LiDAR @sec-ch18, dry-ground RTK, tide-gauge GNSS ties, or submerged targets).
+
+::: {.callout-important title="Uncertainty Budget: Outer-Beam TVU at 30 m Depth (60 deg Launch Angle)"}
+Evaluating @eq-ch19-tpu for a $300\text{ kHz}$ MBES at $d = 30.0\text{ m}$ and $\theta_b = 60^\circ$ ($\tan\theta_b = 1.732$, $\tan^2\theta_b = 3.000$) yields:
+
+| Error Component | $1\sigma$ Input | Sensitivity Factor | Vertical $\sigma_i$ ($\text{m}$) |
+| :--- | :---: | :---: | :---: |
+| Roll boresight / MRU ($\sigma_\phi$) | $0.02^\circ$ ($3.49\times 10^{-4}\text{ rad}$) | $d\tan\theta_b = 51.96\text{ m}$ | $0.018$ |
+| Heave / PPK GNSS height ($\sigma_h$) | $0.050\text{ m}$ | $1$ | $0.050$ |
+| Water-column SVP ($\sigma_{c_p}/c$) | $0.10\%$ ($1.5\text{ m}\cdot\text{s}^{-1}$) | $d\lvert 1 - \tan^2\theta_b\rvert = 60.0\text{ m}$ | $0.060$ |
+| Surface SVS steering ($\sigma_{c_s}/c$) | $0.10\%$ ($1.5\text{ m}\cdot\text{s}^{-1}$) | $d\tan^2\theta_b = 90.0\text{ m}$ | $0.090$ |
+| Acoustic range detection ($\sigma_\rho$) | $0.050\text{ m}$ | $\cos 60^\circ = 0.50$ | $0.025$ |
+| Lever-arm / static draft ($\sigma_o$) | $0.030\text{ m}$ | $1$ | $0.030$ |
+| Water level / SEP model ($\sigma_w$) | $0.080\text{ m}$ | $1$ | $0.080$ |
+| **Combined RSS ($1\sigma$ / $\text{TVU}_{95\%}$)** | — | $1.96\,\sigma_z$ | **$0.149\text{ m}$ / $0.292\text{ m}$** |
+
+Against IHO S-44 Ed. 6.2.0 limits at $30\text{ m}$ ($\text{TVU}_{\max} = 0.336\text{ m}$ Special Order; $0.634\text{ m}$ Order 1a), sound-speed uncertainty ($0.108\text{ m}$ RSS) and water level ($0.080\text{ m}$) dominate, whereas acoustic range noise ($0.025\text{ m}$) is secondary.
+:::
+
+::: {.callout-note title="Worked Example: Diagnosing Residual Roll from Crosslines"}
+In a $20\text{–}45\text{ m}$ Special Order survey ($300\text{ kHz}$ dual-head MBES, ERS), $18{,}400$ crossline soundings versus the CUBE surface show mean $-0.02\text{ m}$, standard deviation $0.11\text{ m}$, and $95\%$ bound $< 0.22\text{ m}$—passing Special Order ($0.29\text{–}0.42\text{ m}$). Yet $50^\circ\text{–}65^\circ$ beam bins average $-0.05\text{ m}$ on port and $+0.04\text{ m}$ on starboard ($0.09\text{ m}$ spread at $d = 30\text{ m}$, $\theta_b = 58^\circ$), diagnosing a residual roll offset via @tbl-ch19-patch,
+$$
+\delta\phi = \frac{\Delta d_{\text{edge}}}{2\,d\tan\theta_b} = \frac{0.09\text{ m}}{2 \times 30\text{ m} \times \tan 58^\circ} = 0.937\text{ mrad} = 0.054^\circ,
+$$
+which consumes nearly one-sixth of the outer-beam budget and requires re-calibration before deeper lines.
+:::
+
+Because CUBE/CHRT estimate mean surfaces rather than shoal depths, charts require **designated soundings** over wrecks and pinnacles before exporting **BAG** [@onswg2022bathymetric] or **IHO S-102** [@iho2024s102] grids. **What to report:** A Descriptive Report logs signed offsets, patch-test residuals, SVP/SVS records, tide zoning or SEP uncertainty, TPU inputs, crossline tables by depth and angle, reference-surface ties, CUBE hypothesis-count maps, cleaning logs, and designated features [@noaa2025hssd].
+
+## Historical Evolution
+
+Sonar evolved over five centuries from listening tubes to uncertainty-attributed swath surfaces (`⟨H⟩` marks milestones from @schwehr2024gis; full timeline in @sec-app-c):
+
+- **Acoustics and single-beam origins (1490–1952):** Leonardo da Vinci (`1490 ⟨H⟩`) noted ships heard through a submerged tube; Colladon and Sturm (`1826`) timed Lake Geneva bells at $1{,}435\text{ m}\cdot\text{s}^{-1}$; *HMS Challenger* (`1875`) wire-sounded $8{,}184\text{ m}$ in the Mariana Trench. After the *Titanic* (`1912 ⟨H⟩`) and 1914 SOLAS, Alexander Behm (`1913 ⟨H⟩`) and Reginald Fessenden (`1914`) pioneered active echo sounding, followed by Langevin's quartz transducer (`1917`), interwar commercial sounders from Atlas-Werke (founded `1902 ⟨H⟩`), the USC&GS *Hydrographic Manual* [@hawley1928hydrographic; @umbach1976hydrographic], Simrad (listed under `1931 ⟨H⟩` in `gis-history`), and Marie Tharp's `1952` discovery of the Mid-Atlantic Ridge axial rift [@heezen1959floors].
+- **Multibeam swath mapping (1962–1989):** Glenn Walsh's `1962 ⟨H⟩` Mills-cross patent (`US3144631A`) produced the U.S. Navy's classified SASS (`1963`), declassified as 16-beam **SeaBeam** (`1977 ⟨H⟩`; @renard1979sea), followed by self-calibrating $90^\circ$ **Hydrosweep DS** (`1989 ⟨H⟩`; @grant1990modern) and shallow-water imaging multibeams [@hughesclarke1996shallow].
+- **Open processing and uncertainty surfaces (1979–present):** CARIS (`1979 ⟨H⟩`), **MB-System** (`1993 ⟨H⟩`; @caress1996improved) paired with GMT [@wessel2019generic], NAVO `pfmabe` (`1994 ⟨H⟩`), **GSF** (`1998 ⟨H⟩`), **CUBE** [@calder2003automatic], and **BAG** [@calder2005open] formalized uncertainty-attributed bathymetry, driving **IHO S-102** and **Seabed 2030** ($28.7\%$ global coverage at GEBCO_2026; @gbcg2026gebco; @mayer2018nippon).
+
+## Software Ecosystem
+
+Sonar pipelines ingest vendor datagrams (`.all`, `.kmall`, `.s7k`, `.jsf`, `.xtf`, and GSF; @sec-ch42) into calibrated surfaces (full catalog in @sec-app-f):
+
+- **MB-System:** Open-source C/UNIX suite (`mbio`, `mbprocess`, `mbclean`, `mbeditviz`, `mbgrid`) supporting $>170$ formats with GMT [@caress1996improved; @wessel2019generic]. *Caveat:* CLI learning curve and lag on newest proprietary datagrams.
+- **Kluster (`hstb-kluster`):** NOAA Python/Dask/Xarray processor writing Parquet/Zarr and BAG/GeoTIFF directly from Kongsberg `.all`/`.kmall`. *Caveat:* Focused natively on Kongsberg formats.
+- **HydrOffice (`Sound Speed Manager`, `QC Tools`):** UNH/NOAA Python utilities for WOA18-extended SVPs and automated S-44 flier/holiday/TVU checks. *Caveat:* QA/QC toolkit rather than a full swath editor.
+- **GMT, `bagPy`, and PDAL:** Surface gridding, BAG auditing, and point-cloud filtering. *Caveat:* Lack native acoustic ray tracing or patch-test solvers.
+- **Commercial suites (`CARIS HIPS & SIPS`, `QPS Qimera`/`Fledermaus`, `HYPACK`/`HYSWEEP`, `Kongsberg SIS`, `Chesapeake SonarWiz`, `EIVA NaviSuite`):** Enterprise tools for CUBE/VR gridding, dynamic surfaces, dredging, SBP/SSS mosaics, and S-102 ENC output. *Caveat:* Proprietary TPU and CUBE defaults differ by decimeters in outer beams across packages unless parameter files are archived.
+
+## Standards and Guides
+
+Key authorities (master registry in @sec-app-d):
+
+- **IHO S-44 Ed. 6.2.0 (October 2024):** [@iho2024s44] Binding global survey orders, $\text{TVU}_{\max}$/$\text{THU}_{\max}$, feature detection, and coverage criteria.
+- **IHO S-100 Ed. 5.2.0 (2024), S-102 Ed. 3.0.0 (2024), S-158:102 Ed. 1.0.0 (2025), S-4 Ed. 4.10.0 (2026), and B-12 Ed. 3.0.0 (2023):** [@iho2024s100; @iho2024s102; @iho2025s158; @iho2026s4; @iho2023b12] Hydrographic data model, bathymetric grid specification, validation checks, charting regulations, and crowdsourced bathymetry.
+- **ONS BAG Format Specification (v2.0.1):** [@onswg2022bathymetric] HDF5 elevation-plus-uncertainty grid archive.
+- **NOAA HSSD (2025+) and FPM (2014 / 2020+):** [@noaa2025hssd; @noaafpm2014field; @noaa2020fpm] ERS, patch test, SVP, crossline, CUBE, and Descriptive Report specifications.
+- **USACE EM 1110-2-1003 (2013):** [@usace2013hydrographic] Dredging and navigation-channel survey standards.
+- **PIANC Report No. 121 (2014), GeoHab Guidelines (2015), ICES CRR 326 (2015), and IOC TEOS-10 (2010):** [@pianc2014harbour; @lurton2015backscatter; @demer2015calibrationa; @ioc2010teos] Nautical depth ($1{,}200\text{ kg}\cdot\text{m}^{-3}$), backscatter calibration, sphere targets, and seawater thermodynamics.
+
+## Common Pitfalls
+
+- **Gridding finer than the depth-dependent footprint** $\to$ oversamples noise and starves outer cells $\to$ size grids to $d\,\theta_R$ or use depth-banded/VR surfaces.
+- **Infrequent SVP casts in stratified water** $\to$ outer beams curl into $\tan^2\theta_b$ smiles or frowns $\to$ re-cast whenever live SVS diverges $> 0.5\text{ m}\cdot\text{s}^{-1}$ or deploy an MVP.
+- **Confusing hull SVS ($c_0$) with water-column SVP ($c(d)$)** $\to$ skips deep thermoclines or injects V-head dynamic wobbles $\to$ cross-check both sensors continuously.
+- **Running the patch test out of causal order** $\to$ latency corrupts pitch and slopes corrupt roll $\to$ solve $\text{Latency} \to \text{Pitch} \to \text{Roll} \to \text{Yaw}$ at survey speed and verify on check lines.
+- **Ignoring static draft, fuel burn, and squat** $\to$ injects $5\text{–}20\text{ cm}$ speed-dependent vertical bias $\to$ calibrate squat via RTK trials or process in ERS mode.
+- **Mixing $\text{FRD}$ and $\text{RFU}$ lever-arm signs** $\to$ reverses induced heave and datum offsets $\to$ enforce one signed diagram verified by reciprocal flat-bottom lines.
+- **Over-cleaning hazards or omitting designated soundings** $\to$ CUBE averaging erases masts and pinnacles $\to$ audit hypothesis-count maps and WCI, and designate shoal soundings.
+- **Accepting double-bounce multiples or nadir sidelobe arcs** $\to$ hard beds create phantom $2\times d$ horizons $\to$ apply tight depth gates and multi-swath overlap filters.
+- **Locking onto kelp, fish, the Deep Scattering Layer (DSL), or fluid mud** $\to$ gas bladders, migrating mesopelagic organisms ($200\text{–}400\text{ m}$ at $30\text{–}100\text{ kHz}$), and lutoclines mimic shoals $\to$ inspect WCI, filter across pings, and apply $1{,}200\text{ kg}\cdot\text{m}^{-3}$ nautical-depth criteria in fluid mud.
+- **Omitting meridian convergence ($\gamma_{\text{conv}}$) or $180^\circ$ antimeridian unwrapping** $\to$ skews swaths or tears grids globally $\to$ apply convergence to heading and unwrap longitudes near $\pm 180^\circ$.
+
+## Key Takeaways
+
+- Conductive seawater blocks electromagnetic mapping within centimeters to tens of meters, making acoustics ($c \approx 1{,}440\text{–}1{,}550\text{ m}\cdot\text{s}^{-1}$) the primary sensor for $> 99\%$ of ocean bathymetry.
+- Chemical-relaxation absorption imposes a strict frequency–range–size trade-off ($12\text{ kHz}$ for $11\text{ km}$ trenches on $\sim 7\text{ m}$ arrays vs. $200\text{–}400\text{ kHz}$ on shallow shoebox heads).
+- Sonar resolution degrades with depth and steering angle ($w_{\text{across}} \approx d\,\theta_R/\cos^2\theta_b$), requiring depth-banded or variable-resolution (CHRT/VR) gridding.
+- Outer beams amplify roll ($\tan\theta_b$) and refraction ($\tan^2\theta_b$) errors into swath tilts, smiles ($\bar{c}_{\text{model}} > \bar{c}_{\text{true}}$), and frowns ($\bar{c}_{\text{model}} < \bar{c}_{\text{true}}$) that bound usable swath width.
+- Each sonar class serves a distinct niche: SBES profiles; Mills-cross MBES maps 3D swaths; PDBS widens $< 20\text{ m}$ coverage; SAS/InSAS reaches range-independent centimeter resolution; and SBP images sub-seafloor horizons and fluid mud.
+- Calibrate in strict order ($\text{Latency} \to \text{Pitch} \to \text{Roll} \to \text{Yaw}$), propagate TPU into CUBE, validate against IHO S-44 Ed. 6.2.0 via crosslines and reference surfaces, and designate shoal soundings for BAG or S-102 delivery.
