@@ -1,3 +1,463 @@
 # Software Ecosystem Index {#sec-app-f}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 13) -->
+*This appendix catalogs the core software libraries, desktop applications, sensor processors, cloud platforms, and validation utilities referenced across the handbook—complementing the comparative selection framework, error diagnostics, and governance rules in @sec-ch61.*
+
+Whereas @sec-ch61 explains *how to choose, audit, and govern* an elevation toolchain, this index answers *what exists*. Tools are grouped into 12 operational domains and listed alphabetically within each table. Cross-references in the **Chapters** column point to the handbook chapters where each tool's physics, algorithms, data models, or workflows are examined. Following the [Notation Reference](../front-matter/notation.qmd), elevation deliverables use positive-upward height ($+z \uparrow$) or positive-downward bathymetric depth ($+d \downarrow$) in SI meters unless a downstream domain standard explicitly requires otherwise.
+
+## Reading the Index
+
+Each table reports five standardized fields:
+
+- **License:** Open-source entries use SPDX/OSI identifiers (`MIT`, `BSD-2-Clause`, `BSD-3-Clause`, `Apache-2.0`, `GPL-2.0`, `GPL-3.0`, `LGPL-2.1`, `LGPL-3.0`, `MPL-2.0`, `AGPL-3.0`, `CeCILL-B`, `CC0-1.0`) or `Public domain` for works of U.S. federal agencies. `Free (closed)` denotes zero-cost proprietary binaries or web services whose source code cannot be audited or redistributed. `Commercial` denotes paid proprietary software (including suites with restricted free/academic tiers). Mixed suites (such as `LAStools`, which pairs `LGPL-2.1` core I/O utilities with proprietary processing modules) are flagged explicitly—always verify the upstream `LICENSE` file before embedding or redistributing any package [@coetzee2020open; @steiniger20132012].
+- **Language / Platform:** Indicates implementation language, scripting bindings (`Python`, `R`, `Julia`), and runtime surface (`CLI`, `GUI`, `lib`, `web`, `ROS`).
+- **Caveats & Notes:** Summarizes the operational default, numerical limitation, registration trap, or lock-in boundary most likely to affect accuracy or reproducibility.
+
+```{mermaid}
+%%| label: fig-app-f-dependency-tree
+%%| fig-cap: "Shared dependency architecture of the elevation software ecosystem: a common open-source geodetic and I/O substrate (PROJ, GEOS, GDAL/OGR, LASzip, PDAL) underpins both open-source domain applications and commercial production suites."
+flowchart TB
+    subgraph Substrate["Shared Open-Source Geodetic and I/O Substrate"]
+        PROJ["PROJ and PROJ-data (ISO 19111 Pipelines and Grids)"]
+        GEOS["GEOS (2D Topology and Predicates)"]
+        GDAL["GDAL/OGR (Raster and Vector Drivers, COG, BAG)"]
+        LASZIP["LASzip and laz-perf (LAZ Compression)"]
+        PDAL["PDAL (Point-Cloud Pipelines, LAS 1.4, COPC)"]
+        PROJ --> GDAL
+        GEOS --> GDAL
+        PROJ --> PDAL
+        GDAL --> PDAL
+        LASZIP --> PDAL
+    end
+
+    subgraph OpenDomain["Open-Source Domain and Scientific Suites"]
+        GISOpen["QGIS, GRASS GIS, SAGA, WhiteboxTools"]
+        HydroOpen["MB-System, NOAA Kluster, HydrOffice"]
+        SensorOpen["ASP, MicMac, COLMAP, ISCE2, MintPy, GMTSAR"]
+        ArrayOpen["xarray, Dask, xdem, PyGMT, lidR, TorchGeo"]
+    end
+
+    subgraph ClosedDomain["Free-Closed and Commercial Suites (Embedded Core)"]
+        DesktopComm["ArcGIS Pro, Global Mapper, Surfer, FME"]
+        HydroComm["CARIS HIPS/SIPS, QPS Qimera, Hypack, EIVA"]
+        SensorComm["TerraSolid, LP360, Metashape, Pix4D, GAMMA"]
+    end
+
+    GDAL --> GISOpen
+    GDAL --> HydroOpen
+    GDAL --> SensorOpen
+    GDAL --> ArrayOpen
+    PDAL --> GISOpen
+    PDAL --> ArrayOpen
+    PROJ --> DesktopComm
+    GDAL --> DesktopComm
+    PROJ --> HydroComm
+    GDAL --> HydroComm
+    PROJ --> SensorComm
+    GDAL --> SensorComm
+```
+
+As shown in @fig-app-f-dependency-tree, almost all geospatial software—open and commercial alike—shares a common C/C++ substrate (`PROJ`, `GEOS`, `GDAL/OGR`, `LASzip`, `PDAL`). Consequently, an unpinned `PROJ-data` geoid grid or a `GDAL` resampling default propagates identically across open scripts and proprietary GUIs unless explicitly controlled (@sec-ch61).
+
+::: {.callout-warning title="Definitions That Bite: Freeware, Mixed-Licence Suites, and Data vs. Software Licences"}
+Three licensing traps routinely surprise elevation teams:
+
+1. **Freeware is not open source:** Institutional tools such as `VDatum`, `HEC-RAS`, `HEC-HMS`, `FUSION`, `MICRODEM`, and `Pydro` cost \$0 yet withhold source code. Continuity depends entirely on agency budgets and binary OS compatibility.
+2. **Mixed-licence suites:** `LAStools` distributes `LASlib`, `laszip`, and `las2las` under `LGPL-2.1`, whereas `lasground`, `lasheight`, `lasclassify`, and `blast2dem` are proprietary—and running the closed tools without a licence intentionally injects random noise and tile-seam artifacts into elevation outputs. Similarly, `WhiteboxTools` keeps its core `MIT`-licensed while placing advanced LiDAR/hydrology modules in commercial extensions.
+3. **Data licences constrain more than software licences:** Free-access cloud platforms (`Google Earth Engine`, `Planetary Computer`, `OpenTopography`) host assets carrying heterogeneous terms (`CC BY 4.0`, `CC0`, restricted commercial derivatives); always propagate dataset attributions alongside your software bill of materials (@sec-ch59).
+:::
+
+## Foundations: Geospatial Libraries and Coordinate Operations
+
+Core coordinate, geometry, geoid, and array-I/O libraries provide the mathematical and CRS substrate for downstream elevation tools (@sec-ch07, @sec-ch08, @sec-ch09). @tbl-app-f-foundations indexes these foundational packages.
+
+| Name | Task Area | License | Language / Platform | Caveats & Notes | Chapters |
+|---|---|---|---|---|---|
+| `GDAL/OGR` [@warmerdam2008geospatial] | Raster/vector I/O, warping, DEM utilities (`gdaldem`, `gdalwarp`, `gdalbuildvrt`) | `MIT` (`X/MIT`) | C++ / CLI, Python, R, Java | `gdalwarp` defaults to nearest neighbor (`-r near`), distorting slopes unless `-r bilinear`/`cubic` is set | @sec-ch08, @sec-ch31, @sec-ch42, @sec-ch47, @sec-ch48, @sec-ch61 |
+| `GeographicLib` [@karney2013algorithms] | Geodesics, ellipsoidal geometry, geoid/magnetic models (`GeoidEval`) | `MIT` | C++ / Python, JS | Evaluates `EGM84`/`EGM96`/`EGM2008` undulations; verify tide system (`tide-free` vs. `mean-tide`) | @sec-ch07, @sec-ch09, @sec-ch61 |
+| `GeoPandas / xarray / rioxarray` [@hoyer2017xarray] | Tabular vector frames and labeled $n$-D geospatial arrays | `BSD-3-Clause` | Python | Pair with `Dask` for out-of-core DEM stacks; verify `AREA_OR_POINT` pixel registration | @sec-ch43, @sec-ch45, @sec-ch46, @sec-ch61 |
+| `GEOS` | 2D planar geometry engine (predicates, overlays, buffers) | `LGPL-2.1` | C++ / lib | Underlies `PostGIS`, `Shapely`, and `QGIS`; 2D planar math ignores vertical $z$ | @sec-ch41, @sec-ch61 |
+| `HTDP` [@pearson2013introducing] | Time-dependent horizontal/vertical transforms (`NAD 83` epochs, `ITRF`) | `Public domain` (US NGS) | Fortran / CLI, web | Models plate velocity and coseismic deformation in the US; legacy NSRS submission closes Jan 2027 | @sec-ch08, @sec-ch10, @sec-ch61 |
+| `ICGEM calculation service` | Global gravity-field and geoid undulation synthesis | `Free (service)` | web | Computes $N$ for global models (`EGM2008`, `XGM2019e`); check $W_0$ and zero-tide conventions | @sec-ch07 |
+| `NGS GEOID & Modernized NSRS tools` [@ahlgren2020geoid18] | US geoid undulation and datum conversion (`GEOID18`, `NCAT`, `GEOID2022` beta) | `Public domain` (US NGS) | Fortran / CLI, web | Modernized NSRS (`NATRF2022`, `NAPGD2022`, `GEOID2022`, `SPCS2022`) final beta released Sept 2026 ahead of 2027 release | @sec-ch07, @sec-ch09, @sec-ch61 |
+| `PROJ` [@evers2017transformati; @iso191112019iso] | `ISO 19111` coordinate pipelines, epoch shifts, vertical grids (`PROJ-data`) | `MIT` | C++ / lib, CLI (`cs2cs`, `projinfo`) | Missing local grids trigger silent fallbacks or vertical no-ops unless verified with `projinfo` | @sec-ch08, @sec-ch09, @sec-ch10, @sec-ch61 |
+| `Proprietary CRS engines` (`Esri Projection Engine`, `GeoCalc`) | Commercial datum, epoch, and geoid transformations | `Commercial` | C++ / GUI, SDK | `GeoCalc` supports audited custom grids; cross-check vertical shifts against `PROJ` on checkpoints | @sec-ch08, @sec-ch09, @sec-ch61 |
+| `Shapely / pyproj / rasterio / fiona` | Pythonic bindings to `GEOS`, `PROJ`, and `GDAL/OGR` | `BSD-3-Clause` | Python | De facto Python stack for scripted DEM QA; align `pyproj` `PROJ_DATA` paths with system `GDAL` | @sec-ch31, @sec-ch41, @sec-ch46, @sec-ch61 |
+| `terra / sf / stars` | Raster, vector, and spatiotemporal data cubes in R | `GPL-3.0` (`terra`, `stars`); `GPL-2.0`/`MIT` (`sf`) | R | `terra` supersedes `raster`; verify `terrain()` edge-handling and neighborhood rules | @sec-ch38, @sec-ch41, @sec-ch46 |
+| `VDatum` [@parker2003national] | US coastal tidal, orthometric (`NAVD 88`), and ellipsoidal transforms | `Free (closed)` (NOAA) | Java / GUI, CLI | Outputs separation uncertainty grids; limited to US coastal waters and requires Java runtime | @sec-ch09, @sec-ch33, @sec-ch53, @sec-ch61 |
+| `vyperdatum` | Pythonic `VDatum`-grid execution via `PROJ` for hydrography | `CC0-1.0` (NOAA) | Python | Used in NOAA `BlueTopo`/NBS workflows; requires matching regional VDatum `GTX`/`TIFF` grid bundles | @sec-ch09, @sec-ch53, @sec-ch61 |
+
+: Geospatial foundation libraries and coordinate/datum transformation tools. {#tbl-app-f-foundations}
+
+## Point-Cloud Processing: LiDAR, Photogrammetric, and Sonar
+
+Point-cloud tools handle sensor trajectory ingestion, strip adjustment, ground filtering, semantic segmentation, and streaming indexing (@sec-ch17, @sec-ch30, @sec-ch42). @tbl-app-f-pointcloud catalogs 25 widely used packages.
+
+| Name | Task Area | License | Language / Platform | Caveats & Notes | Chapters |
+|---|---|---|---|---|---|
+| `Applanix POSPac MMS` | GNSS/IMU tightly coupled post-processing (`SmartBase`, `PP-RTX`) | `Commercial` | Windows | Exports `SBET` trajectories with RMS uncertainty; proprietary error tables prevent open re-runs | @sec-ch11, @sec-ch12, @sec-ch61 |
+| `CloudCompare` [@lague2013accurate] | Interactive 3D editor, ICP registration, `M3C2` change detection, `CSF` | `GPL-2.0` | C++ / GUI, CLI | Reference `M3C2` implementation; large coordinates require global-shift preservation on export | @sec-ch30, @sec-ch36, @sec-ch50, @sec-ch61 |
+| `Entwine` | Out-of-core `EPT` octree streaming index builder | `LGPL-2.1` | C++ / CLI | Powers USGS `3DEP` AWS `EPT` archive; single-file `COPC` is now preferred for new deliveries | @sec-ch40, @sec-ch42, @sec-ch44, @sec-ch61 |
+| `FUSION / LDV` | Forestry ALS metrics, ground/canopy filtering, visualization | `Free (closed)` (USFS) | Windows / CLI, GUI | Long-standing US forestry benchmark; Windows-centric binary limits cross-platform CI pipelines | @sec-ch30, @sec-ch55, @sec-ch61 |
+| `Global Mapper (with LiDAR Module)` | General GIS with point classification, gridding, and 3D editing | `Commercial` | Windows | Fast interactive workflows; verify export CRS tags (`WKT2`) and NoData flags in round trips | @sec-ch30, @sec-ch31, @sec-ch50, @sec-ch61 |
+| `laspy` | Reading, slicing, and writing `ASPRS LAS`/`LAZ` files | `BSD-2-Clause` | Python | Pair with `lazrs` backend for multithreaded `LAZ` 1.4 PDRF 6–10 and extra-bytes support | @sec-ch42, @sec-ch61 |
+| `LAStools` [@isenburg2013laszip] | High-speed LiDAR suite (`laszip`, `lasground`, `lasclassify`, `blast2dem`) | `Mixed` (`LGPL-2.1` core; `Commercial` processing) | C++ / CLI, Windows (Wine) | Unlicensed closed tools deliberately inject random noise and seam offsets into elevation outputs | @sec-ch30, @sec-ch31, @sec-ch61 |
+| `LASzip / laz-perf` [@isenburg2013laszip] | Lossless `LAZ` point-cloud compression libraries | `LGPL-2.1` / `Apache-2.0` | C++ / lib, JS | `LAZ 1.4` (`ASPRS LAS 1.4 R15`) is the archive standard; check scale/offset quantization precision | @sec-ch42, @sec-ch61 |
+| `Leica Cyclone (REGISTER 360, 3DR) / Infinity` | TLS scan registration, meshing, and GNSS/level network adjustment | `Commercial` | Windows | Industry staple for Leica hardware; export open `E57`/`LAS 1.4` at every survey milestone | @sec-ch11, @sec-ch14, @sec-ch25, @sec-ch61 |
+| `lidR` [@roussel2020lidr] | ALS terrain, forestry CHM, `LAScatalog` chunked processing | `GPL-3.0` | R | Leads forestry terrain research; poorly tuned catalog chunk buffers exhaust host RAM | @sec-ch30, @sec-ch55, @sec-ch61 |
+| `LP360 / GeoCue` | LiDAR QA/QC, classification, drone-LiDAR production | `Commercial` | Windows (standalone / ArcGIS) | Strong `ASPRS` Edition 1/2 accuracy reporting; check checkpoint independence | @sec-ch30, @sec-ch46, @sec-ch61 |
+| `NovAtel Inertial Explorer` | Tightly coupled GNSS/INS trajectory smoothing | `Commercial` | Windows | Common alternative to `POSPac`; archive raw GNSS/IMU logs alongside exported `SBET` | @sec-ch11, @sec-ch12, @sec-ch61 |
+| `OPALS` [@glira2015rigorous] | ALS orientation, ICP strip adjustment, robust terrain interpolation | `Commercial` (free academic/small) | C++ / CLI, Python | TU Wien modular architecture; strict point-count limits on the free tier | @sec-ch17, @sec-ch30, @sec-ch31 |
+| `Open3D / Open3D-ML` | 3D geometry (ICP, Poisson meshing) and point-cloud deep learning | `MIT` | C++ / Python | Lacks native geospatial CRS handling; apply local origin shifts before `float32` tensors | @sec-ch14, @sec-ch36, @sec-ch37, @sec-ch40, @sec-ch61 |
+| `PCL (Point Cloud Library)` | 3D filtering, feature descriptors, `ICP`/`NDT` registration | `BSD-3-Clause` | C++ | Strong robotics/`ROS` heritage; `float32` coordinates truncate UTM eastings unless shifted | @sec-ch14, @sec-ch40 |
+| `PDAL` [@butler2021pdal] | Declarative JSON pipelines: `SMRF`/`PMF`/`CSF`, `HAG`, `COPC`, `GDAL` gridding | `BSD-3-Clause` | C++ / CLI, Python | Open-source LiDAR workbench whose JSON pipelines serve as reproducible provenance logs | @sec-ch29, @sec-ch30, @sec-ch31, @sec-ch42, @sec-ch61 |
+| `Pointcept` | Deep-learning 3D perception (`Point Transformer v3`, `SPUNet`) | `MIT` | Python / PyTorch | Benchmarks on `DALES` and `SensatUrban`; requires CRS-shifted patches and held-out validation | @sec-ch37, @sec-ch61 |
+| `Potree / PotreeConverter` [@schutz2016potree] | WebGL streaming point-cloud renderer and octree builder | `BSD-2-Clause` | JS / C++ | Ubiquitous for browser inspection; `PotreeConverter 2.0` works natively alongside `COPC` | @sec-ch50, @sec-ch61 |
+| `py4dgeo` [@zahs2022corresponden] | 4D point-cloud change analysis (`M3C2`, `M3C2-EP`, 4D-OBC) | `MIT` | C++ / Python | Propagates alignment and sensor covariance per epoch (`3DGeo` Heidelberg) | @sec-ch36, @sec-ch61 |
+| `Riegl RiPROCESS / RiPRECISION / RiSCAN PRO / RiVLib` | Riegl scanner processing, strip adjustment, full-waveform access | `Commercial` / `Free (closed)` SDK | Windows / C++ | `RiVLib` is the sole authoritative reader for `.rxp`/`.rdbx` waveforms; archive SDK with raw data | @sec-ch17, @sec-ch18, @sec-ch29, @sec-ch61 |
+| `segment-geospatial (samgeo)` [@kirillov2023segment] | Foundation-model segmentation masks on georeferenced rasters | `MIT` | Python | Rapid prototyping for ortho/nDSM masks; uncalibrated for metric boundary accuracy | @sec-ch37 |
+| `TerraSolid (TerraScan, TerraMatch, TerraModeler)` | Production ALS classification, tie-line strip adjustment, wire/surface modeling | `Commercial` | MicroStation / Spatix | Industry benchmark for manned corridor and `USGS LBS` production; steep seat licensing | @sec-ch17, @sec-ch30, @sec-ch32, @sec-ch61 |
+| `TorchGeo` [@stewart2022torchgeo] | CRS-aware geospatial deep-learning datasets, samplers, and models | `MIT` | Python / PyTorch | Prevents pixel-grid misalignment when pairing DEMs with imagery; guard against spatial leakage | @sec-ch37, @sec-ch38, @sec-ch61 |
+| `Trimble RealWorks / Business Center` | TLS/MLS registration and survey network adjustment | `Commercial` | Windows | `TBC` integrates GNSS, leveling, and scan adjustments; export `LAS 1.4` and adjustment reports | @sec-ch11, @sec-ch14, @sec-ch25, @sec-ch61 |
+| `Untwine / COPC tools` [@hobuinc2021cloud] | Single-file Cloud Optimized Point Cloud (`COPC`) conversion | `BSD-3-Clause` / `Apache-2.0` | C++ / CLI | Eliminates millions of sidecar `EPT` files via spatial hierarchy inside `LAZ 1.4` | @sec-ch42, @sec-ch61 |
+
+: Point-cloud processing, trajectory smoothing, and 3D perception tools. {#tbl-app-f-pointcloud}
+
+## Photogrammetry, Structure from Motion, and Stereo
+
+Optical 3D tools divide into frame-camera Structure from Motion (`SfM`)/Multi-View Stereo (`MVS`) for UAVs and close-range surveys, and pushbroom/RPC stereo pipelines for orbital and planetary mapping (@sec-ch20, @sec-ch58). @tbl-app-f-photogrammetry indexes 19 tools.
+
+| Name | Task Area | License | Language / Platform | Caveats & Notes | Chapters |
+|---|---|---|---|---|---|
+| `Agisoft Metashape` | Frame/aerial `SfM` + `MVS` dense clouds, DSMs, orthomosaics | `Commercial` | Windows/macOS/Linux; Python API | Reports optimistic `GCP` fit residuals unless independent checkpoints are flagged explicitly | @sec-ch20, @sec-ch61 |
+| `Bentley iTwin Capture (ContextCapture)` | City-scale reality meshes, `3D Tiles` LoD outputs | `Commercial` | Windows | Strong oblique urban meshing; verify vertical datum alignment against ground control | @sec-ch20, @sec-ch54, @sec-ch61 |
+| `CARS (CNES)` | Satellite multi-view stereo 3D reconstruction pipeline | `Apache-2.0` | Python / CLI | `CO3D` mission heritage; scales via `Dask` over `RPC` stereo pairs | @sec-ch20 |
+| `COLMAP / GLOMAP` [@schonberger2016structure; @pan2025global] | Incremental (`COLMAP`) and global (`GLOMAP`) `SfM` + `MVS` | `BSD-3-Clause` | C++ / CLI, GUI | Computer-vision benchmark; outputs arbitrary local frames until constrained by `GCP`s or RTK priors | @sec-ch20, @sec-ch61 |
+| `Correlator3D (SimActive)` | Aerial and UAV dense matching, DSM, DTM, orthomosaic | `Commercial` | Windows | Fast GPU dense matching; inspect bare-earth DTM filtering over dense urban trees | @sec-ch20, @sec-ch61 |
+| `DJI Terra` | Integrated DJI UAV photogrammetry and `L1`/`L2` LiDAR processing | `Commercial` | Windows | Tightly coupled to DJI hardware; check geoid model selections carefully on export | @sec-ch17, @sec-ch20 |
+| `ERDAS IMAGINE (Photogrammetry)` | Metric aerial triangulation and satellite `RPC` DSM extraction | `Commercial` | Windows | Classic agency workstation (`LPS` heritage); heavy licensing footprint | @sec-ch20, @sec-ch61 |
+| `Meshroom / AliceVision` | Node-based `SfM` and textured mesh reconstruction | `MPL-2.0` | C++ / GUI, CLI | Requires CUDA GPU for dense steps; lacks built-in geodetic CRS transforms | @sec-ch20 |
+| `MicMac` [@rupnik2017micmac] | Rigorous bundle adjustment for aerial, close-range, and satellite imagery | `CeCILL-B` | C++ / CLI | IGN France; exposes full covariance and camera distortion models; steep CLI learning curve | @sec-ch20, @sec-ch61 |
+| `NASA Ames Stereo Pipeline (ASP)` [@beyer2018ames; @shean2016automated] | Satellite/planetary stereo (`parallel_stereo`, `bundle_adjust`, `pc_align`, `point2dem`) | `Apache-2.0` | C++ / CLI | Supports Maxar, Pléiades, ASTER, KH-9, HiRISE, CTX, LRO NAC; many parameters need tuning | @sec-ch20, @sec-ch36, @sec-ch58, @sec-ch61 |
+| `Nerfstudio / gsplat` [@mildenhall2020nerf; @kerbl2023gaussian] | Neural radiance fields and 3D Gaussian Splatting training | `Apache-2.0` | Python / CUDA | View-synthesis tools are not metric by default; require scale constraints and geometric validation | @sec-ch20, @sec-ch50 |
+| `OpenDroneMap (ODM, WebODM, NodeODM)` | UAV imagery to orthophoto, DSM, DTM, and point cloud | `AGPL-3.0` | Python/C++ / CLI, web | Accessible open drone pipeline (`PDAL SMRF` ground filter); dense canopy matching lags commercial tools | @sec-ch20, @sec-ch30, @sec-ch61 |
+| `OpenMVS / OpenMVG` | Modular multi-view stereo and `SfM` C++ libraries | `AGPL-3.0` / `MPL-2.0` | C++ | Building blocks for custom pipelines; `AGPL-3.0` triggers network-service copyleft | @sec-ch20, @sec-ch61 |
+| `Pix4Dmapper / Pix4Dmatic / Pix4Dsurvey` | Large-project UAV/terrestrial `SfM` and point vectorization | `Commercial` | Windows/macOS | `Pix4Dmatic` scales to $> 10{,}000$ images; watch for doming without oblique views or `GCP`s | @sec-ch20, @sec-ch61 |
+| `RealityCapture` | High-speed GPU `SfM` and laser-scan hybrid meshing | `Commercial` | Windows | Fast terrestrial/UAV meshing; limited native geodetic datum customization | @sec-ch20, @sec-ch61 |
+| `S2P (Satellite Stereo Pipeline)` [@defranchis2014automatic] | Tile-based pushbroom satellite stereo to DSM | `AGPL-3.0` | Python | Research pipeline (ENS/CMLA) for sub-meter optical stereo; less active than `CARS`/`ASP` | @sec-ch20 |
+| `SETSM` [@noh2015automated] | TIN-based search-space minimization stereo DEM extractor | `Apache-2.0` | C / CLI | Generates `ArcticDEM`, `REMA`, and `EarthDEM` strips; strip outputs require co-registration (`pc_align`/`xdem`) | @sec-ch20, @sec-ch48, @sec-ch61 |
+| `SOCET GXP (BAE Systems)` | Metric stereo workstation (`NGATE` matching) | `Commercial` | Windows | Standard for USGS/UA planetary DTMs (HiRISE, LRO) and defense mapping | @sec-ch20, @sec-ch58, @sec-ch61 |
+| `Trimble Inpho (Match-AT, Match-T DSM)` | Manned aerial triangulation and semi-global DSM matching | `Commercial` | Windows | Production benchmark for metric frame/pushbroom cameras; requires calibrated camera files | @sec-ch20, @sec-ch61 |
+
+: Photogrammetry, Structure from Motion, and satellite/planetary stereo tools. {#tbl-app-f-photogrammetry}
+
+## Radar, SAR, InSAR, and Cryospheric Sounding
+
+Radar interferometry and ice-penetrating radar stacks transform complex SLC phase, unwrapped interferograms, and radargrams into DEMs, deformation time series, and subglacial bed topography (@sec-ch21, @sec-ch57). @tbl-app-f-radar lists 12 core tools.
+
+| Name | Task Area | License | Language / Platform | Caveats & Notes | Chapters |
+|---|---|---|---|---|---|
+| `ENVI (DEM Extraction Module)` | Image analysis and radar/optical stereo DEM extraction | `Commercial` | IDL / GUI | Interactive stereo/SAR workflows; less flexible than `ISCE2` or `GAMMA` for modern TOPS stacks | @sec-ch20, @sec-ch21 |
+| `GAMMA Remote Sensing Software` | Full SAR, InSAR, PolInSAR, and radiometric terrain geocoding | `Commercial` | C / CLI | Multi-sensor benchmark in research and operations; high license cost and custom scripting syntax | @sec-ch21, @sec-ch61 |
+| `GMTSAR` [@sandwell2011open] | Batch SAR interferometry built atop `GMT` | `GPL-3.0` | C / CLI | Scripps Institution; clean batch workflows; depends on external `GMT` and `snaphu` versions | @sec-ch21, @sec-ch61 |
+| `HyP3 (ASF)` | On-demand cloud `Sentinel-1` `RTC` and `InSAR` generation | `Free (service)` (`BSD-3-Clause` SDK) | web / Python SDK | Eliminates local SLC storage/compute; queue quotas cap massive continental runs | @sec-ch21 |
+| `ISCE2 / ISCE3` [@rosen2012insar] | Reference `InSAR` processor (`Sentinel-1` TOPS, `ALOS-2`, `NISAR`) | `Apache-2.0` (`EAR99` notice) | C/C++/Python | NASA JPL (`NISAR` ground segment); complex compiled builds best deployed via `conda-forge` or containers | @sec-ch21, @sec-ch61 |
+| `LiCSBAS` | Automated `SBAS` time series from `COMET` `LiCSAR` frames | `GPL-3.0` | Python | Fast national/tectonic screening; quality remains bounded by upstream `LiCSAR` unwrapping | @sec-ch21, @sec-ch36, @sec-ch61 |
+| `MintPy` [@yunjun2019small] | Small-baseline `InSAR` time series with phase-closure & tropospheric corrections | `GPL-3.0` | Python | Ingests `ISCE`, `GMTSAR`, `GAMMA`, `SNAP`, and `HyP3` stacks; unwrapping errors still propagate if uncorrected | @sec-ch21, @sec-ch36, @sec-ch61 |
+| `Open Polar Radar (OPR / xopr)` | Ice-penetrating radar depth sounder processing (`CReSIS` heritage) | `MIT` | MATLAB / Python | Produces ice-thickness and bed picks for polar compilations (`BedMachine`, `Bedmap3`) | @sec-ch21, @sec-ch57 |
+| `PyRate` | Multi-interferogram displacement rate and uncertainty estimation | `Apache-2.0` | Python | Geoscience Australia; MPI-parallelized for national deformation mapping | @sec-ch10, @sec-ch21 |
+| `SARscape (ENVI)` | GUI-driven SAR, `SBAS`, and `PS-InSAR` processing inside `ENVI` | `Commercial` | IDL / GUI | Accessible enterprise GUI; check intermediate DEM/geoid assumptions during geocoding | @sec-ch21, @sec-ch61 |
+| `snaphu` [@chen2002phase] | Statistical-cost network-flow 2D phase unwrapping | `BSD-style` (Stanford) | C / CLI | Core unwrapper inside `ISCE`, `GMTSAR`, and `SNAP`; low-coherence areas trigger $2\pi$ cycle jumps | @sec-ch21 |
+| `SNAP (with S1TBX)` | `Sentinel-1` interferometry, `TOPS` coregistration, and terrain correction | `GPL-3.0` | Java / GUI, CLI (`gpt`) | ESA open platform; Java heap bottlenecks on large stacks and requires an external DEM (`Copernicus`/`SRTM`) | @sec-ch21, @sec-ch61 |
+
+: Radar, SAR, InSAR, and cryospheric radar-sounding tools. {#tbl-app-f-radar}
+
+## Sonar, Hydrography, and Marine Bathymetry
+
+Hydrographic chains convert raw acoustic travel times, vessel attitude, and sound-speed profiles into `IHO S-44` Ed. 6.2.0 compliant surfaces [@iho2024s44] and `S-102` Ed. 3.0.0 products [@iho2024s102] (@sec-ch19, @sec-ch53, @sec-ch60). @tbl-app-f-hydrography indexes 18 tools.
+
+| Name | Task Area | License | Language / Platform | Caveats & Notes | Chapters |
+|---|---|---|---|---|---|
+| `BAG library (libBAG)` [@onswg2022bathymetric] | Read/write Bathymetric Attributed Grid (`HDF5`) elevation & uncertainty | `BSD-3-Clause` | C++ / Python | Open Navigation Surface standard; verify `WKT2` CRS and positive-up vs. depth sign tags | @sec-ch42 |
+| `BeamworX AutoClean / NavAQ` | Automated multibeam cleaning (`CUBE`-like) and acquisition | `Commercial` | Windows | Fast interactive/automated editing; export open `GSF`/`XYZ`/`BAG` deliverables | @sec-ch19, @sec-ch30, @sec-ch61 |
+| `CARIS HIPS and SIPS / BASE Editor` | Full hydrographic production (`TPU`, `CUBE`, `BAG`, `S-102`) | `Commercial` | Windows | Dominant in national hydrographic offices; closed `.hips` project folders necessitate open-format exits | @sec-ch19, @sec-ch30, @sec-ch42, @sec-ch61 |
+| `cBathy` [@holman2013cbathy] | Wave-celerity optical inversion for nearshore bathymetry | `Open (academic)` | MATLAB / Python | Assumes linear wave dispersion; accuracy degrades in breaking surf or turbid low-contrast imagery | @sec-ch22, @sec-ch56 |
+| `CUBE / CHRT` [@calder2003automatic; @calder2011design] | Hypothesis-based bathymetric uncertainty estimator (`CCOM/JHC`) | `Licensed to vendors` (`CUBE`); `Research` (`CHRT`) | C/C++ | Embedded in `CARIS`, `Qimera`, and `Hypack`; sensitive to initial `TPU` parameters on steep slopes | @sec-ch30, @sec-ch31, @sec-ch61 |
+| `EIVA NaviSuite (NaviScan, NaviModel)` | Offshore multibeam/ROV acquisition and corridor processing | `Commercial` | Windows | Widely used in subsea cable and offshore wind surveys; Windows-bound execution | @sec-ch19, @sec-ch61 |
+| `GEBCO Cookbook tools / gmt grdblend` [@gbcg2026gebco] | Regional-to-global bathymetric grid compilation and blending | `GPL-3.0` (`GMT`) | CLI | Documents `GEBCO_2026` (`28.7%` mapped) compilation practices; track source-priority masks | @sec-ch43, @sec-ch48 |
+| `HydrOffice (Sound Speed Manager, QC Tools, BAG Explorer)` | Sound-speed profiles, `HSSD` holiday/flier checks, `BAG` inspection | `LGPL-2.1` / `LGPL-3.0` (check per tool) | Python | Joint `CCOM/JHC` and NOAA development; `QC Tools` embeds NOAA `HSSD` conventions | @sec-ch19, @sec-ch42, @sec-ch60, @sec-ch61 |
+| `Hypack / Hysweep` | Multibeam, single-beam, and dredge survey acquisition and processing | `Commercial` | Windows | Ubiquitous in US coastal engineering and `USACE` surveys; check sound-speed and heave sign | @sec-ch19, @sec-ch26, @sec-ch61 |
+| `Kluster` | Open multibeam processing (`.all`/`.kmall`) with `TPU` and ray tracing | `CC0-1.0` (NOAA) | Python / Dask | Built on `xarray`/`Dask`/`Zarr` for cloud scaling; primarily targets Kongsberg sonar formats | @sec-ch19, @sec-ch46, @sec-ch61 |
+| `Kongsberg SIS / KMALL SDK / Reson Sonar UI` | Real-time sonar control, logging, and vendor `.kmall` SDK | `Bundled / Free (closed)` SDK | Windows / C++ | Authoritative raw-datagram readers; archive SDK version with raw sonar archives | @sec-ch19, @sec-ch61 |
+| `MB-System` [@caress1996improved] | Multibeam/sidescan processing, patch test, `mbeditviz`, `mbgrid` | `GPL-3.0` | C / CLI, X11 GUIs | Open reference since 1993 reading $> 70$ formats; independent audit path for commercial surveys | @sec-ch19, @sec-ch26, @sec-ch31, @sec-ch61 |
+| `OpenCPN` | Electronic navigational chart (`ENC`) display and route checking | `GPL-2.0` | C++ / GUI | Useful for checking chart soundings and datums; not a certified ECDIS for bridge navigation | @sec-ch53 |
+| `Pydro` | NOAA hydrographic Python distribution bundling `HydrOffice` & `Charlene` | `Free (closed/mixed)` (NOAA) | Python / Windows | Automates NOAA `HSSD` / `FPM` reporting [@noaa2025hssd; @noaa2020fpm]; Windows-only bundle | @sec-ch19, @sec-ch60, @sec-ch61 |
+| `QPS Qimera / Qinsy / Fledermaus` | Acquisition (`Qinsy`), `MBES` processing (`Qimera`), 4D viz (`Fledermaus`) | `Commercial` | Windows | Fast interactive `CUBE` editing and `Fledermaus` scenes; verify `BAG` CRS tags on export | @sec-ch19, @sec-ch50, @sec-ch61 |
+| `S-100 / S-102 tools (IHO toolkit, NOAA s100py)` [@iho2024s102; @iho2025s158] | Build and validate `S-102` Ed. 3.0.0 `HDF5` bathymetric surfaces | `Public domain` (`s100py`) / Various | Python | Validate deliverables against `IHO S-158:102` Ed. 1.0.0 checks before chart ingestion | @sec-ch42, @sec-ch53, @sec-ch60 |
+| `SonarWiz (Chesapeake Technology)` | Sidescan mosaicking, sub-bottom profiling, and bathymetry | `Commercial` | Windows | Strong acoustic backscatter/sub-bottom interpretation; export georeferenced `GeoTIFF` + `SEG-Y` | @sec-ch19, @sec-ch23 |
+| `Teledyne PDS` | Acquisition/processing for Teledyne sonars and dredge monitoring | `Commercial` | Windows | Specialized dredge-volume and multi-transducer workflows; closed project storage | @sec-ch19, @sec-ch55, @sec-ch61 |
+
+: Sonar, hydrography, and marine bathymetric processing tools. {#tbl-app-f-hydrography}
+
+## Terrain Analysis, Geomorphometry, Co-Registration, and Geostatistics
+
+Surface-analysis packages span spline gridding, hydrologic conditioning, morphometry, sub-pixel co-registration, variography, and standardized DEM benchmarking (@sec-ch31, @sec-ch36, @sec-ch46, @sec-ch52). @tbl-app-f-terrain catalogs 22 tools.
+
+| Name | Task Area | License | Language / Platform | Caveats & Notes | Chapters |
+|---|---|---|---|---|---|
+| `ArcGIS Pro (Spatial Analyst, 3D Analyst, Arc Hydro)` | Raster/terrain analysis, LAS datasets, hydrology, geostatistics | `Commercial` | Windows; ArcPy | Institutional US agency baseline; default resampling and NoData coercion differ from `GDAL` | @sec-ch31, @sec-ch52, @sec-ch61 |
+| `CoastSat` [@vos2019coastsat] | Sub-pixel satellite shoreline extraction across optical archives | `GPL-3.0` | Python / GEE | Requires tidal water-level correction and beach-slope estimates to convert lines to elevations | @sec-ch33, @sec-ch56 |
+| `demcoreg / pygeotools` [@shean2016automated] | DEM co-registration to `ICESat`/stable terrain and raster math | `MIT` | Python | Core utilities for `ArcticDEM`/`REMA` studies; newer projects should prefer `xdem` | @sec-ch36, @sec-ch46, @sec-ch61 |
+| `DEMIX tools (DEMIX_wine_contest)` [@bielski2024demix; @guth2024ranking] | Tile-based global DEM intercomparison and statistical ranking | `MIT` / `GPL` | Python / `MICRODEM` | Implements non-parametric DEMIX wine-contest criteria for multi-metric ranking | @sec-ch46, @sec-ch48, @sec-ch61 |
+| `DSAS (Digital Shoreline Analysis System)` [@himmelstoss2021shoreline] | Transect-based shoreline change-rate statistics | `Public domain` (USGS) | Standalone (v6.0+) / ArcGIS add-in | Outputs linear regression and end-point rates on `GeoPackage`; sensitive to baseline orientation | @sec-ch33, @sec-ch36 |
+| `GCD (Geomorphic Change Detection)` [@wheaton2010accounting] | DEM-of-Difference (`DoD`) with spatially variable uncertainty thresholding | `GPL-3.0` | Standalone / ArcGIS add-in | Prevents false sediment budgets from survey noise; requires prior co-registration | @sec-ch36, @sec-ch61 |
+| `gdaldem (GDAL)` | Slope, aspect, hillshade, `TRI`, `TPI`, roughness, color-relief | `MIT` | CLI | Fast first-pass derivatives; specify `-s` scale factor if horizontal and vertical units differ | @sec-ch38, @sec-ch50 |
+| `GMT / PyGMT` [@wessel2019generic] | Tensioned splines (`surface`), `blockmedian`, `grdblend`, mapping | `LGPL-3.0` | C / CLI, Python, Julia | Marine-geophysics standard; always pass explicit `-r` (gridline vs. pixel registration) | @sec-ch31, @sec-ch43, @sec-ch50, @sec-ch51, @sec-ch61 |
+| `GRASS GIS` [@neteler2012grass; @mitasova2005simultaneous] | `r.watershed`, `r.terraflow`, `r.geomorphon`, `v.surf.rst` | `GPL-2.0` | C/Python / GUI, CLI | Deepest open hydrologic/spline suite with strict topology; `Location`/`Mapset` setup adds scripting friction | @sec-ch31, @sec-ch38, @sec-ch52, @sec-ch61 |
+| `gstat / scikit-gstat / PyKrige / GSTools` [@pebesma2004multivariabl; @muller2022gstools] | Variography, kriging, and spatial uncertainty simulation | `GPL` (`gstat`); `MIT` (`scikit-gstat`, `PyKrige`); `LGPL-3.0` (`GSTools`) | R / Python | Quantifies kriging variance and DEM spatial correlation lengths; beware $O(N^3)$ global matrices | @sec-ch31, @sec-ch39, @sec-ch46, @sec-ch61 |
+| `Landlab` | Component-based landscape evolution and synthetic terrain modeling | `MIT` | Python | Ideal for controlled synthetic-terrain sensitivity and process tests | @sec-ch36, @sec-app-h |
+| `LSDTopoTools` [@mudd2014statistical] | Channel steepness ($k_{sn}$), $\chi$-analysis, hillslope morphometry | `GPL-3.0` | C++ / CLI, Python | Research-grade tectonic geomorphology; sensitive to upstream depression removal method | @sec-ch36, @sec-ch38, @sec-ch61 |
+| `MICRODEM` | DEM analysis, `DEMIX` criteria, line-of-sight, and visualization | `Free (closed)` (Peter Guth) | Windows | Rapid exploratory diagnostics and `DEMIX` metrics; closed Windows binary limits automation | @sec-ch46, @sec-ch48, @sec-ch61 |
+| `QGIS` | Desktop GIS orchestrating `GDAL`, `GRASS`, `SAGA`, `PDAL`, and `Whitebox` | `GPL-2.0` | C++/Python / GUI | Native `PDAL`/`COPC` point-cloud support since 3.18+; verify third-party plugin maintenance | @sec-ch31, @sec-ch50, @sec-ch51, @sec-ch61 |
+| `Relief Visualization Toolbox (RVT)` [@kokalj2017airborne] | Multi-hillshade, sky-view factor, openness, local relief model | `Apache-2.0` | Python / QGIS plugin | Gold standard for archaeological and micro-topographic visualization | @sec-ch50, @sec-ch61 |
+| `RichDEM` [@barnes2016parallel] | Parallel Priority-Flood depression filling/breaching and flow accumulation | `GPL-3.0` | C++ / Python | Scales to multi-billion-cell continental grids; check Python wheel compatibility on newer Python versions | @sec-ch45, @sec-ch52, @sec-ch61 |
+| `SAGA GIS` | Terrain derivatives, Wang & Liu sink fill, `TWI`, multi-scale `TPI` | `GPL-2.0` (lib `LGPL`) | C++ / GUI, CLI | Hundreds of morphometry modules; verify unit/nodata conventions when called from `QGIS` | @sec-ch38, @sec-ch52, @sec-ch61 |
+| `Surfer (Golden Software)` | Kriging, minimum-curvature gridding, contouring, volumetrics | `Commercial` | Windows | Legacy mining and geoscience staple; document variogram and search-ellipse parameters | @sec-ch31, @sec-ch61 |
+| `TauDEM` [@tarboton1997method] | MPI-parallel $D_\infty$ flow directions, wetness, and stream networks | `GPL-3.0` | C++/MPI / CLI | Scales $D_\infty$ hydrology across clusters; requires pit-filled or breached inputs | @sec-ch52, @sec-ch61 |
+| `TopoToolbox` [@schwanghart2014topotoolbox] | River-profile inversion, knickpoints, and drainage analysis | `GPL-3.0` | MATLAB / Python (`pytopotoolbox`) | Classic tectonic-geomorphology toolkit; watch projected vs. geographic pixel area assumptions | @sec-ch36, @sec-ch52, @sec-ch61 |
+| `WhiteboxTools` [@lindsay2016whitebox] | $> 500$ fast Rust tools: least-cost breaching, hydrology, LiDAR | `Mixed` (`MIT` core; `Commercial` extensions) | Rust / CLI, Python, QGIS | Excels at hydro-conditioning; newer tools reside in commercial extension packs | @sec-ch30, @sec-ch33, @sec-ch52, @sec-ch61 |
+| `xdem` [@glaciohack2024xdem; @hugonnet2022uncertainty] | Nuth–Kääb & ICP co-registration, deramping, variogram $N_{\text{eff}}$ uncertainty | `Apache-2.0` | Python | Modern GlacioHack standard for DEM differencing; pin release versions as APIs evolve | @sec-ch36, @sec-ch46, @sec-ch61 |
+
+: Terrain analysis, geomorphometry, co-registration, and geostatistical software. {#tbl-app-f-terrain}
+
+## GNSS, Inertial Navigation, Calibration, and SLAM
+
+Positioning, trajectory estimation, multi-sensor calibration, and GNSS-denied SLAM tools establish the exterior orientation and ground control underlying every survey (@sec-ch11, @sec-ch12, @sec-ch14, @sec-ch25). @tbl-app-f-gnss lists 17 entries.
+
+| Name | Task Area | License | Language / Platform | Caveats & Notes | Chapters |
+|---|---|---|---|---|---|
+| `AUSPOS / CSRS-PPP / Trimble CenterPoint RTX` | Online static GNSS / `PPP` coordinate processing | `Free (service)` (commercial tiers on `RTX`) | web | Each service outputs a distinct reference frame and epoch—always inspect the solution header | @sec-ch11, @sec-ch61 |
+| `Bernese GNSS Software` | High-precision scientific GNSS network and orbit estimation | `Commercial` (academic pricing) | Fortran / CLI | Used by IGS analysis centers; high setup complexity and strict licensing | @sec-ch08, @sec-ch11, @sec-ch61 |
+| `GAMIT/GLOBK` | Scientific GNSS network adjustment and velocity-field estimation | `Free (academic/govt licence)` | Fortran / CLI | MIT suite for crustal deformation; requires formal institutional licence agreement | @sec-ch08, @sec-ch10, @sec-ch11, @sec-ch61 |
+| `georinex / gnss-py / Hatanaka tools` | `RINEX` parsing, obs inspection, and `CRX` decompression | `MIT` / `BSD-3-Clause` | Python / C | Utility layer; verify `RINEX 3`/`4` multi-constellation signal codes | @sec-ch11 |
+| `GipsyX / RTGx` | `PPP` and precise orbit/clock estimation (`JPL` products) | `Free (academic)` / `Commercial` | C++ / Python | NASA JPL heritage; non-commercial research licence restricts operational commercial use | @sec-ch11, @sec-ch61 |
+| `gnssrefl` [@larson2024gnssrefl] | GNSS interferometric reflectometry (`SNR` snow depth, tides, soil moisture) | `GPL-3.0` | Python | Converts coastal/cryospheric multipath into elevation time series; requires open-horizon site masks | @sec-ch13, @sec-ch35, @sec-ch61 |
+| `Kalibr / OpenCalib` [@furgale2013unified; @rehder2016extending] | Multi-sensor extrinsic & temporal calibration (camera–IMU–LiDAR) | `BSD-3-Clause` / `Apache-2.0` | C++ / Python | Estimates lever arms, boresights, and time offsets; requires rich multi-axis excitation | @sec-ch12, @sec-ch25 |
+| `LIO-SAM / FAST-LIO2 / KISS-ICP / Cartographer` [@shan2020lio; @xu2022fast; @vizzo2023kiss; @hess2016real] | LiDAR(-inertial) odometry and real-time `SLAM` | `BSD-3` / `GPL-2.0` / `MIT` / `Apache-2.0` | C++ / `ROS` | Essential for tunnels, forests, and indoor mapping; susceptible to vertical drift without loop closures | @sec-ch14, @sec-ch54 |
+| `OctoMap / GridMap / Elevation Mapping` [@hornung2013octomap; @fankhauser2016universal] | Probabilistic 3D occupancy and 2.5D robot elevation maps | `BSD-3-Clause` | C++ / `ROS` | Drives legged/wheeled robot locomotion; 2.5D `GridMap` collapses overhangs unless layered | @sec-ch14, @sec-ch53 |
+| `OpenSfM / Mapillary tools` | Street-level imagery `SfM` and GPS-constrained reconstruction | `BSD-2-Clause` | Python | Handles rolling-shutter/crowd cameras; check vertical scale drift without dense control | @sec-ch15, @sec-ch20 |
+| `OPUS / OPUS-Projects / OPUS Share` [@zenk2024classifications] | Static GNSS positioning, network adjustment, and benchmark sharing (US) | `Free (service)` (US NGS) | web | `NOS NGS 92` governs `OPUS-Projects` control; supports transition toward Modernized NSRS | @sec-ch11, @sec-ch25, @sec-ch61 |
+| `PRIDE PPP-AR` [@geng2019pride] | Open `PPP` with integer ambiguity resolution | `GPL-3.0` | Fortran/C / CLI | Wuhan University; centimeter static/kinematic accuracy when paired with IGS phase-bias products | @sec-ch11, @sec-ch61 |
+| `ROS 2 (robot_localization, nav2) / GTSAM / Ceres` [@moore2016generalized; @dellaert2017factor] | `EKF`/factor-graph state estimation and nonlinear least squares | `Apache-2.0` / `BSD-3-Clause` | C++ / Python | Core math backend for `SLAM` and custom sensor fusion; requires careful covariance tuning | @sec-ch12, @sec-ch14 |
+| `RTKLIB (and demo5 fork)` [@takasu2009development] | Multi-GNSS `RTK`, `PPK`, and `PPP` positioning | `BSD-2-Clause` | C / CLI, Windows GUI | Open GNSS benchmark (`rtklibexplorer` `demo5` tunes low-cost receivers); lacks INS tight coupling | @sec-ch11, @sec-ch61 |
+| `STAR*NET (MicroSurvey)` | Least-squares terrestrial, leveling, and GNSS network adjustment | `Commercial` | Windows | Widely used by licensed surveyors; outputs rigorous variance-covariance ellipses and blunder tests | @sec-ch25 |
+| `teqc / gfzrnx / BNC` | `RINEX` QC, multipath/cycle-slip diagnostics, and `NTRIP` streaming | `Free (closed)` (`teqc` legacy) / `Free` (`gfzrnx`) / `GPL` (`BNC`) | CLI | `teqc` is discontinued (`RINEX 2` only); migrate automated `RINEX 3`/`4` QC to `gfzrnx` | @sec-ch11 |
+| `Trimble Business Center / Leica Infinity / Topcon Magnet` | Commercial multi-sensor survey network adjustment | `Commercial` | Windows | Tight vendor total-station/GNSS integration; archive raw observations plus open `SINEX`/`CSV` reports | @sec-ch11, @sec-ch25 |
+
+: GNSS, inertial navigation, calibration, and SLAM software. {#tbl-app-f-gnss}
+
+## Data Models, Formats, Catalogs, Cloud Platforms, and Reproducibility
+
+Data infrastructure spans columnar spatial databases, cloud-native formats (`COG`, `COPC`, `Zarr`, `Icechunk`), `STAC` discovery, distributed execution, and deterministic environment locking (@sec-ch29, @sec-ch42, @sec-ch44, @sec-ch45). @tbl-app-f-data catalogs 22 entries.
+
+| Name | Task Area | License | Language / Platform | Caveats & Notes | Chapters |
+|---|---|---|---|---|---|
+| `Apache Sedona / Spark / Dask / Ray` [@yu2019spatial; @rocklin2015dask] | Distributed spatial SQL and chunked array/point execution | `Apache-2.0` / `BSD-3-Clause` | Scala / Python | Scales continental DEM compositing; requires explicit halo (`map_overlap`) tuning for slope/flow kernels | @sec-ch29, @sec-ch43, @sec-ch45, @sec-ch61 |
+| `Cesium (CesiumJS, Cesium ion, 3D Tiles)` [@ogc2023tiles] | 3D globe rendering, quantized-mesh terrain, `OGC 3D Tiles` | `Apache-2.0` (`CesiumJS`); `Commercial` (`ion`) | JS / web | `3D Tiles 1.1` is an OGC standard; quantized-mesh heights follow `WGS 84` ellipsoid unless converted | @sec-ch40, @sec-ch50, @sec-ch54, @sec-ch61 |
+| `COG tooling (rio-cogeo, gdal_translate -of COG, cogger)` [@ogc2023cloud] | Cloud-Optimized GeoTIFF creation and overview validation | `BSD-3-Clause` / `MIT` | Python / CLI / Go | Verify internal tiling, lossless `LZW`/`DEFLATE`/`ZSTD` compression, and overview resampling | @sec-ch42 |
+| `deck.gl / loaders.gl` | GPU-accelerated web terrain, `LAZ`, and `3D Tiles` rendering | `MIT` | JS | `TerrainLayer` consumes `Terrain-RGB` tiles; beware 8-bit RGB quantization steps | @sec-ch50 |
+| `Docker / Podman / Apptainer / conda-lock / pixi / Nix` | Immutable containers and lock-file environment reproducibility | `Apache-2.0` / `BSD-3-Clause` / `MIT` | CLI | Bake `proj-data` grids inside images and avoid mixing `PyPI` wheels with `conda-forge` `libgdal` | @sec-ch29, @sec-ch44, @sec-ch61 |
+| `DuckDB Spatial` | Fast embedded analytical SQL over `GeoParquet` and `STAC` metadata | `MIT` | C++ / SQL, Python | Ideal for billion-row checkpoint joins and `STAC GeoParquet` filtering; verify CRS metadata | @sec-ch44, @sec-ch46, @sec-ch61 |
+| `File validators` (`validate_cloud_optimized_geotiff.py`, `lasinfo`, `pdal info`, `BAG` validator) | Format conformance and overview/header verification | `MIT` / `LGPL-2.1` / `BSD` | CLI / Python | Mandatory pre-delivery gates documented in @sec-app-g | @sec-ch42, @sec-app-g |
+| `FME (Safe Software)` | Enterprise spatial ETL across raster, vector, CAD, and point clouds | `Commercial` | Windows / Linux | Connects $> 400$ formats; verify `LAS 1.4` extra bytes and `NoData` preservation on round trips | @sec-ch29, @sec-ch42, @sec-ch61 |
+| `GeoNetwork / pycsw / CKAN` | Spatial metadata catalogs (`ISO 19115`, `CSW`, `DCAT`) | `GPL-2.0` / `MIT` / `AGPL-3.0` | Java / Python | National SDI catalog backbones; `STAC` is overtaking `CSW` for cloud-native DEM assets | @sec-ch44 |
+| `GeoParquet / Apache Arrow / GeoArrow` | Columnar compressed vector and point storage | `Apache-2.0` | C++ / Python / Rust | Rapidly replacing `Shapefile` for large checkpoint and footprint tables | @sec-ch40, @sec-ch42 |
+| `GeoServer / MapServer / pg_tileserv` | OGC web services (`WMS`, `WCS`, `OGC API`) | `GPL-2.0` / `MIT` / `Apache-2.0` | Java / C / Go | Use `WCS` (not `WMS` 8-bit RGB) when delivering quantitative elevation grids | @sec-ch44 |
+| `Git LFS / DVC / DataLad / Quilt` | Content-addressed data versioning and lineage tracking | `MIT` / `Apache-2.0` | CLI | Tracks processed DEM provenance without bloating source Git repositories | @sec-ch44 |
+| `Google Earth Engine / geemap` [@gorelick2017google; @wu2020geemap] | Serverless planetary raster platform (`SRTM`, `Copernicus`, `3DEP`) | `Free (non-commercial)` / `Commercial`; `MIT` (`geemap`) | JS / Python API | Closed execution backend; pin explicit `scale` and `crsTransform` to avoid pyramid-overview drift | @sec-ch45, @sec-ch48, @sec-ch61 |
+| `ISO 19115 / FGDC tools (mdEditor, Metadata Wizard, mp)` | Geospatial metadata authoring and schema validation | `Open (various)` | web / Python / CLI | `FGDC CSDGM` remains required by legacy US contracts alongside `ISO 19115-1`/`-2` | @sec-ch44 |
+| `MapLibre GL JS / Native` | Web/mobile vector and `Terrain-RGB`/`Terrarium` 3D map rendering | `BSD-3-Clause` | JS / C++ | Visual terrain engine; do not extract analytical slopes from quantized RGB terrain tiles | @sec-ch50, @sec-ch51 |
+| `OpenTopography` [@crosby2020zero] | Lidar and global DEM portal with on-demand `pc2dem` pipelines | `Free (academic)` / `OT+` tiers | web / API | Hosts high-res research LiDAR and global DEMs; free tiers enforce per-job point quotas | @sec-ch44, @sec-app-h |
+| `Planetary Computer / AWS Open Data / NOAA NODD` | Public cloud object-storage and `STAC` catalogs (`3DEP`, `BlueTopo`, `GLO-30`) | `Free (access)` (dataset licences vary) | `STAC` / S3 | Cloud mirrors may lag authoritative agency revisions; verify release timestamps | @sec-ch44, @sec-ch45, @sec-ch61 |
+| `PostGIS (with pgpointcloud & postgis_raster)` | Spatial SQL database for 3D vectors, footprints, and raster tiles | `GPL-2.0` | C / SQL | `pgpointcloud` suits indexed querying; `COPC`/`LAZ` in object storage scales more cheaply for raw archives | @sec-ch40, @sec-ch41, @sec-ch61 |
+| `pystac / pystac-client / stac-fastapi / stactools / STAC Browser` [@hanson2021spatiotempor] | `STAC` catalog authoring, `API` serving, and asset discovery | `Apache-2.0` | Python / JS | Supports `pointcloud`, `raster`, and `projection` extensions; validate schemas in CI | @sec-ch44, @sec-ch61 |
+| `Terrain-RGB tools (rio-rgbify, gdal2tiles, MapTiler Engine)` | Encode elevation grids into 24-bit `PNG`/`WebP` terrain tiles | `MIT` (`rio-rgbify`, `gdal2tiles`); `Commercial` (`MapTiler`) | Python / CLI | Quantization ($\approx 0.1\text{ m}$ in Mapbox RGB; $1/256\text{ m}$ in Terrarium) is a lossy format error | @sec-ch42, @sec-ch50 |
+| `TiTiler / rio-tiler / terracotta` | Dynamic HTTP raster tile servers reading directly from `COG` | `MIT` | Python | Computes hillshades and colormaps on the fly without pre-tiling; watch resampling flags | @sec-ch44, @sec-ch50, @sec-ch61 |
+| `Zarr / Icechunk / NetCDF / HDF5` [@zdt2023zarr; @earthmover2024icechunk] | Chunked $n$-D array storage and transactional cloud tensor logs | `MIT` / `Apache-2.0` / `BSD` | C / Python | `Zarr v3` + `Icechunk` provide ACID multi-writer snapshots for continental DEM time series | @sec-ch42, @sec-ch44, @sec-ch45, @sec-ch61 |
+
+: Data models, cloud-native formats, catalogs, and reproducibility tools. {#tbl-app-f-data}
+
+## Visualization, Cartography, and Physical / Accessible Models
+
+Rendering and cartographic tools convert elevation grids and point clouds into perceptually faithful shaded reliefs, print maps, interactive 3D scenes, and tactile 3D-printed models (@sec-ch50, @sec-ch51). @tbl-app-f-viz lists 11 packages.
+
+| Name | Task Area | License | Language / Platform | Caveats & Notes | Chapters |
+|---|---|---|---|---|---|
+| `ArcGIS Pro (Maps, Layouts, Scene)` | Print cartography, multidirectional hillshading, 3D scenes | `Commercial` | Windows | Standard US agency map-production suite; verify CRS and scale-bar distortion on Web Mercator | @sec-ch51 |
+| `Blender (with BlenderGIS)` | Physically based ray-traced relief rendering and STL mesh export | `GPL-2.0` (`Blender`); `GPL-3.0` (`BlenderGIS`) | Python / GUI | Produces publication-grade reliefs; always document vertical exaggeration ($z$-factor) | @sec-ch50, @sec-ch61 |
+| `Eduard` [@jenny2021cartographic] | Neural-network cartographic relief shading and generalization | `Commercial` | macOS | Automates Swiss-style hand-shaded illumination; macOS-only GUI application | @sec-ch50, @sec-ch61 |
+| `Inkscape / Scribus` | Vector map finishing, legends, marginalia, and CMYK layout | `GPL-2.0` | GUI | Pairs cleanly with `QGIS` SVG/PDF exports for publication cartography | @sec-ch51 |
+| `MapSCII / Mapnik / Maperitive` | Tile rendering and cartographic styling | `GPL` / `LGPL-2.1` / `Free (closed)` | C++ / CLI | `Mapnik` powers classic raster tile stacks; dynamic `TiTiler`/`MapLibre` stacks are replacing static tiles | @sec-ch51 |
+| `matplotlib / cmcrameri / cmocean / colorcet` [@crameri2020misuse; @thyng2016true; @kovesi2015good] | Scientific plotting and perceptually uniform colormaps | `PSF` / `MIT` / `CC-BY` | Python | Use `batlow`, `topo`, or `oleron` (land–sea) to eliminate false contour artifacts from rainbow palettes | @sec-ch50, @sec-ch61 |
+| `ParaView / VisIt` | High-performance 3D visualization of meshes, voxels, and fluid flows | `BSD-3-Clause` | C++ / GUI, Python | Handles gigavoxel time series; shift UTM origins to avoid single-precision jitter | @sec-ch40, @sec-ch50 |
+| `PlotJuggler / GNSS viewers` | Interactive time-series inspection of IMU/GNSS trajectories | `MPL-2.0` | C++ / GUI | Essential for diagnosing clock jumps, lever-arm oscillations, and multipath spikes | @sec-ch06, @sec-ch12 |
+| `QGIS (Layouts, 3D Map View, Qgis2threejs)` | Print layouts with graticules, multi-hillshades, and WebGL 3D export | `GPL-2.0` | C++ / GUI | Supports `RVT` blending modes natively; check print DPI downsampling | @sec-ch50, @sec-ch51 |
+| `Terrain Sculptor / Pyramid Shader / Scree Painter` [@jenny2011terrain] | Curvature-constrained terrain generalization and alpine scree drawing | `GPL-2.0` / `MIT` | Java | Specialized Swiss cartographic generalization tools; require legacy Java runtime | @sec-ch50, @sec-ch51 |
+| `Touch Mapper / TouchTerrain / OpenSCAD / PrusaSlicer` [@hasiuk2017touchterrain; @harding2021touchterrain] | Tactile maps and 3D-printable terrain STL/3MF generation | `Open` (`MIT`/`GPL`/various) | web / Python / CLI | Enables accessible tactile reliefs (@sec-ch50); state horizontal scale and vertical exaggeration on base | @sec-ch50 |
+
+: Visualization, cartography, and tactile-model software. {#tbl-app-f-viz}
+
+## Hydraulic, Hazard, Infrastructure, and Domain Consumers
+
+Downstream physics engines and engineering suites consume DEMs—where grid registration, bridge/culvert hydro-conditioning, vegetation removal, and smoothing directly govern simulated water depths, runout distances, and volumes (@sec-ch01, @sec-ch32, @sec-ch52, @sec-ch54, @sec-ch55). @tbl-app-f-domain indexes 18 domain tools.
+
+| Name | Task Area | License | Language / Platform | Caveats & Notes | Chapters |
+|---|---|---|---|---|---|
+| `3dcitydb / 3dfier / citygml-tools / CityJSON (cjio, val3dity)` [@yao20183dcitydb; @ledoux20213dfier; @ledoux2018val3dity; @ledoux2019cityjson] | 3D city-model reconstruction, storage, and topological validation | `Apache-2.0` / `MIT` / `GPL-3.0` | Java / C++ / Python | Validate `LoD1`/`LoD2` solids with `val3dity` before running urban solar or wind CFD | @sec-ch54 |
+| `ANUGA` | Finite-volume shallow-water flood and tsunami inundation | `GPL-2.0+` | Python / C | Unstructured triangular mesh built from DEMs; preserve breaklines along levees | @sec-ch52 |
+| `Delft3D FM / D-Flow` | Coastal hydrodynamics, sediment transport, and morphodynamics | `AGPL-3.0` (source) / `Commercial` support | Fortran / C++ | Morphodynamic updates require consistent topobathymetric vertical datums across wet/dry zones | @sec-ch36, @sec-ch56 |
+| `eCognition (Trimble)` | Object-based image analysis (`OBIA`) using `nDSM` and spectral rules | `Commercial` | Windows | Classic building/canopy rule-set engine; check rule-set transferability across sensors | @sec-ch37, @sec-ch54, @sec-ch61 |
+| `GeoClaw / ComMIT-MOST / Tsunami-HySEA` | Adaptive-mesh tsunami propagation and nearshore inundation | `BSD` / `Free (NOAA)` / `Academic` | Fortran/Python / GPU | Nearshore bathymetry resolution and topobathy seam continuity dominate coastal runup error | @sec-ch52 |
+| `HEC-HMS` | Watershed rainfall-runoff hydrologic modeling | `Free (closed)` (USACE) | Windows / Linux | Consumes terrain-derived subbasins and slopes; requires hydro-conditioned DEMs | @sec-ch52 |
+| `HEC-RAS (1D/2D)` | River hydraulics, dam-breach, and floodplain inundation | `Free (closed)` (USACE) | Windows | `RAS Mapper` builds subgrid terrain tables; requires bridge/culvert enforcement in bare-earth DTM | @sec-ch52, @sec-ch61 |
+| `LISFLOOD-FP` [@bates2010simple; @neal2012subgrid] | Inertial 2D raster flood inundation with subgrid channels | `GPL-3.0` (v8) | C++ / CLI | Benchmarks widely with `FABDEM`/`MERIT`; sensitive to bare-earth vegetation bias in floodplains | @sec-ch52 |
+| `Maptek PointStudio / Vulcan / Leapfrog / Datamine / Surpac` | Mine survey, geological modeling, and pit/stockpile volumetrics | `Commercial` | Windows | Cut/fill volumes inherit survey datum and interpolation bias; archive raw survey surfaces | @sec-ch55 |
+| `PLS-CADD` | Overhead transmission-line sag, clearance, and vegetation encroachment | `Commercial` | Windows | Industry standard for utility corridor LiDAR; requires high-precision wire classification (`ASPRS` Class 14) | @sec-ch32 |
+| `Propeller / Trimble Stratus / Carlson` | SaaS and desktop earthworks stockpile volumetrics | `Commercial` | web / Windows | Vendor dashboards report internal precision; audit independently against ground checkpoints | @sec-ch55 |
+| `RAMMS / Flow-R / r.avaflow / Titan2D` | Avalanche, debris-flow, rockfall, and mass-flow runout modeling | `Commercial` / `Free (closed)` / `GPL-3.0` / `NCSA` | Windows / `GRASS` / Python | Runout extent is highly sensitive to DEM smoothing and release-volume grid resolution | @sec-ch52 |
+| `SAGA / GRASS solar modules (r.sun) / PVGIS` | Terrain solar irradiance and horizon shading | `GPL-2.0` | C / web | Horizon masks require `DSM` (trees/buildings), whereas runoff requires bare-earth `DTM` | @sec-ch01, @sec-ch54 |
+| `SFINCS (Deltares) / HydroMT` | Reduced-complexity compound coastal/fluvial flood modeling | `GPL-3.0` / `MIT` | Fortran / Python | `HydroMT` automates model builds; sensitive to coastal topobathy datum seams | @sec-ch52, @sec-ch56 |
+| `SWMM (EPA) / PCSWMM` | Urban stormwater drainage and 1D–2D overland coupling | `Public domain` (`SWMM`); `Commercial` (`PCSWMM`) | C / Windows | Subcatchment slopes require curb/storm-drain breakline fidelity | @sec-ch52 |
+| `Trimble SiteVision / Earthworks / Topcon / Leica iCON` | GNSS-guided machine control and AR as-built verification | `Commercial` | Embedded / Windows | Compares design TINs to as-built grades; verify local site calibration vs. `SPCS2022`/projected grid | @sec-ch55 |
+| `TUFLOW / MIKE+ / InfoWorks ICM / XPSWMM` | Commercial 1D–2D urban drainage and river flood modeling | `Commercial` | Windows | GPU-accelerated 2D grids; verify cell-center vs. cell-face terrain sampling | @sec-ch52 |
+| `WindNinja / WAsP / OpenFOAM` | Terrain wind-field downscaling and CFD boundary conditions | `Public domain` (`WindNinja`); `Commercial` (`WAsP`); `GPL-3.0` (`OpenFOAM`) | C++ / Windows | Distinguish aerodynamic surface roughness (`DSM`) from bare-earth terrain shape (`DTM`) | @sec-ch01, @sec-ch54 |
+
+: Hydraulic, hazard, urban, and engineering software that consumes DEMs. {#tbl-app-f-domain}
+
+## Planetary, Cryospheric, and Space Geodesy
+
+Extraterrestrial and polar elevation workflows depend on body-fixed reference frames, spacecraft ephemeris kernels, and spaceborne laser altimetry access (@sec-ch57, @sec-ch58). @tbl-app-f-planetary lists 9 specialized tools.
+
+| Name | Task Area | License | Language / Platform | Caveats & Notes | Chapters |
+|---|---|---|---|---|---|
+| `ALE / usgscsm` | Abstraction Layer for Ephemerides and Community Sensor Models | `CC0-1.0` (Public domain, USGS) | C++ / Python | Replaces legacy camera-model silos for `ASP`, `SOCET`, and `ISIS`; verify `SPICE` kernel provenance | @sec-ch20, @sec-ch58, @sec-ch61 |
+| `GMT (planetary ellipsoids)` [@wessel2019generic] | Gridding, filtering, and mapping non-terrestrial bodies | `LGPL-3.0` | CLI | Supports custom semi-axes and positive-east/west longitude conventions | @sec-ch58 |
+| `ICESat-2 / GEDI tools (icepyx, SlideRule, pyGEDI)` | Subsetting and photon/waveform filtering for `ATL03`/`ATL06`/`ATL08`/`GEDI` | `BSD-3-Clause` / various | Python / web | Ideal for global DEM reference checks; filter cloud-contaminated photons and steep-slope biases | @sec-ch46, @sec-ch57 |
+| `ISIS (USGS Astrogeology)` [@hare2018interoperabi] | Planetary image ingestion, radiometry, `jigsaw` control networks, projection | `CC0-1.0` (Public domain) | C++ / CLI | Core preprocessing engine for `HiRISE`, `CTX`, and `LRO NAC` DTMs with `ASP` or `SOCET` | @sec-ch58, @sec-ch61 |
+| `JMARS / JMoon` | Planetary GIS and multi-mission layer/DTM browsing | `Free (closed)` (ASU) | Java / GUI | Fast visual QA of global planetary coverage; closed Java client | @sec-ch58, @sec-ch61 |
+| `OGGM (Open Global Glacier Model)` [@maussion2019open] | Glacier bed inversion and ice-thickness mass-conservation modeling | `BSD-3-Clause` | Python | Couples global DEMs (`Copernicus`, `NASADEM`) with ice-velocity and mass-balance priors | @sec-ch57 |
+| `OpenPlanetary tools / pds4_tools` | NASA `PDS4` archive parsing and community planetary Python utilities | `MIT` / `BSD-3-Clause` | Python | Parses `PDS4` XML labels cleanly; validate triaxial vs. spherical datum metadata | @sec-ch58 |
+| `QGIS with PROJ IAU_2015 CRS` [@archinal2018report; @hare2018interoperabi] | Desktop planetary GIS using `PROJ` $\ge 8$ `IAU_2015` codes | `GPL-2.0` / `MIT` | GUI | Watch East-positive vs. West-positive planetary longitude conventions across bodies | @sec-ch58, @sec-ch61 |
+| `SPICE (NAIF) / SpiceyPy` [@acton1996ancillary] | Spacecraft ephemerides, pointing, clocks, and planetary body frames | `Public domain` (NASA); `MIT` (`SpiceyPy`) | C/Fortran/IDL/MATLAB; Python | Essential for geolocating any orbital or landed planetary observation; archive exact `metakernel` lists | @sec-ch58, @sec-ch61 |
+
+: Planetary, cryospheric, and space-geodesy software tools. {#tbl-app-f-planetary}
+
+## Checklists, QA, Testing, and Archival Reporting
+
+Quality-assurance gates, automated test harnesses, reproducible notebooks, and DOI repositories close the elevation lifecycle (@sec-ch29, @sec-ch44, @sec-ch46, @sec-app-g). @tbl-app-f-qa lists 8 tools.
+
+| Name | Task Area | License | Language / Platform | Caveats & Notes | Chapters |
+|---|---|---|---|---|---|
+| `ASPRS accuracy scripts / xdem` [@asprs2024pas; @glaciohack2024xdem] | Checkpoint `RMSE_V`/`RMSE_H` and `NVA`/`VVA` reporting | `Free` (`ASPRS`) / `Apache-2.0` (`xdem`) | Excel / Python | Ensure `ASPRS Edition 2` (2023/2024) $\text{RMSE}_V$ vs. Edition 1 ($1.96 \times \text{RMSE}_V$) formula parity | @sec-ch46 |
+| `gdalinfo -stats -checksum / gdalcompare.py` | Raster metadata, `AREA_OR_POINT` inspection, and regression diffs | `MIT` | CLI / Python | Check `AREA_OR_POINT`, `NoData`, and `Float32` vs. `Int16` dtype before delivery | @sec-ch42, @sec-ch47 |
+| `Great Expectations / pandera / pytest / Hypothesis` [@maciver2019hypothesis] | Pipeline schema assertions, unit tests, and property-based checks | `Apache-2.0` / `MIT` / `MPL-2.0` | Python | Automate regression gates on frozen synthetic tiles before upgrading `GDAL`/`PROJ` containers | @sec-ch29, @sec-ch45 |
+| `Jupyter / Quarto / R Markdown` | Literate accuracy-assessment reports and fitness memos | `BSD-3-Clause` / `MIT` / `GPL-2.0` | CLI / Notebook | Deliver the rendered report and source notebook alongside every DEM product | @sec-ch46, @sec-ch47 |
+| `NOAA/USGS lidar QA tools (lidar_qc, GeoCue QC)` | Point density, flight-line overlap, and class completeness audits | `Public domain` / `Commercial` | Python / Windows | Verify alignment with `USGS LBS 2025 rev. A` [@usgs2025lbs] class codes and pulse-density rules | @sec-ch46 |
+| `pdal info --stats / pdal density / lasinfo / lasvalidate` | Point-cloud header compliance, density grids, and `LAS` validation | `BSD-3` / `LGPL-2.1` / `Free` (`ASPRS`) | CLI | Run `lasvalidate` and `pdal info` to verify `LAS 1.4 R15` [@asprs2019las] compliance before archive ingest | @sec-ch42, @sec-ch46 |
+| `ReadTheDocs / MkDocs / Sphinx` | Versioned documentation for processing chains and SOPs | `MIT` / `BSD-2-Clause` | Python / web | Keep processing SOPs under the same Git tag as pipeline code | @sec-ch29, @sec-ch44 |
+| `Zenodo / Dryad / PANGAEA / NCEI` | Long-term trusted archival repositories minting persistent DOIs | `Free (service)` | web / API | `CoreTrustSeal` preservation; include `ISO 19115`/`STAC` metadata and `SPDX` tool manifests | @sec-ch44 |
+
+: Quality-assurance, testing, archival, and reproducible reporting tools. {#tbl-app-f-qa}
+
+## Ecosystem Distribution and Governance Synthesis
+
+Across the 12 domain tables above, **194 indexed entries** encompass more than 230 named packages, services, and commercial suites (several rows group tightly coupled siblings such as `GeoPandas / xarray / rioxarray` or `pystac / pystac-client / stac-fastapi`). @fig-app-f-ecosystem-profile summarizes the license composition of those 194 entries across all 12 domains.
+
+```{python}
+#| label: fig-app-f-ecosystem-profile
+#| fig-cap: "License distribution across the 194 entries in Appendix F's 12 operational domains. Open-source entries (permissive, public domain, and copyleft) form the majority in foundations, photogrammetry, terrain analysis, data infrastructure, and QA, whereas commercial tools concentrate in hardware-coupled point-cloud/INS workflows, hydrography, and industrial domain consumers."
+import numpy as np
+import matplotlib.pyplot as plt
+
+domains = [
+    "Foundations & CRS",
+    "Point-Cloud & INS",
+    "Photogrammetry & Stereo",
+    "Radar, SAR & InSAR",
+    "Sonar & Hydrography",
+    "Terrain & Geostats",
+    "GNSS, Calib & SLAM",
+    "Data, Cloud & Catalogs",
+    "Viz & Cartography",
+    "Domain Consumers",
+    "Planetary & Cryosphere",
+    "QA, Testing & Archival",
+]
+
+# Exact row counts per domain matching Tables 1-12:
+# [Permissive / Public Domain, Copyleft (GPL/LGPL/AGPL/MPL), Free-Closed / Service, Commercial, Mixed / Multi-Tool]
+counts = np.array([
+    [8, 1, 2, 1, 1],   # Foundations (13)
+    [10, 3, 1, 8, 3],  # Point-Cloud & INS (25)
+    [6, 4, 0, 9, 0],   # Photogrammetry & Stereo (19)
+    [4, 4, 0, 3, 1],   # Radar, SAR & InSAR (12)
+    [3, 4, 3, 7, 1],   # Sonar & Hydrography (18)
+    [6, 10, 1, 2, 3],  # Terrain & Geostats (22)
+    [6, 2, 3, 3, 3],   # GNSS, Calib & SLAM (17)
+    [11, 1, 3, 1, 6],  # Data, Cloud & Catalogs (22)
+    [2, 4, 0, 2, 3],   # Viz & Cartography (11)
+    [0, 3, 2, 6, 7],   # Domain Consumers (18)
+    [6, 1, 1, 0, 1],   # Planetary & Cryosphere (9)
+    [2, 0, 1, 0, 5],   # QA, Testing & Archival (8)
+])
+
+categories = [
+    ("Permissive / Public Domain", "#2b5c8f"),
+    ("Copyleft (GPL / LGPL / AGPL / MPL)", "#4daf4a"),
+    ("Free-Closed / Service", "#ff7f00"),
+    ("Commercial", "#b22222"),
+    ("Mixed / Multi-Tool Row", "#7f7f7f"),
+]
+
+y = np.arange(len(domains))
+fig, ax = plt.subplots(figsize=(10.5, 5.8), dpi=150)
+
+left = np.zeros(len(domains))
+for idx, (label, color) in enumerate(categories):
+    vals = counts[:, idx]
+    ax.barh(y, vals, left=left, height=0.68, color=color, label=f"{label} ({vals.sum()})")
+    left += vals
+
+for i, total in enumerate(left):
+    ax.text(total + 0.35, i, f"{int(total)}", va="center", ha="left", fontsize=8.5, color="0.2")
+
+ax.set_yticks(y)
+ax.set_yticklabels(domains, fontsize=9)
+ax.invert_yaxis()
+ax.set_xlabel("Number of Indexed Entries")
+ax.set_xlim(0, 28)
+ax.set_title("Appendix F Software Ecosystem Composition (194 Entries Across 12 Domains)")
+ax.grid(axis="x", alpha=0.25)
+ax.legend(loc="lower right", fontsize=8.3, frameon=True)
+
+plt.tight_layout()
+plt.show()
+```
+
+::: {.callout-important title="Uncertainty Budget: Software-Induced Discrepancy and Version Pinning"}
+Software choices introduce measurable vertical uncertainty even when raw observations remain unchanged (@sec-ch61):
+
+- **Registration and resampling:** Mixing `PixelIsArea` and `PixelIsPoint` shifts grids by $0.5\,\Delta s$ per axis, generating a systematic bias $\Delta z_{\text{reg}} = 0.5\,\Delta s\,\tan\alpha$ ($0.04\text{ m}$ at $8\%$ slope on a $1\text{ m}$ grid), while `gdalwarp` nearest-neighbor defaults can inflate steep-slope ($\ge 35^\circ$) round-trip RMSE above $1.0\text{ m}$.
+- **Vertical grid and datum drift:** Unpinned `PROJ-data` upgrades or missing national geoid grids (`GEOID18`, `GEOID2022`, `OGC GGXF`) introduce $1\text{–}10\text{ cm}$ systematic offsets.
+- **Mitigation:** Lock `GDAL`, `PROJ`, `PDAL`, and `PROJ-data` hashes via `pixi`/`conda-lock` or immutable `OCI` containers, and execute automated round-trip conformance gates (@sec-app-g) before accepting any upgrade.
+:::
+
+::: {.callout-note title="Worked Example: Auditing a Multi-Tool Pipeline with SPDX and Open Fallbacks"}
+Consider a five-stage coastal topobathymetric workflow: (1) trajectory smoothing (`POSPac MMS`, commercial), (2) point-cloud classification (`TerraScan`, commercial), (3) `VDatum` tidal transformation (free-closed), (4) `GDAL`/`PROJ` COG gridding (open `MIT`), and (5) `S-102` packaging (`s100py`, public domain). Under the serial pipeline reliability model in @sec-ch61, if each stage carries an independent annual continuity probability $p_k = 0.92$ (license renewal, OS/Java ABI breaks, agency deprecation), end-to-end continuity drops to $0.92^5 = 0.659$ ($34.1\%$ annual disruption risk). Pairing stages (1)–(3) with archived raw GNSS/IMU logs plus tested open fallbacks (`RTKLIB`/`PRIDE PPP-AR`, `PDAL`, `vyperdatum`/`PROJ` at $p_{k,\text{alt}} = 0.98$) raises effective per-stage continuity to $p_k^{\text{eff}} = 1 - (1 - 0.92)(1 - 0.98) = 0.9984$ and full-chain continuity to $99.2\%$. Recording every package, version, and licence in an `SPDX` software bill of materials alongside the `STAC` metadata keeps the deliverable auditable over multi-decade lifecycles [@smith2016software; @wilkinson2016fair].
+:::
+
+::: {.callout-tip title="Rule of Thumb: Four Checks Before Adopting Any Tool from This Index"}
+1. **Audit the shared trunk first:** Verify `projinfo` transformation paths and `GDAL` `AREA_OR_POINT` tags before attributing a discrepancy to a downstream GUI.
+2. **Verify format round-trips:** Confirm that `LAS 1.4` extra bytes, `COG` overviews, and `BAG`/`S-102` uncertainty layers survive export intact (@sec-app-g).
+3. **Require scriptable provenance:** Prefer CLI, Python/R APIs, or declarative `PDAL`/`SNAP` graphs over unlogged GUI clicks.
+4. **Preserve open exits:** Archive raw sensor streams and milestone deliverables in open standards (`LAZ`/`COPC`, `COG`, `BAG`, `Zarr`, `GeoParquet`) so proprietary licenses never strand historical surveys.
+:::

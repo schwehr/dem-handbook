@@ -1,3 +1,394 @@
 # Benchmark Datasets, Synthetic Terrain Lab, Exercises, and Certification Pathways {#sec-app-h}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 13) -->
+*This appendix closes the handbook by assembling the open empirical testbeds, executable synthetic truth lab, chapter-keyed exercises, and professional credentialing pathways needed to evaluate elevation algorithms, train practitioners, and verify competence across land, marine, and planetary domains.*
+
+**In this appendix.** You will locate labelled algorithm benchmarks (`ISPRS`, `OpenGF`, `DALES`, `DEMIX`) separated strictly from independent product-validation references (`ICESat-2`, `GEDI`, `USGS 3DEP`, `OpenTopography`, national LiDAR, `Shallow Survey`, `NOAA NCEI`), preserving the coordinate and sign conventions of the [Notation Reference](../front-matter/notation.qmd) where subaerial elevation ($z, h, H$) is positive upward ($+z\uparrow$) and water depth ($d$) is positive downward ($+d\downarrow$). You will run a self-contained `{python}` synthetic-terrain benchmark generator with known truth, six labelled error components, and iterative sub-cell co-registration verification. You will apply 15 concrete teaching scenes and part-by-part exercises keyed directly to the handbook's chapters, and navigate the four principal credentialing tracks—**IHO/FIG/ICA Category A and B**, **ASPRS Certified Photogrammetrist / Mapping Scientist**, **Professional Land Surveyor (PLS/RPLS)** licensure, and **GISCI GISP**—alongside licensing and reproducibility guardrails.
+
+::: {.callout-warning title="Definitions That Bite: Algorithm Benchmarks vs. Product Validation"}
+An **algorithm benchmark** supplies standardized inputs, labels, and an evaluation protocol so competing filters, classifiers, or matchers can be scored fairly on identical data. A **product-validation reference** supplies an *independent* survey of strictly superior accuracy and separate lineage (@sec-ch46; @sec-ch47). Confusing the two—such as scoring a global machine-learning DEM against LiDAR tiles included in its training folds, or claiming product compliance without withholding checkpoints from adjustment—produces circular accuracy claims and spatial data leakage (@sec-ch37; @roberts2017cross; @ploton2020spatial).
+:::
+
+## Algorithm Benchmark Catalog
+
+Benchmark datasets (@tbl-app-h-benchmarks) provide labelled point clouds, stereo pairs, building meshes, or paired DEM tiles for reproducible method comparison. Approximate sizes guide bandwidth planning; always inspect the canonical landing page for current mirrors (`OpenTopography`, `AWS Open Data`, `Zenodo`, `Hugging Face`) and licence terms before redistributing subsets into teaching repositories.
+
+| Dataset | Content and Nominal Density | Approx. Size | Labels / Reference Truth | Published Licence | Primary Benchmark Use | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **ISPRS Vaihingen** [@rottensteiner2014results] | ALS ($\approx 4\text{ pts}\cdot\text{m}^{-2}$) + orthoimagery, Germany (2008) | $\approx 1\text{ GB}$ | 9 classes (3D), 6 classes (2D) | Research use (registration) | Ground filtering, urban semantics | @sec-ch30, @sec-ch37 |
+| **ISPRS Toronto** [@rottensteiner2014results] | ALS + imagery, downtown Toronto | $\approx 1\text{ GB}$ | Buildings, trees | Research use | Dense urban building extraction | @sec-ch37, @sec-ch54 |
+| **ISPRS Filter Test** [@sithole2004experimental] | 15 ALS reference sites across varied terrain | Tens of MB | Manual ground / non-ground | Free for research | Classic Type I / Type II ground-filter scoring | @sec-ch30 |
+| **OpenGF** [@qin2021opengf] | $\approx 47\text{ km}^2$ ALS across 4 countries, 9 scenes | $\approx 10\text{ GB}$ | Ground / non-ground | `CC BY 4.0` / `CC BY-SA 4.0` / OGL–Ontario | Learning-based ground filtering | @sec-ch30, @sec-ch37 |
+| **DALES / DALES Objects** [@varney2020dales] | $\approx 10\text{ km}^2$ ALS, Surrey BC ($505\text{ M}$ pts) | $\approx 20\text{ GB}$ | 8 semantic classes; instances | Open Govt. Licence – City of Surrey | ALS semantic & instance segmentation | @sec-ch37 |
+| **Hessigheim 3D (H3D)** [@kolle2021hessigheim] | UAV LiDAR ($\approx 800\text{ pts}\cdot\text{m}^{-2}$) + mesh, 4 epochs | $\approx 10\text{ GB}$/epoch | 11 classes; mesh labels | Research use (registration) | High-density semantics, multi-epoch | @sec-ch36, @sec-ch37 |
+| **SensatUrban** [@hu2021towards] | Photogrammetric point clouds, UK cities ($\approx 7.6\text{ km}^2$) | $\approx 30\text{ GB}$ | 13 urban classes | Code `MIT`; data `CC BY-NC-SA 4.0` | City-scale SfM semantic segmentation | @sec-ch37, @sec-ch54 |
+| **Toronto-3D** [@tan2020toronto] | Mobile LiDAR along $\approx 1\text{ km}$ urban roadway | $\approx 2\text{ GB}$ | 8 roadway classes | `CC BY-NC 4.0` | Mobile-mapping semantics | @sec-ch15, @sec-ch37 |
+| **Semantic3D** [@hackel2017semantic3d] / Paris-Lille-3D | Terrestrial (TLS) and mobile (MLS) urban scans | $10\text{–}30\text{ GB}$ | 8–9 semantic classes | `CC BY-NC-SA` / research | Close-range terrestrial segmentation | @sec-ch37 |
+| **US3D / IEEE GRSS DFC 2019** [@lesaux20192019] | Multi-view WorldView-3 + ALS, Jacksonville & Omaha | $\approx 100\text{ GB}$ | LiDAR DSM truth; semantic labels | DFC terms (research) | Satellite stereo DSM accuracy, 3D modeling | @sec-ch20, @sec-ch37 |
+| **IEEE GRSS DFC 2018** (Houston) | Hyperspectral + ALS + VHR imagery | $\approx 10\text{ GB}$ | 20 urban land-cover classes | DFC terms (research) | Multimodal LiDAR–optical fusion & land cover | @sec-ch37 |
+| **ETH3D / Tanks & Temples / DTU** | Close-range multi-view stereo with laser-scan truth | $10\text{–}100\text{ GB}$ | Dense geometric truth | `CC BY-NC-SA` / research | Photogrammetric dense-matching tests | @sec-ch20 |
+| **Middlebury Stereo** | Controlled stereo image pairs with sub-pixel truth | $< 1\text{ GB}$ | Disparity truth | Research | Teaching stereo matching & parallax | @sec-ch20 |
+| **TLSpecies / FOR-instance / FOR-species20K** | Forest TLS/ULS point clouds with tree instances | $10\text{–}50\text{ GB}$ | Tree instances & species | `CC BY 4.0` (`FOR-instance`, `FOR-species20K`); `MIT` (`TLSpecies` code) | Canopy & sub-canopy ground filtering | @sec-ch30, @sec-ch55 |
+| **NEON AOP** | Airborne LiDAR + hyperspectral + camera ($\approx 80$ U.S. sites, annual) | $\text{TB}$ ($\text{GB}$ site subsets) | Field plots (vegetation structure) | `CC0` / public domain | Sub-canopy DTM, biomass, multi-year change | @sec-ch35, @sec-ch55 |
+| **Hyytiälä / EuroSDR benchmarks** | Forest ALS/ULS benchmarks | $\text{GB}$ | Field tree inventories | Research use | Sub-canopy DTM & tree-segmentation tests | @sec-ch55 |
+| **3D BAG** [@peters2022automated] | LoD1.2/1.3/2.2 building models (Netherlands) from AHN | GB per tile set | Building geometry + quality flags | `CC BY 4.0` | Urban LoD2 modeling, DSM-to-DTM | @sec-ch32, @sec-ch54 |
+| **DEMIX Tiles** [@bielski2024demix; @guth2024ranking] | $10\text{ km} \times 10\text{ km}$ reference LiDAR DTM/DSM + $1''$ global DEMs | GB | National LiDAR reference surfaces | Open criteria (`GitHub`/`Zenodo`); national DEM licences | Global DEM intercomparison & ranking | @sec-ch46, @sec-ch48 |
+
+: Labelled algorithm benchmarks for filtering, stereo matching, semantic segmentation, and global DEM intercomparison. {#tbl-app-h-benchmarks}
+
+## Independent Validation References
+
+Product validation requires reference elevations with superior accuracy, compatible spatial support, matched vertical datum/epoch, and independent error lineage (@tbl-app-h-validation; full public product registry in @sec-app-e).
+
+| Validation Reference | Measurement Content & Support | Access & Format | Typical Reference Uncertainty | Licence | Validation Use | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **ICESat-2 (`ATL03`/`ATL06`/`ATL08`)** [@markus2017ice; @neumann2019ice; @neuenschwander2019atl08] | Photon heights; $20\text{ m}$ ice (`ATL06`) and $100\text{ m}$ land/canopy (`ATL08`) segments | NSIDC, `icepyx`, `SlideRule`, OpenAltimetry | $\approx 0.1\text{–}0.5\text{ m}$ ($1\sigma$) open flat ground (strong beams); $\sim 5\text{ m}$ horiz. [@brunt2019assessment; @liu2021performance] | Free (NASA) | Global DEM auditing, off-ice co-registration | @sec-ch46, @sec-ch48 |
+| **GEDI (`L2A`/`L2B`)** [@dubayah2020global] | $\approx 25\text{ m}$ waveform footprints, $51.6^\circ\text{ N–}51.6^\circ\text{ S}$ | LP DAAC, ORNL DAAC | $\approx 1\text{–}3\text{ m}$ ground RMSE (gentle slopes); $\sim 10\text{ m}$ horiz. [@adam2020accuracy] | Free (NASA) | $30\text{ m}$ DEM forest-bias & canopy checks | @sec-ch46, @sec-ch55 |
+| **ICESat GLAS (2003–2009)** [@carabajal2006srtm] | Historical $\approx 65\text{–}70\text{ m}$ laser footprints | NSIDC | $\approx 0.1\text{–}0.5\text{ m}$ ($1\sigma$) on flat ice/ground | Free (NASA) | Historical epoch baseline for glacier change | @sec-ch36, @sec-ch57 |
+| **NGS Datasheets / OPUS Shared** [@soler2006accuracy; @zenk2024classifications] | Passive benchmarks and GNSS-occupied control points | NGS web / API | $\text{cm}$-level (order-dependent; screen disturbed marks) | Public domain | Geodetic checkpoints, datum verification | @sec-ch25, @sec-ch46 |
+| **National benchmark databases** (e.g., OS, IGN, swisstopo, LINZ) | Levelling benchmarks and GNSS control stations | National agency portals | $\text{mm–cm}$ | Varies (mostly open) | Geodetic checkpoints, datum ties | @sec-ch25, @sec-ch46 |
+| **USGS 3DEP Point Clouds** [@stoker2022accuracy] | QL0–QL2 LiDAR across CONUS and territories | `s3://usgs-lidar-public/` (EPT), The National Map (LAZ/COPC) | $\le 5\text{–}10\text{ cm}$ $\text{RMSE}_V$ (NVA) [@usgs2025lbs] | Public domain | Reference truth for $1''$ DEMs, SDB, SfM | @sec-ch46, @sec-ch48 |
+| **OpenTopography Collections** [@crosby2020zero] | Hundreds of ALS, TLS, and repeat-survey LiDAR sets | OpenTopography portal / API | Dataset-specific project reports | Mostly `CC BY` / public domain | Co-registration, geomorphic change, QA | @sec-ch36, @sec-ch46 |
+| **National Open LiDAR Portals** | AHN4/5 (NL), EA (UK), `swissSURFACE3D`, DHM (DK), NLS (FI), LiDAR HD (FR) | National OGC/STAC portals | $5\text{–}20\text{ cm}$ $\text{RMSE}_V$ | Open (`CC BY 4.0` / OGL; see @sec-app-e) | DEMIX-style reference DTMs/DSMs | @sec-ch48, @sec-app-e |
+| **CORS / IGS & Tide Gauges** | Continuous GNSS time series; PSMSL, NOAA CO-OPS, GLOSS gauges | NGS, IGS, EarthScope, PSMSL APIs | $\text{mm–cm}$ | Free | Epoch/frame ties, vertical land motion, datums | @sec-ch08, @sec-ch09, @sec-ch10 |
+| **Published GNSS Checkpoint Sets** [@guth2021lidar] | Curated RTK/GNSS tables from validation studies | Paper supplements / Zenodo | Reported per campaign | Varies | Reproducing published DEMIX/global audits | @sec-ch46, @sec-ch48 |
+
+: Independent validation references for terrestrial, cryospheric, and global elevation products. {#tbl-app-h-validation}
+
+## Bathymetric, Hydrographic, and Planetary Samples
+
+Marine and extraterrestrial elevation products require specialized open test datasets because optical land truth is absent (@tbl-app-h-marine-planetary). Note that hydrographic surveys and `IHO S-102` grids encode depth positive downward ($+d\downarrow$), whereas `BAG` grids and planetary DTMs encode elevation/radius positive upward ($+z\uparrow$).
+
+| Domain & Dataset | Content & Coverage | Access | Licence | Primary Exercise / Research Use | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **NOAA NCEI Hydrographic Surveys** | Smooth sheets (1800s–) and modern `BAG` v2 grids with uncertainty [@onswg2022bathymetric] | NCEI Bathymetric Data Viewer | Public domain | `BAG` inspection, CUBE QC, decadal seafloor change | @sec-ch19, @sec-ch42 |
+| **NOAA BlueTopo** [@nocs2024bluetopoa] | Tiled elevation, uncertainty, and contributor layers (U.S. waters) | AWS `noaa-ocs-nationalbathymetry-pds` | Public domain | Multi-source compositing, supersession rules | @sec-ch43, @sec-ch48 |
+| **Shallow Survey Common Datasets** | Multi-system MBES and topo-bathy LiDAR over shared ports (e.g., Plymouth Sound 2005/2015) | Conference archives / UKHO & CCOM-JHC mirrors | Research use | Cross-system calibration, TPU, object detection | @sec-ch19, @sec-ch25, @sec-ch46 |
+| **MB-System Test Data** | Sample raw multibeam files across sonar vendors | `MB-System` site / GitHub | Data public; code `GPL-3.0` | Patch tests, sound-speed editing, gridding | @sec-ch19, @sec-ch61 |
+| **Multibeam archives: MGDS / R2R / GMRT cruises** [@ryan2009global] | Raw and processed MBES swaths from research vessels | MGDS, R2R, GMRT portals | Free (varies) | Deep-water MBES processing & synthesis | @sec-ch19, @sec-ch48 |
+| **EMODnet & GEBCO_2026 + TID** [@ebc2022emodnet; @gbcg2026gebco; @mayer2018nippon] | European regional DTM + CDI; global $15''$ grid ($28.7\%$ mapped at `GEBCO_2026`) | EMODnet & GEBCO portals | `CC BY 4.0` / Free | Source-layer QC; measured vs. predicted bathymetry | @sec-ch22, @sec-ch48 |
+| **USACE eHydro & JALBTCX/NCMP** | Federal navigation channel MBES/SBES; coastal CZMIL topobathy LiDAR | eHydro portal; NOAA Digital Coast | Public domain | Dredging volume tolerances, shoreline seams | @sec-ch18, @sec-ch33, @sec-ch55 |
+| **IHO S-102 Sample Datasets** [@iho2024s102] | Operational `S-102` Ed. 3.0.0 HDF5 grids ($+d\downarrow$) | IHO GitHub (`iho-ohi`) / NOAA OCS | Free | HDF5 schema & `S-158:102` validation | @sec-ch42, @sec-ch60 |
+| **Lake and river bathymetry (USGS, Great Lakes NCEI)** [@ccglbhhd1995establishmen] | Reservoir, river, and Great Lakes bathymetry (`IGLD 85` dynamic heights) | USGS ScienceBase, NCEI | Public domain | Inland-water datum & volume exercises | @sec-ch09, @sec-ch56 |
+| **Mars HiRISE & CTX + ASP** [@kirk2008ultrahigh; @beyer2018ames] | Sub-metre HiRISE DTMs; CTX stereo pairs with Ames Stereo Pipeline (ASP) tutorials | UA HiRISE / NASA PDS / ASP docs | Public domain / `Apache-2.0` | Stereo DEM construction, jitter & alignment to MOLA | @sec-ch20, @sec-ch58 |
+| **MOLA PEDR & LOLA RDR/LDEM** [@smith2001mars; @smith2010lunar] | Mars & Moon laser altimetry shots and global gridded DEMs | NASA PDS Geosciences Node | Public domain | Track-gap interpolation, polar shadowed terrain | @sec-ch31, @sec-ch58 |
+| **Bennu / Ryugu Shape Models** [@barnouin2020terrain] | Asteroid 3D triangular meshes and boulder catalogues | NASA PDS SBN / JAXA DARTS | Public domain / JAXA terms | Non-convex meshes vs. 2.5D grids | @sec-ch40, @sec-ch58 |
+| **Titan / Europa radar topography** (Cassini, Galileo) [@stiles2009determining; @mastrogiuseppe2014bathymetry] | Cassini SARTopo/altimetry (Titan) & Galileo outer-planet imagery/topography (Europa) | NASA PDS | Public domain | Sparse-data mapping, Titan sea bathymetry | @sec-ch21, @sec-ch58 |
+
+: Open bathymetric, hydrographic, and planetary elevation sample archives. {#tbl-app-h-marine-planetary}
+
+## Synthetic Terrain Lab and Executable Benchmark
+
+Empirical datasets never reveal true error free of reference uncertainty. A **synthetic terrain lab** generates ground truth $z_{\text{true}}(x, y)$ ($+z\uparrow$) and injects known, labelled error components so practitioners can test whether accuracy scripts, variogram estimators, interpolators, and co-registration solvers actually recover what they claim (@sec-ch05; @sec-ch36; @sec-ch46).
+
+In @fig-app-h-synthetic-lab, the truth surface combines a $2\%$ east / $0.5\%$ south regional ramp, spectrally synthesized fractional Brownian motion (Hurst exponent $H = 0.8$ [@saupe1988algorithms], scaled to $\sigma = 8\text{ m}$), two anisotropic Gaussian hills ($40\text{ m}$ and $25\text{ m}$ relief), a sinuous $6\text{ m}$-deep channel, and a sharp $3\text{ m}$ terrace step. The synthetic observation applies a sub-cell horizontal mis-registration $(\Delta x, \Delta y) = (+0.60, -0.40)\text{ m}$ followed by six additive error layers and $0.92\%$ rectangular NaN voids:
+
+1. **Constant bias** ($+0.35\text{ m}$): vertical datum or uncalibrated range offset.
+2. **Planar tilt** ($1.0 \times 10^{-3}(x - L/2) - 0.5 \times 10^{-3}(y - L/2)$): boresight/trajectory ramp ($\sigma = 0.165\text{ m}$).
+3. **Periodic stripes** ($\pm 0.20\text{ m}$ square wave): flight-line strip-adjustment residuals ($\sigma = 0.200\text{ m}$).
+4. **White noise** ($\mathcal{N}(0, 0.12^2)\text{ m}$): uncorrelated sensor precision ($\sigma = 0.120\text{ m}$).
+5. **Spatially correlated field** ($H = 0.5$, $\sigma = 0.250\text{ m}$): atmospheric/tropospheric or GNSS-drift correlation.
+6. **Sparse blunders** ($0.05\%$ of cells at $\pm [2, 15]\text{ m}$): uncleaned birds, multipath, or ground-filter outliers ($\sigma = 0.201\text{ m}$).
+
+Because the horizontal shift couples with terrain slope ($\Delta z \approx -\Delta x\,\partial z/\partial x - \Delta y\,\partial z/\partial y$), raw vertical dispersion inflates from the realized error-field standard deviation ($\sigma_{\text{err}} = 0.382\text{ m}$) to $\sigma = 0.603\text{ m}$ ($\text{RMSE} = 0.698\text{ m}$, $\text{NMAD} = 0.445\text{ m}$, $\text{LE95} = 1.075\text{ m}$). Running four iterations of robust ($3\,\text{NMAD}$-trimmed) gradient co-registration over slopes $\tan\alpha > 0.15$ recovers $\widehat{\text{bias}} = +0.346\text{ m}$ and $(\widehat{\Delta x}, \widehat{\Delta y}) = (+0.609, -0.436)\text{ m}$, collapsing the aligned residual dispersion to $\sigma = 0.382\text{ m}$ ($\text{RMSE} = 0.382\text{ m}$, $\text{NMAD} = 0.340\text{ m}$, $\text{LE95} = 0.620\text{ m}$). Note why a single linear OLS step overestimates $\Delta x$ by $\sim 25\%$ on rough fractal terrain: central-difference gradients attenuate high-wavenumber slopes, which iterative Gauss–Newton updates eliminate.
+
+```{python}
+#| label: fig-app-h-synthetic-lab
+#| fig-cap: "Executable synthetic-terrain benchmark (512 x 512 grid, 1.0 m posting, seed 42): (a) shaded relief of known truth (+z up); (b) raw residual (observed - truth) revealing flight-line stripes, spatially correlated drift, slope-coupled edge dipoles, and NaN voids; (c) accuracy metrics before and after four-iteration robust gradient co-registration on slopes > 0.15, recovering the true 0.382 m error-field standard deviation."
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.colors import LightSource
+
+
+def fractal_surface(n, hurst=0.8, rng=None):
+    """Synthesize zero-mean unit-std fBm surface with PSD ~ k^-(2H+2)."""
+    rng = rng or np.random.default_rng(42)
+    kx = np.fft.fftfreq(n)[:, None]
+    ky = np.fft.fftfreq(n)[None, :]
+    k = np.hypot(kx, ky)
+    k[0, 0] = 1.0
+    amp = k ** (-(2.0 * hurst + 2.0) / 2.0)
+    amp[0, 0] = 0.0
+    phase = np.exp(2j * np.pi * rng.random((n, n)))
+    z = np.real(np.fft.ifft2(amp * phase))
+    return (z - z.mean()) / z.std()
+
+
+def gaussian_hill(x, y, x0, y0, sx, sy, height):
+    """Return anisotropic Gaussian hill (+z up)."""
+    return height * np.exp(-(((x - x0) ** 2) / (2.0 * sx**2) + ((y - y0) ** 2) / (2.0 * sy**2)))
+
+
+def make_truth(n, cell, rng):
+    """Build synthetic terrain: regional ramp + fractal roughness + hills + channel + terrace."""
+    y, x = np.mgrid[0:n, 0:n] * cell
+    L = n * cell
+    z = 100.0 + 0.02 * x + 0.005 * y
+    z += 8.0 * fractal_surface(n, hurst=0.8, rng=rng)
+    z += gaussian_hill(x, y, 0.30 * L, 0.35 * L, 0.08 * L, 0.06 * L, 40.0)
+    z += gaussian_hill(x, y, 0.70 * L, 0.65 * L, 0.05 * L, 0.10 * L, 25.0)
+    cx = 0.5 * L + 0.15 * L * np.sin(2.0 * np.pi * y / L)
+    z += -6.0 * np.exp(-((x - cx) ** 2) / (2.0 * (0.01 * L) ** 2))
+    z += np.where(x > 0.8 * L, 3.0, 0.0)
+    return z
+
+
+def make_error(n, cell, rng):
+    """Generate six labelled vertical error components (m)."""
+    y, x = np.mgrid[0:n, 0:n] * cell
+    L = n * cell
+    parts = {
+        "bias": np.full((n, n), 0.35),
+        "tilt": 1.0e-3 * (x - L / 2.0) - 0.5e-3 * (y - L / 2.0),
+        "stripes": 0.20 * np.sign(np.sin(2.0 * np.pi * x / (0.1 * L))),
+        "noise": rng.normal(0.0, 0.12, (n, n)),
+        "correlated": 0.25 * fractal_surface(n, hurst=0.5, rng=rng),
+    }
+    blund = np.zeros((n, n))
+    nb = max(1, int(0.0005 * n * n))
+    idx = rng.choice(n * n, nb, replace=False)
+    blund.flat[idx] = rng.choice([-1.0, 1.0], nb) * rng.uniform(2.0, 15.0, nb)
+    parts["blunders"] = blund
+    return sum(parts.values()), parts
+
+
+def inject_voids(n, rng, frac=0.01, patches=6):
+    """Create rectangular NoData patches simulating water or occlusion voids."""
+    mask = np.zeros((n, n), dtype=bool)
+    side = int(np.sqrt(frac * n * n / patches))
+    for _ in range(patches):
+        r, c = rng.integers(0, n - side, 2)
+        mask[r : r + side, c : c + side] = True
+    return mask
+
+
+def horizontal_shift(z, dx_cells, dy_cells):
+    """Apply exact sub-cell shift via Fourier phase ramp (periodic boundaries)."""
+    n = z.shape[0]
+    kx = np.fft.fftfreq(n)[None, :]
+    ky = np.fft.fftfreq(n)[:, None]
+    Z = np.fft.fft2(z) * np.exp(-2j * np.pi * (kx * dx_cells + ky * dy_cells))
+    return np.real(np.fft.ifft2(Z))
+
+
+def error_metrics(d):
+    """Compute parametric and robust vertical accuracy statistics (m)."""
+    med = np.median(d)
+    return {
+        "mean": float(d.mean()),
+        "sigma": float(d.std()),
+        "RMSE": float(np.sqrt(np.mean(d**2))),
+        "NMAD": float(1.4826 * np.median(np.abs(d - med))),
+        "LE95": float(np.percentile(np.abs(d), 95)),
+    }
+
+
+rng = np.random.default_rng(42)
+n, cell = 512, 1.0
+truth = make_truth(n, cell, rng)
+err_total, parts = make_error(n, cell, rng)
+observed = horizontal_shift(truth, 0.6, -0.4) + err_total
+void_mask = inject_voids(n, rng)
+observed[void_mask] = np.nan
+
+# Iterative 3*NMAD-trimmed gradient co-registration on steeper terrain (slope > 0.15)
+dx_est, dy_est, bias_est = 0.0, 0.0, 0.0
+for _ in range(4):
+    t_cur = horizontal_shift(truth, dx_est / cell, dy_est / cell)
+    gy, gx = np.gradient(t_cur, cell, cell)
+    valid = ~void_mask & (np.hypot(gx, gy) > 0.15)
+    dz = (observed - t_cur)[valid]
+    A = np.column_stack([np.ones(valid.sum()), -gx[valid], -gy[valid]])
+    b0, *_ = np.linalg.lstsq(A, dz, rcond=None)
+    resid = dz - A @ b0
+    nmad_r = 1.4826 * np.median(np.abs(resid - np.median(resid)))
+    inliers = np.abs(resid - np.median(resid)) < 3.0 * nmad_r
+    b_rob, *_ = np.linalg.lstsq(A[inliers], dz[inliers], rcond=None)
+    bias_est = float(b_rob[0])
+    dx_est += float(b_rob[1])
+    dy_est += float(b_rob[2])
+
+t_aligned = horizontal_shift(truth, dx_est / cell, dy_est / cell)
+m_raw = error_metrics((observed - truth)[~void_mask])
+m_cor = error_metrics((observed - t_aligned - bias_est)[~void_mask])
+
+fig, axes = plt.subplots(
+    1, 3, figsize=(13.2, 4.15), dpi=150,
+    gridspec_kw={"width_ratios": [1.0, 1.14, 1.18]}
+)
+
+ls = LightSource(azdeg=315, altdeg=45)
+rgb = ls.shade(truth, cmap=plt.cm.terrain, vert_exag=1.5, blend_mode="overlay")
+axes[0].imshow(rgb, origin="upper")
+axes[0].set_title("(a) Synthetic Truth (Shaded Relief)", fontsize=9.8, fontweight="bold")
+axes[0].set_xlabel("x (m)")
+axes[0].set_ylabel("y (m)")
+
+err_img = np.ma.masked_invalid(observed - truth)
+cmap_err = plt.cm.RdBu_r.copy()
+cmap_err.set_bad("0.82")
+im1 = axes[1].imshow(err_img, origin="upper", cmap=cmap_err, vmin=-1.5, vmax=1.5)
+cb1 = fig.colorbar(im1, ax=axes[1], fraction=0.046, pad=0.04)
+cb1.set_label("Observed - Truth (m)", fontsize=8.5)
+axes[1].set_title("(b) Raw Residual + NaN Voids", fontsize=9.8, fontweight="bold")
+axes[1].set_xlabel("x (m)")
+axes[1].set_yticks([])
+
+keys = ["sigma", "RMSE", "NMAD", "LE95"]
+labels = [r"Std ($1\sigma$)", "RMSE", "NMAD", "LE95"]
+x_pos = np.arange(len(keys))
+w = 0.36
+b1 = axes[2].bar(x_pos - w / 2, [m_raw[k] for k in keys], width=w, color="#d95f02",
+                 label="Raw (shifted + bias)")
+b2 = axes[2].bar(x_pos + w / 2, [m_cor[k] for k in keys], width=w, color="#1b9e77",
+                 label=f"Aligned (dx={dx_est:.2f}, dy={dy_est:.2f} m)")
+axes[2].axhline(err_total.std(), color="#333333", ls="--", lw=1.1,
+                label=f"True error sigma ({err_total.std():.3f} m)")
+for bar in list(b1) + list(b2):
+    h = bar.get_height()
+    axes[2].text(bar.get_x() + bar.get_width() / 2.0, h + 0.02, f"{h:.2f}",
+                 ha="center", va="bottom", fontsize=7.6)
+axes[2].set_xticks(x_pos)
+axes[2].set_xticklabels(labels, fontsize=8.8)
+axes[2].set_ylabel("Vertical Error Metric (m)")
+axes[2].set_ylim(0.0, 1.34)
+axes[2].set_title("(c) Accuracy Before & After Alignment", fontsize=9.8, fontweight="bold")
+axes[2].legend(loc="upper left", fontsize=7.2, frameon=True)
+axes[2].grid(axis="y", alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+```
+
+::: {.callout-tip title="Try It: Six Synthetic-Terrain Lab Extensions"}
+Once the base generator above runs, extend it to isolate specific handbook error mechanisms:
+
+1. **LiDAR boresight roll (@sec-ch17, @sec-ch25):** Sample `truth` along alternating parallel flight lines and inject a $0.01^\circ$ roll offset on odd lines; recover the roll angle from across-track overlap ramps ($\approx 0.17\text{ m}$ at $1\,000\text{ m}$ range).
+2. **MBES sound-speed refraction (@sec-ch19):** Ray-trace beams over a planar seabed through a two-layer water column with a $+2\text{ m}\cdot\text{s}^{-1}$ surface sound-speed bias; verify the outer-beam "smile/frown" ($\sim 0.1\%\text{–}0.3\%$ of depth at $60^\circ$) and test crossline detection.
+3. **Resolution scaling (@sec-ch38):** Block-average and point-sample `truth` to $2\text{ m}$, $5\text{ m}$, $10\text{ m}$, and $30\text{ m}$ postings; track slope attenuation and terrain ruggedness decay.
+4. **Void interpolation decay (@sec-ch31, @sec-ch34):** Enlarge `void_mask` patches and plot interpolation RMSE for TIN linear, IDW, regularized spline, and ordinary kriging against Euclidean distance to the nearest valid cell.
+5. **Two-epoch landslide LoD (@sec-ch36):** Add a localized scarp/deposit dipole ($-5\text{ m}$ upslope, $+5\text{ m}$ downslope) plus an independent correlated error realization; compute net volume with and without co-registration using the correlated-error LoD interval [@wheaton2010accounting].
+6. **Silent geoid/datum error (@sec-ch09):** Add a smooth ramp $30\text{ m} + 0.002x$ to one epoch only and verify that shaded relief looks identical while every elevation difference is corrupted.
+:::
+
+Complementary synthetic-terrain environments include `Landlab` for process-based landscape evolution, `opensimplex` for non-grid-aligned noise, and `GMT` `grdmath`/`grdfilter` [@wessel2019generic] for spatially correlated fields. Always tag synthetic grids explicitly in `STAC` metadata so synthetic terrain never leaks into operational catalogs (@sec-ch44; @sec-ch62).
+
+## Chapter Exercises and Teaching Scenes
+
+The teaching scenes in @tbl-app-h-scenes and the part-by-part exercises in @tbl-app-h-part-exercises pair free public data with reproducible open tools (`QGIS`, `PDAL` [@butler2021pdal], `GDAL`, `xdem` [@glaciohack2024xdem], `WhiteboxTools` [@lindsay2016whitebox], `GMT` [@wessel2019generic]).
+
+| Teaching Scene | Open Datasets | Handbook Chapters | Student Task | Diagnostic Check |
+| :--- | :--- | :--- | :--- | :--- |
+| **Global DEM intercomparison** | One `DEMIX` tile: `Copernicus GLO-30` [@ads2024copernicus], `NASADEM` [@buckley2020nasadem], `AW3D30` [@takaku2020updates], `FABDEM` [@hawker2022global], `GEDTM30` [@ho2025gedtm30] + national LiDAR + `ATL08` | @sec-ch46, @sec-ch48 | Co-register each DEM (`xdem` Nuth–Kääb [@nuth2011registration]), stratify residuals by slope & land cover, rank | `GLO-30` lowest $\sigma$ in open ground; `FABDEM`/`GEDTM30` lower forest bias |
+| **Geoid mix-up** | `Copernicus GLO-30` (`EGM2008`) + `PROJ` `egm08_25.gtx` + `TanDEM-X 90` (ellipsoidal) | @sec-ch07, @sec-ch09 | Difference `GLO-30` and `TanDEM-X` before and after applying geoid undulation $N$ | Uncorrected shows tens of metres smooth offset; corrected $\sigma \approx 1\text{–}2\text{ m}$ |
+| **Coastal LiDAR–MBES seam** | `CUDEM` $1/9''$ tile [@amante2023continuously] + NOAA Digital Coast LiDAR + `BlueTopo` | @sec-ch33, @sec-ch43, @sec-ch56 | Profile across the shoreline; verify vertical datum realization; locate white ribbon | Step or smoothing at land–water seam; $0.5\text{–}2\text{ m}$ MLLW–NAVD88 offset if mixed |
+| **Urban LoD2 city block** | `3D BAG` [@peters2022automated] + `AHN4` point cloud (Rotterdam/Amsterdam) | @sec-ch32, @sec-ch54 | Generate DSM and DTM; compare DTM under buildings to `3D BAG`; toggle bridge points | Ground under footprints differs by $0.1\text{–}0.5\text{ m}$; bridges block/route flow |
+| **Leaf-on vs. leaf-off canopy** | `PAMAP` (2006–2008) vs. `3DEP` (2017–2020) or repeat `NEON AOP` flights | @sec-ch35, @sec-ch55 | Compute ground-point density and DTM difference stratified by canopy cover | Leaf-on ground density drops $2\text{–}10\times$; $+0.1\text{–}0.5\text{ m}$ DTM bias |
+| **River hydro-flattening** | `3DEP` $1\text{ m}$ DTM + source LAZ + `NHDPlus HR` flowlines | @sec-ch33, @sec-ch52 | Compare hydro-flattened DTM against raw TIN DTM; route flow (`WhiteboxTools`) | Raw TIN dams bridges/water; flattened DTM routes but omits channel bathymetry |
+| **Oso 2014 landslide** | Pre-event (2013) & post-event (2014) LiDAR via `OpenTopography` / WA DNR [@iverson2015landslide] | @sec-ch36, @sec-ch52 | Co-register on stable terrain, compute DoD, threshold by LoD, integrate volume | Deposit/scarp volume $\approx 7.6\text{–}8.3 \times 10^6\text{ m}^3$; LoD $\approx 0.2\text{–}0.4\text{ m}$ |
+| **Glacier thinning series** | `ArcticDEM` strips [@porter2018arcticdem] (Svalbard/Alaska) + `ICESat-2 ATL06` | @sec-ch36, @sec-ch57 | Register strips to `ATL06` off-ice; compute annual elevation-change rate | Multi-$\text{m}\cdot\text{yr}^{-1}$ terminus thinning; off-ice $\sigma \approx 1\text{ m}$ |
+| **Power-line corridor** | `AHN4` or `OpenTopography` ALS with ASPRS Class 14 (wire conductor) | @sec-ch32 | Extract Class 14, fit catenaries, compute clearance to Class 2 / Class 5 | Catenary sag of metres; reliable conductor fit typically at $\ge 8\text{–}10\text{ pts}\cdot\text{m}^{-2}$ |
+| **Coseismic fault rupture** | `Kaikōura 2016` (LINZ) [@clark2017highly; @hamling2017complex] or `El Mayor–Cucapah 2010` [@oskin2012near] | @sec-ch10, @sec-ch36 | Correlate horizontal offsets (`COSI-Corr` [@leprince2007automatic]); compute vertical DoD | Metre-scale shifts; naive global co-registration erases the tectonic signal |
+| **Planetary HiRISE QA** | `HiRISE` DTM + `CTX` DEM + `MOLA PEDR` [@kirk2008ultrahigh] | @sec-ch58 | Compare `HiRISE` DTM against `MOLA` laser shots; fit planar tilt residuals | Few-metre residuals with tilt; `MOLA` track spacing limits validation scale |
+| **Port MBES crosslines** | `Shallow Survey` (Plymouth Sound) or NOAA NCEI `H`-survey `BAG` | @sec-ch19, @sec-ch25, @sec-ch46 | Crossline check; score $\text{TVU}$ against `IHO S-44` Order 1a; inspect CUBE hypotheses | Channel agrees within Order 1a; multipath outliers appear along quay walls |
+| **Satellite-Derived Bathymetry** | `Sentinel-2 L2A` + `NCMP` topobathy LiDAR (Florida Keys) [@stumpf2003determinatio; @caballero2019retrieval] | @sec-ch22 | Fit Stumpf log-ratio model; evaluate residuals by depth bin | Reliable to $\approx 10\text{–}15\text{ m}$ in clear water; bias/variance grow with turbidity |
+| **Flood-map sensitivity** | `FABDEM` vs. `Copernicus GLO-30` vs. national LiDAR DTM | @sec-ch52 | Run 2D inundation model across three DEMs on identical hydrograph | Inundated area differs by tens of percent between DSM (`GLO-30`) and DTMs |
+| **Datum & epoch shift** | 1980s `USGS` DEM (`NGVD29`/`NAD27`) + `3DEP` DTM + `VDatum`/`HTDP` | @sec-ch08, @sec-ch09 | Transform legacy DEM into modern datum/epoch and difference against `3DEP` | $0.3\text{–}1.5\text{ m}$ vertical shift (`NGVD29`$\to$`NAVD88` + VLM); tens of m horiz. if `NAD27` ignored |
+
+: Fifteen chapter-keyed teaching scenes designed for reproducible open-software instruction. {#tbl-app-h-scenes}
+
+::: {.callout-note collapse="true" title="Solution Sketch: Expected Quantitative Outcomes for Core Teaching Scenes"}
+- **DEMIX intercomparison:** Before co-registration, `AW3D30` and `NASADEM` typically exhibit sub-pixel horizontal offsets ($0.3\text{–}1$ cell) that inflate slope-correlated RMSE; removing the Nuth–Kääb vector cuts open-terrain $\text{NMAD}$ substantially, leaving `Copernicus GLO-30` lowest in open terrain and `FABDEM`/`GEDTM30` with smaller positive bias under forest [@bielski2024demix].
+- **Geoid mix-up:** Subtracting ellipsoidal `TanDEM-X 90` from orthometric `Copernicus GLO-30` without `egm08_25.gtx` produces a spatially smooth bias equal to the local undulation $N$ (up to $\pm 100\text{ m}$ globally); adding $N$ ($h = H + N$) collapses residuals to $\sigma \approx 1\text{–}2\text{ m}$ on open slopes.
+- **Coseismic rupture:** Applying whole-scene ICP or Nuth–Kääb across a ruptured fault fits the average displacement and removes part of the real coseismic jump; co-register exclusively on stable far-field blocks or per fault block before differencing [@nissen2012three; @oskin2012near].
+:::
+
+To support full-semester courses or self-study across the handbook, @tbl-app-h-part-exercises maps one verifiable lab deliverable to each Part of the book.
+
+| Handbook Part | Chapters | Core Lab Deliverable | Verification Target |
+| :--- | :--- | :--- | :--- |
+| **Part I–II (Foundations & Geodesy)** | @sec-ch01–@sec-ch10 | Audit a mixed-datum coastal raster (`NGVD29`/`NAD27` vs. `NAVD88`/`NAD83`) and express margins as exceedance probabilities $P(m < 0)$ | Reproduce $h = H + N$ within $2\text{ cm}$ of `VDatum`/`NCAT` and document retired U.S. survey foot (`0.3048 m` International Foot) [@nist2019deprecation] |
+| **Part III–IV (Positioning & Sensors)** | @sec-ch11–@sec-ch24 | Run a patch test on `MB-System` sample swaths or compute 532 nm group-index ($n_g \approx 1.357\text{–}1.365$) depth bias in bathymetric LiDAR | Eliminate crossline roll/latency ramps and avoid the $+1.6\%\text{–}1.8\%$ phase-index depth bias |
+| **Part V–VI (Calibration & Surfaces)** | @sec-ch25–@sec-ch34 | Build a `PDAL` pipeline classifying ground (`Class 2`) on `ISPRS Filter Test` or `OpenGF` and enforcing hydro-flattening across bridges | Report Type I, Type II, and total error vs. reference labels [@sithole2004experimental] |
+| **Part VII–VIII (Change, ML & Cloud)** | @sec-ch35–@sec-ch45 | Construct spatial-block CV folds (`blockCV` [@valavi2019blockcv]) over a `DEMIX` or `3DEP` tile with buffer $> L_c$, hosted as `COG`/`COPC` + `STAC` | Confirm zero spatial leakage vs. random splits and validate `COG`/`COPC` headers [@hobuinc2021cloud; @ogccog102023ogc] |
+| **Part IX–X (Validation & Cartography)** | @sec-ch46–@sec-ch51 | Perform an `ASPRS Ed. 2 v2` accuracy audit ($M \ge 30$ checkpoints, $\sigma_{\text{cp}}$ in quadrature [@asprs2024pas]) and render a CVD-safe relief map | Report both raw and $3\,\text{NMAD}$-screened statistics with $\chi^2$ $95\%$ CIs [@hohle2009accuracy] |
+| **Part XI–XII (Domains & Governance)** | @sec-ch52–@sec-ch62 | Draft a dual-spec contract crosswalk (`USGS LBS 2025 rev. A` QL2 + `IHO S-44 Ed. 6.2.0` Order 1a + `S-102 Ed. 3.0.0` [@iho2024s102]) with licence BOM | Verify sign flip ($+z\uparrow$ on land/BAG vs. $+d\downarrow$ in `S-102`) and segregate `CC BY-NC-SA` sources |
+
+: Structured laboratory sequence spanning all twelve parts of the handbook. {#tbl-app-h-part-exercises}
+
+## Professional Education and Certification Pathways
+
+Practitioners working with elevation and bathymetric data operate across two legally distinct tiers (@sec-ch59; @sec-ch60): **voluntary professional certifications** that attest technical competence through education, experience, and exams, and **statutory licensure** required by law to sign authoritative boundary, flood, or engineering deliverables (@fig-app-h-certification-pathways; @tbl-app-h-certifications).
+
+```{mermaid}
+%%| label: fig-app-h-certification-pathways
+%%| fig-cap: "Decision flowchart mapping elevation practitioners across hydrographic, photogrammetric/LiDAR, statutory surveying, and geospatial certification pathways."
+flowchart LR
+    START["Elevation Practitioner Goal"] --> HYDRO["Hydrographic Surveying & Charting"]
+    START --> MAPPING["Photogrammetry, LiDAR & UAS Mapping"]
+    START --> STAT["Statutory Boundaries, Plats & Elevation Certs"]
+    START --> GIS["Enterprise Geospatial Analysis & Management"]
+
+    HYDRO --> IBSC_B["IHO/FIG/ICA Cat B (S-5B): Field & Processing Operations"]
+    HYDRO --> IBSC_A["IHO/FIG/ICA Cat A (S-5A): Campaign Design, Theory & R&D"]
+    IBSC_B --> HYDRO_EXP["Logged Sea/Field Experience + Hydrographer Cert (NSPS/THSOA)"]
+    IBSC_A --> HYDRO_EXP
+
+    MAPPING --> ASPRS_TECH["ASPRS Technologist (3 yr exp + Exam): Lidar / UAS / Photogrammetry"]
+    MAPPING --> ASPRS_SCI["ASPRS Mapping Scientist (6 yr exp + Refs + Exam): CP / CMS-Lidar / CMS-UAS"]
+
+    STAT --> NCEES_FS["NCEES Fundamentals of Surveying (FS) Exam"]
+    NCEES_FS --> NCEES_PS["Mentored Experience + NCEES PS Exam + State Exam"]
+    NCEES_PS --> PLS["State Licensure (PLS / RPLS) or Chartered / OLS Equivalent"]
+
+    GIS --> GISP_EXAM["GISCI Core Technical Knowledge Exam (UCGIS GIS&T BoK)"]
+    GISP_EXAM --> GISP_PORT["150-Point Portfolio (>=4 yr exp, Edu, Contrib) + Ethics -> GISP"]
+```
+
+### IHO / FIG / ICA Category A and Category B (Hydrography)
+
+International hydrographic education is governed by the **International Board on Standards of Competence for Hydrographic Surveyors and Nautical Cartographers (IBSC)**, a joint board of the IHO, FIG, and ICA:
+
+- **Category B (`S-5B`):** Trains practical, technical-level field hydrographers in bathymetric acquisition, GNSS/inertial positioning, tidal reduction, sound-speed profiling, multibeam patch tests, and standard data processing under `IHO S-44` [@iho2024s44].
+- **Category A (`S-5A`):** Requires a BSc-equivalent analytical foundation and comprehensive theoretical mastery across geodesy, underwater acoustics, error propagation, survey planning, and legal/management principles for senior specialists, researchers, and campaign leads.
+- **Academic Recognition vs. Practice Certification:** Completing an IBSC-recognized `S-5A` or `S-5B` program satisfies the *educational* syllabus requirement. Full professional credentialing (such as the **NSPS / THSOA Certified Hydrographer** or national hydrographic schemes) additionally requires documented field/sea experience and examination.
+
+### ASPRS Certifications (CP, CMS-Lidar, CMS-UAS, Technologist)
+
+The **American Society for Photogrammetry and Remote Sensing (ASPRS)** administers exam-based technical certifications widely referenced in federal (`USGS`, `USACE`) and state mapping procurement (@sec-ch60):
+
+- **Mapping Scientist Tier (`6 years` active experience):** Requires peer references, demonstrated technical autonomy, and passing both a core geospatial exam (geodesy, coordinate systems, error theory, `ASPRS` positional accuracy standards [@asprs2024pas]) and a specialty exam. Core elevation tracks are **Certified Photogrammetrist (CP)**, **Certified Mapping Scientist—Lidar (CMS-Lidar)**, and **Certified Mapping Scientist—UAS (CMS-UAS)**.
+- **Technologist Tier (`3 years` active experience):** Covers production acquisition, sensor operation, point-cloud classification, and standard photogrammetric/UAS workflows (**Certified Lidar Technologist**, **Certified UAS Technologist**, **Certified Photogrammetric Technologist**).
+- **Maintenance:** All ASPRS credentials renew on a **5-year** cycle via Continuing Education Units (CEUs) or Professional Development Hours (PDHs).
+
+### Statutory Licensure: Professional Land Surveyor (PLS / RPLS)
+
+Voluntary certifications **do not** substitute for statutory licensure where law defines the "practice of surveying" (@sec-ch59). In the United States, state and territorial boards license **Professional Land Surveyors (PLS / RPLS)** through the **NCEES** examination sequence—**Fundamentals of Surveying (FS)**, **Principles and Practice of Surveying (PS)**, and jurisdiction-specific boundary/legal exams—paired with statutory education and mentored responsible-charge experience. National parallels include Canadian provincial **OLS/CLS/ALS**, UK/Commonwealth **RICS Chartered Land & Hydrographic Surveyor**, and Australian **Licensed/Registered Surveyor** boards. A licensed seal is legally mandatory for property and tidal boundaries, ALTA/NSPS plats, FEMA Elevation Certificates, and authoritative grading/topographic certifications in regulated jurisdictions.
+
+### GISCI Certified GIS Professional (GISP)
+
+Administered by the **GIS Certification Institute (GISCI)**, the **GISP** validates broad geospatial competence across data architecture, spatial analysis, geodesy, cartography, and ethics. Candidates must pass the software-agnostic **Geospatial Core Technical Knowledge Exam** (aligned with the UCGIS *GIS&T Body of Knowledge*) and complete within 6 years a **150-point portfolio** satisfying three category minimums plus a signed Code of Ethics: **Educational Achievement** ($\ge 30$ points), **Professional Experience** ($\ge 60$ points, minimum $4$ FTE years, or $3$ years for GISP-E), and **Contributions to the Profession** ($\ge 8$ points). Many practitioners hold dual **PLS, GISP** or **CP, GISP** credentials to bridge statutory surveying and enterprise spatial pipelines.
+
+| Credential / Track | Governing Body | Core Prerequisites | Examination & Renewal | Legal / Contractual Authority |
+| :--- | :--- | :--- | :--- | :--- |
+| **IHO Cat A / Cat B (`S-5A`/`S-5B`)** | IBSC (IHO / FIG / ICA) | Recognized academic/training syllabus (Cat A: BSc-level theory; Cat B: operational) | Program assessments; individual hydrographer certs add sea-time + exam | Recognized globally in hydrographic tenders; pairs with national office rules |
+| **ASPRS CP / CMS-Lidar / CMS-UAS** | ASPRS | $6\text{ yr}$ experience (Scientist) or $3\text{ yr}$ (Technologist) + peer references | Proctored core + specialty written exam; 5-yr CEU/PDH renewal | Frequently required in `USGS 3DEP` / state tenders for accuracy sign-off (not a PLS license) |
+| **PLS / RPLS** | State/Territorial Boards + NCEES | Accredited degree/experience per state statute | NCEES `FS` + `PS` + state legal exam; PDH renewal per state | **Statutory authority** to seal boundaries, plats, Elevation Certificates, regulated topo |
+| **GISP** | GISCI | $\ge 4\text{ yr}$ FTE experience ($3\text{ yr}$ GISP-E) + 150-pt portfolio ($30/60/8$ mins) + Ethics | Proctored Core Technical Knowledge Exam; periodic renewal | Voluntary industry credential for geospatial leadership and enterprise GIS |
+
+: Comparison of professional credentials and statutory licensure across elevation disciplines. {#tbl-app-h-certifications}
+
+## Licensing, Cloud Access, and Reproducibility
+
+Benchmark and exercise workflows frequently fail not on math, but on licensing contamination, stale URLs, or unpinned versions (@sec-ch44; @sec-ch45; @sec-ch59):
+
+- **Respect research-only and share-alike terms:** Datasets marked "research use" (`ISPRS`, `DFC`, `Hessigheim 3D`) forbid commercial redistribution; link to canonical hosts rather than bundling copies into public course repositories. Treat `CC BY-NC-SA` datasets (`SensatUrban`, `FABDEM` [@hawker2022global]) as infectious to derived rasters and ML model weights.
+- **Verify public-domain attribution:** U.S. federal datasets (`USGS 3DEP`, `NOAA`, `NASA`) are public domain domestically; preserve original acquisition reports, CRS/geoid metadata, and citations regardless.
+- **Prefer cloud-native streaming:** Query `EPT`/`COPC` [@hobuinc2021cloud] with `PDAL` (`readers.ept`/`readers.copc`), `COG` [@ogccog102023ogc] via `/vsicurl/`, and `STAC` APIs [@hanson2021spatiotempor] instead of bulk downloading terabytes of legacy tiles (@sec-ch45).
+- **Pin exact releases and datums:** Record release versions and access dates (`ATL06 v006`, `GEBCO_2026`, `LBS 2025 rev. A`, `S-44 Ed. 6.2.0`), and log exact North American transformations (`GEOID18` vs. **NGS Modernized NSRS** `NATRF2022`/`NAPGD2022`/`GEOID2022` [@ngs2019blueprint]).
+
+::: {.callout-important title="Reproducibility Checklist: Publishing Benchmark and Exercise Artifacts"}
+- **Separate splits spatially:** Enforce watershed/tile block cross-validation (`blockCV` [@valavi2019blockcv]) with buffer width exceeding empirical variogram range $L_c$, and check Area of Applicability [@meyer2021predicting].
+- **Declare signs and units explicitly:** Label every dataset, script header, and plot axis as Elevation ($+z\uparrow$, $\text{m}$) or Depth ($+d\downarrow$, $\text{m}$), and specify `RMSE`, `NMAD`, $1\sigma$, or $95\%$ confidence.
+- **Freeze environment and seeds:** Pin Python/GDAL/PDAL/xdem versions, commit deterministic random seeds (`np.random.default_rng(42)`), and archive SHA-256 checksums for downloaded reference subsets.
+- **Audit licences before release:** Attach an `SPDX` bill of materials separating `CC0`/`CC BY` outputs from `NC`/`SA`/`ODbL` training or reference inputs (@sec-ch59).
+:::

@@ -1,3 +1,859 @@
 # Master Mathematical Reference {#sec-app-b}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 13) -->
+*This appendix consolidates the governing equations used across all 62 chapters of The Digital Elevation Models Handbook—from error statistics and geodesy to sensor physics, surface reconstruction, change detection, and machine-learning evaluation—with explicit variable definitions, SI units, regime limits, chapter cross-references, and worked numeric examples.*
+
+Every equation in this reference adheres strictly to the coordinate frames, handedness rules, and symbol disambiguation established in the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is **positive upward** ($\uparrow$, in $\text{m}$), **bathymetric depth** ($d$) is **positive downward** ($\downarrow$, in $\text{m}$), three-dimensional Cartesian frames are right-handed, and angles entering trigonometric, differential, or small-angle covariance formulas are in **radians** unless explicitly noted otherwise.
+
+```{mermaid}
+%%| label: fig-app-b-equation-chain
+%%| fig-cap: "End-to-end mathematical dependency chain connecting reference frames, positioning, measurement physics, surface gridding, derived terrain products, and uncertainty quantification across the handbook."
+flowchart LR
+    G["Geodesy, Time & Datums (a, f, N, SEP, GPST)"] --> P["Trajectory & Direct Georeferencing (GNSS + INS, R_b^l, R_s^b)"]
+    P --> S["Sensor Physics (LiDAR n_g, Sonar p_ray, InSAR h_a, SfM B/H)"]
+    S --> R["Gridding, Formats & Indexing (Kriging, TPS, float32 ULP, S2/H3)"]
+    R --> D["Derivatives, Hydrology & Change (Horn, TWI, LoD95, Nuth-Kaab)"]
+    D --> U["Validation & Decisions (RMSE_V, S-44 TVU, N_eff, UKC, Conformal)"]
+```
+
+## Quick-Reference Symbol and Constant Summary
+
+Fundamental physical constants and recurring symbols used throughout this appendix follow @bipm2019si, @iso201980000, and the [Notation Reference](../front-matter/notation.qmd).
+
+| Symbol | Quantity / Meaning | Canonical Value or Relation | SI Unit | Primary Chapters |
+| :--- | :--- | :--- | :--- | :--- |
+| $c_0$ | Speed of light in vacuum | $299\,792\,458$ (exact) | $\text{m}\cdot\text{s}^{-1}$ | @sec-ch06, @sec-ch11, @sec-ch17 |
+| $g_0$ | Standard gravity acceleration | $9.80665$ (exact conventional) | $\text{m}\cdot\text{s}^{-2}$ | @sec-ch07, @sec-ch12, @sec-ch52 |
+| $G$ | Newtonian gravitational constant | $6.67430 \times 10^{-11}$ | $\text{m}^3\cdot\text{kg}^{-1}\cdot\text{s}^{-2}$ | @sec-ch07, @sec-ch22 |
+| $a, f, e^2$ | GRS80 / WGS 84 ellipsoid parameters | $a = 6\,378\,137\text{ m}$; $e^2 = 2f - f^2$ | $\text{m}$, dimensionless | @sec-ch07, @sec-ch08 |
+| $R_\oplus$ | Mean Earth radius (spherical approx.) | $\approx 6\,371\,000$ | $\text{m}$ | @sec-ch07, @sec-ch08, @sec-ch38 |
+| $\omega_\oplus$ | Earth nominal angular rotation rate | $7.292115 \times 10^{-5}$ | $\text{rad}\cdot\text{s}^{-1}$ | @sec-ch06, @sec-ch07, @sec-ch11 |
+| $h, H, H^*, N, \zeta$ | Vertical datum triad | $h = H + N = H^* + \zeta$ | $\text{m}$ | @sec-ch07, @sec-ch09 |
+| $\varphi, \lambda$ | Geodetic latitude and longitude | $\varphi \in [-\pi/2, \pi/2]$, $\lambda \in [-\pi, \pi]$ | $\text{rad}$ (or $^\circ$) | @sec-ch07, @sec-ch08 |
+| $\Delta x, \Delta s$ | Grid cell spacing / sample spacing | Horizontal raster interval | $\text{m}$ | @sec-ch31, @sec-ch38 |
+| $e_i, \mu_e, \sigma_e$ | Residual, bias, standard deviation | $e_i = \hat{z}_i - z_{\text{ref},i}$ | $\text{m}$ | @sec-ch05, @sec-ch46 |
+| $\mathbf{J}, \mathbf{\Sigma}, N_{\text{eff}}$ | Jacobian, covariance, effective samples | $\mathbf{\Sigma}_y = \mathbf{J}\mathbf{\Sigma}_x\mathbf{J}^\top$ | varies, $\text{m}^2$, $-$ | @sec-ch05, @sec-ch36, @sec-ch39 |
+
+::: {.callout-warning title="Definitions That Bite: Sign Conventions, Radians, and 1σ vs. 95% Inputs"}
+Four recurring conversion mistakes invalidate downstream error budgets and pipelines:
+
+1. **Elevation ($+z \uparrow$) vs. Depth ($+d \downarrow$):** Charted depths $d > 0$ enter IHO S-44 TVU and acoustic ray tracing positively downward, whereas gridded S-102 surfaces [@iho2024s102] and terrestrial DEMs store positive-up elevations $z = -d$ relative to the datum.
+2. **Angles in Code vs. Trigonometry:** Metadata, WKT, and LAS headers store degrees ($^\circ$), whereas every differential Jacobian ($\sigma_z \approx R\sin\theta\,\delta\theta$), spherical harmonic, and projection approximation requires **radians** ($\text{rad} = \text{deg} \times \pi/180$).
+3. **$1\sigma$ Variance vs. $95\%$ Bounds:** Variance propagation ($\sigma_{\text{total}}^2 = \sum_i (\partial f/\partial x_i)^2 \sigma_i^2$) accepts only **$1\sigma$ standard deviations**. Convert $95\%$ bounds before combining: divide 1D $\text{LE95}$ or $\text{TVU}_{95\%}$ by $1.9600$, and divide 2D circular $\text{CE95}$ or $\text{THU}_{95\%}$ by $2.4477$ to recover single-axis $\sigma_H$.
+4. **Helmert Rotation Sign Convention:** Always check whether published 7-parameter transforms use the **position-vector** convention (EPSG:1033) or the **coordinate-frame** convention (EPSG:1032), whose off-diagonal rotation signs are negated.
+:::
+
+## Error Statistics, Confidence Bounds, and Sample-Size Inference
+
+Let $e_i = \hat{z}_i - z_{\text{ref},i}$ denote the vertical residual of test surface elevation $\hat{z}_i$ against independent higher-accuracy reference checkpoint $z_{\text{ref},i}$ across $M$ checkpoints (@sec-ch05, @sec-ch46, @sec-ch47, @sec-ch60) [@jcgm2008jcgm; @hohle2009accuracy].
+
+### Classical and Robust Accuracy Estimators
+
+The sample mean bias $\mu_e$, unbiased sample standard deviation $\sigma_e$, root-mean-square error $\text{RMSE}_z$, and mean absolute error $\text{MAE}$ obey:
+
+$$
+\mu_e = \frac{1}{M}\sum_{i=1}^M e_i, \qquad
+\sigma_e = \sqrt{\frac{1}{M-1}\sum_{i=1}^M (e_i - \mu_e)^2}, \qquad
+\text{RMSE}_z = \sqrt{\frac{1}{M}\sum_{i=1}^M e_i^2}, \qquad
+\text{MAE} = \frac{1}{M}\sum_{i=1}^M |e_i|,
+$$ {#eq-app-b-stats}
+
+$$
+\text{RMSE}_z^2 = \mu_e^2 + \frac{M-1}{M}\sigma_e^2 \approx \mu_e^2 + \sigma_e^2 \quad (M \gg 1).
+$$ {#eq-app-b-bias-var}
+
+Because vegetation, steep slopes, and stereo blunders induce heavy-tailed non-Gaussian errors, @hohle2009accuracy recommend accompanying classical statistics with the median error $m_e$, median absolute deviation $\text{MAD}$, normalized MAD ($\text{NMAD}$), and empirical absolute-error quantiles ($Q_{0.683}$, $Q_{0.95}$):
+
+$$
+m_e = \operatorname{median}_{i}(e_i), \qquad
+\text{MAD} = \operatorname{median}_{i}\big(|e_i - m_e|\big), \qquad
+\text{NMAD} = 1.4826 \cdot \text{MAD}.
+$$ {#eq-app-b-nmad}
+
+Under a Gaussian distribution, $\text{NMAD}$ is a consistent estimator of $\sigma_e$ with a $50\%$ breakdown point. Robust outlier screening flags $|e_i - m_e| > 3\,\text{NMAD}$; for small verified-normal samples, Grubbs' or Chauvenet's tests may be used, always documenting the count and cause of excluded points (@sec-ch46).
+
+### Normal Confidence Bounds, ASPRS Edition 2, and IHO S-44
+
+Under zero-bias Gaussian error ($\mu_e = 0$), linear vertical bounds ($\text{LE90}, \text{LE95}$) and circular horizontal bounds ($\text{CE90}, \text{CE95}$ for isotropic single-axis $\sigma_x = \sigma_y = \sigma_H$, radial $\text{RMSE}_r = \sqrt{\text{RMSE}_x^2 + \text{RMSE}_y^2} = \sqrt{2}\,\sigma_H$) satisfy:
+
+$$
+\text{LE90} = 1.6449\,\sigma_z, \qquad \text{LE95} = 1.9600\,\sigma_z, \qquad
+\text{CE90} = 2.1460\,\sigma_H, \qquad \text{CE95} = \text{THU}_{95\%} = 2.4477\,\sigma_H = 1.7308\,\text{RMSE}_r.
+$$ {#eq-app-b-le-ce}
+
+Under **ASPRS Positional Accuracy Standards Edition 2** (2023; v2 June 2024) [@asprs2024pas; @abdullah2023asprs] and **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs], non-vegetated (`NVA`) and vegetated (`VVA`) strata are retained solely as land-cover checkpoint classes and both report $\text{RMSE}_V$ (and $\text{RMSE}_H$ horizontally) directly, folding reference checkpoint survey variance $\text{RMSE}_{\text{ref}}^2$ in quadrature:
+
+$$
+\text{RMSE}_{\text{total}} = \sqrt{\text{RMSE}_{\text{DEM}}^2 + \text{RMSE}_{\text{ref}}^2}.
+$$ {#eq-app-b-asprs-ed2}
+
+Note explicitly that reporting $\text{NVA} = 1.9600 \times \text{RMSE}_z$ and 95th-percentile $\text{VVA}$ are **ASPRS Edition 1 (2014/2015)** [@asprs2015asprs] and pre-2024 USGS LBS legacy statistics, retired in Edition 2 (though $1.9600\,\text{RMSE}_V$ still approximates $95\%$ vertical accuracy when residuals are verified unbiased and Gaussian).
+
+In hydrography, **IHO S-44 Edition 6.2.0** [@iho2024s44] defines maximum allowable $95\%$ Total Vertical Uncertainty ($\text{TVU}_{\max}$) and Total Horizontal Uncertainty ($\text{THU}_{\max}$) as functions of positive-down water depth $d$:
+
+$$
+\text{TVU}_{\max}(d) = \sqrt{a_{\text{IHO}}^2 + (b_{\text{IHO}}\,d)^2}, \qquad
+\text{THU}_{\max}(d) = c_{\text{THU}} + p_{\text{THU}}\,d,
+$$ {#eq-app-b-s44}
+
+with Order parameters: **Exclusive** ($a_{\text{IHO}} = 0.15\text{ m}, b_{\text{IHO}} = 0.0075, \text{THU}_{\max} = 1.0\text{ m}$), **Special** ($a_{\text{IHO}} = 0.25\text{ m}, b_{\text{IHO}} = 0.0075, \text{THU}_{\max} = 2.0\text{ m}$), **Order 1a/1b** ($a_{\text{IHO}} = 0.50\text{ m}, b_{\text{IHO}} = 0.013, \text{THU}_{\max} = 5.0\text{ m} + 0.05d$), and **Order 2** ($a_{\text{IHO}} = 1.00\text{ m}, b_{\text{IHO}} = 0.023, \text{THU}_{\max} = 20.0\text{ m} + 0.10d$).
+
+### Confidence Interval on Sample RMSE
+
+For normal errors with negligible bias ($\sigma_e \approx \text{RMSE}_z$), $(M-1)\sigma_e^2/\sigma^2 \sim \chi^2_{M-1}$, yielding the $(1-\alpha)$ confidence interval for true population $\sigma$ from $M$ checkpoints ($\chi^2_{\nu, p}$ is the $p$-quantile of the chi-squared distribution with $\nu = M-1$ degrees of freedom):
+
+$$
+\text{RMSE}_z\sqrt{\frac{M-1}{\chi^2_{M-1,\,1-\alpha/2}}} \;\le\; \sigma \;\le\; \text{RMSE}_z\sqrt{\frac{M-1}{\chi^2_{M-1,\,\alpha/2}}}.
+$$ {#eq-app-b-chi2}
+
+| Variable | Definition | SI Unit | Notes / Cross-Reference |
+| :--- | :--- | :--- | :--- |
+| $e_i, \hat{z}_i, z_{\text{ref},i}$ | Vertical residual, DEM height, reference height | $\text{m}$ | $+z \uparrow$; @sec-ch05, @sec-ch46 |
+| $M$ | Number of independent checkpoints | dimensionless | Typical minimum $M \ge 30$ per stratum |
+| $\mu_e, \sigma_e, \text{RMSE}_z, \text{NMAD}$ | Bias, sample std, vertical RMSE, robust scale | $\text{m}$ | @eq-app-b-stats–@eq-app-b-nmad |
+| $a_{\text{IHO}}, b_{\text{IHO}}, c_{\text{THU}}, p_{\text{THU}}$ | IHO S-44 Ed. 6.2.0 TVU/THU order constants | $\text{m}$, $-$ | @sec-ch02, @sec-ch60 |
+| $\chi^2_{\nu, p}$ | $p$-quantile of $\chi^2$ with $\nu = M-1$ d.f. | dimensionless | Normal independent residuals required |
+
+## Error Propagation, Spatial Correlation, and Geostatistics
+
+Uncertainty in derived terrain products (volumes, slopes, inundation edges) depends not only on per-cell variance but critically on cross-variable coupling and spatial autocorrelation (@sec-ch05, @sec-ch26, @sec-ch39, @sec-ch52, @sec-ch55).
+
+### Linear Propagation, Slope Coupling, and Monte Carlo
+
+For vector output $\mathbf{y} = f(\mathbf{x})$ with input covariance $\mathbf{\Sigma}_x$ and Jacobian $\mathbf{J} = \partial f/\partial \mathbf{x}$, first-order second-moment (FOSM) propagation gives [@jcgm2008jcgm]:
+
+$$
+\mathbf{\Sigma}_y = \mathbf{J}\,\mathbf{\Sigma}_x\,\mathbf{J}^\top, \qquad \sigma_y^2 = \sum_i \left(\frac{\partial f}{\partial x_i}\right)^2 \sigma_i^2 \quad (\text{scalar, independent } x_i).
+$$ {#eq-app-b-fosm}
+
+Applying @eq-app-b-fosm on terrain slope $\alpha$ ($\tan\alpha = \|\nabla z\|_2$) couples isotropic horizontal positioning standard deviation $\sigma_H$ into total vertical uncertainty:
+
+$$
+\sigma_{z,\text{total}}^2 = \sigma_{z,0}^2 + \tan^2\alpha \cdot \sigma_H^2 = \left(\frac{\text{TVU}_{95\%}}{1.9600}\right)^2 + \tan^2\alpha\left(\frac{\text{THU}_{95\%}}{2.4477}\right)^2.
+$$ {#eq-app-b-slope-tpu}
+
+When $f$ is strongly nonlinear, non-differentiable (flow routing, depression filling, thresholding), or non-Gaussian, **Monte Carlo** or **Sequential Gaussian Simulation (SGS)** draws $K \approx 10^3\text{–}10^4$ realizations $\mathbf{x}^{(k)} \sim \mathcal{N}(\hat{\mathbf{x}}, \mathbf{\Sigma}_x)$ honoring the spatial covariance function $C(\mathbf{h})$ and summarizes the output ensemble [@jcgm2008jcgma; @chiles2012geostatistic].
+
+### Semivariograms, Effective Sample Size, and Volumetric Uncertainty
+
+For a second-order stationary error field $e(\mathbf{x})$ with variance $\sigma_e^2$, covariance $C(\mathbf{h}) = \sigma_e^2\rho(\mathbf{h})$, nugget $c_0^{\text{nug}}$, partial sill $c_s$ ($\sigma_e^2 = c_0^{\text{nug}} + c_s$), and correlation range/length $r_{\text{var}}$ (or $\ell$), the semivariogram $\gamma(\mathbf{h})$ and common isotropic models at lag $d = \|\mathbf{h}\|_2$ are:
+
+$$
+\gamma(\mathbf{h}) = \frac{1}{2}\mathbb{E}\!\left[\big(e(\mathbf{x}+\mathbf{h}) - e(\mathbf{x})\big)^2\right] = C(\mathbf{0}) - C(\mathbf{h}),
+$$ {#eq-app-b-variogram}
+
+$$
+\rho_{\text{exp}}(d) = \exp\!\left(-\frac{d}{\ell}\right), \qquad
+\rho_{\text{Gauss}}(d) = \exp\!\left(-\frac{d^2}{\ell^2}\right), \qquad
+\rho_{\text{sph}}(d) = \begin{cases} 1 - \dfrac{3d}{2r_{\text{var}}} + \dfrac{d^3}{2r_{\text{var}}^3}, & d \le r_{\text{var}}, \\ 0, & d > r_{\text{var}}. \end{cases}
+$$ {#eq-app-b-corr-models}
+
+When averaging or integrating an error field over $M_{\text{cells}}$ grid cells of spacing $\Delta x$ spanning domain $\Omega$ of area $A_\Omega = M_{\text{cells}}\Delta x^2$ ($A_\Omega \gg \ell^2$), spatial correlation collapses the **effective number of independent samples** $N_{\text{eff}}$:
+
+$$
+N_{\text{eff}} \approx \frac{M_{\text{cells}}}{1 + 2\sum_{k \ge 1}\rho(k\Delta x)} \;\text{(1D)}, \qquad
+N_{\text{eff}} \approx \frac{A_\Omega}{\iint_{\mathbb{R}^2} \rho(\mathbf{h})\,d\mathbf{h}} = \begin{cases} \dfrac{A_\Omega}{2\pi\ell^2}, & \text{2D exponential,} \\[8pt] \dfrac{A_\Omega}{\pi\ell^2}, & \text{2D Gaussian.} \end{cases}
+$$ {#eq-app-b-neff}
+
+For a Difference-of-DEMs (DoD) volume $V = \Delta x^2 \sum_{i=1}^{M_{\text{cells}}} \Delta z_i$ with per-cell difference uncertainty $\sigma_{\Delta z}$ and spherical components ($c_{s,q}, r_{\text{var},q}$) over circular equivalent radius $R_{\text{dom}} = \sqrt{A_\Omega/\pi}$ [@rolstad2009spatially; @hugonnet2022uncertainty]:
+
+$$
+\sigma_V^2 = \Delta x^4 \sum_{i}\sum_{j} \sigma_{\Delta z,i}\sigma_{\Delta z,j}\rho_{ij}
+\approx \Delta x^4 M_{\text{cells}}\,\sigma_{\Delta z}^2 \left(1 + \frac{2\pi\ell^2}{\Delta x^2}\right)
+\approx A_\Omega\,\sigma_{\Delta z}^2\,2\pi\ell^2 \quad (\text{2D exp., } \ell \gg \Delta x),
+$$ {#eq-app-b-vol-exp}
+
+$$
+\sigma_V^2 = A_\Omega^2 \left(\sum_{q=1}^Q \frac{c_{s,q}}{N_{\text{eff},q}} + \sigma_{\text{bias}}^2\right), \qquad
+N_{\text{eff},q}^{-1} = \begin{cases} \dfrac{r_{\text{var},q}^2}{5\,R_{\text{dom}}^2}, & R_{\text{dom}} \ge r_{\text{var},q}, \\[6pt] 1 - \dfrac{R_{\text{dom}}}{r_{\text{var},q}} + \dfrac{1}{5}\left(\dfrac{R_{\text{dom}}}{r_{\text{var},q}}\right)^3, & R_{\text{dom}} < r_{\text{var},q}. \end{cases}
+$$ {#eq-app-b-vol-sph}
+
+| Variable | Definition | SI Unit | Notes / Cross-Reference |
+| :--- | :--- | :--- | :--- |
+| $\mathbf{J}, \mathbf{\Sigma}_x, \mathbf{\Sigma}_y$ | Jacobian matrix; input/output covariance matrices | varies | @sec-ch05, @sec-ch26 |
+| $\alpha, \sigma_{z,0}, \sigma_H$ | Terrain slope, vertical $1\sigma$, horizontal $1\sigma$ | $\text{rad}$, $\text{m}$, $\text{m}$ | Slope coupling (@eq-app-b-slope-tpu) |
+| $\gamma(\mathbf{h}), C(\mathbf{h}), \rho(d)$ | Semivariogram, covariance, correlation function | $\text{m}^2, \text{m}^2, -$ | @sec-ch31, @sec-ch39 |
+| $\ell, r_{\text{var}}, c_0^{\text{nug}}, c_s$ | Correlation length, spherical range, nugget, partial sill | $\text{m}, \text{m}, \text{m}^2, \text{m}^2$ | @sec-ch36, @sec-ch39 |
+| $A_\Omega, R_{\text{dom}}, N_{\text{eff}}, \sigma_V$ | Domain area, equiv. radius, effective $N$, volume $1\sigma$ | $\text{m}^2, \text{m}, -, \text{m}^3$ | @sec-ch36, @sec-ch55 |
+
+::: {.callout-important title="Uncertainty Budget: Sample-Size Confidence and Spatially Correlated Volumetrics"}
+1. **30-Checkpoint $\chi^2$ Confidence Interval (@eq-app-b-chi2):** Suppose $M = 30$ NVA checkpoints yield $\text{RMSE}_z = 0.092\text{ m}$ with negligible bias. With $\chi^2_{29,\,0.975} = 45.722$ and $\chi^2_{29,\,0.025} = 16.047$:
+   $$\sigma_{\text{lower}} = 0.092\sqrt{\frac{29}{45.722}} = \mathbf{0.073\text{ m}}, \qquad \sigma_{\text{upper}} = 0.092\sqrt{\frac{29}{16.047}} = \mathbf{0.124\text{ m}}.$$
+   Because the $95\%$ confidence interval spans $7.3\text{–}12.4\text{ cm}$, a $10\text{ cm}$ $\text{RMSE}_V$ specification is neither conclusively passed nor conclusively failed with $30$ points (under legacy Edition 1, $\text{NVA} = 1.96 \times 0.092 = 0.180\text{ m}$ with CI $[0.144, 0.242]\text{ m}$).
+2. **Stockpile Volume Uncertainty (@eq-app-b-vol-exp):** A $1\text{ ha}$ ($A_\Omega = 10{,}000\text{ m}^2$) quarry DoD gridded at $\Delta x = 0.5\text{ m}$ ($M_{\text{cells}} = 40{,}000$) has per-cell $\sigma_{\Delta z} = 0.05\text{ m}$ and exponential correlation length $\ell = 20\text{ m}$.
+   - *Uncorrelated (white-noise) fallacy:* $\sigma_V = \Delta x^2 \sigma_{\Delta z}\sqrt{M_{\text{cells}}} = 0.25 \times 0.05 \times 200 = \mathbf{2.50\text{ m}^3}$.
+   - *Spatially correlated reality:* $N_{\text{eff}} \approx 10{,}000/(2\pi \times 20^2) = \mathbf{3.98} \approx 4$ independent patches, giving $\sigma_V \approx \sqrt{10^4 \times 0.0025 \times 2\pi \times 400} = \mathbf{250.7\text{ m}^3}$ ($251\text{ m}^3$)—**$100\times$ larger** than the white-noise calculation (@fig-app-b-uncertainty-scaling a; @sec-ch55).
+:::
+
+## Geodesy, Reference Ellipsoids, Gravity, and Plate Kinematics
+
+Elevation coordinates tie observations across geometric ellipsoids, Earth's gravity field, and time-varying tectonic frames (@sec-ch07, @sec-ch08, @sec-ch09, @sec-ch10, @sec-ch58) [@torge2023geodesy; @moritz2000geodetic].
+
+### Reference Ellipsoids and Curvature Radii
+
+An oblate ellipsoid of revolution with semi-major axis $a$ and semi-minor axis $b$ has flattening $f$, first eccentricity squared $e^2$, prime vertical radius of curvature $N(\varphi)$, and meridional radius of curvature $M(\varphi)$ at geodetic latitude $\varphi$:
+
+$$
+f = \frac{a - b}{a}, \qquad e^2 = \frac{a^2 - b^2}{a^2} = 2f - f^2, \qquad
+N(\varphi) = \frac{a}{\sqrt{1 - e^2\sin^2\varphi}}, \qquad
+M(\varphi) = \frac{a(1 - e^2)}{\left(1 - e^2\sin^2\varphi\right)^{3/2}}.
+$$ {#eq-app-b-ellipsoid}
+
+For **GRS80**, $a = 6\,378\,137.0\text{ m}$ and $1/f = 298.257\,222\,101$; for **WGS 84**, $a = 6\,378\,137.0\text{ m}$ and $1/f = 298.257\,223\,563$ ($\Delta b \approx 0.1\text{ mm}$). Note that the U.S. Survey Foot was officially retired on December 31, 2022; all modern linear conversions use the **International Foot** $= 0.3048\text{ m}$ exact [@nist2019deprecation].
+
+### Geodetic $\leftrightarrow$ ECEF and Helmert Transformations
+
+Forward conversion from geodetic $(\varphi, \lambda, h)$ to Earth-Centered, Earth-Fixed (ECEF) Cartesian $(X, Y, Z)$ obeys:
+
+$$
+X = \big(N(\varphi) + h\big)\cos\varphi\cos\lambda, \qquad
+Y = \big(N(\varphi) + h\big)\cos\varphi\sin\lambda, \qquad
+Z = \big(N(\varphi)(1 - e^2) + h\big)\sin\varphi.
+$$ {#eq-app-b-ecef}
+
+With cylindrical radius $p = \sqrt{X^2 + Y^2}$ and second eccentricity $e'^2 = e^2/(1 - e^2)$, @bowring1976transformati's rapid closed-form inverse (sub-millimeter on Earth in one pass; exact algebraic solutions by @vermeille2002direct) computes:
+
+$$
+\tan\theta_{\text{Bow}} = \frac{Z\,a}{p\,b}, \qquad
+\varphi = \arctan\!\left(\frac{Z + e'^2 b\sin^3\theta_{\text{Bow}}}{p - e^2 a\cos^3\theta_{\text{Bow}}}\right), \qquad
+h = \frac{p}{\cos\varphi} - N(\varphi).
+$$ {#eq-app-b-bowring}
+
+A small-angle 7-parameter **Helmert similarity transformation** from frame $A$ to frame $B$ in the **position-vector** convention (EPSG:1033; coordinate-frame EPSG:1032 reverses the off-diagonal signs of $r_X, r_Y, r_Z$) uses translations $(t_X, t_Y, t_Z)$ ($\text{m}$), dimensionless scale difference $s$ ($\text{ppm} \times 10^{-6}$), and rotations $(r_X, r_Y, r_Z)$ ($\text{rad}$):
+
+$$
+\begin{bmatrix} X \\ Y \\ Z \end{bmatrix}_B =
+\begin{bmatrix} t_X \\ t_Y \\ t_Z \end{bmatrix} +
+(1 + s)
+\begin{bmatrix}
+1 & -r_Z & r_Y \\
+r_Z & 1 & -r_X \\
+-r_Y & r_X & 1
+\end{bmatrix}
+\begin{bmatrix} X \\ Y \\ Z \end{bmatrix}_A.
+$$ {#eq-app-b-helmert}
+
+The **14-parameter time-dependent Helmert** transformation propagates each parameter from reference epoch $t_0$ to observation epoch $t$ via $p(t) = p(t_0) + \dot{p}\,(t - t_0)$, while rigid tectonic plate velocity at ECEF position $\mathbf{X}$ with Euler angular velocity $\boldsymbol{\Omega}_{\text{plate}}$ ($\text{rad}\cdot\text{yr}^{-1}$) is [@altamimi2023itrf2020]:
+
+$$
+\mathbf{v}_{\text{plate}}(\mathbf{X}) = \boldsymbol{\Omega}_{\text{plate}} \times \mathbf{X}, \qquad \|\mathbf{v}_{\text{plate}}\|_2 = \|\boldsymbol{\Omega}_{\text{plate}}\|_2\,R_\oplus\sin\theta_{\text{pole}},
+$$ {#eq-app-b-euler}
+
+where $\theta_{\text{pole}}$ is the angular distance from the Euler pole (@sec-ch10).
+
+### Gravity Potentials and Height Systems
+
+With Earth's true gravity potential $W = U + T$ (sum of normal ellipsoidal potential $U$ and disturbing potential $T$), geopotential number $C = W_0 - W_P = \int_0^P g\,dn$, Bruns' formula $N = T/\gamma_0$, and Helmert's mean gravity approximation along the plumbline ($\bar{g} \approx g_P + (0.0424\text{ mGal}\cdot\text{m}^{-1})\,H$, where $1\text{ mGal} = 10^{-5}\text{ m}\cdot\text{s}^{-2}$), the physical height systems and separation triad are:
+
+$$
+H = \frac{C}{\bar{g}}, \qquad
+H^* = \frac{C}{\bar{\gamma}}, \qquad
+H_{\text{dyn}} = \frac{C}{\gamma_{45}}, \qquad
+h = H + N = H^* + \zeta = H_{\text{CD}} + \text{SEP},
+$$ {#eq-app-b-heights}
+
+where $H$ is **orthometric height**, $H^*$ is **normal height**, $H_{\text{dyn}}$ is **dynamic height**, $N$ is **geoid undulation**, $\zeta$ is **height anomaly** (quasi-geoid), and $\text{SEP} = N + \text{TSS} + \Delta z_{\text{CD}-\text{LMSL}}$ links ellipsoidal height to chart-datum elevation $H_{\text{CD}} = -d_{\text{CD}}$ across topographic sea surface $\text{TSS}$ and local tidal offset $\Delta z_{\text{CD}-\text{LMSL}}$ (@sec-ch09). In the NGS Modernized NSRS (final public beta released September 15, 2026; official release projected 2027), `NATRF2022`/`PATRF2022`/`CATRF2022`/`MATRF2022`, `NAPGD2022`, and `GEOID2022` replace legacy NAD 83 and NAVD 88.
+
+| Variable | Definition | SI Unit | Notes / Cross-Reference |
+| :--- | :--- | :--- | :--- |
+| $a, b, f, e^2$ | Ellipsoid semi-axes, flattening, $1\text{st}$ eccentricity$^2$ | $\text{m}, \text{m}, -, -$ | @sec-ch07, @sec-ch08 |
+| $N(\varphi), M(\varphi)$ | Prime vertical and meridional radii of curvature | $\text{m}$ | @eq-app-b-ellipsoid |
+| $(X, Y, Z), \mathbf{\Omega}_{\text{plate}}$ | ECEF coordinates; plate Euler vector | $\text{m}$, $\text{rad}\cdot\text{yr}^{-1}$ | @sec-ch08, @sec-ch10 |
+| $W, U, T, C$ | Gravity, normal, disturbing potentials; geopotential number | $\text{m}^2\cdot\text{s}^{-2}$ | $1\text{ gpu} = 10\text{ m}^2\cdot\text{s}^{-2}$ |
+| $H, H^*, H_{\text{dyn}}, N, \zeta$ | Orthometric, normal, dynamic heights; undulation; anomaly | $\text{m}$ | @sec-ch07, @sec-ch09 |
+
+**Worked Example (Ellipsoid Cell Geometry at Mid-Latitude).** On GRS80 at $\varphi = 45^\circ$: $\sin^2\varphi = 0.5$ and $e^2 = 0.006\,694\,380$, yielding $N(45^\circ) = 6\,388\,838.3\text{ m}$ and $M(45^\circ) = 6\,367\,381.8\text{ m}$. One arc second ($4.8481 \times 10^{-6}\text{ rad}$) spans $M(45^\circ)\Delta\varphi = \mathbf{30.87\text{ m}}$ north–south versus $N(45^\circ)\cos(45^\circ)\Delta\lambda = \mathbf{21.90\text{ m}}$ east–west—so a $1''$ geographic DEM grid cell at $45^\circ$ is rectangular ($30.9\text{ m} \times 21.9\text{ m}$), not square (@sec-ch08).
+
+## Map Projections and Grid-to-Ground Transformations
+
+Projected planar coordinates $(E_{\text{proj}}, N_{\text{proj}})$ distort horizontal distances, azimuths, and areas relative to the ellipsoid and local ground surface (@sec-ch08, @sec-ch41, @sec-ch51) [@snyder1987map].
+
+### Transverse Mercator Scale, Convergence, and Combined Scale Factor
+
+For Transverse Mercator projections with central scale $k_0$ (UTM: $k_0 = 0.9996$), longitude offset $\Delta\lambda = \lambda - \lambda_0$ ($\text{rad}$), and easting offset $E' = E_{\text{proj}} - E_0$ from false easting $E_0$, the second-order point scale factor $k$ and grid convergence $\gamma_{\text{conv}}$ (angle from true north to grid north) are:
+
+$$
+k \approx k_0\left(1 + \frac{\Delta\lambda^2\cos^2\varphi}{2}\right) \approx k_0\left(1 + \frac{E'^2}{2R_\oplus^2}\right), \qquad
+\gamma_{\text{conv}} \approx \Delta\lambda\sin\varphi.
+$$ {#eq-app-b-tm}
+
+Reducing ellipsoidal distance to local ground distance at ellipsoidal height $h$ introduces the elevation factor $k_h$ and the **Combined Scale Factor** ($\text{CSF}$ or $k_c$):
+
+$$
+k_h = \frac{R_\oplus}{R_\oplus + h}, \qquad \text{CSF} = k \cdot k_h, \qquad D_{\text{ground}} = \frac{D_{\text{grid}}}{\text{CSF}}.
+$$ {#eq-app-b-csf}
+
+### Tissot Indicatrix and Web Mercator Distortion
+
+Along principal Tissot axes with linear scale factors $a_T$ and $b_T$, a projection is **conformal** if $a_T = b_T$ everywhere, **equal-area** if $a_T b_T = 1$, and exhibits maximum angular distortion $\omega_{\max}$:
+
+$$
+\omega_{\max} = 2\arcsin\!\left(\frac{|a_T - b_T|}{a_T + b_T}\right).
+$$ {#eq-app-b-tissot}
+
+In **Web Mercator** (`EPSG:3857`), isotropic scale and area distortion grow rapidly with latitude [@battersby2014implications]:
+
+$$
+k_{\text{WM}}(\varphi) = \sec\varphi, \qquad k_{\text{WM}}^2(\varphi) = \sec^2\varphi.
+$$ {#eq-app-b-webmerc}
+
+Thus Web Mercator inflates area by $2.0\times$ at $\varphi = 45^\circ$, $4.0\times$ at $60^\circ$, and $14.9\times$ at $75^\circ$; a nominal "1 m" equatorial zoom tile has $0.50\text{ m}$ ground pixel width at $60^\circ$.
+
+| Variable | Definition | SI Unit | Notes / Cross-Reference |
+| :--- | :--- | :--- | :--- |
+| $k_0, k, k_h, \text{CSF}$ | Central, grid, elevation, and combined scale factors | dimensionless | @sec-ch08 |
+| $E', \Delta\lambda, \gamma_{\text{conv}}$ | Easting from CM, longitude offset, grid convergence | $\text{m}, \text{rad}, \text{rad}$ | @sec-ch08, @sec-ch51 |
+| $a_T, b_T, \omega_{\max}$ | Tissot principal scales and max angular distortion | $-, -, \text{rad}$ | @sec-ch08 |
+
+**Worked Example (Grid-to-Ground Discrepancy in UTM).** A mountain highway site at $h = 1{,}500\text{ m}$ lies $E' = 150\text{ km}$ from a UTM central meridian ($k_0 = 0.9996$, $R_\oplus = 6\,371\text{ km}$): $k \approx 0.9996(1 + 150^2/(2\times 6371^2)) = 0.999877$, $k_h = 6371/6372.5 = 0.999765$, and $\text{CSF} = \mathbf{0.999642}$. A $1{,}000.000\text{ m}$ ground baseline measures $\mathbf{999.642\text{ m}}$ on the UTM grid—a **$35.8\text{ cm}$** ($358\text{ ppm}$) mismatch if unscaled ground engineering plans are overlaid on a UTM DEM.
+
+## Time, GNSS, Inertial Navigation, and Direct Georeferencing
+
+Kinematic elevation mapping fuses atomic timekeeping, GNSS carrier-phase positioning, inertial dead reckoning, and calibrated sensor extrinsics (@sec-ch06, @sec-ch11, @sec-ch12, @sec-ch14, @sec-ch25).
+
+### Time Scales and Allan Variance
+
+Continuous geodetic time scales satisfy $\text{GPST} = \text{TAI} - 19\text{ s} = \text{UTC} + 18\text{ s}$ (at the 2017–2026 leap-second offset; @sec-ch06). Clock and inertial sensor noise stability across averaging time $\tau$ ($\text{s}$) is characterized by the **overlapping Allan variance** $\sigma_y^2(\tau)$ for consecutive averaged samples $\bar{y}_k(\tau)$ [@allan1966statistics; @elsheimy2008analysis]:
+
+$$
+\sigma_y^2(\tau) = \frac{1}{2(K - 1)}\sum_{k=1}^{K-1}\left(\bar{y}_{k+1}(\tau) - \bar{y}_k(\tau)\right)^2,
+$$ {#eq-app-b-allan}
+
+whose log-log slopes $-1/2$, $0$, and $+1/2$ identify white random walk, bias instability, and rate random walk respectively.
+
+### GNSS Observation Equations and Dilution of Precision
+
+For satellite $s$ and receiver $r$ at carrier frequency $f_{\text{GNSS}}$ ($\lambda_{\text{GNSS}} = c_0/f_{\text{GNSS}}$), code pseudorange $P_r^s$ and carrier phase $\Phi_r^s$ (both in $\text{m}$) obey [@hofmannwellenh2008gnssa; @ashby2003relativity]:
+
+$$
+P_r^s = \rho_r^s + c_0\big(\delta t_r - \delta t^s - \Delta t_{\text{rel}}\big) + I_r^s + T_r^s + \varepsilon_P,
+$$ {#eq-app-b-gnss-code}
+
+$$
+\Phi_r^s = \rho_r^s + c_0\big(\delta t_r - \delta t^s - \Delta t_{\text{rel}}\big) - I_r^s + T_r^s + \lambda_{\text{GNSS}} N_r^s + \varepsilon_\Phi,
+$$ {#eq-app-b-gnss-phase}
+
+with geometric range $\rho_r^s$ (including Sagnac correction), relativistic eccentricity term $\Delta t_{\text{rel}} = -2(\mathbf{X}^s \cdot \mathbf{V}^s)/c_0^2$, first-order ionospheric delay $I_r^s \propto f_{\text{GNSS}}^{-2}$ ($+I_r^s$ code, $-I_r^s$ phase), non-dispersive tropospheric delay $T_r^s$, and integer carrier ambiguity $N_r^s$. Double differencing across two receivers and two satellites cancels both clocks and, over short baselines, most of $I_r^s$ and $T_r^s$; integer resolution via **LAMBDA** [@teunissen1995least] achieves centimeter accuracy. From the ENU line-of-sight design matrix $\mathbf{G}$ (unit vectors plus clock column), cofactor matrix $\mathbf{Q} = (\mathbf{G}^\top\mathbf{G})^{-1}$ yields Dilution of Precision:
+
+$$
+\text{HDOP} = \sqrt{Q_{11} + Q_{22}}, \qquad
+\text{VDOP} = \sqrt{Q_{33}}, \qquad
+\text{PDOP} = \sqrt{Q_{11} + Q_{22} + Q_{33}}, \qquad
+\sigma_{\text{pos}} = \text{DOP} \cdot \sigma_{\text{range}}.
+$$ {#eq-app-b-dop}
+
+Because all GNSS satellites lie above the horizon, $\text{VDOP}$ typically exceeds $\text{HDOP}$ by $1.5\text{–}2\times$.
+
+### Kalman Filter, Strapdown INS, and Direct Georeferencing
+
+The discrete-time **Kalman filter** [@kalman1960approach; @groves2013principles] with state $\mathbf{x}_k$, covariance $\mathbf{P}_k$, transition $\mathbf{F}_k$, process noise $\mathbf{Q}_k$, observation $\mathbf{z}_k = \mathbf{H}_k\mathbf{x}_k + \mathbf{v}_k$ ($\operatorname{Cov}(\mathbf{v}_k) = \mathbf{R}_k$) alternates prediction and update:
+
+$$
+\mathbf{x}_{k}^- = \mathbf{F}_k\mathbf{x}_{k-1}, \qquad \mathbf{P}_k^- = \mathbf{F}_k\mathbf{P}_{k-1}\mathbf{F}_k^\top + \mathbf{Q}_k,
+$$ {#eq-app-b-kf-pred}
+
+$$
+\mathbf{K}_k = \mathbf{P}_k^-\mathbf{H}_k^\top\left(\mathbf{H}_k\mathbf{P}_k^-\mathbf{H}_k^\top + \mathbf{R}_k\right)^{-1}, \qquad
+\mathbf{x}_k = \mathbf{x}_k^- + \mathbf{K}_k\left(\mathbf{z}_k - \mathbf{H}_k\mathbf{x}_k^-\right), \qquad
+\mathbf{P}_k = \left(\mathbf{I} - \mathbf{K}_k\mathbf{H}_k\right)\mathbf{P}_k^-.
+$$ {#eq-app-b-kf-upd}
+
+In navigation frame $n$ and body frame $b$, strapdown mechanization integrates specific force $\mathbf{f}^b$ and angular rate $\boldsymbol{\omega}_{ib}^b$ against transport/Earth rates $\boldsymbol{\omega}_{ie}^n, \boldsymbol{\omega}_{en}^n$ and local gravity $\mathbf{g}^n$:
+
+$$
+\dot{\mathbf{R}}_b^n = \mathbf{R}_b^n[\boldsymbol{\omega}_{ib}^b]_\times - [\boldsymbol{\omega}_{ie}^n + \boldsymbol{\omega}_{en}^n]_\times \mathbf{R}_b^n, \qquad
+\dot{\mathbf{v}}^n = \mathbf{R}_b^n\mathbf{f}^b - (2\boldsymbol{\omega}_{ie}^n + \boldsymbol{\omega}_{en}^n)\times\mathbf{v}^n + \mathbf{g}^n, \qquad
+\dot{\mathbf{r}}^n = \mathbf{v}^n.
+$$ {#eq-app-b-ins}
+
+Over short unaided GNSS outages of duration $t$, accelerometer bias $b_a$ grows position error quadratically ($\frac{1}{2}b_a t^2$) while gyro bias $b_g$ tilts the gravity vector and grows position error **cubically** ($\frac{1}{6}g_0\,b_g t^3$).
+
+Transforming a sensor-frame target vector $\mathbf{r}_{\text{target}}^s(t)$ into local mapping frame $l$ uses the **Direct Georeferencing Equation** with IMU position $\mathbf{p}_{\text{IMU}}^l$, attitude $\mathbf{R}_b^l(\phi, \theta, \psi)$, lever arm $\mathbf{l}_{\text{lever}}^b$, boresight misalignment $\mathbf{R}_s^b(\delta\phi, \delta\theta, \delta\psi)$, and timing latency $\delta t_{\text{lat}}$:
+
+$$
+\mathbf{p}_{\text{target}}^l(t) = \mathbf{p}_{\text{IMU}}^l(t + \delta t_{\text{lat}}) + \mathbf{R}_b^l\big(t + \delta t_{\text{lat}}\big)\left[\mathbf{l}_{\text{lever}}^b + \mathbf{R}_s^b(\delta\phi, \delta\theta, \delta\psi)\,\mathbf{r}_{\text{target}}^s(t)\right].
+$$ {#eq-app-b-georef}
+
+A boresight or roll error $\delta\theta$ ($\text{rad}$) at slant range $R$ creates a cross-track displacement $R\,\delta\theta$ and vertical displacement $\delta z \approx R\sin\theta\,\delta\theta$: at $R = 1{,}000\text{ m}$, $0.01^\circ$ ($174.5\text{ }\mu\text{rad}$) produces $17.5\text{ cm}$ positioning error (@sec-ch25).
+
+| Variable | Definition | SI Unit | Notes / Cross-Reference |
+| :--- | :--- | :--- | :--- |
+| $P_r^s, \Phi_r^s, N_r^s$ | Pseudorange, carrier phase, integer ambiguity | $\text{m}$, $\text{m}$, cycles | @sec-ch11 |
+| $I_r^s, T_r^s, \delta t, \Delta t_{\text{rel}}$ | Ionospheric, tropospheric, clock, relativistic terms | $\text{m}, \text{m}, \text{s}, \text{s}$ | @sec-ch06, @sec-ch11 |
+| $\mathbf{x}_k, \mathbf{P}_k, \mathbf{K}_k, \mathbf{Q}_k, \mathbf{R}_k$ | Kalman state, covariance, gain, process/meas. noise | varies | @sec-ch12, @sec-ch14 |
+| $b_a, b_g, \mathbf{l}_{\text{lever}}^b, \delta t_{\text{lat}}$ | Accel/gyro biases, lever arm, sync latency | $\text{m}\cdot\text{s}^{-2}, \text{rad}\cdot\text{s}^{-1}, \text{m}, \text{s}$ | @sec-ch12, @sec-ch25 |
+
+**Worked Example (Cubic INS Gyro Drift).** An unaided tactical/navigation-grade gyro bias of $b_g = 0.01^\circ\cdot\text{h}^{-1} = 4.848 \times 10^{-8}\text{ rad}\cdot\text{s}^{-1}$ produces tilt error $b_g t = 2.91\text{ }\mu\text{rad}$ after $t = 60\text{ s}$ and horizontal position drift $\frac{1}{6}g_0 b_g t^3 = \mathbf{0.017\text{ m}}$ ($1.7\text{ cm}$). Extending the GNSS outage $10\times$ to $t = 600\text{ s}$ amplifies position drift $1{,}000\times$ to **$\mathbf{17.1\text{ m}}$** (@sec-ch12).
+
+## Active and Passive Sensor Physics
+
+This section collects the physical forward models and error sensitivities for LiDAR, sonar, SAR/InSAR, photogrammetry, satellite-derived bathymetry (SDB), and gravity bathymetry (@sec-ch16–@sec-ch22).
+
+### Topographic and Bathymetric LiDAR
+
+For two-way vacuum/air travel time $\Delta t$, beam divergence $\gamma_{\text{div}}$ (full angle, $\text{rad}$), timing jitter $\sigma_t$, and terrain slope $\alpha$, topographic LiDAR range $R$, footprint diameter $D_{\text{fp}}$, range uncertainty $\sigma_R$, and footprint elevation spread $\Delta z_{\text{fp}}$ obey (@sec-ch17):
+
+$$
+R = \frac{c_0\,\Delta t}{2}, \qquad
+D_{\text{fp}} \approx R\,\gamma_{\text{div}}, \qquad
+\sigma_R = \frac{c_0\,\sigma_t}{2}, \qquad
+\Delta z_{\text{fp}} = D_{\text{fp}}\tan\alpha.
+$$ {#eq-app-b-topo-lidar}
+
+At $532\text{ nm}$ in water ($T \in [0, 30]^\circ\text{C}$, $S \in [0, 35]\text{ PSU}$), **Snell's Law** ray bending uses the **phase refractive index** $n_p \approx 1.335\text{–}1.342$ ($n_a \approx 1.00028$), whereas pulse travel-time slowdown uses the **group refractive index** $n_g$ [@quan1995empirical; @philpot2019airborne] (@sec-ch18):
+
+$$
+n_g(\lambda, T, S) = n_p(\lambda, T, S) - \lambda\frac{\partial n_p(\lambda, T, S)}{\partial\lambda} \approx 1.357\text{–}1.365, \qquad
+\sin\theta_w = \frac{n_a}{n_p}\sin\theta_a, \qquad
+d = \frac{c_0\,\Delta t_w}{2\,n_g}\cos\theta_w.
+$$ {#eq-app-b-bathy-lidar}
+
+Using $n_p$ instead of $n_g$ to scale pulse range biases depth high by $+1.6\%\text{–}1.8\%$. A modeled water-surface height error $\delta z_s$ shifts derived depth by $\delta d \approx \delta z_s/n_g \approx +0.73\,\delta z_s$ and bottom elevation by $\delta z_b \approx (1 - 1/n_g)\delta z_s \approx +0.27\,\delta z_s$. Optical penetration depth is limited by system attenuation $k_{\text{sys}}$ via Beer–Lambert decay $P_b(d) \propto e^{-2 k_{\text{sys}} d}$, and $1\sigma$ bathymetric LiDAR uncertainty follows $\sigma_z^2(d) = a_{\text{ALB}}^2 + (b_{\text{ALB}}\,d)^2$.
+
+### Underwater Acoustics and Multibeam Sonar
+
+For two-way acoustic travel time $\tau$ and harmonic-mean sound speed $\bar{c}$, nadir depth is $d = \bar{c}\,\tau/2$ and across-track beam footprint at beamwidth $\theta_{\text{bw}}$ and steering angle $\theta_b$ is $D_{\text{ac}} \approx d\,\theta_{\text{bw}}/\cos^2\theta_b$ (@sec-ch19). Across constant-gradient layers $g_k = (c_k - c_{k-1})/(d_k - d_{k-1})$, Snell's ray parameter $p_{\text{ray}} = \sin\theta_b(d)/c(d)$ defines exact circular arcs of radius $R_{\text{arc},k} = 1/|p_{\text{ray}}\,g_k|$ with layer step and travel time [@lurton2010introductiona]:
+
+$$
+\Delta x_k = \frac{\cos\theta_{b,k-1} - \cos\theta_{b,k}}{p_{\text{ray}}\,g_k}, \qquad
+\Delta t_k = \frac{1}{g_k}\ln\!\left(\frac{\tan(\theta_{b,k}/2)}{\tan(\theta_{b,k-1}/2)}\right).
+$$ {#eq-app-b-raytrace}
+
+At fixed travel time ($\delta\tau = 0$), surface sound-speed error $\delta c_0$ and depth-mean profile error $\delta\bar{c}$ induce the characteristic across-track "smile/frown" depth error [@beaudoin2004application]:
+
+$$
+\frac{\delta d}{d} \approx \frac{\delta\bar{c}}{\bar{c}} - \tan^2\theta_b\left(\frac{\delta\bar{c}}{\bar{c}} - \frac{\delta c_0}{c_0}\right).
+$$ {#eq-app-b-sonar-refrac}
+
+### SAR Geometry and InSAR Phase Sensitivity
+
+For radar incidence angle $\theta_i$, ground range is $g = R/\sin\theta_i$. Terrain slopes $\alpha$ toward the radar suffer **foreshortening** when $0 < \alpha < \theta_i$, **layover** when $\alpha \ge \theta_i$, and **shadow** on backslopes where $-\alpha \ge \pi/2 - \theta_i = \theta_g$ (@sec-ch21). Given wavelength $\lambda_{\text{SAR}}$, slant range $R$, perpendicular baseline $B_\perp$, and slant-range resolution $\rho_r$ (corresponding to ground-range resolution $\rho_g = \rho_r/\sin\theta_i$, where $B_{\perp,\text{crit}} = \frac{\lambda_{\text{SAR}}\,R}{p\,\rho_g\cos\theta_i}$), interferometric height sensitivity, ambiguity height $h_a$, and critical baseline $B_{\perp,\text{crit}}$ obey [@hanssen2001radar; @rodriguez1992theory]:
+
+$$
+\Delta\phi = -\frac{2\pi p}{\lambda_{\text{SAR}}}\frac{B_\perp}{R\sin\theta_i}\,\Delta z, \qquad
+h_a = \frac{\lambda_{\text{SAR}}\,R\sin\theta_i}{p\,B_\perp}, \qquad
+B_{\perp,\text{crit}} = \frac{\lambda_{\text{SAR}}\,R\tan\theta_i}{p\,\rho_r}, \qquad
+p = \begin{cases} 1, & \text{single-pass bistatic,} \\ 2, & \text{repeat-pass InSAR.} \end{cases}
+$$ {#eq-app-b-insar}
+
+With total coherence $\gamma_{\text{coh}} = \gamma_{\text{thermal}}\gamma_{\text{geom}}\gamma_{\text{vol}}\gamma_{\text{temp}}\gamma_{\text{proc}}$ and $L$ looks, the Cramér–Rao phase standard deviation $\sigma_\phi$ and resulting vertical precision $\sigma_z$ are:
+
+$$
+\sigma_\phi \ge \frac{1}{\sqrt{2L}}\frac{\sqrt{1 - \gamma_{\text{coh}}^2}}{\gamma_{\text{coh}}}, \qquad
+\sigma_z = \frac{h_a}{2\pi}\,\sigma_\phi.
+$$ {#eq-app-b-insar-err}
+
+### Photogrammetry, Stereo Parallax, and Bundle Adjustment
+
+In perspective collinearity with rotation $\mathbf{R}_j = [r_{mn}]$, camera center $(X_{0j}, Y_{0j}, Z_{0j})$, and normalized image coordinates $(x', y') = (X_c/Z_c, Y_c/Z_c)$ (@sec-ch20), Brown–Conrady radial/tangential distortion $(k_1, k_2, k_3, p_1, p_2)$ ($r^2 = x'^2 + y'^2$) maps $(x', y') \mapsto (x'', y'') \mapsto (u, v)$ [@brown1966decentering]:
+
+$$
+x'' = x'(1 + k_1 r^2 + k_2 r^4 + k_3 r^6) + 2p_1 x'y' + p_2(r^2 + 2x'^2), \qquad
+y'' = y'(1 + k_1 r^2 + k_2 r^4 + k_3 r^6) + p_1(r^2 + 2y'^2) + 2p_2 x'y'.
+$$ {#eq-app-b-brown}
+
+For vertical aerial stereo with baseline $B$, flying height $H_{\text{agl}}$, focal length $f_{\text{cam}}$, ground sample distance $\text{GSD} = (H_{\text{agl}}/f_{\text{cam}})p_{\text{pixel}}$, and disparity matching precision $\sigma_{p,\text{px}}$ ($\text{px}$)—or satellite convergence angle $\psi$ with planimetric matching error $\sigma_{xy}$—vertical stereo precision and uncompensated cubic radial doming $\delta k_1$ at block radius $R$ obey:
+
+$$
+\sigma_z \approx \left(\frac{H_{\text{agl}}}{B}\right)\,\text{GSD}\,\sigma_{p,\text{px}}, \qquad
+\sigma_z \approx \frac{\sigma_{xy}}{2\tan(\psi/2)}, \qquad
+\Delta z_{\text{dome}}(R) = \Delta z_0 - \eta_{\text{net}}\frac{\delta k_1}{H_{\text{agl}}}R^2.
+$$ {#eq-app-b-stereo}
+
+Sparse bundle adjustment [@triggs2000bundle] eliminates $3\times 3$ block-diagonal 3D point Hessians $\mathbf{V}_X = \operatorname{blkdiag}(\mathbf{V}_i)$ via the **Schur complement** $\mathbf{S} = \mathbf{U}_c - \mathbf{W}_{cX}\mathbf{V}_X^{-1}\mathbf{W}_{cX}^\top$. Without GCPs or GNSS camera positions, SfM reconstructions retain a 7-parameter similarity (scale) ambiguity.
+
+### Satellite-Derived Bathymetry (SDB) and Gravity–Bathymetry Admittance
+
+Multispectral @lyzenga1978passive log-linear and @stumpf2003determinatio log-ratio SDB estimators invert water-leaving reflectance $R_w(\lambda_i)$ (or radiance $L_i$) against training soundings (@sec-ch22):
+
+$$
+d = a_0 + \sum_{i=1}^N a_i \ln\!\big(L(\lambda_i) - L_\infty(\lambda_i)\big), \qquad
+d = m_1\frac{\ln\big(n\,R_w(\lambda_1)\big)}{\ln\big(n\,R_w(\lambda_2)\big)} - m_0,
+$$ {#eq-app-b-sdb}
+
+while linear ocean-wave dispersion inverts celerity $c$ and wavenumber $k = 2\pi/\lambda_{\text{wave}}$ via $d = k^{-1}\operatorname{artanh}(c^2 k/g_0)$. In deep water, @parker1973rapid's first-order Fourier relation and @smith1997global flexural admittance $Z(k) = 2\pi G\,\Delta\rho\,e^{-kd}\Phi(k)$ link sea-surface gravity anomaly $\Delta g(\mathbf{k})$ to seafloor relief $b(\mathbf{k})$ about mean depth $d$ across the $15\text{–}160\text{ km}$ passband (below $\sim 10\text{–}15\text{ km}$, $e^{-kd}$ attenuates the signal below altimetric noise).
+
+| Variable | Definition | SI Unit | Notes / Cross-Reference |
+| :--- | :--- | :--- | :--- |
+| $n_p, n_g, \theta_a, \theta_w$ | Phase/group refractive indices; air/water angles | $-, -, \text{rad}, \text{rad}$ | $532\text{ nm}$ ALB (@sec-ch18) |
+| $c(d), p_{\text{ray}}, g_k, \theta_b$ | Sound speed, ray invariant, gradient, beam angle | $\text{m}\cdot\text{s}^{-1}, \text{s}\cdot\text{m}^{-1}, \text{s}^{-1}, \text{rad}$ | @sec-ch19 |
+| $\lambda_{\text{SAR}}, B_\perp, h_a, \gamma_{\text{coh}}$ | Wavelength, perp. baseline, ambiguity height, coherence | $\text{m}, \text{m}, \text{m}, -$ | $p=1$ bistatic, $p=2$ repeat (@sec-ch21) |
+| $B/H_{\text{agl}}, \text{GSD}, \psi$ | Base-to-height ratio, ground pixel size, convergence | $-, \text{m}, \text{rad}$ | @sec-ch20 |
+| $K_d, R_w, \Delta\rho, Z(k)$ | Attenuation, reflectance, density contrast, admittance | $\text{m}^{-1}, -, \text{kg}\cdot\text{m}^{-3}, \text{mGal}\cdot\text{m}^{-1}$ | @sec-ch22 |
+
+::: {.callout-note title="Worked Example: Bathymetric LiDAR Dispersion, Outer-Beam Sonar, and TanDEM-X"}
+1. **Bathymetric LiDAR ($532\text{ nm}$) Refraction Bias (@eq-app-b-bathy-lidar):** At $\theta_a = 20.0^\circ$ into seawater ($15^\circ\text{C}, 35\text{ PSU}$; $n_p = 1.3420, n_g = 1.3643$), Snell's Law gives $\theta_w = \arcsin((1.00028/1.3420)\sin 20^\circ) = \mathbf{14.77^\circ}$. For two-way time $\Delta t_w = 186.20\text{ ns}$, true depth is $d = \frac{c_0 \Delta t_w}{2\times 1.3643}\cos 14.77^\circ = \mathbf{19.78\text{ m}}$; misusing $n_p$ in range yields $20.11\text{ m}$—a **$+32.9\text{ cm}$ ($+1.66\%$) deep bias**.
+2. **Multibeam Sonar at $d = 50\text{ m}, \theta_b = 60^\circ$ (@eq-app-b-sonar-refrac):** A flat-launched transducer using $c_0 = 1{,}500\text{ m}\cdot\text{s}^{-1}$ when true surface speed is $1{,}510\text{ m}\cdot\text{s}^{-1}$ ($\delta c_0/c_0 = +0.667\%$, $\delta\bar{c}=0$) suffers launch-angle error $\delta\theta_b \approx \tan 60^\circ \times 0.00667 = 0.01155\text{ rad}$ ($0.66^\circ$) and outer-beam depth error $\delta d \approx 50\tan^2 60^\circ \times 0.00667 = \mathbf{1.00\text{ m}}$ ($2.0\%$ of depth) versus $0.33\text{ m}$ ($0.67\%$) at nadir. Because **IHO S-44 Ed. 6.2.0 Order 1a** allows $\text{TVU}_{\max}(50\text{ m}) = \sqrt{0.50^2 + (0.013\times 50)^2} = \mathbf{0.82\text{ m}}$, the outer beam alone violates Order 1a (@fig-app-b-uncertainty-scaling b; @sec-ch19, @sec-ch60).
+3. **TanDEM-X Bistatic InSAR (@eq-app-b-insar–@eq-app-b-insar-err):** With $\lambda_{\text{SAR}} = 0.031\text{ m}$, $R = 600\text{ km}$, $\theta_i = 35^\circ$, $B_\perp = 200\text{ m}$, and $p = 1$: $h_a = 0.031 \times 6\times 10^5 \sin 35^\circ / 200 = \mathbf{53.3\text{ m}}$. With coherence $\gamma_{\text{coh}} = 0.80$ and $L = 10$ looks, $\sigma_\phi = \sqrt{(1-0.64)/(20\times 0.64)} = 0.168\text{ rad}$, giving $\sigma_z = 53.3 \times 0.168/(2\pi) = \mathbf{1.42\text{ m}}$.
+:::
+
+## Surface Reconstruction, Terrain Derivatives, Visualization, and Hydrology
+
+Continuous elevation surfaces are reconstructed from discrete samples, differentiated for morphometry and shading, and conditioned for hydraulic flow routing (@sec-ch01, @sec-ch19, @sec-ch31, @sec-ch33, @sec-ch41, @sec-ch50, @sec-ch52).
+
+### Interpolation, Kriging, ANUDEM, and CUBE
+
+- **Delaunay / TIN:** Piecewise planar $C^0$ interpolation inside Delaunay triangles using barycentric weights $\hat{z}(\mathbf{x}) = \sum_{k=1}^3 w_k z_k$ ($\sum w_k = 1$, maximizing minimum triangle angle) [@delaunay1934sur].
+- **Inverse Distance Weighting (IDW):** $\hat{z}(\mathbf{x}) = \sum_i d_i^{-p} z_i / \sum_i d_i^{-p}$ (typically $p = 2$); exact at nodes and bounded by sample extrema, but creates bull's-eye artifacts around isolated points.
+- **Regularized Splines in Tension & ANUDEM:** Thin-plate bending energy plus membrane tension $T \in [0, 1]$ solves $(1 - T)L_c^2\nabla^4 z - T\nabla^2 z = 0$ [@mitasova1993interpolatio; @smith1990gridding]. **ANUDEM** [@hutchinson1989procedure] adds a downstream drainage penalty $w_s \int_{\text{Streams}}\max(0, \nabla z\cdot\hat{\mathbf{v}}_{\text{drainage}} + \delta)^2 ds$ and removes spurious pits by breaching/lowering along the lowest saddle.
+- **Ordinary Kriging (OK):** Given variogram matrix $\Gamma_{ij} = \gamma(\|\mathbf{x}_i - \mathbf{x}_j\|_2)$ and target vector $\boldsymbol{\gamma}_0 = [\gamma(\|\mathbf{x}_i - \mathbf{x}_0\|_2)]$, weights $\mathbf{w}$ and Lagrange multiplier $\mu$ minimize estimation variance $\sigma_{\text{OK}}^2$ (@sec-ch31):
+
+$$
+\begin{bmatrix} \mathbf{\Gamma} & \mathbf{1} \\ \mathbf{1}^\top & 0 \end{bmatrix}
+\begin{bmatrix} \mathbf{w} \\ \mu \end{bmatrix} =
+\begin{bmatrix} \boldsymbol{\gamma}_0 \\ 1 \end{bmatrix}, \qquad
+\hat{z}(\mathbf{x}_0) = \mathbf{w}^\top\mathbf{z}, \qquad
+\sigma_{\text{OK}}^2(\mathbf{x}_0) = \mathbf{w}^\top\boldsymbol{\gamma}_0 + \mu.
+$$ {#eq-app-b-ok}
+
+Note that $\sigma_{\text{OK}}^2$ depends strictly on **sample geometry** and the variogram model, not on local data values.
+
+- **CUBE Hypothesis Updating:** Each bathymetric grid node maintains Kalman-like depth hypotheses $(\hat{d}, \sigma^2)$ [@calder2003automatic]. A sounding $(d_i, \sigma_i^2)$ propagated to the node updates the nearest consistent hypothesis via inverse-variance fusion:
+
+$$
+\hat{d}_{\text{new}} = \frac{\sigma_i^2 \hat{d} + \sigma^2 d_i}{\sigma^2 + \sigma_i^2}, \qquad
+\sigma_{\text{new}}^2 = \frac{\sigma^2 \sigma_i^2}{\sigma^2 + \sigma_i^2},
+$$ {#eq-app-b-cube}
+
+spawning a competing hypothesis if the innovation exceeds a threshold and disambiguating by sounding count or neighborhood context (@sec-ch19).
+
+### Slope, Aspect, Curvature, and Noise Amplification
+
+On a $3\times 3$ window indexed in $\text{ENU}$ ($i$ east, $j$ north) with cell spacing $\Delta x = \Delta y = \Delta$, @horn1981hill's weighted central differences and @zevenbergen1987quantitative's four-neighbor derivatives are (@sec-ch50):
+
+$$
+p_{\text{Horn}} = \frac{(z_{i+1,j+1} + 2z_{i+1,j} + z_{i+1,j-1}) - (z_{i-1,j+1} + 2z_{i-1,j} + z_{i-1,j-1})}{8\Delta}, \qquad
+p_{\text{ZT}} = \frac{z_{i+1,j} - z_{i-1,j}}{2\Delta},
+$$ {#eq-app-b-slope-diff}
+
+with $q = \partial z/\partial y$ symmetric along $j$. Terrain slope $\alpha$ and compass downslope aspect $\psi_{\text{aspect}}$ (clockwise from North) satisfy $\tan\alpha = \sqrt{p^2 + q^2}$ and $\psi_{\text{aspect}} = \operatorname{atan2}(-p, -q) \pmod{2\pi}$. Under independent cell noise $\sigma_z$, Horn suppresses gradient noise more strongly than Zevenbergen–Thorne:
+
+$$
+\sigma_{p,\text{Horn}} = \frac{\sqrt{3}}{4}\frac{\sigma_z}{\Delta} \approx 0.433\,\frac{\sigma_z}{\Delta}, \qquad
+\sigma_{p,\text{ZT}} = \frac{1}{\sqrt{2}}\frac{\sigma_z}{\Delta} \approx 0.707\,\frac{\sigma_z}{\Delta}.
+$$ {#eq-app-b-slope-noise}
+
+Using Zevenbergen–Thorne second derivatives $z_{xx} = (z_{i+1,j} - 2z_{i,j} + z_{i-1,j})/\Delta^2$, $z_{yy} = (z_{i,j+1} - 2z_{i,j} + z_{i,j-1})/\Delta^2$, and $z_{xy} = (z_{i+1,j+1} - z_{i-1,j+1} - z_{i+1,j-1} + z_{i-1,j-1})/(4\Delta^2)$, profile curvature $k_p$ (along steepest slope) and plan/contour curvature $k_c$ are:
+
+$$
+k_p = -\frac{z_{xx} p^2 + 2z_{xy} p q + z_{yy} q^2}{(p^2 + q^2)(1 + p^2 + q^2)^{3/2}}, \qquad
+k_c = -\frac{z_{xx} q^2 - 2z_{xy} p q + z_{yy} p^2}{(p^2 + q^2)^{3/2}}.
+$$ {#eq-app-b-curv}
+
+Under this sign convention, positive curvature ($k_p > 0$, $k_c > 0$) indicates an upwardly convex surface (downslope-steepening profile or divergent spur), whereas negative curvature indicates a concave surface (downslope-flattening profile or convergent hollow).
+
+### Hillshade, Sky-View Factor, Openness, and Hydrology
+
+For sun altitude $\alpha_{\text{alt}}$ (zenith $\theta_z = \pi/2 - \alpha_{\text{alt}}$) and sun azimuth $\phi_{\text{az}}$, Lambertian hillshade intensity $I \in [0, 1]$, solid-angle Sky-View Factor $\text{SVF}_{\text{solid}}$ [@zaksek2011sky] across $N$ azimuth horizon angles $\gamma_k \ge 0$, and positive openness $\Phi_R$ [@yokoyama2002visualizing] obey (@sec-ch50):
+
+$$
+I = \max\!\big(0,\;\cos\theta_z\cos\alpha + \sin\theta_z\sin\alpha\cos(\phi_{\text{az}} - \psi_{\text{aspect}})\big), \qquad
+\text{SVF}_{\text{solid}} = 1 - \frac{1}{N}\sum_{k=1}^N \sin\gamma_k, \qquad
+\Phi_R = \frac{1}{N}\sum_{k=1}^N\left(\frac{\pi}{2} - \theta_{\max,k}\right).
+$$ {#eq-app-b-vis}
+
+Here $\theta_{\max,k} = \max_{0 < r \le R}\arctan\!\big[(z(r,\phi_k) - z(0))/r\big]$ is the unclamped maximum elevation angle within search radius $R$ along azimuth $\phi_k$ (permitting $\theta_{\max,k} < 0$ on convex crests, unlike the clamped horizon angle $\gamma_k = \max(0, \theta_{\max,k}) \ge 0$ in $\text{SVF}_{\text{solid}}$).
+
+In terrain hydrology (@sec-ch33, @sec-ch52), **D8** routes all flow to the steepest of eight neighbors, **$\text{D}\infty$** [@tarboton1997method] partitions flow proportionally across the steepest triangular facet, and **Priority-Flood** [@barnes2014priority] fills depressions in $O(n\log n)$ time. With specific catchment area $a = A_{\text{up}}/\ell$ ($\text{m}$) and slope $\tan\beta$, the **Topographic Wetness Index** [@beven1979physically] and 2D shallow-water conservation equations [@bates2010simple] (bed $z_b$, depth $h$, velocity $(u,v)$, Manning's $n$) govern inundation and horizontal flood-edge amplification on floodplain slope $\tan\beta$ with correlation range $r$:
+
+$$
+\text{TWI} = \ln\!\left(\frac{a}{\tan\beta}\right), \qquad
+\delta x_{\text{flood}} = -\frac{\delta z_b}{\tan\beta}, \qquad
+\sigma_{A,\text{corr}} \approx \frac{\sqrt{\sigma_z^2 + \sigma_\eta^2}}{\tan\beta}\sqrt{L_{\text{edge}}\,r} = \sqrt{\frac{r}{\Delta x}}\,\sigma_{A,\text{white}}.
+$$ {#eq-app-b-hydro}
+
+| Variable | Definition | SI Unit | Notes / Cross-Reference |
+| :--- | :--- | :--- | :--- |
+| $\mathbf{\Gamma}, \sigma_{\text{OK}}^2$ | Variogram matrix; ordinary kriging variance | $\text{m}^2$, $\text{m}^2$ | @sec-ch31 |
+| $p, q, z_{xx}, z_{yy}, z_{xy}$ | First and second terrain partial derivatives | $-, -, \text{m}^{-1}, \text{m}^{-1}, \text{m}^{-1}$ | @sec-ch50 |
+| $a, \text{TWI}, \tan\beta, L_{\text{edge}}$ | Specific catchment area, wetness index, slope, flood perimeter | $\text{m}, -, -, \text{m}$ | @sec-ch52 |
+
+## Sampling, Resolution, Quantization, and File Encodings
+
+Sampling spacing, sensor impulse response, numerical precision, and encoding schemes impose hard bounds on recoverable terrain detail (@sec-ch38, @sec-ch42, @sec-ch44).
+
+### Nyquist–Shannon Sampling and Modulation Transfer Function
+
+A surface sampled at spacing $\Delta s$ has Nyquist frequency $f_N = 1/(2\Delta s)$ (shortest representable wavelength $\lambda_{\text{Nyquist}} = 2\Delta s$; practical feature resolution $\approx 3\text{–}5\,\Delta s$) [@nyquist1928certain; @shannon1949communicatio]. Spatial frequencies $f > f_N$ alias to:
+
+$$
+f_{\text{alias}} = \left| f - \frac{k}{\Delta s} \right| \in [0, f_N], \qquad k = \operatorname{round}(f\,\Delta s).
+$$ {#eq-app-b-nyquist}
+
+A circular sensor footprint of diameter $D_{\text{fp}}$ (Airy or Gaussian PSF) cascaded with box-cell gridding of width $\Delta x$ attenuates spectral amplitude via the **Modulation Transfer Function** ($\text{MTF}$):
+
+$$
+\text{MTF}_{\text{Airy}}(f) = \left|\frac{2 J_1(\pi D_{\text{fp}} f)}{\pi D_{\text{fp}} f}\right|, \qquad
+\text{MTF}_{\text{box}}(f_x, f_y) = \left|\operatorname{sinc}(f_x\Delta x)\,\operatorname{sinc}(f_y\Delta x)\right|,
+$$ {#eq-app-b-mtf}
+
+where $J_1$ is the first-order Bessel function (first zero at $f = 1.22/D_{\text{fp}}$) and $\operatorname{sinc}(u) = \sin(\pi u)/(\pi u)$. Because natural terrain spectra follow $P(f) \propto f^{-\beta}$ ($\beta \approx 2\text{–}3.5$), the frequency $f_{\text{break}}$ where $P(f)$ flattens to white noise $P_n = \sigma_n^2\Delta x^2$ or rolls off measures **effective resolution** $r_{\text{eff}} = 1/(2 f_{\text{break}})$ (@sec-ch38).
+
+### Quantization Noise, LERC, and IEEE 754 `float32` Precision
+
+Rounding continuous coordinates or elevations to quantization step $\Delta q$ introduces uniform quantization noise with standard deviation $\sigma_q$; `LERC` compression enforces a strict per-block maximum error $\epsilon_{\max}$; and IEEE 754 `binary32` (`float32`, $23$-bit mantissa) exhibits magnitude-dependent spacing (`ulp`) (@sec-ch42):
+
+$$
+\sigma_q = \frac{\Delta q}{\sqrt{12}} \approx 0.2887\,\Delta q, \qquad
+\max_{i,j}|\hat{z}_{ij} - z_{ij}| \le \epsilon_{\max} \implies \sigma_{\text{LERC}} \le \frac{\epsilon_{\max}}{\sqrt{3}}, \qquad
+\mathrm{ulp}_{\text{f32}}(m) = 2^{\lfloor\log_2 m\rfloor - 23}.
+$$ {#eq-app-b-quant}
+
+Thus `1 m` integer DEMs (`DTED`, `SRTM`) carry $\sigma_q = 0.289\text{ m}$ ($0.408\text{ m}$ in a DoD), `Terrain-RGB` ($\Delta q = 0.1\text{ m}$) carries $2.89\text{ cm}$, and `Terrarium` ($\Delta q = 2^{-8}\text{ m}$) carries $1.13\text{ mm}$.
+
+| Variable | Definition | SI Unit | Notes / Cross-Reference |
+| :--- | :--- | :--- | :--- |
+| $\Delta s, f_N, r_{\text{eff}}$ | Sample spacing, Nyquist frequency, effective resolution | $\text{m}, \text{m}^{-1}, \text{m}$ | @sec-ch38 |
+| $\Delta q, \sigma_q, \epsilon_{\max}$ | Quantization step, quantization $1\sigma$, LERC error bound | $\text{m}$ | @sec-ch42 |
+| $\mathrm{ulp}_{\text{f32}}(m)$ | IEEE 754 `float32` unit in the last place at magnitude $m$ | $\text{m}$ (if coordinate) | Store UTM/ECEF in `float64` or offset `int32` |
+
+::: {.callout-caution title="Case File: Half-Cell Registration Shifts and Float32 Precision Collapse"}
+1. **Half-Cell Shift (`AREA_OR_POINT` Mismatch, @eq-app-b-slope-diff):** Treating a pixel-is-point $1\text{ m}$ DEM as pixel-is-area shifts the surface laterally by $\Delta x/2 = 0.50\text{ m}$. On a uniform $10\%$ ($\tan\alpha = 0.10$) slope, every pixel acquires a **$5.0\text{ cm}$** vertical bias against checkpoints; on a $30^\circ$ hillslope, $0.50\tan 30^\circ = \mathbf{28.9\text{ cm}}$. Across a $1\text{ m}$-wide ridge crest, the half-cell shift flips the sign of computed slope and injects a one-cell-wide curvature and hillshade artifact (@sec-ch31, @sec-ch44).
+2. **`float32` UTM Northing Quantization (@eq-app-b-quant):** Storing a UTM Northing of $m = 4{,}500{,}000\text{ m}$ in `float32` falls in $[2^{22}, 2^{23}) = [4{,}194{,}304,\; 8{,}388{,}608)$, so $\mathrm{ulp}_{\text{f32}} = 2^{22-23} = \mathbf{0.50\text{ m}}$ and rounding adds $\sigma_x = 0.50/\sqrt{12} = \mathbf{0.144\text{ m}}$ horizontal error ($0.083\text{ m}$ vertical error on a $30^\circ$ slope). By contrast, heights $|z| \le 4{,}096\text{ m}$ have $\mathrm{ulp}_{\text{f32}} \le 2.4 \times 10^{-4}\text{ m}$. Always store horizontal coordinates in `float64` or scaled/offset `int32` (`LAS` offsets) (@sec-ch42).
+:::
+
+## Change Detection, Co-Registration, and Geodynamic Deformation
+
+Separating genuine geomorphic or tectonic displacement from alignment error, noise, and temporal correlation requires rigorous co-registration and statistically valid detection thresholds (@sec-ch10, @sec-ch35, @sec-ch36, @sec-ch47).
+
+### DoD Level of Detection and Minimum Detectable Change
+
+For two independent DEM epochs with uncertainties $\sigma_{z,1}$ and $\sigma_{z,2}$, difference uncertainty $\sigma_{\Delta z}$, two-sided $95\%$ Level of Detection ($\text{LoD}_{95\%}$), and Minimum Detectable Change at significance $\alpha$ and statistical power $1-\beta$ ($\text{MDC}_{95\%,80\%}$ uses $z_{0.975} + z_{0.80} = 1.9600 + 0.8416 = 2.8016$) obey:
+
+$$
+\sigma_{\Delta z} = \sqrt{\sigma_{z,1}^2 + \sigma_{z,2}^2}, \qquad
+\text{LoD}_{95\%} = 1.9600\,\sigma_{\Delta z}, \qquad
+\text{MDC}_{1-\alpha,1-\beta} = \left(z_{1-\alpha/2} + z_{1-\beta}\right)\sigma_{\Delta z}.
+$$ {#eq-app-b-dod-lod}
+
+When averaging change across a domain with $N_{\text{eff}}$ independent spatial patches (@eq-app-b-neff), the mean-change LoD scales as $\text{LoD}_{95\%,\text{mean}} = 1.9600\,\sigma_{\Delta z}/\sqrt{N_{\text{eff}}}$.
+
+### Nuth–Kääb Co-Registration, M3C2, and ICP
+
+Over stable terrain, a horizontal misalignment $(\delta_E, \delta_N) = (a\sin b,\, a\cos b)$ and vertical offset $\delta_Z$ produce aspect-dependent elevation differences $dh = z_{\text{mov}} - z_{\text{ref}}$ [@nuth2011registration] (@sec-ch36):
+
+$$
+\frac{dh}{\tan\alpha} = a\cos(b - \psi_{\text{aspect}}) + c, \qquad
+\delta_E = a\sin b, \quad \delta_N = a\cos b, \quad \delta_Z \approx c\,\overline{\tan\alpha}.
+$$ {#eq-app-b-nuth-kaab}
+
+For 3D point clouds without gridding, **M3C2** [@lague2013accurate] estimates local surface normal $\hat{\mathbf{n}}$ at diameter $D$, projects points inside a coaxial cylinder of diameter $d$ to obtain means $\mu_1, \mu_2$, standard deviations $s_1, s_2$, and counts $n_1, n_2$:
+
+$$
+L_{\text{M3C2}} = \mu_2 - \mu_1, \qquad
+\text{LoD}_{95\%} = 1.9600\left(\sqrt{\frac{s_1^2}{n_1} + \frac{s_2^2}{n_2}} + \text{reg}\right),
+$$ {#eq-app-b-m3c2}
+
+where $\text{reg}$ is the registration uncertainty (in **M3C2-EP**, sensor and alignment covariances propagate inside the square root). **Iterative Closest Point (ICP)** [@besl1992method] minimizes $\sum_i \|\mathbf{R}\mathbf{p}_i + \mathbf{t} - \mathbf{q}_i\|_2^2$ iteratively via SVD of the cross-covariance matrix over stable terrain.
+
+### Elastic Dislocation and Correlated Time-Series Rates
+
+In coseismic deformation (@sec-ch10), @okada1985surface expresses 3D surface displacement $\mathbf{u}(\mathbf{x})$ from a rectangular fault (length $L$, width $W$, depth $d_{\text{fault}}$, dip $\delta$, slip $(U_1, U_2, U_3)$) in closed form via Chinnery's double-difference operator $f(\xi,\eta)\| = f(x,p) - f(x,p-W) - f(x-L,p) + f(x-L,p-W)$. For multi-epoch time series $z(t_i) = z_0 + r\,t_i + \sum_k s_k\mathcal{H}(t_i - \tau_k) + \varepsilon_i$ with white + power-law/flicker noise covariance $\mathbf{\Sigma}_\varepsilon$, generalized least squares $(\mathbf{A}^\top\mathbf{\Sigma}_\varepsilon^{-1}\mathbf{A})^{-1}\mathbf{A}^\top\mathbf{\Sigma}_\varepsilon^{-1}\mathbf{z}$ typically yields rate uncertainties $2\text{–}5\times$ larger than white-noise OLS (e.g., MIDAS [@blewitt2016midas]).
+
+| Variable | Definition | SI Unit | Notes / Cross-Reference |
+| :--- | :--- | :--- | :--- |
+| $\sigma_{\Delta z}, \text{LoD}_{95\%}, \text{MDC}$ | Difference $1\sigma$, $95\%$ detection limit, min. detectable change | $\text{m}$ | @sec-ch36 |
+| $a, b, c, \text{reg}$ | Nuth–Kääb shift magnitude/azimuth/intercept; M3C2 registration | $\text{m}, \text{rad}, \text{m}, \text{m}$ | @sec-ch36, @sec-ch47 |
+| $s_k, \tau_k, \mathbf{\Sigma}_\varepsilon$ | Step offsets, event epochs, correlated noise covariance | $\text{m}, \text{yr}, \text{m}^2$ | @sec-ch10, @sec-ch35 |
+
+**Worked Example (Correlated Landslide DoD Detection Limit).** Two airborne LiDAR DTMs ($\sigma_z = 0.051\text{ m}$ each) span a $1\text{ ha}$ ($10{,}000\text{ m}^2$) landslide toe: per-cell $\text{LoD}_{95\%} = 1.9600\sqrt{2}\times 0.051 = \mathbf{0.141\text{ m}}$. With exponential correlation length $\ell = 15\text{ m}$, $N_{\text{eff}} \approx 10{,}000/(2\pi\times 15^2) = \mathbf{7.07}$ independent patches, so area-averaged $\text{LoD}_{95\%,\text{mean}} = 0.141/\sqrt{7.07} = \mathbf{5.3\text{ cm}}$—not the $1.4\text{ mm}$ ($0.141/\sqrt{10{,}000}$) that a naive independent-pixel formula reports.
+
+```{python}
+#| label: fig-app-b-uncertainty-scaling
+#| fig-cap: "Nonlinear error amplification across domains: (a) volumetric DoD uncertainty (1 ha, 0.5 m grid, per-cell sigma = 0.05 m) under 2D exponential, Gaussian, and spherical spatial correlation versus the 2.5 m^3 white-noise baseline; (b) multibeam depth error at 50 m depth from a 10 m/s sound-speed mismatch versus IHO S-44 Ed. 6.2.0 TVU limits."
+import numpy as np
+import matplotlib.pyplot as plt
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.3), constrained_layout=True)
+
+# Panel (a): Correlated volumetric uncertainty
+A_dom, dx, sig_dz = 10000.0, 0.5, 0.05
+n_cells = A_dom / dx**2
+R_dom = np.sqrt(A_dom / np.pi)
+ell = np.linspace(0.5, 40.0, 300)
+
+sv_white = np.full_like(ell, dx**2 * sig_dz * np.sqrt(n_cells))
+sv_exp = dx**2 * sig_dz * np.sqrt(n_cells * (1.0 + 2.0 * np.pi * ell**2 / dx**2))
+sv_gauss = dx**2 * sig_dz * np.sqrt(n_cells * (1.0 + np.pi * ell**2 / dx**2))
+sv_sph = A_dom * sig_dz * np.sqrt(ell**2 / (5.0 * R_dom**2))
+
+ax1.semilogy(ell, sv_exp, color="#d95f02", lw=2.2, label=r"2D Exponential ($\int\rho\,dA = 2\pi\ell^2$)")
+ax1.semilogy(ell, sv_gauss, color="#7570b3", lw=2.0, ls="-.", label=r"2D Gaussian ($\int\rho\,dA = \pi\ell^2$)")
+ax1.semilogy(ell, sv_sph, color="#1b9e77", lw=2.0, ls="--", label="Spherical variogram (Rolstad disc)")
+ax1.semilogy(ell, sv_white, color="0.35", lw=1.6, ls=":", label=r"White noise ($\sigma_V = 2.50\;\mathrm{m}^3$)")
+sv_20 = float(dx**2 * sig_dz * np.sqrt(n_cells * (1.0 + 2.0 * np.pi * 20.0**2 / dx**2)))
+ax1.scatter([20.0], [sv_20], color="#d95f02", zorder=5, s=42)
+ax1.annotate(f"$\\ell = 20$ m: {sv_20:.1f} $\\mathrm{{m}}^3$\n($N_{{\\mathrm{{eff}}}} \\approx 4$, $100\\times$ white)",
+             xy=(20.0, sv_20), xytext=(19.5, 34.0),
+             arrowprops=dict(arrowstyle="->", color="0.3", lw=1.0), fontsize=8.2)
+ax1.set(xlabel="Correlation length / range (m)", ylabel=r"Volumetric $1\sigma$ uncertainty ($\mathrm{m}^3$)",
+        title=r"(a) Correlated DoD Volume ($A = 1$ ha, $\Delta x = 0.5$ m)", xlim=(0.5, 40.0), ylim=(1.5, 600.0))
+ax1.grid(True, which="both", alpha=0.25)
+ax1.legend(loc="lower right", fontsize=7.6, frameon=True)
+
+# Panel (b): Sonar refraction sensitivity at 50 m depth
+d_water, c0, dc = 50.0, 1500.0, 10.0
+theta_deg = np.linspace(0.0, 70.0, 300)
+theta_rad = np.radians(theta_deg)
+dd_surface = d_water * (np.tan(theta_rad)**2) * (dc / c0)
+dd_profile = d_water * np.abs(1.0 - np.tan(theta_rad)**2) * (dc / c0)
+
+ax2.plot(theta_deg, dd_surface, color="#e7298a", lw=2.2, label=r"Surface $c_0$ error ($+10\;\mathrm{m/s}$, $\delta\bar{c}=0$)")
+ax2.plot(theta_deg, dd_profile, color="#386cb0", lw=2.0, ls="-.", label=r"Stale profile ($\delta\bar{c}=+10\;\mathrm{m/s}$, $\delta c_0=0$)")
+ax2.axhline(np.hypot(0.25, 0.0075 * d_water), color="#1b9e77", ls="--", lw=1.3, label="S-44 Special Order (0.45 m)")
+ax2.axhline(np.hypot(0.50, 0.013 * d_water), color="#d95f02", ls="--", lw=1.3, label="S-44 Order 1a/1b (0.82 m)")
+ax2.axhline(np.hypot(1.00, 0.023 * d_water), color="0.4", ls=":", lw=1.3, label="S-44 Order 2 (1.52 m)")
+ax2.scatter([60.0], [1.00], color="#e7298a", zorder=5, s=42)
+ax2.annotate(r"$60^\circ$ beam: $1.00$ m (2.0%)" + "\n" + "Exceeds Order 1a (0.82 m)",
+             xy=(60.0, 1.00), xytext=(26.0, 1.18),
+             arrowprops=dict(arrowstyle="->", color="0.3", lw=1.0), fontsize=8.2)
+ax2.set(xlabel="Beam steering angle from nadir (deg)", ylabel="Absolute depth bias |$\\delta d$| (m)",
+        title="(b) Multibeam Refraction Sensitivity ($d = 50$ m)", xlim=(0.0, 70.0), ylim=(0.0, 2.3))
+ax2.grid(True, alpha=0.25)
+ax2.legend(loc="upper left", fontsize=7.5, frameon=True)
+```
+
+## Infrastructure Clearances, Marine Navigation, and Tidal Datums
+
+Engineering clearance, vessel safety, and datum transfer depend on physical conductor mechanics, hydrodynamic squat, and long-period tidal epochs (@sec-ch02, @sec-ch09, @sec-ch32, @sec-ch53, @sec-ch56).
+
+### Overhead Conductor Catenary, Thermal Sag, and Wind Blowout
+
+A uniform conductor of weight per unit length $w$ ($\text{N}\cdot\text{m}^{-1}$) under horizontal tension $T_H$ hangs as a catenary with parameter $a = T_H/w$ over span $S$, yielding mid-span sag $D$ and arc length $L$ (parabolic approximation valid to $<0.5\%$ for $D/S < 0.05$) (@sec-ch32):
+
+$$
+y(x) = a\left[\cosh\!\left(\frac{x}{a}\right) - 1\right], \qquad
+D = a\left[\cosh\!\left(\frac{S}{2a}\right) - 1\right] \approx \frac{w S^2}{8 T_H}, \qquad
+L = 2a\sinh\!\left(\frac{S}{2a}\right) \approx S + \frac{8 D^2}{3 S}.
+$$ {#eq-app-b-catenary}
+
+Temperature rise $\Delta T$ elongates a conductor of thermal coefficient $\alpha$ ($\approx 1.9\times 10^{-5}\text{ K}^{-1}$ for ACSR) by $\Delta L = \alpha L \Delta T$, giving a fixed-tension upper-bound sag $D_2$ (solved jointly with axial stiffness $EA$ and **IEEE Std 738** thermal balance in full ruling-span engineering [@ieee2023ieee]), while cross-wind speed $v_w$ exerts drag $F_w = \frac{1}{2}\rho_a C_d d_c v_w^2$ (air density $\rho_a$, diameter $d_c$, drag $C_d$) causing blowout angle $\theta_{\text{wind}}$:
+
+$$
+D_2 = \sqrt{D_1^2 + \frac{3}{8}S\,\Delta L}, \qquad
+\theta_{\text{wind}} = \arctan\!\left(\frac{F_w}{w}\right), \qquad
+\Delta y_{\text{wind}} \approx D\sin\theta_{\text{wind}}.
+$$ {#eq-app-b-thermal-wind}
+
+### Under-Keel Clearance and Tidal Datum Transfer
+
+For charted depth $D_c$ ($+d \downarrow$), predicted/observed water level $T$ ($+z \uparrow$), static draft $d_s$, squat $s(v)$, heel $h_{\text{heel}}$, wave allowance $w_{\text{wave}}$, and combined $1\sigma$ uncertainty $\sigma_{\text{total}} = \sqrt{\sigma_D^2 + \sigma_{\text{SEP}}^2 + \sigma_T^2 + \sigma_s^2 + \sigma_d^2}$, probabilistic net **Under-Keel Clearance** ($\text{UKC}_{\text{net}}$) and grounding probability $P(\text{touch})$ obey [@pianc2014harbour; @barrass2004ship] (@sec-ch02, @sec-ch53):
+
+$$
+c_{\text{nom}} = (D_c + T) - (d_s + s(v) + h_{\text{heel}} + w_{\text{wave}}), \qquad
+\text{UKC}_{\text{net}} = c_{\text{nom}} - 1.9600\,\sigma_{\text{total}}, \qquad
+P(\text{touch}) = \Phi\!\left(-\frac{c_{\text{nom}}}{\sigma_{\text{total}}}\right),
+$$ {#eq-app-b-ukc}
+
+with Barrass squat [@barrass2004ship] scaling as $s(v) \approx C_b\,v_{\text{kn}}^2/100$ in open shallow water and $s(v) \approx C_b\,S_2^{2/3}\,v_{\text{kn}}^{2.08}/30$ ($S_2 = S_b/(1 - S_b)$) in confined channels (see also the depth-Froude formulation in @eq-ch02-squat, @sec-ch02), in terms of block coefficient $C_b$, speed $v_{\text{kn}}$ ($\text{kn}$), and channel blockage $S_b$.
+
+Tidal datums (`MLLW`, `MSL`, `MHW`, `MHHW`) are computed over a 19-year National Tidal Datum Epoch (or 5-year modified epoch under rapid sea-level change) via harmonic constituents $z_{\text{tide}}(t) = Z_0 + \sum_k f_k A_k \cos(\omega_k t + (V_0 + u)_k - \kappa_k)$ [@noscoops2000tidal; @parker2007tidal]. Short subordinate series transfer datums from a control station using the modified-range-ratio relation (@sec-ch09, @sec-ch56):
+
+$$
+\text{MLLW}_{\text{sub}} = \text{MSL}_{\text{sub}} - \left(\text{MSL}_{\text{ctl}} - \text{MLLW}_{\text{ctl}}\right)\frac{\text{range}_{\text{sub}}}{\text{range}_{\text{ctl}}}.
+$$ {#eq-app-b-tidal-transfer}
+
+| Variable | Definition | SI Unit | Notes / Cross-Reference |
+| :--- | :--- | :--- | :--- |
+| $S, D, L, w, T_H$ | Span, sag, arc length, unit weight, horiz. tension | $\text{m}, \text{m}, \text{m}, \text{N}\cdot\text{m}^{-1}, \text{N}$ | @sec-ch32 |
+| $D_c, T, d_s, s(v), c_{\text{nom}}$ | Chart depth, tide, draft, squat, nominal UKC | $\text{m}$ | @sec-ch02, @sec-ch53 |
+| $Z_0, A_k, \omega_k, f_k, u_k, \kappa_k$ | Mean level, harmonic amplitude, speed, nodal/phase terms | $\text{m}, \text{m}, \text{rad}\cdot\text{s}^{-1}, -, \text{rad}, \text{rad}$ | $18.61\text{ yr}$ lunar nodal cycle (@sec-ch09) |
+
+## Spatial Indexing and Discrete Global Grid Systems
+
+Hierarchical spatial keys map 2D/3D coordinates into linear storage order and equal-area global tessellations (@sec-ch40, @sec-ch41, @sec-ch42).
+
+### Morton (Z-Order), Hilbert, and Octree Addressing
+
+Bit-interleaving integer grid coordinates $(i, j)$ ($i = \sum_k i_k 2^k, j = \sum_k j_k 2^k$) yields the **Morton (Z-order)** key $M$ [@morton1966computer]:
+
+$$
+M = \sum_{k \ge 0}\left(i_k\,2^{2k} + j_k\,2^{2k+1}\right), \qquad
+\mathbf{p}_{\min}(\ell, x, y, z) = \mathbf{p}_{\text{root}} + \frac{S_{\text{root}}}{2^\ell}\begin{bmatrix} x \\ y \\ z \end{bmatrix},
+$$ {#eq-app-b-morton}
+
+where right-shifting $M$ by $2$ bits (`M >> 2` in 2D quadtrees) or $3$ bits (`octree` / `COPC`) yields the parent node. **Hilbert curves** [@hilbert1891ueber; @moon2001analysis] avoid Z-order spatial jumps, obeying the locality bound $\|\mathbf{p}(i) - \mathbf{p}(j)\|_2 \le \sqrt{6}\sqrt{|i - j|}$ on $2^k \times 2^k$ grids.
+
+### Google S2 and Uber H3 Tessellations
+
+- **Google S2:** Projects the sphere onto six cube faces, applies the quadratic area-equalizing warp $u = \frac{1}{3}s_{\text{sym}}(2 + |s_{\text{sym}}|)$ ($s_{\text{sym}} = 2s - 1 \in [-1, 1]$, reducing max-to-min cell area ratio from $5.20{:}1$ to $2.08{:}1$), and indexes each face with a 64-bit Hilbert curve across levels $L \in [0, 30]$ [@veach2017geometry]:
+
+$$
+A_{\text{S2}}(L) \approx \frac{85{,}011{,}000\text{ km}^2}{4^L} \quad (\text{level } 10 \approx 81.1\text{ km}^2,\; \text{level } 20 \approx 77.3\text{ m}^2).
+$$ {#eq-app-b-s2}
+
+- **Uber H3:** Aperture-7 hexagonal icosahedral hierarchy containing $N_{\text{H3}}(r) = 2 + 120\cdot 7^r$ cells at resolution $r \in [0, 15]$ (always including $12$ pentagons) [@brodsky2018uber; @sahr2003geodesic]:
+
+$$
+A_{\text{H3}}(r) \approx \frac{4.25 \times 10^6\text{ km}^2}{7^r} \quad (r \ge 1;\; A_0 \approx 4.36\times 10^6\text{ km}^2,\; A_9 \approx 0.105\text{ km}^2,\; A_{15} \approx 0.90\text{ m}^2).
+$$ {#eq-app-b-h3}
+
+Because hexagons are not strictly congruent under aperture-7 subdivision, child boundaries deviate by $\approx 1/7$ of area across resolutions (@sec-ch41).
+
+| Variable | Definition | SI Unit | Notes / Cross-Reference |
+| :--- | :--- | :--- | :--- |
+| $M, \ell, S_{\text{root}}$ | Morton key, tree level, root octree span | $-, -, \text{m}$ | @sec-ch40, @sec-ch42 |
+| $L, r, A_{\text{S2}}, A_{\text{H3}}$ | S2 level, H3 resolution, mean cell areas | $-, -, \text{m}^2, \text{m}^2$ | @sec-ch41 |
+
+**Worked Example (Morton Bit-Interleaving).** Cell $(i, j) = (5, 3) = (101_2, 011_2)$ assigns $i$-bits to even positions and $j$-bits to odd positions: $(i_0, j_0, i_1, j_1, i_2, j_2) = (1, 1, 0, 1, 1, 0)$, giving $M = 1 + 2 + 8 + 16 = \mathbf{27}$. Shifting right by 2 bits gives parent $27 \gg 2 = \mathbf{6}$, corresponding to $(5 \gg 1, 3 \gg 1) = (2, 1)$.
+
+## Machine-Learning Evaluation, Calibration, and Conformal Uncertainty
+
+Semantic point-cloud classifiers and learned DEM correction/super-resolution models require stratified, spatially independent, and probabilistically calibrated validation (@sec-ch37, @sec-ch46).
+
+### Classification Metrics and Stratified Estimators
+
+For class $c$ with counts $\text{TP}, \text{FP}, \text{FN}$ and confusion matrix $C_{ij}$ ($p_o = \sum_i C_{ii}/N$ observed agreement, $p_e = \sum_c p_{c\cdot}p_{\cdot c}$ chance agreement):
+
+$$
+P = \frac{\text{TP}}{\text{TP} + \text{FP}}, \quad
+R = \frac{\text{TP}}{\text{TP} + \text{FN}}, \quad
+F_1 = \frac{2PR}{P+R}, \quad
+\text{IoU} = \frac{\text{TP}}{\text{TP} + \text{FP} + \text{FN}}, \quad
+\kappa = \frac{p_o - p_e}{1 - p_e}.
+$$ {#eq-app-b-cls}
+
+Under stratified probability sampling with stratum area weights $W_h = N_h/N$ and per-stratum accuracies $\hat{p}_h$ across $n_h$ validation samples [@olofsson2014good], design-based overall accuracy obeys $\hat{\text{OA}} = \sum_h W_h \hat{p}_h$ with $\text{SE}(\hat{\text{OA}}) = \sqrt{\sum_h W_h^2 \hat{p}_h(1-\hat{p}_h)/(n_h - 1)}$.
+
+### Spatial Validation, Proper Scoring Rules, and Conformal Intervals
+
+Random point splits leak spatially autocorrelated terrain features; always validate with **spatial block cross-validation** or buffered leave-one-out ($\text{buffer} \ge r_{\text{var}}$) [@roberts2017cross] and map domain applicability via the Dissimilarity Index $\text{DI}_p$ [@meyer2021predicting] (@sec-ch37).
+
+For continuous predictive CDF $F$ and observation $y$, the **Continuous Ranked Probability Score (CRPS)** [@gneiting2007strictly] is a strictly proper scoring rule that reduces to $\text{MAE}$ for deterministic point predictions, while **split conformal prediction** [@angelopoulos2023conformal] forms distribution-free intervals from scaled calibration residuals $s_i = |y_i - \hat{y}_i|/\hat{\sigma}(\mathbf{x}_i)$:
+
+$$
+\text{CRPS}(F, y) = \int_{-\infty}^{\infty}\!\big(F(x) - \mathbf{1}[x \ge y]\big)^2\,dx, \qquad
+I_{1-\alpha}(\mathbf{x}) = \hat{y}(\mathbf{x}) \pm \hat{q}_{1-\alpha}\,\hat{\sigma}(\mathbf{x}),
+$$ {#eq-app-b-conformal}
+
+where $\hat{q}_{1-\alpha}$ is the $\lceil(n+1)(1-\alpha)\rceil/n$ empirical quantile of $\{s_i\}_{i=1}^n$. Empirical Probability Integral Transform values $u_i = F_i(y_i)$ should be uniform on $[0, 1]$, and stated $95\%$ interval coverage should fall within $0.95 \pm 1.96\sqrt{0.95\times 0.05/n}$ on exchangeable data (noting that geographic distribution shift invalidates conformal guarantees outside the calibration domain).
+
+| Variable | Definition | SI Unit | Notes / Cross-Reference |
+| :--- | :--- | :--- | :--- |
+| $P, R, F_1, \text{IoU}, \kappa$ | Precision, recall, harmonic mean, intersection-over-union, Cohen's $\kappa$ | dimensionless | @sec-ch37 |
+| $F(x), \text{CRPS}, \hat{q}_{1-\alpha}$ | Predictive CDF, proper score, conformal quantile | $-, \text{m}, -$ | @sec-ch37, @sec-ch46 |
+
+::: {.callout-tip title="Rule of Thumb: Thermal Conductor Sag and Imbalanced Classifiers"}
+1. **Thermal Conductor Clearance (@eq-app-b-thermal-wind):** A $S = 300\text{ m}$ overhead span with $D_1 = 8.0\text{ m}$ sag at $15^\circ\text{C}$ ($L_1 = 300 + 8\times 64/900 = 300.569\text{ m}$) heated by $\Delta T = +100^\circ\text{C}$ ($\alpha = 1.9\times 10^{-5}\text{ K}^{-1}$) elongates by $\Delta L = 0.571\text{ m}$, yielding upper-bound sag $D_2 = \sqrt{64 + 0.375 \times 300 \times 0.571} = \mathbf{11.32\text{ m}}$ ($+3.32\text{ m}$ sag, or $\sim 2.5\text{–}3.0\text{ m}$ after elastic tension relief). A LiDAR scan flown on a cool morning systematically overstates hot-afternoon ground clearance by several meters (@sec-ch32).
+2. **Majority-Class Accuracy Trap (@eq-app-b-cls):** On a tile that is $94\%$ true ground, a classifier reporting **$98.5\%$ overall accuracy** ($99.5\%$ ground recall, $83\%$ non-ground recall, non-ground $\text{IoU} = 0.77$) yields $p_e = 0.94\times 0.945 + 0.06\times 0.055 = 0.892$ and $\kappa = (0.985 - 0.892)/(1 - 0.892) = \mathbf{0.862}$. The $17\%$ of omitted non-ground points classified as ground are low shrubs—injecting a $+10\text{–}30\text{ cm}$ DTM bias masked by the headline accuracy (@sec-ch30, @sec-ch37).
+:::
+
+## Quick-Index of Worked Numeric Examples
+
+All worked numeric examples embedded across this appendix are indexed below for rapid verification and software unit testing (see @sec-app-h for benchmark terrain lab datasets).
+
+| Topic | Section | Key Numerical Result | Primary Chapters |
+| :--- | :--- | :--- | :--- |
+| 30-checkpoint $\chi^2$ 95% CI | Error Statistics | $\text{RMSE}_z = 0.092\text{ m} \implies \sigma \in [0.073, 0.124]\text{ m}$ | @sec-ch05, @sec-ch46 |
+| Correlated DoD volume ($\ell = 20\text{ m}$) | Error Propagation | $1\text{ ha}, \sigma = 0.05\text{ m}$: $\pm 2.50\text{ m}^3$ ($1\sigma$) white vs. $\pm 250.7\text{ m}^3$ ($1\sigma$) ($N_{\text{eff}} \approx 4$) | @sec-ch36, @sec-ch55 |
+| $1''$ cell dimensions at $\varphi = 45^\circ$ | Geodesy | $30.87\text{ m}\text{ (N–S)} \times 21.90\text{ m}\text{ (E–W)}$ on GRS80 | @sec-ch07, @sec-ch08 |
+| UTM combined scale factor | Map Projections | $h = 1{,}500\text{ m}, E' = 150\text{ km}$: $\text{CSF} = 0.999642$ ($35.8\text{ cm/km}$) | @sec-ch08 |
+| Unaided INS gyro drift | Time, GNSS, INS | $0.01^\circ\cdot\text{h}^{-1}$: $1.7\text{ cm}$ at $60\text{ s}$ vs. $17.1\text{ m}$ at $600\text{ s}$ | @sec-ch12 |
+| $532\text{ nm}$ ALB $n_p$ vs. $n_g$ bias | Sensor Physics | Misusing $n_p$ biases $19.78\text{ m}$ depth by $+32.9\text{ cm}$ ($+1.66\%$) | @sec-ch18 |
+| MBES $60^\circ$ sound-speed error | Sensor Physics | $10\text{ m}\cdot\text{s}^{-1}$ at $50\text{ m}$: $1.00\text{ m}$ bias ($>$ S-44 Order 1a $0.82\text{ m}$) | @sec-ch19, @sec-ch60 |
+| TanDEM-X bistatic precision | Sensor Physics | $h_a = 53.3\text{ m}$, $\gamma = 0.80, L = 10 \implies \sigma_z = 1.42\text{ m}$ | @sec-ch21 |
+| Half-cell registration shift | Sampling & Formats | $1\text{ m}$ DEM: $5.0\text{ cm}$ on $10\%$ slope, $28.9\text{ cm}$ on $30^\circ$ | @sec-ch31, @sec-ch44 |
+| `float32` UTM northing ULP | Sampling & Formats | $4.5\times 10^6\text{ m}$: $\mathrm{ulp} = 0.50\text{ m}$, $\sigma_x = 0.144\text{ m}$ | @sec-ch42 |
+| $1\text{ ha}$ landslide DoD $\text{LoD}_{95\%}$ | Change Detection | $\ell = 15\text{ m}, N_{\text{eff}} \approx 7.07 \implies 5.3\text{ cm}$ mean LoD | @sec-ch36 |
+| $300\text{ m}$ conductor $+100^\circ\text{C}$ rise | Infrastructure & Tidal | $8.0\text{ m}$ sag grows to $11.32\text{ m}$ upper bound | @sec-ch32 |
+| Morton key bit-interleaving | Spatial Indexing | $(5, 3) \mapsto M = 27$; parent $27 \gg 2 = 6 \leftrightarrow (2, 1)$ | @sec-ch40, @sec-ch41 |
+| Imbalanced ground classifier | ML Evaluation | $98.5\%$ OA ($94\%$ ground) $\implies \kappa = 0.862$, IoU $= 0.77$ | @sec-ch37 |

@@ -1,3 +1,271 @@
 # Operational Checklists and Field Binder Crosswalk {#sec-app-g}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 13) -->
+*This appendix translates the physical, geodetic, statistical, and governance foundations of the handbook into signable phase checklists for survey commissioning, field execution, processing, validation, consumer forensics, compositing, and post-disaster mapping, paired with a structured crosswalk to the seven full modality field binders in [`checklists/`](../../checklists/README.md).*
+
+**In this appendix.** Every checklist item below carries a one-line rationale and a direct pointer to the governing handbook chapter so the person signing a survey plan, acceptance memo, or data release can audit the underlying physics and standards without hunting across volumes. The first nine numbered sections condense the project lifecycle into rapid desk and review gates: commissioning, field acquisition, processing, bare-earth classification, accuracy reporting, metadata delivery, third-party DEM forensics, multi-source compositing, and post-disaster rapid mapping. The final three sections cross-walk those nine phases to the 79-file operational corpus under [`checklists/`](../../checklists/README.md) (`7` self-contained modality field binders spanning `00`–`09` lifecycle files each, `7` cross-cutting `_shared/` templates and guides, and an automated Python gate validator), detailing how to assemble an offline field binder and verify compliance prior to mobilization. Project-specific contracts and governing standards (@sec-ch60, @sec-app-d) override these baselines wherever stricter.
+
+## Checklist Conventions and Lifecycle Map {#sec-app-g-conventions .unnumbered}
+
+Two complementary levels of operational rigor bridge the handbook and the field:
+
+- **Quick-reference phase checklists (this appendix):** Items marked **(must)** represent gates whose omission has caused documented survey failures, datum blunders, or rejected deliverables (@sec-ch49); unmarked items are strongly recommended baselines. Copy the relevant Markdown section into your project repository and archive the ticked version alongside the deliverable—the signed checklist is itself provenance (@sec-ch44).
+- **Full modality field binders (`checklists/`):** Operational binders enforce a stricter three-tag taxonomy across phase files `01`–`08`: **`[GATE]`** (hard stop; failure blocks entry to the next phase), **`[REC]`** (strongly recommended baseline; deviations require written justification), and **`[COND]`** (mandatory whenever a stated environmental, airspace, maritime, or regulatory trigger applies).
+
+```{mermaid}
+%%| label: fig-app-g-lifecycle
+%%| fig-cap: "Flow linking the nine operational checklists across the producer project lifecycle (planning through delivery), consumer entry points (evaluating third-party DEMs and compositing), and the post-disaster emergency branch."
+flowchart LR
+    G1["G.1 Survey Planning"] --> G2["G.2 Field and Acquisition"]
+    G2 --> G3["G.3 Processing"]
+    G3 --> G4["G.4 DSM-to-DTM and QA"]
+    G4 --> G5["G.5 Accuracy Assessment"]
+    G5 --> G6["G.6 Metadata and Delivery"]
+
+    G7["G.7 Evaluating Another DEM"] --> G8["G.8 Compositing and Merging"]
+    G6 --> G8
+    G8 --> G5
+
+    G9["G.9 Post-Disaster Rapid Mapping"] --> G2
+    G9 --> G7
+    G9 --> G5
+```
+
+::: {.callout-important title="Sign Convention and Realization Lock Across All Checklists"}
+Before ticking any geometric, offset, or accuracy box, lock four invariants per the [Notation Reference](../front-matter/notation.qmd):
+
+1. **Vertical sign:** Declare **elevation** ($z, h, H$) positive **upward** ($\uparrow$, in $\text{m}$) or **water depth** ($d$) positive **downward** ($\downarrow$, in $\text{m}$), obeying $z = -d$ on a shared datum zero. Remember that **ONS BAG** uses $+z\uparrow$ (seabed $< 0\text{ m}$), whereas **IHO S-102 Edition 3.0.0** [@iho2024s102] encodes positive-downward depth $+d\downarrow$ (seabed $> 0\text{ m}$).
+2. **Coordinate frames:** Specify `ENU` vs. `NED` topocentric mapping axes and `FRD` vs. `RFU` platform body axes explicitly, including lever-arm vector direction (`IMU -> sensor` vs. `sensor -> IMU`) and active vs. passive boresight rotation convention (@sec-ch12).
+3. **Realization and epoch:** Never write bare `"WGS 84"`, `"NAD83"`, or `"NAVD88"`; record the exact realization, epoch, and velocity/geoid/separation model (@sec-ch08, @sec-ch09, @sec-ch10).
+4. **SI units and confidence:** State primary tolerances in SI metres (`m`, `cm`, `mm`) with an explicit statistic and confidence level (never bare `±X cm`); note that the U.S. Survey Foot was officially retired on December 31, 2022 [@nist2019deprecation].
+:::
+
+## Survey Planning (Before Commissioning or Bidding) {#sec-app-g-planning}
+
+Primary references: @sec-ch26, @sec-ch03, @sec-ch25, and @sec-ch60. In the modality field binders, these items expand across `01-requirements-and-preplanning.md`, `02-permits-safety-insurance-cost.md`, and `04-mission-or-flight-planning.md`.
+
+- [ ] **Use and decision defined (must).** Write down who will use the data, for what engineering or scientific decision, and what a wrong elevation costs; derive resolution, accuracy, and currency requirements from that decision (@sec-ch03).
+- [ ] **Surface type and inclusion rules specified.** Declare DSM, bare-earth DTM, bathymetric DBM, or seamless TBDEM; state explicit rules for bridges, culverts, buildings, open-pile piers, overhead wires, fluid mud, and water surfaces (flattened, hydro-enforced, or measured) (@sec-ch04, @sec-ch24, @sec-ch32, @sec-ch33).
+- [ ] **Resolution and density derived from target features.** State nominal grid post, required effective spatial resolution, and minimum pulse or sounding density ($\text{ANPD}$ / $\text{ANPS}$ or S-44 cubic detection size) tied to the smallest resolvable feature rather than sensor brochure maxima (@sec-ch38, @sec-ch60).
+- [ ] **Accuracy stated with a named statistic and standard.** Specify, for example, "$\text{RMSE}_V \le 10\text{ cm}$ (NVA; VVA tested and reported as found with checkpoint uncertainty folded in quadrature) per USGS LBS 2025 rev. A and ASPRS Ed. 2 v2" [@usgs2025lbs; @asprs2024pas]—distinguishing legacy Ed. 1 statistics ($1.96 \times \text{RMSE}_z$ NVA, 95th-percentile VVA) [@asprs2015asprs]—or "IHO S-44 Ed. 6.2.0 Order 1a $\text{TVU}_{95\%} / \text{THU}_{95\%}$" [@iho2024s44]. Never write bare `"±10 cm"` (@sec-ch05, @sec-ch46, @sec-ch60).
+- [ ] **Currency and re-survey triggers defined.** State maximum acceptable data age at delivery, valid-until horizon, and storm, flood, or seismic triggers that invalidate the surface (@sec-ch35, @sec-ch36).
+- [ ] **Datums, geoid/SEP model, and epoch written in full (must).** Specify horizontal frame realization and epoch (e.g., `ITRF2020` at `2026.5`, `NAD83(2011)` epoch `2010.0`, or NGS `NATRF2022` beta / `NAPGD2022` / `GEOID2022` transition planning), vertical datum and separation model (`NAVD88` via `GEOID18`, `LAT`/`MLLW` via a named VDatum/SEP grid), and SI metres (@sec-ch08, @sec-ch09, @sec-ch49).
+- [ ] **Control and independent checkpoint plan locked.** Specify CORS/base stations with maximum baseline lengths, passive marks, photogrammetric GCPs, and **independent** checkpoints (separate crew/instrument or strictly withheld from adjustment and training) stratified by land cover and slope ($M \ge 30$ per stratum minimum under ASPRS Ed. 2 v2 [@asprs2024pas]; scaled for large blocks) (@sec-ch25, @sec-ch46).
+- [ ] **Calibration and redundancy plan defined.** Specify boresight/lever-arm measurement dates, MBES patch-test or LiDAR calibration range geometry, flat hard reference surfaces inside the AOI, SVP/MVP cast cadence, camera self-calibration currency, swath sidelap ($\ge 20\text{–}30\%$ typical LiDAR; $\ge 100\%$ for S-44 object detection), and orthogonal crosslines ($\ge 4\text{–}8\%$ per NOAA HSSD [@noaa2025hssd]) (@sec-ch12, @sec-ch17–@sec-ch20, @sec-ch25, @sec-ch26).
+- [ ] **Environmental windows scheduled.** Lock leaf-off/leaf-on phenology, snow-free status, tidal phase (low water for coastal ALB; high water for shallow-flat MBES), turbidity/Secchi limits, wind/sea-state caps, $30^\circ\text{–}45^\circ$ sun elevation for ALB/optical imagery, and soil-moisture/groundwater windows for radar (@sec-ch26, @sec-ch35).
+- [ ] **Moving-object and interference mitigation planned.** Schedule road/port traffic windows, AIS/ADS-B logging to mask ships and aircraft, construction coordination, and RF/GNSS interference monitoring (@sec-ch27).
+- [ ] **Water-level reduction plan specified (bathymetry).** Choose tide gauges (leveled to $\ge 3\text{–}5$ tidal benchmarks) or Ellipsoidally Referenced Surveying (ERS) with a named SEP model and $\sigma_{\text{SEP}}$ uncertainty budget (@sec-ch09, @sec-ch19, @sec-ch53).
+- [ ] **Deliverables, companion layers, and acceptance governance contracted.** List point clouds (`LAZ 1.4 R15` [@asprs2019las] or `COPC` [@hobuinc2021cloud]), gridded DEMs (`COG` [@ogc2023cloud], `BAG` [@onswg2022bathymetric], or `IHO S-102 Ed. 3.0.0` [@iho2024s102]), uncertainty raster, source/date raster, void mask, breaklines, control/calibration reports, `ISO 19115-1` [@iso2014iso] / `STAC` [@hanson2021spatiotempor] metadata, independent QC authority, pass/fail thresholds, and re-fly clauses (@sec-ch42–@sec-ch44, @sec-ch46).
+- [ ] **Permits, airspace, COIs, licensing, and risk register cleared (must).** Secure UAS/aviation authorizations, UNCLOS Part XIII / marine notices [@unitednations1982united], landowner access, privacy/PII DPIA, active aviation/marine/E&O Certificates of Insurance (COIs), data ownership/SPDX licensing, raw + processed archival repository commitments, and $P_{80}$ weather-standby/contingency budgets (@sec-ch26, @sec-ch28, @sec-ch44, @sec-ch59).
+
+## Field and Acquisition (During the Survey) {#sec-app-g-field}
+
+Primary references: @sec-ch26, @sec-ch11, @sec-ch12, and @sec-ch17–@sec-ch20. In the modality field binders, these gates reside in `02-permits-safety-insurance-cost.md` (Part B), `03-platform-sensor-prep-and-support.md`, and `05-underway-qc-and-field-processing.md`.
+
+- [ ] **Time synchronization verified (must).** Confirm all sensors lock to GNSS time (`1PPS` + `NMEA`/time message or `IEEE 1588` PTP) with logged latency offsets; at $50\text{ m/s}$, a $1\text{ ms}$ timing error produces a $5\text{ cm}$ along-track spatial offset (@sec-ch06, @sec-ch12).
+- [ ] **Base station and CORS health verified.** Confirm base coordinates in the project realization and epoch, measure antenna height twice (slant and vertical with photos), verify logging rate $\ge$ rover rate, check baseline length, and log PDOP and satellite count (@sec-ch11).
+- [ ] **IMU alignment and dynamic maneuvers executed.** Observe static alignment duration, execute figure-eights/S-turns before and after airborne lines or marine calibration segments, and prevent straight-and-level segments from exceeding the IMU heading-drift budget (@sec-ch12).
+- [ ] **Lever arms and offsets re-verified after any re-rigging.** Re-measure IMU-to-GNSS-ARP and IMU-to-sensor offsets whenever mounts move; record with dated photos and explicit body-axis sign conventions (@sec-ch12, @sec-ch25).
+- [ ] **Calibration lines flown or sailed at sortie boundaries.** Run calibration passes over flat and sloped targets at start and end of sorties (and daily on multi-day campaigns); execute 4-step MBES patch tests (`latency`, `pitch`, `roll`, `heading`) on a slope and discrete seabed feature (@sec-ch25).
+- [ ] **Sound-speed profiles and water-level logs captured.** Collect SVP/MVP casts at intervals driven by observed stratification variability; compare surface SVS continuously against cast surface values (`|SVS - cast(0)|` alert threshold); log water-level gauges in UTC with benchmark ties (@sec-ch09, @sec-ch19).
+- [ ] **Real-time coverage, density, and holiday monitoring active.** Flag swath gaps, dropouts, surf-zone holidays, and low-density patches for immediate infill before demobilizing from site (@sec-ch26, @sec-ch34).
+- [ ] **Environmental and moving-object logs maintained.** Record wind, sea state, cloud ceiling, snow, river stage, leaf state, Secchi depth / $K_d$, traffic, vessels, cranes, and steam plumes alongside saved `AIS`/`ADS-B` logs (@sec-ch27, @sec-ch35, @sec-ch44).
+- [ ] **Independent checkpoint survey executed.** Survey checkpoints via RTK/PPK using a different base or network solution than the mobile trajectory; log fix quality and occupation times on hard open NVA surfaces and stratified VVA vegetation (@sec-ch46).
+- [ ] **Raw data integrity and daily QC verified before site departure (must).** Compute `SHA-256` checksums on raw logs daily, maintain dual independent physical copies (`3-2-1` rule) before releasing vessels/aircraft, and audit daily trajectory forward/reverse separation, overlap height differences, backscatter/intensity sanity, and GNSS $C/N_0$ / `AGC` anomalies without silent edits (@sec-ch26, @sec-ch29, @sec-ch44, @sec-ch49).
+
+## Processing (From Raw Data to a Gridded Product) {#sec-app-g-processing}
+
+Primary references: @sec-ch29, @sec-ch30, @sec-ch31, and @sec-ch44. In the modality field binders, these items map to `05-underway-qc-and-field-processing.md` and `07-demob-processing-and-validation.md`.
+
+- [ ] **Software versions, parameters, and transformation grids pinned (must).** Record exact `GDAL` [@warmerdam2008geospatial], `PDAL` [@butler2021pdal], `PROJ`, and vendor solver versions, geoid/SEP grid filenames and hashes, filter thresholds, and PRNG seeds; archive the container digest or environment lockfile (@sec-ch29, @sec-ch44).
+- [ ] **Trajectory QC passed and anomalies flagged.** Audit forward/reverse separation, integer ambiguity-fix fraction, and attitude/position $1\sigma$ envelopes; flag degraded segments in companion quality layers rather than silently dropping or hiding them (@sec-ch11, @sec-ch12).
+- [ ] **Boresight and strip adjustment reported.** Quantify strip-to-strip overlap height residuals (mean and $\sigma$) before and after adjustment; inspect remaining systematic signatures (roll ramps, pitch offsets, range scale, $n_p/n_g$ water refraction bias) (@sec-ch17, @sec-ch18, @sec-ch25).
+- [ ] **Datum transformation applied exactly once and documented.** Convert ellipsoidal height $h$ to orthometric or tidal datum via one named geoid/SEP pipeline and horizontal realization/epoch transform; verify zero double-transformations and zero mixed geoids across tiles (@sec-ch09, @sec-ch10).
+- [ ] **Noise and outlier classification logged.** Reclassify low/high outliers (`LAS Class 7/18`), birds, water-column scatterers, multipath, and MBES outer-beam refraction smiles/frowns rather than deleting raw points silently (@sec-ch30, @sec-ch49).
+- [ ] **Ground classification and breaklines validated.** Measure Type I/II classification error rates against manual samples across terrain slopes and vegetation classes; enforce hydro-flattening (`>= 0.8 ha` [`2 acres`] lakes, `>= 30 m` [`100 ft`] rivers per USGS LBS [@usgs2025lbs]) and bridge/culvert rules (@sec-ch30, @sec-ch32, @sec-ch33).
+- [ ] **Gridding method, cell size, and pixel registration chosen explicitly.** Select TIN linear, IDW, kriging, or CUBE binning [@calder2003automatic]; match grid post to $\ge 1\text{–}2\times\text{NPS}$; set `AREA_OR_POINT` (`Pixel-is-Area` vs. `Pixel-is-Point`) and `NoData` (never `0` near coasts) explicitly (@sec-ch31, @sec-ch42).
+- [ ] **Voids, overviews, and tile seams verified.** Declare void handling (interpolated vs. `NoData`), deliver the void mask and maximum interpolation span, prevent overview smearing, and inspect tile boundaries (@sec-ch31, @sec-ch34, @sec-ch42).
+- [ ] **Per-cell uncertainty, lineage, and regression check completed.** Produce a propagated TPU or stratified uncertainty layer, preserve end-to-end processing lineage, and verify a regression run on a reference benchmark tile (@sec-ch29, @sec-ch39, @sec-ch44, @sec-ch46).
+
+## DSM-to-DTM Extraction and Classification QA {#sec-app-g-dsm-dtm}
+
+Primary references: @sec-ch32, @sec-ch30, and @sec-ch54. In the modality field binders, these checks execute in `07-demob-processing-and-validation.md`.
+
+- [ ] **Operational definition of "ground" attached (must).** Document treatment of bridges (`LAS Class 17`), culverts, retaining walls, open piers, stockpiles, solar arrays, greenhouses, dense marsh/low vegetation, and snowpack (`LAS Class 21`) (@sec-ch32, @sec-ch54).
+- [ ] **Multi-azimuth low-sun hillshade sweep performed.** Inspect the DTM across $\ge 4$ illumination azimuths and low sun angle to catch building stubs, tree "pimples," terrace steps, strip seams, and over-smoothed hilltops (@sec-ch47, @sec-ch50).
+- [ ] **Canopy/object residual check ($\text{nDSM} = \text{DSM} - \text{DTM}$) inspected.** Investigate negative $\text{nDSM}$ cells ($\text{DTM} > \text{DSM}$, indicating blunders) and large positive residuals on bare open ground (missed structures or boulders) (@sec-ch32).
+- [ ] **Ridge, cut-bank, and steep-slope preservation audited.** Compare DTM slope histograms against raw classified ground points to detect crest shaving; manually sample slopes $> 30^\circ$ where Type I/II ground filter errors accelerate (@sec-ch30).
+- [ ] **Buildings, bridges, wires, and vegetation strata checked.** Confirm clean removal of building footprints (no craters or plateaus; interpolated zones flagged), adherence to bridge/overpass multi-valued surface rules, exclusion of wires/towers from the DTM, and VVA residuals stratified by canopy and season (@sec-ch30, @sec-ch32, @sec-ch35, @sec-ch46, @sec-ch54).
+- [ ] **Water surfaces and tile boundaries verified.** Confirm monotonic downstream water levels, absence of tile-edge "waterfalls," and shoreline alignment with acquisition date and stage (@sec-ch33).
+- [ ] **Confusion matrix and manual edit log archived.** Compute per-class precision/recall and Type I/II ground error from an independent manual sample, and retain tool/operator/timestamp logs for all manual point edits (@sec-ch30, @sec-ch37).
+
+## Accuracy Assessment and Reporting {#sec-app-g-accuracy}
+
+Primary references: @sec-ch46, @sec-ch05, @sec-ch36, and @sec-ch60. In the modality field binders, these checks execute in `07-demob-processing-and-validation.md` and `08-error-budget-and-retrospective.md`.
+
+- [ ] **Checkpoint independence and uncertainty verified (must).** Confirm checkpoints were withheld from calibration, adjustment, and training, ideally collected by an independent method with documented $\sigma_{\text{cp}}$ (target $\sigma_{\text{cp}} \le \frac{1}{3}\sigma_{\text{spec}}$, or folded in quadrature per ASPRS Ed. 2 v2 [@asprs2024pas]) (@sec-ch46).
+- [ ] **Strata and sample sizes documented.** Report statistics separately for open/hard NVA, vegetated VVA strata, urban zones, and slope classes, stating exact $n$ and $\chi^2$ confidence intervals (@sec-ch46).
+- [ ] **Co-registration tested prior to differencing.** Estimate 3D horizontal shift on stable slopes (e.g., Nuth–Kääb [@nuth2011registration] via `xdem` [@glaciohack2024xdem]); if shift exceeds $\frac{1}{4}$ pixel, report both raw and co-registered statistics and diagnose the horizontal offset (@sec-ch36, @sec-ch46).
+- [ ] **Appropriate parametric and robust statistics computed.** Report mean bias $\bar\varepsilon$, $\sigma$, $\text{RMSE}$, MAE, median, $\text{NMAD}$ [@hohle2009accuracy], empirical $P_{95}(|\varepsilon|)$ (using $1.96 \times \text{RMSE}$ only when normality is verified via histogram/Q–Q plot), and $n$; never delete outliers silently (@sec-ch05, @sec-ch46).
+- [ ] **Spatial error structure and horizontal accuracy assessed.** Inspect residual maps and semivariograms for strip/tile periodicity and correlation length $L_c$ (essential for areal volume uncertainty) and evaluate $\text{RMSE}_H$ against hard corners or intensity targets (@sec-ch39, @sec-ch46).
+- [ ] **Specification compliance logic evaluated explicitly.** Apply the governing rule—ASPRS Ed. 2 v2 $\text{RMSE}_V / \text{RMSE}_H$ with quadrature $\sigma_{\text{cp}}$, legacy Ed. 1 $1.96\times\text{RMSE}_z$ / $P_{95}$, IHO S-44 Ed. 6.2.0 $\text{TVU}_{95\%} / \text{THU}_{95\%}$, or ICAO $90\%$ bounds [@iho2024s44; @asprs2024pas]—and state pass/fail per stratum (@sec-ch46, @sec-ch60).
+- [ ] **Independent cross-check, error budget, and decision impact reported.** Cross-check stable terrain against external altimetry (`ICESat-2 ATL06/ATL08`) or prior benchmarks, reconcile the *a priori* vs. *a posteriori* uncertainty budget table, attach full checkpoint residuals (withholding restricted coordinates only if required), and state what the achieved uncertainty means for the end decision (@sec-ch46, @sec-ch47, @sec-ch52).
+
+## Metadata and Delivery {#sec-app-g-metadata}
+
+Primary references: @sec-ch44, @sec-ch42, and @sec-ch59. In the modality field binders, these items close out `07-demob-processing-and-validation.md`.
+
+- [ ] **Persistent identifier, semantic version, and complete CRS embedded (must).** Assign a DOI/URI and semantic version; embed compound EPSG codes and `ISO 19162` WKT2 [@iso2019isoa] inside every file stating horizontal realization, epoch, vertical datum, geoid/SEP model version, and units (@sec-ch08, @sec-ch09, @sec-ch44).
+- [ ] **Surface semantics, dates, sensor, and lineage recorded.** Document surface ontology, start/end acquisition UTC timestamps (plus per-cell date raster for composites), sensor/platform settings, pinned software/geoid versions, nominal post vs. effective resolution, accuracy summary, void/water treatment, and uncertainty-layer definition ($\sigma$ vs. $95\%$ confidence) (@sec-ch04, @sec-ch29, @sec-ch38, @sec-ch44).
+- [ ] **Format validators and tile index passed.** Run `COG` [@ogc2023cloud], `LAS 1.4 R15` [@asprs2019las] / `COPC` [@hobuinc2021cloud], `BAG` [@onswg2022bathymetric], and `IHO S-158:102` [@iho2025s158] validators; verify `NoData`, `AREA_OR_POINT`, overviews, `SHA-256` checksums, and tile-index polygons (@sec-ch42).
+- [ ] **Licensing, disclaimers, and archive package finalized.** Attach SPDX licence and inherited third-party EULA terms, limitations paragraph (`"not for navigation"` / `"not for design"` where applicable), and archive raw logs, calibration files, checklists, and reports in a `BagIt` repository package with a retention schedule (@sec-ch44, @sec-ch53, @sec-ch59).
+
+## Evaluating Someone Else's DEM {#sec-app-g-evaluating}
+
+Primary references: @sec-ch47, @sec-ch48, and @sec-app-e. For operational campaigns relying on third-party priors or background terrain, execute these checks in `01-requirements-and-preplanning.md`.
+
+- [ ] **Inspect file headers before trusting the web portal.** Run `gdalinfo` / `pdal info` to check horizontal/vertical CRS, geoid reference, units, `AREA_OR_POINT`, `NoData`, data type/quantization, overviews, and creation software (@sec-ch42, @sec-ch47).
+- [ ] **Confirm surface ontology and epoch.** Verify whether the dataset is a DSM, DTM, or hybrid (radar C/X/L-band scattering center vs. optical photogrammetry vs. LiDAR) and verify acquisition dates against recent earthquakes, floods, or grading (@sec-ch04, @sec-ch35, @sec-ch47).
+- [ ] **Run a vertical datum sanity check.** Spot-check heights against local benchmarks, tide-gauge zeros, or runways; a uniform offset matching local geoid undulation $N$ signals an ellipsoidal/orthometric mix-up (@sec-ch09, @sec-ch49).
+- [ ] **Execute visual, flat-surface, and seam forensics.** Inspect $\ge 4$-azimuth hillshades and slope maps for striping, tile seams, terraces, pits/spikes, smoothed ridges, and stepped water; measure $\sigma$ on a flat runway or calm lake; inspect autocorrelation/Fourier striping and void-fill provenance (@sec-ch34, @sec-ch47).
+- [ ] **Cross-check against independent references and distinct lineages.** Validate after co-registration against `ICESat-2 ATL06/ATL08`, local control, or an independent product of *different* sensor lineage (e.g., `Copernicus DEM` vs. `AW3D30` rather than `FABDEM` vs. `Copernicus DEM`) and check whether noise texture matches the claimed sensor (@sec-ch46, @sec-ch47, @sec-ch48, @sec-app-e).
+- [ ] **Audit claims, licence, and write a fitness-for-use memo.** Verify whether accuracy claims cite independent stratified tests, confirm licence/EULA rights for your use and derivatives, and issue a signed memo (`use` / `use with caveats` / `reject`) stating tests run and decision thresholds (@sec-ch47, @sec-ch59).
+
+## Compositing and Merging Products {#sec-app-g-compositing}
+
+Primary references: @sec-ch43, @sec-ch33, and @sec-ch36. When combining marine, intertidal, and terrestrial surveys across the coastal "white ribbon," pair this checklist with [Shared Guide 0.8](../../checklists/_shared/multimodal-white-ribbon.md).
+
+- [ ] **Inventory every input dataset.** Tabulate CRS (horizontal, vertical, geoid/SEP, epoch), surface type, resolution, acquisition dates, accuracy, licence, and sign convention ($+z\uparrow$ vs. $+d\downarrow$) (@sec-ch43).
+- [ ] **Harmonize datums, signs, units, and surface types first (must).** Transform all inputs into one common frame, epoch, $+z\uparrow$ sign, and metre unit via named grids while propagating $\sigma_{\text{SEP}}$; never blend a DSM into a DTM without declaring a hybrid product and mapping its mask (@sec-ch04, @sec-ch09, @sec-ch43, @sec-ch49).
+- [ ] **Co-register overlaps and enforce priority rules.** Apply Nuth–Kääb [@nuth2011registration] / ICP on stable overlaps, log shifts, mask clouds/water/snow/vessels before blending, declare an explicit priority rule (newest, lowest TPU, or shoalest for navigation), and document feather widths and seam vectors (@sec-ch27, @sec-ch36, @sec-ch43, @sec-ch53).
+- [ ] **Treat the land–water seam explicitly.** Synchronize intertidal datum, shoreline date, and white-ribbon overlap without feathering over datum biases or inventing unmeasured surf-zone beaches (@sec-ch33, @sec-ch43).
+- [ ] **Deliver mandatory companion rasters and verify seams (must).** Output co-registered `source_id`, `acquisition_date`, `uncertainty`, and `method/flag` rasters keyed to a lineage table; audit cross-seam profiles, multi-azimuth hillshades, and hydrologic flow routing (no artificial ponding at seams) (@sec-ch43, @sec-ch52).
+- [ ] **Enforce resolution honesty, licence inheritance, and versioning.** Keep output posting faithful to dominant source resolution (or publish an effective-resolution map), apply the most restrictive inherited licence (`NC`/`SA`), and publish tile-level changelogs and supersession notices (@sec-ch38, @sec-ch43, @sec-ch44, @sec-ch59).
+
+## Post-Disaster Rapid Mapping {#sec-app-g-disaster}
+
+Primary references: @sec-ch10, @sec-ch36, @sec-ch53, and @sec-ch59. In the modality field binders, incident preservation and response clocks reside in `06-accidents-and-emergencies.md` and [Shared Template 0.6](../../checklists/_shared/template-accident-card.md).
+
+- [ ] **Scope the urgent question and freeze pre-event references.** Define the specific operational decision (ground rupture, debris volume, channel clearance, road passability) rather than promising a general-purpose DEM, and archive an immutable copy of the pre-event reference with its datum and epoch (@sec-ch03, @sec-ch36, @sec-ch44).
+- [ ] **Evaluate coseismic datum and GNSS infrastructure impacts (must).** After major earthquakes or landslides, control marks, CORS, and pre-event DEMs shift by decimetres to metres; verify surviving CORS, use independent ITRF PPP rather than unadjusted local RTK networks, and state explicitly whether deliverables use a post-event local frame or a coseismic deformation model (@sec-ch10, @sec-ch11, @sec-ch25, @sec-ch49).
+- [ ] **Prioritize acquisition by life-safety risk and sensor physics.** Task dams, levees, landslide dams, lifelines, ports, and hospitals first; select SAR for cloud/night/displacement, optical/SfM or LiDAR for rapid DSMs, and MBES/SBES for blocked channels (@sec-ch15–@sec-ch21, @sec-ch52).
+- [ ] **Co-register on stable terrain and screen confounds.** Align pre/post surfaces on verified unmoved terrain before differencing, report residual $\sigma$ and Level of Detection ($\text{LoD}$), and screen water-level, seasonal, debris, tent/vehicle, and pipeline differences (@sec-ch27, @sec-ch36).
+- [ ] **Stamp provisional labels and communicate uncertainty conservatively (must).** Mark every rapid product `"PROVISIONAL — rapid assessment, not for design or navigation"` with UTC timestamp, version, and limitations; publish $\text{LoD}$ or confidence tiers with safe color scales; maintain shoalest-point rules and issue official Notices to Mariners/Airmen for navigation hazards (@sec-ch46, @sec-ch50, @sec-ch53).
+- [ ] **Protect privacy/dignity, plan hand-off, and record after-action review.** Enforce ethical handling and redaction over casualties, homes, and sensitive infrastructure; establish who promotes provisional maps to validated products; archive timestamped raw data; and log an after-action review updating this checklist (@sec-ch44, @sec-ch49, @sec-ch59).
+
+::: {.callout-caution title="Case File Pattern: Five Checklist Omissions That Drive Costly Re-Work"}
+Post-mortem investigations in @sec-ch49 repeatedly trace million-dollar re-surveys and rejected deliverables to five skipped gates:
+
+1. **Unstated datum/geoid or mixed vertical signs** ($+z\uparrow$ vs. $+d\downarrow$, producing meters-to-tens-of-meters coastal cliffs or inverted charts).
+2. **Unverified $1\text{PPS}$ time synchronization** ($1\text{ ms} = 5\text{ cm}$ at $50\text{ m/s}$, masquerading as an attitude or boresight warp).
+3. **Group vs. phase refractive index confusion** in $532\text{ nm}$ bathymetric LiDAR ($n_p$ vs. $n_g$, injecting a $+1.6\%\text{–}1.8\%$ systematic depth bias; @sec-ch18).
+4. **Treating `NoData = 0`** near coasts or floodplains, turning unmeasured voids into synthetic sea-level benches (@sec-ch42).
+5. **Releasing chartered vessels or aircraft before raw checksum verification**, forfeiting the only opportunity to recover corrupted drives or fly infill lines (@sec-ch44).
+:::
+
+## Crosswalk to the Seven Modality Field Binders {#sec-app-g-modality-crosswalk}
+
+While the quick-reference checklists above serve desk reviewers across all disciplines, field crews need platform-specific thresholds, statutory reporting clocks, hazmat battery rules, insurance verification, and safety abort gates that function without internet connectivity. The [`checklists/`](../../checklists/README.md) directory provides **seven complete, offline-ready modality field binders**, each structured identically across ten files (`00-README-and-signoff.md` and `01`–`09`), plus seven cross-cutting `_shared/` templates and the automated validator `checklists/tools/check_checklists.py` (`79` files total under `checklists/`).
+
+@tbl-app-g-modalities maps each modality binder to its physical regime, representative accuracy and throughput envelope, governing handbook chapters, and critical regulatory/safety gates.
+
+| Modality Binder (`checklists/`) | Platform & Sensor Envelope | Typical Vertical Uncertainty & Throughput | Handbook Chapters | Key Operational, Safety & Regulatory Gates |
+| :--- | :--- | :--- | :--- | :--- |
+| [`underwater-auv/`](../../checklists/underwater-auv/00-README-and-signoff.md) | Shelf-to-abyssal AUVs (`5–6,000 m+`, `5–70 m` bottom-follow); MBES `200–400 kHz`, SAS/InSAS, SSS, SBP, DVL, FOG INS, quartz pressure | Decimetre relative (`0.5–2 m` MBES footprint; `2–5 cm` SAS); absolute THU via USBL (`0.05–0.3%` range) & DVL (`0.05–0.2%` dist.); `10–50 km²/day` | @sec-ch13, @sec-ch14, @sec-ch15, @sec-ch19, @sec-ch23, @sec-ch59 | UNCLOS Part XIII MSR [@unitednations1982united]; EAR `8A001` / ITAR; `UN 3480/3481` (`PI965`/`PI966` $\le 30\%$ SoC) & `UN 3090/3091` (`UN 38.3`, SDS); O-ring vacuum & ballast; LARS SWL; thruster lockout |
+| [`autonomous-surface-vessel/`](../../checklists/autonomous-surface-vessel/00-README-and-signoff.md) | Micro-catamarans (`1–4 m`), semi-submersibles (`6–16 m`), ocean USVs (`18–24 m`); SBES/MBES `40–700 kHz`, dual-GNSS/INS | `10–30 cm` (`95%` TVU, S-44 Ed. 6.2.0 Special / Order 1a shallow [@iho2024s44]); `5–50 km²/day` shallow; Tier 2 (~\$50–\$250/km²) | @sec-ch12, @sec-ch15, @sec-ch19, @sec-ch28, @sec-ch53, @sec-ch56 | COLREGS Rules 5–8 (AIS/radar/EO-IR watch); Tier 1–3 supervision CONOPS; USCG LNM; hardware RF e-stop; H&M/P&I wreck removal & Floater COIs; high-tide flat deconfliction |
+| [`unols-research-cruise/`](../../checklists/unols-research-cruise/00-README-and-signoff.md) | UNOLS Global (`70–90+ m`), Ocean (`50–70 m`), Regional (`25–50 m`) ships; `12–400 kHz` MBES, SBP, WCI, MVP/CTD | `0.2–0.5%` of depth deep (`1–2%` depth footprint); S-44 Order 1a/Special shallow; `1,000–5,000 km²/day` deep (~\$15k–\$60k+/day) | @sec-ch09, @sec-ch15, @sec-ch19, @sec-ch25, @sec-ch28, @sec-ch44 | `12–18` month UNOLS MFP/SME lead; foreign MSR clearance; RVSS App. A/B crane/winch SWL; MMPA/JNCC soft-start & MMO/PSO watch; `R2R` 100 % raw custody before disembark |
+| [`coastal-bathylidar/`](../../checklists/coastal-bathylidar/00-README-and-signoff.md) | Crewed aircraft (or heavy UAS) `532 nm` green + `1,064 nm` NIR + `647 nm` Raman ALB over dry beach & `0.5–50 m` clear water (`1.5–3 Z_sd`) | `10–20 cm` $1\sigma_z$ / `20–40 cm` `95%` TVU (S-44 Order 1b/1a water); `5–10 cm` NIR land; `100–300 km²/day` (~\$385+/km²) | @sec-ch15, @sec-ch18, @sec-ch25, @sec-ch33, @sec-ch43, @sec-ch56 | FAA AC 70-1B Form 7140-1 + Laser Clearinghouse; `14 CFR §§ 91.119/91.509`; ANSI Z136 NOHD & ocular COI; `30°–45°` sun elevation + spring low water; $n_p/n_g$ separation; STC/Form 337 |
+| [`land-drone-lidar-imagery/`](../../checklists/land-drone-lidar-imagery/00-README-and-signoff.md) | Multirotor, fixed-wing, VTOL UAS (`<25 kg` & heavy-lift) with RTK/PPK global/rolling-shutter RGB SfM or multi-return LiDAR | `2–5 cm` `RMSE_V` (SfM hard open); `2.5–8 cm` `RMSE_V` (LiDAR); `0.2–2 km²/day` (SfM) to `1–10 km²/day` (LiDAR) | @sec-ch15, @sec-ch17, @sec-ch20, @sec-ch25, @sec-ch32, @sec-ch59 | `<= 120 m` EASA Open [@euasa2019commission] / `<= 122 m (400 ft)` FAA Part 107 / `§ 44807` / SORA; obliques to prevent SfM doming; `UN 3480/3481` `<= 30%` SoC; Aviation+Ocular COI (CGL excludes aircraft) |
+| [`land-aircraft-lidar-imagery/`](../../checklists/land-aircraft-lidar-imagery/00-README-and-signoff.md) | Crewed fixed-wing & helicopter linear/SPL/GmL LiDAR (`1,064/1,550 nm`) + metric cameras (`USGS 3DEP`) | `5–10 cm` `RMSE_V` NVA (USGS LBS QL0 `<= 5 cm`, QL1/2 `<= 10 cm` [@usgs2025lbs]); `200–1,000 km²/day` (~\$115–\$385+/km²) | @sec-ch15, @sec-ch17, @sec-ch20, @sec-ch25, @sec-ch30, @sec-ch60 | STC/Form 337 sensor port; `14 CFR §§ 91.119/91.211` supplemental O2 (`>3,810 / 4,267 / 4,572 m` [`12,500 / 14,000 / 15,000 ft`] PA); NOHD; leaf-off NDVI & snow gates; Aviation Hull+Ocular+E&O |
+| [`satellite-elevation/`](../../checklists/satellite-elevation/00-README-and-signoff.md) | Agile optical stereo/tri-stereo, CORONA/KH-9 film, InSAR (`TanDEM-X`, `NISAR`, `Sentinel-1`), `ICESat-2`/`GEDI`/`SWOT`, SDB | `0.5–4 m` optical (`<1 m` w/ GCPs); `2–10 m` InSAR; `<= 4 m` `LE90` GLO-30; SDB `IHO B-13` [@iho2024b13]; \$0–\$5/km² SDB to ~\$64–\$85/km² stereo | @sec-ch20, @sec-ch21, @sec-ch22, @sec-ch47, @sec-ch48, @sec-ch59 | Commercial EULA derivative-DEM redistribution rights; NOAA CRSRA `15 CFR 960` / India DST / China `GCJ-02` laws; cloud/off-nadir rejection SLA; ground-crew PPE & FVWC |
+
+: Crosswalk of the seven operational modality field binders in `checklists/`, linking platform envelopes, indicative accuracy and throughput regimes, governing chapters, and critical compliance gates. {#tbl-app-g-modalities}
+
+```{mermaid}
+%%| label: fig-app-g-binder-architecture
+%%| fig-cap: "Mapping between handbook quick-reference checklists (G.1-G.9), the standardized 10-file modality field binder layout (00-09), cross-cutting shared templates, and automated validation."
+flowchart TD
+    G["Handbook Quick-Reference Checklists (G.1 to G.9)"] --> B0["00 Overview and Master Sign-Off"]
+    G --> B1["01 Requirements and Datum Lock (G.1)"]
+    G --> B2["02 Permits, Safety, COI, and Cost (G.1, G.2)"]
+    G --> B3["03 Platform, Sensor Prep, and Support (G.2)"]
+    G --> B4["04 Mission or Flight Planning (G.1, G.8)"]
+    G --> B5["05 Underway QC and Field Processing (G.2, G.3)"]
+    G --> B6["06 Accidents and Emergencies (G.9)"]
+    G --> B7["07 Demob, Processing, and Validation (G.3 to G.6)"]
+    G --> B8["08 Error Budget and AAR Retrospective (G.5, G.9)"]
+    G --> B9["09 Resources, Critique, and Templates"]
+
+    SH["Shared Templates (_shared/: 0.2 to 0.8)"] --> B1
+    SH --> B2
+    SH --> B4
+    SH --> B6
+    SH --> B8
+
+    VAL["Automated Validator (check_checklists.py)"] --> B0
+    VAL --> SH
+```
+
+### Standardized Ten-File Modality Layout (`00`–`09`)
+
+Every modality directory follows an identical `00`–`09` filename convention so a hydrographer, pilot, or data processor rotating onto an unfamiliar platform finds every gate in the exact same location:
+
+1. `00-README-and-signoff.md`: Sensor/platform regime table, governing specification crosswalk, two-person verification rule, and master phase sign-off log.
+2. `01-requirements-and-preplanning.md`: Operational fitness-for-use lock, third-party prior audit (`G.7`), break-even sizing, and geodetic header propagation (`0.2`).
+3. `02-permits-safety-insurance-cost.md`: Split into **Part A** (pre-mobilization permits, UNCLOS/FAA/EASA clearances, hazmat shipping, COI audit, and 7-category cost ledger) and **Part B** (daily pre-sortie safety, weather window, and burn-rate Go/No-Go gates).
+4. `03-platform-sensor-prep-and-support.md`: Mechanical offset/lever-arm measurement, boresight/patch-test readiness, O-ring/ballast or airworthiness/O2 checks, and RTK/tide-gauge/SVP equipment prep.
+5. `04-mission-or-flight-planning.md`: Line spacing, overlap, crosslines, terrain-following vs. isobaric safety margins, *a priori* RSS/TPU error budget (`0.3`), and coastal white-ribbon synchronization (`0.8`).
+6. `05-underway-qc-and-field-processing.md`: Real-time coverage, trajectory separation, SVP/refraction sanity, daily `SHA-256` raw custody, and earned-value burn-rate tracking (`0.4`).
+7. `06-accidents-and-emergencies.md`: Modality-specific immediate response (MOB, AUV non-surfacing, Li-ion thermal runaway vs. `UN 3090/3091` lithium-metal hazards, `532/1,064/1,550 nm` ocular injury, black-box/GNSS-spoofing log freeze, and statutory reporting clocks).
+8. `07-demob-processing-and-validation.md`: Raw custody lock before vessel/aircraft release, sensor closure lines, processing pipeline pinning, `G.4` classification QA, `G.5` accuracy testing, `G.6` delivery/archiving, and customs/Carnet closeout.
+9. `08-error-budget-and-retrospective.md`: *A priori* vs. *a posteriori* variance decomposition, $\chi^2$ confidence intervals, variogram correlation analysis, and the `14–30` day After-Action Review (`0.7`).
+10. `09-resources-and-templates.md`: Critically evaluated external resource links, statutory/regulatory register, and modality-specific blank field logs (SVP, antenna heights, dive/flight logs).
+
+## Cross-Cutting Shared Templates and White-Ribbon Synchronization {#sec-app-g-shared-templates}
+
+Seven cross-cutting documents in [`checklists/_shared/`](../../checklists/_shared/template-project-header.md) enforce consistent geodetic, statistical, financial, legal, and emergency standards across all seven modalities (@tbl-app-g-shared).
+
+| Shared Document | Operational Function | Lifecycle Phases | Core Contents & Standards |
+| :--- | :--- | :--- | :--- |
+| [0.2 Project Header](../../checklists/_shared/template-project-header.md) | Geodetic, sign, and RACI lock | `01`–`08` (top of every sheet) | `ISO 19111`/`19115`/`19162` WKT2 [@iso2019iso; @iso2019isoa; @iso2014iso], `ENU`/`NED`, `FRD`/`RFU`, $+z\uparrow$ vs. $+d\downarrow$, two-person verifier rule |
+| [0.3 Error Budget](../../checklists/_shared/template-error-budget.md) | *A priori* vs. *a posteriori* reconciliation | `04` (pre-mob), `08` (post-demob) | Worst-case quadrature RSS/TPU, ASPRS Ed. 2 v2 / S-44 Ed. 6.2.0 / ICAO rules, $\chi^2$ 95 % CIs, `xdem` variogram fields |
+| [0.4 Cost Ledger](../../checklists/_shared/template-cost-ledger.md) | 7-category lifecycle cost & burn rate | `02` (pre-mob), `05` (daily) | Site-month $P_{50}/P_{80}$ climatology standby, cloud storage/egress math, protected `5–10%` validation floor, CPI abort gates |
+| [0.5 Insurance & COI Matrix](../../checklists/_shared/template-insurance-coi.md) | Pre-mobilization COI & exclusion audit | `02` (hard pre-mob gate) | H&M, P&I wreck removal, Jones Act/MEL, USL&H, Floater (`C&V`), Aviation + Ocular + Over-Water, E&O, ATA Carnet |
+| [0.6 Accident Quick-Card](../../checklists/_shared/template-accident-card.md) | Printable emergency & chain-of-custody card | `02` (print), `06` (incident) | ICS first 15 min, beacon/pinger registry, `FRE 901/902` `SHA-256` black-box freeze, FAA `§ 107.9` / NTSB `830` / USCG `CG-2692` / OSHA clocks |
+| [0.7 AAR & Checklist Diff](../../checklists/_shared/template-aar-retrospective.md) | `14–30` day retrospective & Git diff | `08` (post-demob) | @sec-ch49 case-file taxonomy, 5-axis schedule/cost/safety/error/regulatory closeout, longitudinal calibration drift, PR checklist update |
+| [0.8 White-Ribbon Guide](../../checklists/_shared/multimodal-white-ribbon.md) | Multi-modal coastal synchronization | `04`, `05`, `07` (coastal) | High-tide ASV + low-tide ALB/UAS + SDB/`ICESat-2` sync, `100–500 m` overlap belt, `30°–45°` sun, shared ERS + VDatum/SEP |
+
+: Seven shared operational templates and synchronization guides under `checklists/_shared/`. {#tbl-app-g-shared}
+
+::: {.callout-warning title="Definitions That Bite: Separating Realization, Sign, and Statutory Clocks"}
+Three cross-cutting failure modes recur across modalities and are locked explicitly in the `_shared/` templates:
+
+- **Cost vs. utilization double-counting:** In [Shared Template 0.4](../../checklists/_shared/template-cost-ledger.md), daily standby cost derives from site-month weather climatology $f_{\text{workable}}(P_{80})$, whereas unit on-line collection cost divides by productive on-line hours $H_{\text{online/day}} = f_{\text{online}} H_{\text{paid/day}}$—never apply $f_{\text{online}}$ twice.
+- **Unqualified `±` tolerances and static `SEP` confusion:** In [Shared Template 0.3](../../checklists/_shared/template-error-budget.md), shared-ERS coastal platforms cancel static $\sigma_{\text{SEP}}$ across the intertidal seam, whereas mixing a tide-gauge-reduced marine survey with an ERS airborne survey adds $\sigma_{\text{SEP}}$ in quadrature.
+- **Black-box preservation vs. "helpful" resets:** In [Shared Template 0.6](../../checklists/_shared/template-accident-card.md), power-cycling a crashed UAS controller, reformatting cards, or re-running a sensor calibration after a grounding destroys forensic `RINEX`/`AGC` evidence and can void hull or E&O coverage.
+:::
+
+## Offline Field-Binder SOP and Automated Validation {#sec-app-g-offline-sop}
+
+Survey vessels offshore, remote charter FBOs, and canyon field crews routinely lose cellular and satellite internet access. Prepare and verify a self-contained **Offline Field Binder** prior to departure:
+
+1. **Stage the self-contained directory:** Copy the target modality directory (`checklists/<modality>/`), all shared templates (`checklists/_shared/`), the validation script (`checklists/tools/check_checklists.py`), and an offline copy of this handbook onto two independent ruggedized drives or field tablets. Every `[GATE]` in files `01`–`08` embeds numeric pass/fail bounds, equations, and statutory clocks inline so crews never require live web lookups.
+2. **Pre-cache geodetic grids and operational charts:** Download regional geoid models (`GEOID18`, `GEOID2022`, `EGM2008`), `VDatum` / `PROJ-data` transformation grids, `HTDP` deformation parameters, predicted harmonic tide tables, local NGS/CORS datasheets, FAA Sectional charts, and current USCG Local Notices to Mariners (`LNM`) / ENC tiles locally.
+3. **Print and laminate hard-copy safety packets:** Populate [Shared Template 0.6](../../checklists/_shared/template-accident-card.md) with platform tail/hull serials, `406 MHz` beacon hex IDs, acoustic pinger frequencies, LSO contacts, and insurer 24-hour hotlines; laminate copies alongside `06-accidents-and-emergencies.md` and `00-README-and-signoff.md` for every bridge, cockpit kneeboard, ROC console, and field truck.
+4. **Verify raw custody offline before demobilization:** Run `sha256sum` / `BagIt` (`RFC 8493`) manifests daily onto dual physical media (`3-2-1` custody; push the third copy to shore/cloud once bandwidth returns) before releasing any chartered vessel, aircraft, or field team.
+
+::: {.callout-tip title="Rule of Thumb: Run Automated Linting Before Mobilizing"}
+Whenever you customize a modality checklist or shared template for a specific campaign, validate the binder structure, link integrity, tag counts, and unit discipline with [`check_checklists.py`](../../checklists/tools/check_checklists.py) before printing or deploying to the field:
+
+```bash
+# Validate the entire 7-modality checklist corpus and shared templates
+python3 checklists/tools/check_checklists.py
+
+# Validate a single modality field binder during campaign customization
+python3 checklists/tools/check_checklists.py --dir checklists/coastal-bathylidar --quiet
+
+# Run built-in linter self-tests
+python3 checklists/tools/check_checklists.py --self-test
+```
+
+The validator fails on untagged checkboxes, fewer than `5 [GATE]` or `12` tagged items per `01`–`08` file, missing compact geodetic headers, broken relative links or anchors, and unresolved placeholders, and warns on unqualified `±` values or bare non-SI units.
+:::

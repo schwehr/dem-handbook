@@ -395,7 +395,11 @@ def check_file(stage_num, sec_id, rel_path, title, max_stage, bib_keys, all_ids)
             tgt = lm.group(1)
             if re.match(r"^[a-z]+://", tgt) or tgt.startswith("mailto:"):
                 continue
-            if tgt.endswith((".md", ".qmd")) and ("ch" in tgt or "app-" in tgt):
+            if (
+                tgt.endswith((".md", ".qmd"))
+                and "checklists/" not in tgt
+                and ("ch" in os.path.basename(tgt) or "app-" in os.path.basename(tgt))
+            ):
                 warnings.append(f"Line {lineno}: relative link '{tgt}' (prefer '@sec-...' cross-ref)")
             resolved = os.path.normpath(os.path.join(base_dir, tgt))
             if not os.path.exists(resolved):

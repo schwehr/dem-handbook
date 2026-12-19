@@ -1506,3 +1506,6 @@ ec2023highvalue | EU implementing regulation designating Elevation among Earth-o
 faa2010part77 | 14 CFR Part 77 federal regulation governing notice of proposed construction/alteration (FAA Form 7460-1) and obstruction standards for navigable airspace.
 faa2025order826019k | FAA Order 8260.19K defining instrument flight procedure obstacle data integration and obstacle accuracy codes (including code 1A: +-20 ft horizontal / +-3 ft vertical).
 faa2026ac7074601n | FAA Advisory Circular AC 70/7460-1N specifying obstruction marking and lighting standards for structures evaluated under 14 CFR Part 77.
+saupe1988algorithms | Saupe (1988) chapter on spectral synthesis of fractional Brownian motion terrain surfaces in The Science of Fractal Images.
+tan2020toronto | Tan et al. (2020) Toronto-3D mobile LiDAR semantic segmentation benchmark dataset (CVPRW 2020).
+galilei1610sidereus | Galileo Galilei (1610), Sidereus Nuncius (Venice; English translation by A. Van Helden, University of Chicago Press, 1989), replacing the misdated galilei2024sidereus citekey.

@@ -1,3 +1,334 @@
 # Public Elevation and Bathymetry Product Tables {#sec-app-e}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 13) -->
+*This appendix condenses the product taxonomy, evaluation principles, and operational caveats of @sec-ch48 into standardized reference tables spanning global satellite DEMs, machine-learned terrain models, polar stereo series, national LiDAR programs, marine bathymetry, subglacial beds, and planetary topography.*
+
+Every specification here reflects a 2025–2026 snapshot compiled while the handbook was written. Public elevation and bathymetry grids are reprocessed, re-licensed, and occasionally withdrawn; treat each row as an indexed pointer to the canonical product handbook rather than a permanent substitute for it. For the underlying sensor physics, fitness-by-use rules, and field validation methods, consult @sec-ch03, @sec-ch04, @sec-ch46, @sec-ch47, and @sec-ch48; coordinate frames and vertical sign conventions follow the [Notation Reference](../front-matter/notation.qmd).
+
+## How to Read These Tables
+
+Column definitions are standardized across all product tiers:
+
+- **Type** follows the surface semantics of @sec-ch04—**DSM** (first physical surface sensed), **DTM** (bare earth after vegetation and structure removal), **hybrid** (DSM with selective hydro-flattening or artefact edits), and **model** (geophysically inverted or statistically predicted surface). Because C-band ($\lambda \approx 5.6\text{ cm}$) and X-band ($\lambda \approx 3.1\text{ cm}$) radar penetrate partway into foliage and dry snow, a radar DSM places its phase center between canopy top and bare ground (@sec-ch21).
+- **Post** denotes nominal grid spacing. Geographic postings in arcseconds ($\text{arcsec}$, written $''$) correspond to $\approx 30.9\text{ m}$ per $1''$ north–south and $30.9\text{ m}\cos\varphi$ east–west. Effective spatial resolution is routinely $1.5\text{–}4\times$ coarser than nominal posting (@sec-ch38).
+- **Vertical reference** identifies the zero surface. **EGM96** [@lemoine1998development] and **EGM2008** [@pavlis2012development] are global geoid models approximating orthometric height $H$; **WGS 84** denotes ellipsoidal height $h$. Conversion obeys the height-triad identity $h = H + N$ (@sec-ch07; @sec-ch09), where geoid undulation $N$ exceeds $\pm 100\text{ m}$ globally and EGM96–EGM2008 differences reach $2\text{–}3\text{ m}$ regionally.
+- **Reported accuracy** quotes the producer's metric in the producer's statistic. Under zero-mean Gaussian error (@sec-ch05), $\text{LE90} \approx 1.645\sigma$, $\text{LE95} \approx 1.96\sigma$, and $\text{MAE} \approx 0.80\sigma$. Under **ASPRS Positional Accuracy Standards Edition 2** [@asprs2024pas], non-vegetated (`NVA`) and vegetated (`VVA`) strata report $\text{RMSE}_V$ and $\text{RMSE}_H$ directly with checkpoint uncertainty folded in quadrature, superseding the **Edition 1** [@asprs2015asprs] / pre-2024 legacy statistics of $1.96 \times \text{RMSE}_V$ (`NVA`) and 95th-percentile `VVA`. Producer figures are measured primarily on open, low-slope terrain and degrade sharply under canopy and on steep slopes.
+- **Licence** distinguishes **Public domain** (no copyright restrictions, e.g., U.S. federal works), **CC0 / OGL / CC BY 4.0** (free with attribution), **CC BY-NC(-SA) 4.0** (non-commercial or share-alike terms that propagate into downstream derivatives and machine-learning weights per @sec-ch59), and **Free (terms)** (registration, no redistribution, or academic-only clauses).
+- **Dates** record acquisition epochs rather than release years. Multi-year compilations and mosaics carry spatially varying epochs recoverable only from companion source or date rasters (@sec-ch43).
+- **URL** links to the producer's canonical landing page; third-party cloud mirrors (OpenTopography, AWS, Google Earth Engine) may lag minor version patches.
+
+Five operational caveats apply across every table below:
+
+1. **Silent void filling:** SRTM-family, ASTER, and AW3D30 grids fill radar shadows and cloud gaps using external DEMs; only companion fill masks (`NUM`, `MSK`, `FLM`) expose patched cells.
+2. **Heterogeneous water editing:** Copernicus GLO-30 flattens lakes and enforces monotonic rivers, raw TanDEM-X preserves noisy water backscatter, and GEBCO land cells derive from heterogeneous external land DEMs.
+3. **Hidden spatial gaps:** "Global" coverage often terminates at high latitudes (e.g., SRTM at $60^\circ\text{N}\text{–}56^\circ\text{S}$) or omits restricted tiles (early Copernicus GLO-30 releases withheld Armenia and Azerbaijan tiles).
+4. **Version sensitivity:** Minor versions shift terrain by meters—NASADEM diverges from SRTM v3 after phase re-unwrapping and ICESat control, while FABDEM `v1-2` alters forest and building masks relative to `v1-0`.
+5. **Spatial non-uniformity:** Independent stratified validation against LiDAR and ICESat-2 typically yields errors $2\text{–}5\times$ larger than flat-terrain specifications in forests and on slopes $> 20^\circ$ [@uuemaa2020vertical; @guth2021lidar; @bielski2024demix].
+
+::: {.callout-warning title="Definitions That Bite: Vertical Sign Conventions, Datums, and Bare Uncertainty Numbers"}
+Throughout these tables, terrestrial, polar, and national grids store **elevation** positive upward ($+z \uparrow$), and modern gridded bathymetry compilations (**GEBCO**, **ETOPO**, **BlueTopo**, **CUDEM**) also store seafloor height negative upward ($z = -d < 0$ below datum), whereas nautical charts and hydrographic survey logs report **depth** positive downward ($+d \downarrow$). Merging bathymetry with land terrain without verifying both sign convention and datum—for instance, separating **Lowest Astronomical Tide (`LAT`)** from **Mean Sea Level (`MSL`)** across macrotidal shelves where $\text{MSL} - \text{LAT}$ reaches $1\text{–}6\text{ m}$ (@sec-ch33; @sec-ch53)—creates artificial coastal cliffs or flooded shorelines. Likewise, never compare accuracy values across products without matching the stated error statistic (`RMSE`, $1\sigma$, `LE90`, `MAE`, or `95 %`).
+:::
+
+## Global and Near-Global Land DEMs: Identity and Coverage
+
+@tbl-app-e-global-id summarizes sensor physics, spatial posting, acquisition epochs, latitude bounds, vertical datums, and canonical archives for the major global and near-global terrestrial elevation models.
+
+| Product | Producer | Type | Post | Acquisition Epoch | Coverage | Vertical Ref. | Canonical URL |
+|---|---|---|---|---|---|---|---|
+| **SRTM v3 (`SRTMGL1`)** [@farr2007shuttle] | NASA JPL / USGS | DSM (C-band InSAR) | $1''$ ($3''$ also) | 2000-02 (11 days) | $60^\circ\text{N}\text{–}56^\circ\text{S}$ | EGM96 | `https://lpdaac.usgs.gov/products/srtmgl1v003/` |
+| **NASADEM** [@crippen2016nasadem; @buckley2020nasadem] | NASA JPL | DSM (C-band, reprocessed) | $1''$ | 2000-02 (reprocessed 2020) | $60^\circ\text{N}\text{–}56^\circ\text{S}$ | EGM96 | `https://lpdaac.usgs.gov/products/nasadem_hgtv001/` |
+| **ASTER GDEM v3** [@abrams2020aster] | NASA / METI | DSM (optical stereo stack) | $1''$ | 2000–2013 (scene stack) | $83^\circ\text{N}\text{–}83^\circ\text{S}$ | EGM96 | `https://lpdaac.usgs.gov/products/astgtmv003/` |
+| **ALOS AW3D30 v3.2 / v4.1** [@tadono2014precise; @jaxaeorc2024alos] | JAXA | DSM (optical tri-stereo) | $1''$ | 2006–2011 (PRISM) | $82^\circ\text{N}\text{–}82^\circ\text{S}$ | EGM96 | `https://www.eorc.jaxa.jp/ALOS/en/dataset/aw3d30/aw3d30_e.htm` |
+| **TanDEM-X DEM** [@rizzoli2017generation; @zink2021tandem] | DLR / Airbus | DSM (X-band InSAR) | $0.4''$ ($12\text{ m}$), $1''$, $3''$ | 2010–2015 (Change DEM 2017–2020) | Global incl. poles | WGS 84 ellipsoid | `https://geoservice.dlr.de/web/dataguide/tdm90/` |
+| **TanDEM-X 30 m EDEM** [@zink2021tandem] | DLR | DSM (X-band, edited) | $1''$ | 2010–2015 base | Global | WGS 84 ellipsoid | `https://geoservice.dlr.de/web/dataguide/tdm30edem/` |
+| **Copernicus DEM GLO-30** [@ads2022copernicus; @ads2024copernicus] | ESA / Airbus | DSM (X-band, edited water/shore) | $1''$ | 2011–2015 (WorldDEM base) | Global (`GLO-30-R` subset restricted) | EGM2008 | `https://spacedata.copernicus.eu/collections/copernicus-digital-elevation-model` |
+| **Copernicus DEM GLO-90** [@ads2024copernicus] | ESA / Airbus | DSM (resampled from GLO-30) | $3''$ | 2011–2015 | Global | EGM2008 | Same as GLO-30 |
+| **Copernicus DEM EEA-10** [@ads2024copernicus] | ESA / Airbus | DSM (X-band, edited) | $10\text{ m}$ | 2011–2015 | EEA-39 countries (restricted) | EGM2008 | Same as GLO-30 |
+| **GTOPO30 / GMTED2010** [@gesch1999land; @danielson2011global] | USGS | DSM / hybrid compilation | $30''$ / $7.5'', 15'', 30''$ | Pre-2010 sources (SRTM-dominated) | Global | EGM96 (nominal) | `https://www.usgs.gov/coastal-changes-and-impacts/gmted2010` |
+| **WorldDEM / WorldDEM Neo** | Airbus | DSM (X-band InSAR) | $12\text{ m}$ / $5\text{ m}$ | 2011–2015 / 2017–2021 | Global (commercial) | EGM2008 (ellipsoid on request) | `https://www.intelligence-airbusds.com/` |
+
+: Identity, coverage, posting, and vertical datum reference for global and near-global land elevation models. {#tbl-app-e-global-id}
+
+## Global and Near-Global Land DEMs: Accuracy, Licence, and Artefacts
+
+@tbl-app-e-global-acc compares producer specifications against independent benchmark findings, void-fill practices, systematic artefacts, companion uncertainty rasters, and licensing terms.
+
+| Product | Reported Accuracy (Producer) | Independent Findings (Selected) | Voids / Fill Provenance | Known Artefacts | Per-Cell Uncertainty Layer | Licence |
+|---|---|---|---|---|---|---|
+| **SRTM v3** | Spec: $< 16\text{ m}$ $\text{LE90}$ vert., $< 20\text{ m}$ $\text{CE90}$ horiz.; @rodriguez2006global report $\sim 6\text{–}9\text{ m}$ $\text{LE90}$ by continent | $\sim 3\text{–}5\text{ m}$ $\text{RMSE}_V$ open flat; $10\text{–}20\text{ m}$ $\text{RMSE}_V$ in forest and steep terrain | Voids filled from ASTER GDEM2, GMTED2010, NED; `NUM` mask supplied | Canopy penetration bias (several m positive offset); speckle; along-track mast striping ($1\text{–}2\text{ m}$); unwrapping blunders | No | Public domain |
+| **NASADEM** | Improved over SRTM v3 via ICESat GLAS control and re-unwrapping | Fewer blunders and voids than SRTM; C-band canopy bias remains [@uuemaa2020vertical; @guth2021lidar] | Fewer voids; external fills flagged in `NUM` source layer | Residual striping (weaker than SRTM v3); C-band canopy bias | No (`NUM` source layer) | Public domain |
+| **ASTER GDEM v3** | $8.52\text{ m}$ $\text{RMSE}_V$ vs. $23{,}115$ CONUS GPS benchmarks; $\sim 1\text{ px}$ horiz. [@abrams2020aster] | Noisy at pixel scale ("mole runs", pits/bumps); degrades at low stack counts [@guth2021lidar; @bielski2024demix] | Residual voids filled from SRTM/others; `NUM` gives stack count | Cloud residuals, stacking steps, coarse effective resolution ($\sim 70\text{–}120\text{ m}$) | Stack count (`NUM`) only | Free (terms; attribution) |
+| **AW3D30** | $5\text{ m}$ $\text{RMSE}_V$ target from $5\text{ m}$ parent ($\sim 4.4\text{ m}$ $\text{RMSE}_V$ reported; @tadono2014precise); v4.1 Apr 2024 [@takaku2020updates; @jaxaeorc2024alos] | $\sim 3\text{–}5\text{ m}$ $\text{RMSE}_V$ open terrain; optical DSM tracks top of canopy | Cloud/snow voids filled from SRTM/ASTER in v3+; `MSK` and `STK` provided | Matching failures over low-texture snow and sand; strip seams | No (`MSK`/`STK` masks) | Free, commercial and non-commercial (JAXA terms; attribution) |
+| **TanDEM-X DEM** | Spec: $< 10\text{ m}$ $\text{LE90}$ abs.; $< 2\text{ m}$ rel. ($\text{slope} \le 20\%$), $< 4\text{ m}$ rel. ($\text{slope} > 20\%$) per $1^\circ \times 1^\circ$ tile | $\approx 1\text{ m}$ ($90\%$) open terrain vs. ICESat/GNSS [@rizzoli2017generation; @wessel2018accuracy]; degrades in forest and dry firn | Few voids; raw DEM unfilled; invalid cells flagged | Penetration into canopy, dry snow, and firn ($2\text{–}10\text{ m}$); water noise; mountain unwrapping errors | **Yes** (`HEM` height error map) | $90\text{ m}$ free (DLR terms); $12\text{ m}$/$30\text{ m}$ by proposal or commercial |
+| **TanDEM-X 30 m EDEM** | Same baseline accuracy as TanDEM-X DEM with edited water and anomalies | Lower water/outlier noise than unedited TanDEM-X | Edited voids and water bodies | Residual X-band canopy and firn penetration | **Yes** (`HEM`) | Free (DLR terms) |
+| **Copernicus GLO-30 / GLO-90** | Spec: $< 4\text{ m}$ $\text{LE90}$ abs. vert., $< 6\text{ m}$ $\text{CE90}$ horiz. [@ads2022copernicus; @ads2024copernicus] | Top-ranked open $1''$ DSM in DEMIX [@bielski2024demix], @guth2021lidar, and @purinton2021beyond; $\sim 1\text{–}3\text{ m}$ $\text{RMSE}_V$ open terrain | Voids filled externally; `EDM`, `FLM`, `WBM`, and `HEM` masks supplied | Hydro-edits flatten lakes/rivers and set shorelines; occasional edit terraces; X-band forest bias | **Yes** (`HEM` inherited from TanDEM-X) | Free and open (Copernicus licence; attribution) |
+| **GMTED2010** | $\sim 26\text{–}30\text{ m}$ $\text{RMSE}_V$ at $30''$ (source-dependent; @danielson2011global) | Coarse continental scale only | Compilation with source index layer | Steps across national and sensor source boundaries | No | Public domain |
+| **WorldDEM Neo** | Spec: $< 1.4\text{ m}$ $\text{LE90}$ abs. vert. on flat, open terrain (Airbus) | — | Edited commercial product | Residual X-band penetration in dense canopy | **Yes** (quality layers) | Commercial |
+
+: Accuracy metrics, fill provenance, known artefacts, and licensing for global and near-global land DEMs. {#tbl-app-e-global-acc}
+
+::: {.callout-tip title="Rule of Thumb: Scaling Producer Accuracy Across Slope and Canopy"}
+For any $1''$ global satellite DSM, expect $\approx 3\text{ m}$ $\text{RMSE}_V$ on open terrain with slope $< 10^\circ$, $\approx 2\times$ that error on slopes $10^\circ\text{–}30^\circ$ via slope-coupled horizontal geolocation error (@eq-ch48-slope-rmse), and a positive height bias of $30\text{–}70\%$ of canopy height under closed forest in C-/X-band radar—or nearly $100\%$ of canopy height in optical stereo (**AW3D30**, **ASTER GDEM v3**). Always validate locally against **ICESat-2** (`ATL08`) or airborne LiDAR before adopting a smaller error budget (@sec-ch46; @sec-ch48).
+:::
+
+## Derived and Corrected Global DTMs
+
+Third-generation global DTMs ingest one or more second-generation DSMs from @tbl-app-e-global-id and apply geostatistical filtering or machine-learning regression trained on spaceborne or airborne LiDAR to strip vegetation, buildings, and striping (@tbl-app-e-derived-dtms). Their accuracy inherits the base product's epoch and voids while adding model residual error, and their licenses are frequently more restrictive than their parent datasets.
+
+| Product | Parent Base | Correction Method | Post | Reported Validation Accuracy | Licence | Reference / Archive |
+|---|---|---|---|---|---|---|
+| **MERIT DEM (2017)** [@yamazaki2017high] | SRTM v2.1 + AW3D30 (+ Viewfinder Panoramas at high lat.) | ICESat bias removal, 2D stripe/speckle filtering, biome tree-height removal | $3''$ | Land fraction within $\pm 2\text{ m}$ error improved from $\sim 39\%$ to $\sim 58\%$ vs. ICESat | `CC BY-NC 4.0` **or** `ODbL 1.0` (dual) | `http://hydro.iis.u-tokyo.ac.jp/~yamadai/MERIT_DEM/` |
+| **MERIT Hydro (2019)** [@yamazaki2019merit] | MERIT DEM | Hydrologically conditioned flow direction, upstream area, HAND | $3''$ | — | `CC BY-NC 4.0` / `ODbL 1.0` | @yamazaki2019merit |
+| **FABDEM V1-2 (2023)** [@hawker2022global] | Copernicus GLO-30 | Random-forest removal of forest canopy and buildings | $1''$ | $\text{MAE}$ reduced from $1.61$ to $1.12\text{ m}$ (built-up) and $5.15$ to $2.88\text{ m}$ (forest) vs. LiDAR; top DEMIX bare-earth rank [@bielski2024demix] | `CC BY-NC-SA 4.0` (commercial FathomDEM licence available; @uhe2025fathomdem) | `https://data.bris.ac.uk/` (search FABDEM) |
+| **CoastalDEM v2.1** [@kulp2018coastaldem; @kulp2019triple] | NASADEM | Neural-network coastal elevation bias correction | $1''$ | Global $\text{RMSE}_V \approx 1.9\text{–}2.2\text{ m}$ vs. ICESat-2 in low-lying ($< 2\text{–}10\text{ m}$) coastal zones | Free for non-commercial research; licensed otherwise | `https://go.climatecentral.org/coastaldem/` |
+| **DeltaDTM (2024)** [@pronk2024deltadtm] | Copernicus GLO-30 + ICESat-2 + GEDI | Coastal lowland ($\le 10\text{ m}$) filtering and vertical correction | $1''$ | $\text{MAE} = 0.45\text{ m}$ vs. coastal airborne LiDAR | `CC BY 4.0` | `https://doi.org/10.4121/21997565` |
+| **GEDTM30 (2025)** [@ho2025gedtm30] | Multi-source (GLO-30, AW3D30) + ICESat-2 / GEDI | Machine-learning ensemble DTM with ensemble spread layer | $1''$ | Multi-scale validation in @ho2025gedtm30; validate locally | `CC BY 4.0` | `https://github.com/openlandmap/GEDTM30` |
+| **DiluviumDEM (2023)** [@dusseau2023diluviumdem] | Copernicus GLO-30 | LightGBM coastal bias correction | $1''$ | $\text{RMSE}_V \approx 1.1\text{–}1.2\text{ m}$ vs. coastal LiDAR; $\approx 1.8\text{–}2.3\text{ m}$ globally vs. ICESat-2 ($< 10\text{ m}$ / $< 2\text{ m}$) | `CC BY 4.0` | `https://doi.org/10.5281/zenodo.8329293` |
+| **HydroSHEDS v2 / GLO-30 hydro DEMs** | Copernicus / TanDEM-X | Hydrological conditioning | $3''$ | — | Free (terms) | `https://www.hydrosheds.org/` |
+
+: Derived and machine-learned bare-earth global DTMs built from second-generation DSMs. {#tbl-app-e-derived-dtms}
+
+@fig-app-e-lineage traces how parent satellite DSMs propagate epochs, reference geoids, and structural errors into derived global products.
+
+```{mermaid}
+%%| label: fig-app-e-lineage
+%%| fig-cap: "Lineage of global and derived terrestrial DEMs showing base sensors, spaceborne LiDAR calibration/training inputs, vertical datum shifts, and primary algorithmic transformations."
+flowchart LR
+    SRTM["SRTM v2.1 / v3 (2000 C-band, EGM96)"] -->|"Re-unwrapping + ICESat GLAS control"| NASADEM["NASADEM (2020 release, EGM96)"]
+    NASADEM -->|"Neural-net coastal bias removal"| CoastalDEM["CoastalDEM v2.1 (Non-comm., EGM96)"]
+
+    SRTM -->|"Bias, stripe, speckle, canopy removal"| MERIT["MERIT DEM (3 arcsec, EGM96)"]
+    AW3D["ALOS AW3D30 (2006-2011 Optical, EGM96)"] -->|"High-latitude + canopy reference"| MERIT
+    MERIT -->|"Hydrologic flow enforcement"| MERITHydro["MERIT Hydro (3 arcsec, EGM96)"]
+
+    TDX["TanDEM-X WorldDEM (2010-2015 X-band, WGS 84)"] -->|"Water/shore edit + WGS 84 to EGM2008"| COP30["Copernicus GLO-30 (1 arcsec, EGM2008)"]
+    COP30 -->|"Random forest tree/building removal"| FABDEM["FABDEM v1-2 (CC BY-NC-SA, EGM2008)"]
+    COP30 -->|"Coastal filtering <= 10 m"| DeltaDTM["DeltaDTM (CC BY 4.0, EGM2008)"]
+    COP30 -->|"LightGBM coastal correction"| Diluvium["DiluviumDEM (CC BY 4.0, EGM2008)"]
+    COP30 -->|"Ensemble ML DTM"| GEDTM["GEDTM30 (CC BY 4.0, EGM2008)"]
+    AW3D -->|"Multi-sensor covariate fusion"| GEDTM
+
+    ICE["ICESat-2 and GEDI LiDAR Ground Photons"] -->|"Training and vertical control"| FABDEM
+    ICE -->|"Coastal lowland calibration"| DeltaDTM
+    ICE -->|"Ensemble training (~30B points)"| GEDTM
+```
+
+**Parent–child validation caveat.** Because derived DTMs share base radar or stereo realizations with their parent DSMs, differencing `FABDEM` against `Copernicus GLO-30` isolates only the random-forest correction—not true ground error. Always audit derived DTMs against an independent third party such as **ICESat-2** (`ATL08`/`ATL06`) or airborne LiDAR (@sec-ch46).
+
+## Polar and High-Latitude DEMs
+
+High-latitude mapping requires ellipsoidal reference heights and strict epoch tracking because dynamic ice-sheet termini and outlet glaciers change elevation by meters per year (@tbl-app-e-polar; @sec-ch57).
+
+| Product | Producer | Type | Post | Acquisition Epoch | Vertical Ref. | Accuracy / Registration | Licence and Canonical URL |
+|---|---|---|---|---|---|---|---|
+| **ArcticDEM strips (v4)** [@noh2015automated; @porter2018arcticdem] | PGC (U. Minnesota) / NGA / NSF | DSM (optical stereo, `SETSM`) | $2\text{ m}$ | 2007–present (time-stamped strips) | WGS 84 ellipsoid | Co-registered to ICESat-2 (`ATL06`) where possible; residual blunders over cloud, water, and featureless snow | `CC BY 4.0` (select post-2022 Alaska EOCL strips restricted); `https://www.pgc.umn.edu/data/arcticdem/` |
+| **ArcticDEM mosaic v4.1** [@porter2018arcticdem] | PGC | DSM composite (median) | $2\text{ m}$, $10\text{ m}$, $32\text{ m}$ | 2007–2022 strips (Aug 2023 release; `mindate`/`maxdate` bands) | WGS 84 ellipsoid | Blends multi-year strip epochs; unsuitable for direct ice-change differencing | Same as ArcticDEM strips |
+| **REMA strips / mosaic v2** [@howat2019reference] | PGC | DSM (optical stereo, `SETSM`) | $2\text{ m}$ (strips); $2, 10, 32\text{ m}$ (mosaic) | 2009–present | WGS 84 ellipsoid | ICESat-2 registered; meter-level absolute vertical accuracy on stable rock | `CC BY 4.0`; `https://www.pgc.umn.edu/data/rema/` |
+| **EarthDEM** | PGC | DSM (optical stereo) | $2\text{ m}$ | 2010s–present | WGS 84 ellipsoid | Non-polar extension; partial global coverage | Restricted to U.S. federal / federally funded users (NASA CSDA / NGA EOCL; open subsets) |
+| **Copernicus / TanDEM-X high latitude** [@rizzoli2017characteriza; @abdullahi2019estimating] | ESA / DLR | DSM (X-band InSAR) | $1''$ | 2011–2015 | EGM2008 / WGS 84 ellipsoid | Dry-snow and firn penetration of $2\text{–}10\text{ m}$ (locally $> 10\text{ m}$) below physical snow surface | See @tbl-app-e-global-acc |
+| **Greenland GIMP DEM** | NSIDC | DSM (stereo + altimetry) | $30\text{ m}$ ($90\text{ m}$) | $\sim 2007$ nominal | WGS 84 ellipsoid | $\sim 10\text{ m}$ ($1\sigma$ typical; tighter on bare bedrock) | Free; `https://nsidc.org/data/nsidc-0645` |
+| **Antarctic ice surface (Bedmap/REMA-based)** [@fretwell2013bedmap2; @pritchard2025bedmap3] | BAS / SCAR / NSIDC | DSM compilation | $500\text{ m}\text{–}1\text{ km}$ | Compilation | WGS 84 ellipsoid | Multi-epoch continental synthesis | Free (`CC BY 4.0` for Bedmap3) |
+
+: Polar and high-latitude surface elevation models. {#tbl-app-e-polar}
+
+Three polar rules govern analysis: (1) heights are **WGS 84 ellipsoidal** ($h$), so do not compare them directly against EGM-referenced DEMs without applying geoid separation $N$ (spanning roughly $-60\text{ m}$ to $+60\text{ m}$ across Greenland and Antarctica); (2) ice surfaces move rapidly near outlet glaciers, making the acquisition timestamp part of the 4D coordinate (@sec-ch35; @sec-ch57); and (3) always inspect `mindate` and `maxdate` bands before touching a mosaic, or work strictly with dated strips.
+
+## National and Regional High-Resolution Programs
+
+National airborne LiDAR and high-density photogrammetric programs provide sub-decimeter to decimeter bare-earth DTMs (@tbl-app-e-national), retiring $30\text{ m}$ global grids wherever open coverage exists. Specifications vary across statistics ($\text{RMSE}_V$, $1\sigma$, $95\%$), land-cover strata (`NVA`/`VVA` in North America vs. Class I/II in Finland), and ground-filtering definitions (@sec-ch32).
+
+| Program (Country) | Producer | Deliverables | Post | Vertical Ref. | Specification / Reported Accuracy | Licence | Canonical URL |
+|---|---|---|---|---|---|---|---|
+| **3DEP** (United States) [@sugarbaker2014program; @stoker2022accuracy; @usgs2025lbs] | USGS with partners | LAZ/COPC point clouds, $1\text{ m}$ DTM, $1/3''$ & $1''$ seamless; topo-bathy subsets | $1\text{ m}$ (`QL2`/`QL1`); $1/3''$; $1''$ | `NAVD88` (`GEOID12B`/`18` per project); Alaska `QL5` IfSAR varies | `QL2`: $\text{RMSE}_V \le 10\text{ cm}$ `NVA` per LBS 2024/2025 rev. A & ASPRS Ed. 2 [@asprs2024pas] (legacy LBS v1.3: $19.6\text{ cm}$ at $95\%$ `NVA`, $\text{VVA} \le 30\text{ cm}$ at 95th pct; @heidemann2018lidar); `NPS` $\le 0.71\text{ m}$ ($\ge 2\text{ pts}\cdot\text{m}^{-2}$); `QL1` $\ge 8\text{ pts}\cdot\text{m}^{-2}$ | Public domain | `https://www.usgs.gov/3d-elevation-program` |
+| **National LIDAR Programme** (England, UK) | Environment Agency | $1\text{ m}$ DTM/DSM composites, time-stamped tiles, point clouds | $1\text{ m}$ (legacy $0.25\text{–}2\text{ m}$) | `ODN` (Newlyn) via `OSGM15` | $\le 15\text{ cm}$ $\text{RMSE}_V$ Phase 1 spec (2017–2023); delivered typically $5\text{–}10\text{ cm}$ $\text{RMSE}_V$ | `OGL v3` | `https://environment.data.gov.uk/` |
+| **Scottish / Welsh LiDAR** (Scotland & Wales, UK) | Scottish Government / NRW | DTM/DSM, point clouds | $0.5\text{–}2\text{ m}$ | `ODN` | Project-specific | `OGL` | `https://remotesensingdata.gov.scot/` ; `https://datamap.gov.wales/` |
+| **AHN1–AHN5** (Netherlands) | Het Waterschapshuis / Rijkswaterstaat | Multi-epoch point clouds, $0.5\text{ m}$ DTM/DSM | $0.5\text{ m}$ ($5\text{ m}$ also) | `NAP` | Systematic $\le 5\text{ cm}$, stochastic $\le 5\text{ cm}$ ($1\sigma$) on hard surfaces; AHN4 $\approx 10\text{–}14\text{ pts}\cdot\text{m}^{-2}$; AHN5 cell mean/max | `CC0 1.0` | `https://www.ahn.nl/` ; `https://www.pdok.nl/` |
+| **swissALTI3D** (Switzerland) | swisstopo | DTM and `swissSURFACE3D` DSM / point cloud (6-year cycles) | $0.5\text{ m}$, $2\text{ m}$ | `LN02` / `LHN95` | $1\sigma \approx 0.3\text{ m}$ (new LiDAR); $0.5\text{ m}$ (older LiDAR $< 2{,}000\text{ m}$); $1\text{–}3\text{ m}$ (stereo $> 2{,}000\text{ m}$, being replaced) | Open Government Data (free, attribution) | `https://www.swisstopo.admin.ch/en/height-model-swissalti3d` |
+| **DHM** (Denmark) | Klimadatastyrelsen (KDS) | DTM/DSM, point clouds, hydro-adjusted models | $0.4\text{ m}$ ($1, 5, 20\text{ m}$) | `DVR90` | Vertical $< 6\text{ cm}$ $\text{RMSE}$ ($1\sigma$), horizontal $< 15\text{ cm}$ (2018+); $\approx 5\text{ cm}$ ($1\sigma$) on $0.4\text{ m}$ grid; $\ge 4\text{–}5\text{ pts}\cdot\text{m}^{-2}$ | Open (Danish open data terms) | `https://dataforsyningen.dk/` |
+| **NLS Elevation Model (`KM2`)** (Finland) | Maanmittauslaitos (NLS) | $2\text{ m}$ & $10\text{ m}$ DTMs, point clouds ($5\text{ pts}\cdot\text{m}^{-2}$ newer) | $2\text{ m}$ | `N2000` | Class I: $\approx 0.3\text{ m}$ mean elevation accuracy; Class II: $0.3\text{–}1\text{ m}$ (legacy) | `CC BY 4.0` | `https://www.maanmittauslaitos.fi/en/maps-and-spatial-data/datasets-and-interfaces` |
+| **NDH / Høydedata** (Norway) | Kartverket | `DTM1` / `DOM1`, point clouds | $1\text{ m}$ ($10, 50\text{ m}$) | `NN2000` | $\ge 2\text{ pts}\cdot\text{m}^{-2}$ ($5\text{ pts}\cdot\text{m}^{-2}$ locally); systematic tolerance $\le 10\text{ cm}$ vs. GNSS control | `NLOD` / `CC BY 4.0` | `https://hoydedata.no/` |
+| **National Elevation Model** (Sweden) | Lantmäteriet | $1\text{ m}$ LiDAR DTM (second national campaign active), point clouds | $1\text{ m}$ | `RH 2000` | National LiDAR campaign specifications | Open / national terms | `https://www.lantmateriet.se/` |
+| **RGE ALTI / LiDAR HD** (France) | IGN | `RGE ALTI` ($1, 5\text{ m}$); `LiDAR HD` point clouds & DTM/DSM (2021–2026) | $1\text{ m}$ ($0.5\text{ m}$ LiDAR HD) | `NGF-IGN69` (`RAF` geoid) | `LiDAR HD`: $\ge 10\text{ pts}\cdot\text{m}^{-2}$; altimetric $\le 10\text{ cm}$, planimetric $30\text{–}50\text{ cm}$ (spec) | Licence Ouverte (Etalab) `2.0` | `https://geoservices.ign.fr/lidarhd` |
+| **Länder DGM1 / DOM1** (Germany) | 16 state surveying agencies (e.g., NRW, Bavaria) | `DGM1` / `DOM1`, point clouds | $1\text{ m}$ (some $0.5\text{ m}$) | `DHHN2016` (`GCG2016`) | $\approx 10\text{–}20\text{ cm}$ ($1\sigma$ / state-specific) | `DL-DE/BY-2.0` or `CC BY 4.0` (many states) | State portals (e.g., `https://www.opengeodata.nrw.de/`) |
+| **PNOA-LiDAR** (Spain) | IGN España (CNIG) | Point clouds (1st–3rd covers), `MDT02`/`05`/`25` | $2\text{ m}$, $5\text{ m}$ | `REDNAP` (`EGM08-REDNAP`) | 1st $\ge 0.5\text{ pts}\cdot\text{m}^{-2}$; 2nd $0.5\text{–}4\text{ pts}\cdot\text{m}^{-2}$ ($\text{RMSE}_z \le 20\text{ cm}$); 3rd $\ge 5\text{ pts}\cdot\text{m}^{-2}$ ($\text{RMSE}_z \le 10\text{ cm}$) | `CC BY 4.0` | `https://centrodedescargas.cnig.es/` |
+| **ISOK** (Poland) | GUGiK | National LiDAR point clouds ($4\text{–}12\text{ pts}\cdot\text{m}^{-2}$), DTM | $1\text{ m}$ | `PL-EVRF2007-NH` | National flood-program LiDAR standards | Open (EU HVD / national terms) | `https://www.geoportal.gov.pl/` |
+| **Maa-amet LiDAR** (Estonia) | Estonian Land Board | Annual rotating LiDAR point clouds (2008–), DTM/DSM | $1\text{–}2\text{ m}$ | `EH2000` (`EVRS`) | National multi-cycle LiDAR specs | Open (`CC BY 4.0`-aligned) | `https://geoportaal.maaamet.ee/` |
+| **Provincial / National DGM** (Austria) | Federal states / BEV | Provincial $1\text{ m}$ LiDAR aggregated to $10\text{ m}$ national DEM | $1\text{ m}$ / $10\text{ m}$ | `GHA` (Trieste) | State-specific LiDAR; national $10\text{ m}$ open | Open (regional/national) | `https://www.data.gv.at/` |
+| **TINITALY / Regional LiDAR** (Italy) | INGV / MASE | $10\text{ m}$ national TINITALY plus coastal/riverine LiDAR patchworks | $10\text{ m}$ ($1\text{ m}$ LiDAR subsets) | National / `IGM` | Heterogeneous compilation ($10\text{ m}$); sub-decimeter in LiDAR strips | `CC BY 4.0` (TINITALY) / varies | `https://tinitaly.pi.ingv.it/` |
+| **National LiDAR Programs** (Slovenia, Latvia, Czechia) | ARSO (SI), LGIA (LV), ČÚZK (CZ) | LiDAR DTMs/DSMs and point clouds (e.g., Slovenia 2011–2015) | $0.5\text{–}5\text{ m}$ | National (`EVRS`-tied) | National program specs | Mostly open (EU High-Value Dataset rules) | National geoportals |
+| **HRDEM / CanElevation** (Canada) [@veronneau2016canadian] | NRCan | `HRDEM` ($1\text{–}2\text{ m}$ LiDAR/stereo south; $5\text{ m}$ ArcticDEM north), `MRDEM` $30\text{ m}$ | $1\text{–}2\text{ m}$; $30\text{ m}$ | `CGVD2013` | Federal LiDAR guideline typically $5\text{–}10\text{ cm}$ $\text{RMSE}_z$ `NVA` | Open Government Licence – Canada | `https://open.canada.ca/` (search HRDEM) |
+| **CEM / Selected LiDAR** (Mexico) | INEGI | National `CEM` $15\text{ m}$ model; $5\text{ m}$ LiDAR in selected corridors | $15\text{ m}$; $5\text{ m}$ | `NAVD88` / `MEXICO97` | Regional / corridor-specific | Open (INEGI terms) | `https://www.inegi.org.mx/` |
+| **MDE-Ar v2.1** (Argentina) | IGN Argentina | Corrected $30\text{ m}$ national model (SRTM/ALOS base) | $30\text{ m}$ | `SRVN16` | National corrected $30\text{ m}$ spec | Open (IGN Argentina terms) | `https://www.ign.gob.ar/` |
+| **GSI DEM** (Japan) | Geospatial Information Authority of Japan | $5\text{ m}$ mesh (`DEM5A` LiDAR, `5B` photogrammetry, `5C`), $10\text{ m}$ mesh, $1\text{ m}$ selected | $5\text{ m}$; $10\text{ m}$; $1\text{ m}$ | Tokyo Peil (`T.P.`) via Japanese geoid | `DEM5A`: $0.3\text{ m}$ ($1\sigma$); `5B`: $0.7\text{ m}$ ($1\sigma$); `5C`: $1.4\text{ m}$ ($1\sigma$); $10\text{ m}$: $5\text{ m}$ ($1\sigma$) | Free, commercial permitted (`CC BY 4.0`-compat.) | `https://fgd.gsi.go.jp/download/` |
+| **ELVIS / 5 m National DEM** (Australia) [@icsm2010icsm; @brown2018ausgeoid2020] | Geoscience Australia & states | $1\text{ m}$ state LiDAR tiles, $5\text{ m}$ national LiDAR mosaic, $1''$ SRTM `DEM-S`/`DEM-H` | $1\text{ m}$; $5\text{ m}$; $1''$ | `AHD` (`AUSGeoid2020`) | ICSM LiDAR spec: $\le 0.30\text{ m}$ vert., $\le 0.80\text{ m}$ horiz. ($95\%$); delivered often $10\text{–}15\text{ cm}$ $\text{RMSE}_V$ | `CC BY 4.0` (most) | `https://elevation.fsdf.org.au/` |
+| **LINZ LiDAR** (New Zealand) | Toitū Te Whenua LINZ & councils | Point clouds, $1\text{ m}$ DTM/DSM | $1\text{ m}$ | `NZVD2016` | Vertical $\le 0.20\text{ m}$ at $95\%$ (`NVA`), horizontal $\le 1.0\text{ m}$ at $95\%$ (LINZ Base Spec) | `CC BY 4.0` | `https://data.linz.govt.nz/` |
+
+: National and regional high-resolution LiDAR and photogrammetric elevation programs across 22+ countries. {#tbl-app-e-national}
+
+@fig-app-e-national-specs compares 14 national programs from @tbl-app-e-national after harmonizing their reported vertical tolerances to a common $1\sigma$-equivalent scale.
+
+```{python}
+#| label: fig-app-e-national-specs
+#| fig-cap: "Comparison of 14 national elevation programs from @tbl-app-e-national: (a) vertical accuracy specifications harmonized to 1-sigma equivalent (converting 95 % specifications via division by 1.96); (b) nominal DTM grid posting and verified minimum pulse densities colored by open-data licence family."
+
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.patches import Patch
+
+rng = np.random.default_rng(42)
+
+# (Program, post_m, sigma1_cm, spec_note, density_note, license_cat)
+programs = [
+    ("AHN4/5 (Netherlands)", 0.5, 5.0, "1σ ≤ 5 cm stochastic", "10–14 pts/m² (AHN4)", "Public Domain / CC0"),
+    ("DHM (Denmark)", 0.4, 6.0, "RMS (1σ) < 6 cm", "≥ 4–5 pts/m²", "Open (National)"),
+    ("LiDAR HD (France)", 0.5, 10.0, "Altimetric ≤ 10 cm", "≥ 10 pts/m²", "CC BY 4.0 / OGL"),
+    ("3DEP QL1 (USA)", 1.0, 10.0, "RMSE_V ≤ 10 cm (NVA)", "≥ 8 pts/m²", "Public Domain / CC0"),
+    ("3DEP QL2 (USA)", 1.0, 10.0, "RMSE_V ≤ 10 cm (NVA)", "≥ 2 pts/m²", "Public Domain / CC0"),
+    ("HRDEM (Canada)", 1.0, 10.0, "5–10 cm RMSE_z NVA", "", "CC BY 4.0 / OGL"),
+    ("NDH (Norway)", 1.0, 10.0, "Sys. tol. ≤ 10 cm", "≥ 2 pts/m²", "CC BY 4.0 / OGL"),
+    ("PNOA-LiDAR 3rd (Spain)", 2.0, 10.0, "RMSE_z ≤ 10 cm", "≥ 5 pts/m²", "CC BY 4.0 / OGL"),
+    ("LINZ LiDAR (New Zealand)", 1.0, 10.2, "≤ 20 cm at 95% (÷1.96)", "", "CC BY 4.0 / OGL"),
+    ("NLP Phase 1 (England)", 1.0, 15.0, "RMSE ≤ 15 cm spec", "", "CC BY 4.0 / OGL"),
+    ("ELVIS 1 m (Australia)", 1.0, 15.3, "≤ 30 cm at 95% (÷1.96)", "", "CC BY 4.0 / OGL"),
+    ("swissALTI3D (Switzerland)", 0.5, 30.0, "1σ ≈ 30 cm (new LiDAR)", "", "Open (Attrib.)"),
+    ("KM2 Class I (Finland)", 2.0, 30.0, "≈ 30 cm mean accuracy", "5 pts/m² (newer)", "CC BY 4.0 / OGL"),
+    ("GSI DEM5A (Japan)", 5.0, 30.0, "1σ = 30 cm", "", "CC BY 4.0-compat."),
+]
+
+programs = sorted(programs, key=lambda r: (r[2], r[1]))
+labels = [p[0] for p in programs]
+posts = np.array([p[1] for p in programs])
+sigmas = np.array([p[2] for p in programs])
+spec_notes = [p[3] for p in programs]
+dens_notes = [p[4] for p in programs]
+lics = [p[5] for p in programs]
+
+lic_colors = {
+    "Public Domain / CC0": "#1B7837",
+    "CC BY 4.0 / OGL": "#2166AC",
+    "CC BY 4.0-compat.": "#5AAE61",
+    "Open (Attrib.)": "#762A83",
+    "Open (National)": "#E08214",
+}
+colors = [lic_colors[l] for l in lics]
+
+y = np.arange(len(programs))
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 5.1), sharey=True, constrained_layout=True)
+
+ax1.barh(y, sigmas, color=colors, edgecolor="#222222", linewidth=0.5, height=0.66)
+ax1.axvline(10.0, color="#B2182B", linestyle="--", linewidth=1.2, label="10 cm RMSE_V (3DEP QL2/QL1)")
+for i, (s, note) in enumerate(zip(sigmas, spec_notes)):
+    ax1.text(s + 0.8, i, f"{s:.1f} cm ({note})", va="center", fontsize=7.2, color="#111111")
+ax1.set_yticks(y)
+ax1.set_yticklabels(labels, fontsize=8.3)
+ax1.invert_yaxis()
+ax1.set_xlim(0, 56)
+ax1.set_xlabel("Specified vertical accuracy, 1σ-equivalent (cm)")
+ax1.set_title("(a) Vertical Specification (Harmonized to 1σ / RMSE)")
+ax1.grid(axis="x", alpha=0.25)
+ax1.legend(loc="upper right", fontsize=7.5)
+
+ax2.barh(y, posts, color=colors, edgecolor="#222222", linewidth=0.5, height=0.66)
+for i, (p, dnote) in enumerate(zip(posts, dens_notes)):
+    txt = f"{p:g} m post | {dnote}" if dnote else f"{p:g} m post"
+    ax2.text(p + 0.12, i, txt, va="center", fontsize=7.2, color="#111111")
+ax2.set_xlim(0, 7.6)
+ax2.set_xlabel("Nominal DTM grid posting (m)")
+ax2.set_title("(b) Grid Posting and Verified Pulse Density")
+ax2.grid(axis="x", alpha=0.25)
+
+handles = [Patch(facecolor=c, edgecolor="#222222", label=k) for k, c in lic_colors.items()]
+ax2.legend(handles=handles, title="Open-Data Licence", loc="upper right", fontsize=7.2, title_fontsize=7.5)
+plt.show()
+```
+
+Four caveats govern national datasets: (1) national vertical datums (`NAVD88`, `ODN`, `NAP`, `LN02`, `DVR90`, `N2000`, `NN2000`, `RH 2000`, `T.P.`, `AHD`, `NZVD2016`, `NGF`, `DHHN2016`, `CGVD2013`) differ from each other and from `EGM2008` by decimeters to over $1\text{ m}$ (@sec-ch09); in the United States, NGS's **Modernized NSRS** (`NATRF2022`/`NAPGD2022`/`GEOID2022`/`SPCS2022`) entered final public beta on September 15, 2026 (legacy submission deadline January 13, 2027; official release projected 2027), while the **U.S. Survey Foot** was officially retired on December 31, 2022 (International Foot $= 0.3048\text{ m}$ exact); (2) "national" mosaics stitch flights acquired across $10\text{–}15\text{ years}$; (3) hydro-flattening conventions vary (3DEP flattens water bodies $\ge 0.8\text{ ha}$ / $2\text{ acres}$, whereas many European programs leave water unflattened); and (4) older North American specifications quote Gaussian $95\%$ `NVA` ($1.96 \times \text{RMSE}_V$) rather than direct $\text{RMSE}_V$.
+
+::: {.callout-important title="Uncertainty Budget: Translating Pre-2024 95 % NVA/VVA Specs to ASPRS Edition 2"}
+Under legacy **USGS LBS v1.3** [@heidemann2018lidar] and **ASPRS Edition 1** [@asprs2015asprs], a 3DEP `QL2` survey passed non-vegetated (`NVA`) inspection at $19.6\text{ cm}$ ($95\%$ confidence, assuming zero bias and normality: $1.96 \times 10.0\text{ cm}$) and vegetated (`VVA`) inspection at $30.0\text{ cm}$ (95th percentile). Under **USGS LBS 2025 rev. A** [@usgs2025lbs] and **ASPRS Edition 2** [@asprs2024pas], both strata report $\text{RMSE}_V$ directly without a `VVA` pass/fail threshold, and total checkpoint-verified error folds survey checkpoint uncertainty $\sigma_{\text{chk}}$ in quadrature: $\text{RMSE}_{\text{total}} = \sqrt{\text{RMSE}_V^2 + \sigma_{\text{chk}}^2}$. When comparing historical `QL2` deliveries against post-2024 projects, always divide legacy Gaussian $95\%$ `NVA` limits by $1.96$ before equating thresholds.
+:::
+
+## Global and Regional Bathymetry
+
+Marine elevation compilations blend sparse direct acoustic and optical soundings with satellite-altimeter gravity predictions (@tbl-app-e-bathy; @sec-ch19; @sec-ch22). Reading any regional or global bathymetric grid without its companion source or uncertainty raster mistakes smooth geophysical interpolation for direct seafloor measurement.
+
+| Product | Producer | Type | Post | Vertical Ref. | Measured vs. Predicted Content | Licence | Canonical URL |
+|---|---|---|---|---|---|---|---|
+| **GEBCO_2025 / GEBCO_2026 Grid** [@mayer2018nippon; @gcg2024gebco; @gbcg2025gebco; @gbcg2026gebco] | GEBCO / Seabed 2030 | Bathy + topo compilation ($+z \uparrow$) | $15''$ | MSL (nominal; sources mixed) | **$28.7\%$** mapped at grid resolution in `GEBCO_2026` (Apr 2026), up from $27.3\%$ (`2025`), $26.1\%$ (`2024`), and $\approx 6\%$ (`2017`); remaining **$71.3\%$** from altimetry-predicted `SRTM15+` base. Per-cell `TID` grid required | Free (GEBCO terms; attribution; **not for navigation**) | `https://www.gebco.net/` |
+| **SRTM15+ V2.x** [@tozer2019global] | SIO (Scripps) | Bathy + topo model | $15''$ | MSL | Satellite-altimetry marine gravity inversion constrained by ship soundings; forms `GEBCO` deep-ocean base | Free | `https://topex.ucsd.edu/WWW_html/srtm15_plus.html` |
+| **ETOPO 2022** [@nncei2022etopo] | NOAA NCEI | Bathy + topo (ice surface & bedrock) | $15'', 30'', 60''$ | EGM2008 & WGS 84 ellipsoid variants | Compilation of `GEBCO`, regional DEMs, `BedMachine`, and `Copernicus DEM` | Public domain | `https://www.ncei.noaa.gov/products/etopo-global-relief-model` |
+| **GMRT** [@ryan2009global] | Lamont-Doherty (LDEO) | MBES synthesis + background | $\sim 100\text{ m}$ (MBES); multi-res tiles | MSL | Direct curated ship MBES swaths; `GEBCO`/`SRTM15+` background elsewhere | Free (attribution) | `https://www.gmrt.org/` |
+| **EMODnet Bathymetry DTM 2024** [@ebc2022emodnet] | EMODnet (EU) | Bathy DTM compilation | $1/16'$ ($\approx 115\text{ m}$) | `LAT` (with `MSL` conversion layer) | Compiled from $\approx 22{,}000$ survey/CDI datasets; per-cell `QI` & source layers; gaps filled with `GEBCO` | Free (`CC BY 4.0` for DTM; sources vary) | `https://emodnet.ec.europa.eu/en/bathymetry` |
+| **IBCAO v5** [@jakobsson2020internationa; @jakobsson2024internationa] | IBCAO / GEBCO | Arctic bathymetry | $100\text{ m}$ (v5; $200\text{ m}$ v4) | MSL | `TID` source layer; extensive predicted zones beneath perennial sea ice | Free | `https://www.gebco.net/data-products/gridded-bathymetry-data/arctic-ocean` |
+| **IBCSO v2** [@dorschel2022internationa] | AWI / SCAR | Southern Ocean bathy ($< 50^\circ\text{S}$) | $500\text{ m}$ | MSL | `TID` source layer; annual updates since 2022 | Free (`CC BY 4.0`) | `https://ibcso.org/` |
+| **NOAA BlueTopo (`NBS`)** [@nocs2024bluetopo; @nocs2024bluetopoa; @noaa2025hssd] | NOAA OCS | U.S. continuous bathy compilation | $2\text{–}16\text{ m}$ (tile-based) | `MLLW` (ellipsoid separation via `VDatum`) | Three-band GeoTIFF (`Elevation` $+z \uparrow$, `Uncertainty`, `Contributor`); supersession rules; **not for navigation** | Public domain | `https://nauticalcharts.noaa.gov/data/bluetopo.html` |
+| **NCEI CUDEM** [@amante2023continuously] | NOAA NCEI / OCM | U.S. coastal topo-bathy tiles ($+z \uparrow$) | $1/9''$ ($\approx 3\text{ m}$), $1/3''$, select $1/27''$ | `NAVD88` (CONUS) or `MHW` variants (check per tile set) | Compilation of 3DEP LiDAR, MBES, and charts; per-tile source documentation | Public domain | `https://www.ncei.noaa.gov/products/coastal-elevation-models` |
+| **NCEI Coastal Relief Model (`CRM`)** | NOAA NCEI | U.S. coastal topo-bathy | $1''$ (2023+; legacy $3''$) | `EGM2008` / `MSL` ($1''$) or `MHW`/`MSL`/`NAVD88` (legacy) | Multi-source regional synthesis | Public domain | Same as CUDEM |
+| **USACE eHydro / NCMP (`JALBTCX`)** | USACE | Channel surveys; coastal topobathy LiDAR | Survey-specific; $1\text{ m}$ | `MLLW` / `NAVD88` | Direct `SBES`/`MBES` and bathymetric LiDAR | Public domain | `https://navigation.usace.army.mil/Survey/Hydro` ; `https://coast.noaa.gov/dataviewer/` |
+| **AusSeabed / National Grid** | Geoscience Australia | Compilation + survey MBES grids | $250\text{ m}$ national; finer surveys | `MSL` (national); `LAT` for subsets | Per-cell source attribution | `CC BY 4.0` | `https://www.ausseabed.gov.au/` |
+| **J-EGG500 / M7000** (Japan) | JODC / JHOD & JHA | Bathymetric compilation | $500\text{ m}$; chart-based | `MSL` / chart datum | Survey and chart synthesis | `J-EGG500` free (JODC); `M7000` paid (JHA) | `https://www.jodc.go.jp/` ; `https://www.jha.or.jp/` |
+| **Great Lakes Bathymetry** | NOAA NCEI | Lacustrine bathymetry | $3''$ ($\approx 90\text{ m}$); finer subsets | `IGLD 1985` | Compilation | Public domain | `https://www.ncei.noaa.gov/` |
+
+: Global, polar-ocean, and national bathymetric and topo-bathymetric compilations. {#tbl-app-e-bathy}
+
+Three bathymetric caveats are non-negotiable: (1) a per-cell **source/`TID` mask** is the only honest accuracy descriptor—in `GEBCO_2026`, `28.7 %` of cells reflect direct or constrained sources (`TID 10–17`), while the remaining `71.3 %` (`TID 40–70`) are gravity-predicted or interpolated with $\sim 100\text{–}300\text{ m}$ ($1\sigma$) deep-ocean uncertainty (@sec-ch22; @sec-ch48); (2) **grids are not navigation charts**—none of these compilations replaces official hydrographic charts or **IHO S-102 Ed. 3.0.0** [@iho2024s102] / **S-44 Ed. 6.2.0** [@iho2024s44] navigational surfaces, because mean-value gridding does not preserve shoalest depths (@sec-ch52; @sec-ch53); and (3) legacy soundings inherit undocumented chart datums and pre-1990 sound-speed profiles, alongside crowdsourced bathymetry (`IHO B-12 Ed. 3.0.0`; @iho2023b12) and satellite-derived bathymetry (`IHO B-13 Ed. 1.0.0`; @iho2024b13).
+
+## Sub-Ice Bed, Ice Thickness, and Ice-Surface Products
+
+Subglacial bed DEMs combine airborne ice-penetrating radar with continuum mass-conservation inversion or geostatistical kriging (@tbl-app-e-subice; @sec-ch57).
+
+| Product | Producer | Content | Post | Vertical Ref. | Method | Uncertainty | Licence and Canonical URL |
+|---|---|---|---|---|---|---|---|
+| **BedMachine Greenland v5** [@morlighem2017bedmachine] | NASA / UC Irvine | Bed, surface, thickness, mask, error | $150\text{ m}$ | WGS 84 ellipsoid (`EIGEN-6C4` geoid offset layer supplied) | Mass conservation + radar sounding + bathymetry | Per-cell error grid | Free (NSIDC / NASA); `https://nsidc.org/data/idbmg4` |
+| **BedMachine Antarctica v3** [@morlighem2020deep] | NASA / UC Irvine | Bed, surface, thickness, firn, error | $500\text{ m}$ | WGS 84 ellipsoid (`EIGEN-6C4` geoid offset layer) | Mass conservation + radar + gravity inversion under shelves | Per-cell error grid | Free; `https://nsidc.org/data/nsidc-0756` |
+| **Bedmap3 (2025)** [@pritchard2025bedmap3] | BAS / SCAR | Bed, surface, thickness, point data | $500\text{ m}$ | `EIGEN-GL04C` geoid (note difference from BedMachine's `EIGEN-6C4`) | Interpolation of $\approx 82\text{ million}$ survey points | Per-cell uncertainty grid | Free (`CC BY 4.0`); `https://www.bas.ac.uk/project/bedmap/` |
+| **ArcticDEM / REMA (ice surface)** | PGC | Ice-surface DSM | $2\text{ m}$ | WGS 84 ellipsoid | Optical stereo (`SETSM`) | Strip-dependent | See @tbl-app-e-polar |
+| **ICESat-2 `ATL06` / `ATL11` / `ATL14–15`** [@markus2017ice; @smith2019land] | NASA | Land-ice height, crossovers, gridded height & $\Delta z$ | $20\text{ m}$ along-track / $100\text{ m}$ grid (`ATL14`) | WGS 84 ellipsoid (`ITRF2014`) | $532\text{ nm}$ photon-counting LiDAR | Per-segment $\sigma$ | Free; `https://nsidc.org/data/icesat-2` |
+| **CryoSat-2 / CryoTEMPO** [@wingham2006cryosat] | ESA | Ice-sheet, sea-ice, polar ocean heights | Along-track; $1\text{–}2\text{ km}$ grids | WGS 84 ellipsoid | Ku-band `SARIn` radar altimetry | Per-product | Free (ESA terms) |
+
+: Subglacial bed topography, ice thickness, and polar altimetric products. {#tbl-app-e-subice}
+
+Note the geoid discrepancy between **BedMachine** (`EIGEN-6C4`) and **Bedmap3** (`EIGEN-GL04C`): convert both to a common ellipsoidal or single geoid realization before differencing bed elevations across Antarctica.
+
+## Planetary Elevation Models
+
+Planetary DEMs anchor heights to body-specific equipotential surfaces (Mars's areoid) or reference spheres (lunar $r = 1{,}737.4\text{ km}$) via crossover-adjusted orbital altimetry and SPICE bundle adjustment (@tbl-app-e-planetary; @sec-ch58).
+
+| Product | Body | Producer | Post | Vertical Ref. | Reported Accuracy / Precision | Licence | Canonical URL |
+|---|---|---|---|---|---|---|---|
+| **MOLA MEGDR** [@smith2001mars] | Mars | NASA GSFC (MGS) | $128\text{ ppd}$ ($\approx 463\text{ m/px}$ eq.); $463\text{ m}$ polar | Areoid (`MOLA`/`GMM-3`) | $\sim 1\text{ m}$ radial, $\sim 100\text{ m}$ horiz. at shots; interpolated between tracks | Public domain (NASA PDS) | `https://pds-geosciences.wustl.edu/missions/mgs/megdr.html` |
+| **HRSC–MOLA Blended DEM** | Mars | USGS Astrogeology | $200\text{ m}$ | Areoid | Blends HRSC stereo DTMs into MOLA baseline | Public domain | `https://astrogeology.usgs.gov/` |
+| **HRSC Single-Strip / MC-Quad DTMs** [@gwinner2016high] | Mars | DLR / FU Berlin | $50\text{–}100\text{ m}$ | Areoid | $\approx 10\text{–}15\text{ m}$ vertical after bundle adjustment to MOLA (strip-dependent) | Free (ESA/DLR terms) | `https://hrscteam.dlr.de/` |
+| **CTX Stereo DEMs** | Mars | Various / Caltech Murray Lab (image mosaic) | $18\text{–}24\text{ m}$ | Areoid, tied to MOLA | Meter-scale relative precision; bulk-aligned to MOLA | Public domain | `https://murray-lab.caltech.edu/CTX/` |
+| **HiRISE DTMs** [@kirk2008ultrahigh] | Mars | UA / USGS | $1\text{–}2\text{ m}$ | Areoid, tied to MOLA | $\approx 0.2\text{–}1\text{ m}$ relative vertical precision (GSD/convergence-dependent); inherits MOLA tie | Public domain | `https://www.uahirise.org/dtm/` |
+| **LOLA LDEM** [@smith2010lunar; @smith2010initial] | Moon | NASA GSFC (LRO) | $256\text{ ppd}$ ($\approx 118\text{ m}$) global; $5\text{ m/px}$ polar | Sphere $r = 1{,}737.4\text{ km}$ | $\approx 1\text{ m}$ absolute accuracy, $0.1\text{ m}$ precision; inter-track gaps at low latitudes | Public domain | `https://pds-geosciences.wustl.edu/missions/lro/lola.htm` |
+| **SLDEM2015** [@barker2016lunar] | Moon | GSFC / JAXA (LOLA + Kaguya TC) | $512\text{ ppd}$ ($\approx 60\text{ m}$) | Sphere $r = 1{,}737.4\text{ km}$ | $\approx 3\text{–}4\text{ m}$ vertical within $\pm 60^\circ$ latitude | Public domain | Same as LOLA |
+| **LRO NAC DTMs** [@henriksen2017extracting] | Moon | ASU / USGS | $2\text{–}5\text{ m}$ | Sphere $r = 1{,}737.4\text{ km}$ | Relative precision $<$ pixel scale; $< 1\text{ m}$ vertical vs. LOLA tracks | Public domain | `https://wms.lroc.asu.edu/lroc/rdr_product_select` |
+| **MESSENGER MLA / MDIS DEM** [@becker2016first; @preusker2017toward] | Mercury | NASA / USGS | $665\text{ m}$ global MDIS stereo; $250\text{–}500\text{ m}$ north polar MLA | Sphere $r = 2{,}439.4\text{ km}$ | $\sim 1\text{ m}$ vertical along north MLA tracks; $\sim 30\text{–}100\text{ m}$ global MDIS stereo (MLA sparse south of $\sim 20^\circ\text{S}$) | Public domain | `https://astrogeology.usgs.gov/` |
+| **Magellan GTDR** [@ford1992venus] | Venus | NASA | $\approx 4.6\text{ km}$ ($4{,}641\text{ m/px}$; $10\text{–}30\text{ km}$ footprint) | Sphere $r = 6{,}051.0\text{ km}$ | $\sim 50\text{–}100\text{ m}$ vertical (radar altimetry); $\sim 1\text{–}2\text{ km}$ limited stereo | Public domain | NASA PDS |
+| **Bennu / Ryugu Shape Models** [@osirisrexteam2019shape; @barnouin2020terrain] | Asteroids | NASA / JAXA | $\text{cm}\text{–}\text{m}$ facets | Body-centered 3D mesh (`OBJ`/`DSK`) | $\sim 15\text{ cm}$ global radial SPC–OLA discrepancy on Bennu | Public domain / JAXA terms | NASA PDS / JAXA DARTS |
+
+: Selected planetary and small-body elevation products. {#tbl-app-e-planetary}
+
+Three planetary caveats mirror Earth datum failures: (1) altimeter grids interpolate across wide low-latitude track gaps (`MOLA`'s $463\text{ m}$ grid resolves kilometers across-track); (2) stereo DEMs inherit bulk altimeter alignment residuals; and (3) mixing **planetocentric** East-positive coordinates with **planetographic** West-positive coordinates shifts Martian locations by up to $20\text{ km}$ (@sec-ch58; @archinal2018report).
+
+## Quick Product Selection Matrix
+
+@tbl-app-e-chooser maps nine recurring project needs to primary choices, viable alternatives, and disqualifying selections.
+
+| Operational Need | First Choice | Also Consider | Avoid |
+|---|---|---|---|
+| Global $30\text{ m}$ DSM, general terrain | **Copernicus GLO-30** | TanDEM-X $30\text{ m}$ EDEM; AW3D30 | ASTER GDEM v3 alone |
+| Global $30\text{ m}$ "bare earth" for flood / lowland | **FABDEM** (non-comm.), **DeltaDTM** (coastal), **GEDTM30** | MERIT DEM ($90\text{ m}$) | Raw SRTM / GLO-30 in forest |
+| Global $30\text{ m}$ in ellipsoidal heights ($h$) | **TanDEM-X** (native WGS 84 ellipsoid) | Copernicus GLO-30 + EGM2008 undulation | Mixing EGM96 and EGM2008 rows |
+| Polar surface change detection | **ArcticDEM / REMA dated strips** | ICESat-2 `ATL06` | Multi-year mosaics |
+| Sub-decimeter terrain (where mapped) | **National LiDAR** (@tbl-app-e-national) | — | Any $30\text{ m}$ global product |
+| Deep-ocean tectonic / basin context | **GEBCO_2026** (with `TID` mask) | `SRTM15+`; `GMRT` (where MBES exists) | Treating `TID 40–70` as soundings |
+| U.S. coastal topo-bathy | **CUDEM** (verify `NAVD88`/`MHW`); **BlueTopo** (bathy) | USACE NCMP (`JALBTCX`) | Undocumented-datum composites |
+| European continental shelf | **EMODnet** (with `QI`/source layer) | National hydrographic offices | Unconverted `LAT` vs. `MSL` |
+| Benchmarking DEM limits in teaching | **DEMIX reference tile** [@bielski2024demix] | @sec-app-h | Single-metric global claims |
+
+: Quick product selection matrix by operational need. {#tbl-app-e-chooser}
+
+::: {.callout-note title="Worked Example: Screening and Harmonizing Datasets for Coastal Risk"}
+Before ingesting products from @tbl-app-e-global-id through @tbl-app-e-bathy into a commercial coastal inundation workflow: (1) check @tbl-app-e-national for open $0.4\text{–}1\text{ m}$ national LiDAR or @tbl-app-e-bathy for **CUDEM** / **BlueTopo** before falling back to $30\text{ m}$ global grids; (2) check the **Licence** column in @tbl-app-e-derived-dtms—`CC BY-NC-SA 4.0` (**FABDEM**) requires a commercial Fathom licence, whereas **DeltaDTM** and **GEDTM30** carry `CC BY 4.0`; (3) transform every layer to a single vertical datum (`EGM2008`, `NAVD88`, or local `MLLW`/`LAT` via `VDatum`/`PROJ`) and unified sign ($+z \uparrow$); and (4) retain companion provenance bands (`TID`, `EDM`, `FLM`, `HEM`, `QI`) so predicted ocean cells or edited fills are masked out of uncertainty propagation (@sec-ch39; @sec-ch48).
+:::

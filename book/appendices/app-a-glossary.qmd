@@ -1,3 +1,761 @@
 # Glossary of Terms and Acronyms {#sec-app-a}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 13) -->
+*Standardized vocabulary, sign conventions, and acronym expansions spanning terrestrial geodesy, remote sensing, hydrography, acoustics, and geospatial data engineering across all 62 chapters of this handbook.*
+
+**How to use this appendix.** Because identical words—such as *elevation*, *ground*, *resolution*, *datum*, or *LoD*—frequently carry incompatible mathematical or legal definitions across subdisciplines [@guth2021terminology], this glossary unifies acronyms and technical terms into a single deduplicated reference. Entries are sorted alphabetically (with numeric-leading terms grouped first), and hazardous traps or common cross-disciplinary confusions are flagged with `⚠`. Every entry points to the primary chapters (`@sec-ch01`–`@sec-ch62`) and sibling appendices (`@sec-app-b`–`@sec-app-h`) where the concept is derived or applied. For full tensor, frame, and operator symbol definitions, consult the [Notation Reference](../front-matter/notation.qmd). Throughout this appendix, subaerial **elevation ($z$, $h$, $H$)** is **positive upward ($\uparrow$)** and **bathymetric depth ($d$)** is **positive downward ($\downarrow$)** ($z = -d$ on a common vertical zero).
+
+## Surface Ontologies, Reference Surfaces, and Sign Conventions
+
+Rigorous elevation engineering begins by separating *what physical boundary a surface tracks* (ontology) from *what zero reference it is measured against* (vertical datum) and *how discrete samples represent space* (registration and statistical estimator). @fig-app-a-ontology-datums unifies the surface hierarchy (@sec-ch04) with the geometric–geopotential–tidal datum triad (@sec-ch07, @sec-ch09).
+
+```{mermaid}
+%%| label: fig-app-a-ontology-datums
+%%| fig-cap: "Unified elevation surface ontology (top) and vertical reference datum hierarchy (bottom), linking terrestrial bare-earth models, submerged bathymetry, and Ellipsoidally Referenced Surveying (ERS) separation models."
+flowchart LR
+    subgraph Ontology["Surface Ontology Hierarchy"]
+        DEM["DEM (Umbrella Surface Model)"]
+        DSM["DSM (Uppermost Reflective Surface)"]
+        DTM["DTM (Bare Mineral Earth + Breaklines)"]
+        DBM["DBM (Submerged Seabed or Bed)"]
+        NDSM["nDSM / CHM (DSM minus DTM)"]
+        TBDEM["TBDEM / CUDEM (Land + Seabed)"]
+        DEM --> DSM
+        DEM --> DTM
+        DEM --> DBM
+        DSM --> NDSM
+        DTM --> NDSM
+        DTM --> TBDEM
+        DBM --> TBDEM
+    end
+
+    subgraph Datums["Vertical Reference Surfaces"]
+        ELL["Reference Ellipsoid (GRS80 / WGS 84): h"]
+        GEOID["Geoid (Equipotential W = W0): H"]
+        LMSL["Local Mean Sea Level (19-yr NTDE)"]
+        MHW["Mean High Water (Legal Shoreline)"]
+        CD["Chart Datum (MLLW / LAT): d"]
+        ELL -->|"Geoid Undulation N (h = H + N)"| GEOID
+        GEOID -->|"Sea Surface Topography (TSS)"| LMSL
+        LMSL -->|"Tidal Range Offset"| MHW
+        LMSL -->|"Chart Offset"| CD
+        ELL -.->|"Separation Model SEP (h - z_CD)"| CD
+    end
+```
+
+::: {.callout-warning title="Definitions That Bite: Six Terms That Cause Silent Meter-Scale Errors"}
+1. **"DEM" vs. "DSM" vs. "DTM":** Internationally, *DEM* is the generic umbrella term [@guth2021terminology]; **Copernicus DEM (GLO-30)** [@ads2024copernicus], **SRTM** [@farr2007shuttle], and **ASTER GDEM** [@abrams2020aster] are titled "DEM" yet represent radar/optical **DSMs**. Conversely, USGS 3DEP uses "DEM" strictly for a hydro-flattened bare-earth **DTM** [@usgs2025lbs]. Differencing a DSM against a DTM measures tree/building height, not terrain change (@sec-ch04, @sec-ch36).
+2. **Hydro-Flattened vs. Hydro-Enforced DTM:** Hydro-flattening levels lakes and forces wide rivers to step monotonically downhill, **leaving earthen road embankments over buried culverts intact**. Only a **hydro-enforced** DTM breaches culverts so overland flood models do not create phantom reservoirs behind highways (@sec-ch33, @sec-ch52).
+3. **`Pixel-is-Area` vs. `Pixel-is-Point`:** Treating a grid-node (`Point`) raster such as SRTM or GEBCO as cell-centered (`Area`) shifts the entire grid by $(\frac{1}{2}\Delta x, -\frac{1}{2}|\Delta y|)$—a $21.2\text{ m}$ diagonal shift on a $30\text{ m}$ grid, producing $\approx 15\text{ m}$ vertical bias on a $35^\circ$ slope (@sec-ch31, @sec-ch42).
+4. **Elevation ($+z \uparrow$) vs. Depth ($+d \downarrow$):** **IHO S-102 Edition 3.0.0** [@iho2024s102] stores bathymetry as positive-down depth ($+d \downarrow$), whereas **BAG v2.0.1** [@onswg2022bathymetric] and seamless **TBDEMs** [@amante2023continuously] store positive-up elevation ($+z \uparrow$). Merging without a sign check inverts seafloor relief (@sec-ch42).
+5. **Phase vs. Group Refractive Index (532 nm Bathymetric LiDAR):** Snell's Law ray bending at the air–water interface uses the **phase refractive index** ($n_p \approx 1.335\text{–}1.342$), whereas pulse travel-time slowdown uses the **group refractive index** ($n_g = n_p - \lambda\,\partial n_p / \partial\lambda \approx 1.357\text{–}1.365$). Using $n_p$ for timing creates a $+1.6\%\text{–}1.8\%$ systematic depth bias (@sec-ch18; [@quan1995empirical]).
+6. **InSAR Path Multiplier ($p=1$ vs. $p=2$) and LoD Collisions:** Topographic phase sensitivity $\Delta\phi = -\frac{2\pi p}{\lambda}\frac{B_\perp}{R\sin\theta_i}\Delta z$ takes $p = 1$ for single-pass bistatic interferometry (SRTM, TanDEM-X) and $p = 2$ for repeat-pass InSAR (@sec-ch21). Separately, **LoD** denotes *Level of Detail* in 3D city models (@sec-ch54) and *Level of Detection* in geomorphic change detection (@sec-ch36).
+:::
+
+::: {.callout-important title="Uncertainty Budget: Edition 1 vs. Edition 2 Accuracy Statistics and IHO S-44 Orders"}
+Under **ASPRS Positional Accuracy Standards Edition 2 (2023; v2 June 2024)** [@asprs2024pas; @abdullah2023asprs] and **USGS Lidar Base Specification 2024/2025 rev. A** [@usgs2025lbs], **Non-Vegetated Vertical Accuracy (NVA)** and **Vegetated Vertical Accuracy (VVA)** are retained as land-cover checkpoint strata ($M \ge 30$ checkpoints), but both are reported directly as $\text{RMSE}_V$ (alongside $\text{RMSE}_H$) with survey checkpoint uncertainty folded in quadrature ($\sigma_{\text{total}}^2 = \sigma_{\text{DEM}}^2 + \sigma_{\text{CP}}^2$). By contrast, $1.96 \times \text{RMSE}_z$ (NVA) and the 95th-percentile absolute error $Q_{0.95}(\lvert e\rvert)$ (VVA) are **ASPRS Edition 1 (2014/2015)** [@asprs2015asprsa] and pre-2024 LBS legacy statistics. Meanwhile, **IHO S-44 Edition 6.2.0** (October 2024) [@iho2024s44] bounds $95\%$ bathymetric uncertainty via $\text{TVU}_{\max}(d) = \sqrt{a^2 + (b\,d)^2}$ (@fig-app-a-accuracy-metrics).
+:::
+
+```{python}
+#| label: fig-app-a-accuracy-metrics
+#| fig-cap: "Glossary statistical comparison: (a) open-ground NVA vs. positively skewed vegetated VVA error distributions contrasting classical RMSE against robust NMAD and 95th-percentile quantiles; (b) IHO S-44 Edition 6.2.0 depth-dependent 95% Total Vertical Uncertainty (TVU) limits across survey orders."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+n_pts = 800
+err_nva = rng.normal(0.0, 0.055, n_pts)
+err_vva = rng.normal(0.04, 0.065, n_pts) + rng.exponential(0.08, n_pts)
+outliers = rng.choice(n_pts, size=24, replace=False)
+err_vva[outliers] += rng.uniform(0.35, 0.75, size=24)
+
+def stats(e):
+    rmse = np.sqrt(np.mean(e**2))
+    med = np.median(e)
+    nmad = 1.4826 * np.median(np.abs(e - med))
+    q95 = np.quantile(np.abs(e), 0.95)
+    return rmse, nmad, q95
+
+rmse_n, nmad_n, q95_n = stats(err_nva)
+rmse_v, nmad_v, q95_v = stats(err_vva)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.0, 4.3), dpi=150)
+
+bins = np.linspace(-0.25, 0.85, 45)
+ax1.hist(err_nva, bins=bins, density=True, alpha=0.55, color="#0072B2", label=f"NVA (open): RMSE={rmse_n:.3f} m, NMAD={nmad_n:.3f} m")
+ax1.hist(err_vva, bins=bins, density=True, alpha=0.50, color="#D55E00", label=f"VVA (canopy): RMSE={rmse_v:.3f} m, NMAD={nmad_v:.3f} m")
+ax1.axvline(1.96 * rmse_n, color="#0072B2", linestyle="--", linewidth=1.4, label=f"Ed. 1 NVA (1.96*RMSE)={1.96*rmse_n:.3f} m")
+ax1.axvline(q95_v, color="#D55E00", linestyle=":", linewidth=1.8, label=f"Ed. 1 VVA (Q95 |e|)={q95_v:.3f} m")
+ax1.set_xlabel("Vertical Error z_DEM - z_CP (m)")
+ax1.set_ylabel("Probability Density")
+ax1.set_title("(a) Gaussian vs. Skewed Canopy Error Metrics")
+ax1.legend(fontsize=7.5, loc="upper right", frameon=True)
+ax1.grid(alpha=0.25)
+
+depths = np.linspace(0.0, 100.0, 250)
+orders = [
+    ("Exclusive (a=0.15 m, b=0.0075)", 0.15, 0.0075, "#009E73"),
+    ("Special (a=0.25 m, b=0.0075)", 0.25, 0.0075, "#0072B2"),
+    ("Order 1a/1b (a=0.50 m, b=0.013)", 0.50, 0.013, "#E69F00"),
+    ("Order 2 (a=1.00 m, b=0.023)", 1.00, 0.023, "#CC79A7"),
+]
+for label, a, b, col in orders:
+    tvu = np.sqrt(a**2 + (b * depths)**2)
+    ax2.plot(depths, tvu, linewidth=2.0, color=col, label=label)
+
+ax2.set_xlabel("Water Depth d (m)")
+ax2.set_ylabel("Max Allowable 95% TVU (m)")
+ax2.set_title("(b) IHO S-44 Ed. 6.2.0 TVU_max(d) Limits")
+ax2.legend(fontsize=7.8, loc="upper left", frameon=True)
+ax2.set_xlim(0, 100)
+ax2.set_ylim(0, 2.65)
+ax2.grid(alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+::: {.callout-note title="Worked Example: Ellipsoidally Referenced Surveying (ERS) Separation Transform"}
+At an Atlantic harbor where the gravimetric geoid sits below the NAD 83/WGS 84 ellipsoid ($N = -30.00\text{ m}$), Local Mean Sea Level sits above the geoid ($\text{TSS} = +0.10\text{ m}$, so $h_{\text{LMSL}} = -29.90\text{ m}$), and Mean Lower Low Water (MLLW) sits $0.80\text{ m}$ below LMSL ($\Delta z_{\text{MLLW}-\text{LMSL}} = -0.80\text{ m}$), the separation model value is:
+$$\text{SEP} = N + \text{TSS} + \Delta z_{\text{MLLW}-\text{LMSL}} = -30.00 + 0.10 - 0.80 = -30.70\text{ m}.$$
+If a GNSS/INS-referenced multibeam survey measures the seabed at ellipsoidal height $h_{\text{seabed}} = -42.70\text{ m}$, the Chart Datum elevation is $z_{\text{MLLW}} = h_{\text{seabed}} - \text{SEP} = -42.70 - (-30.70) = -12.00\text{ m}$ ($+z \uparrow$), corresponding to a charted depth of $d_{\text{MLLW}} = +12.00\text{ m}$ ($+d \downarrow$).
+:::
+
+::: {.callout-tip title="Rule of Thumb: Cross-Domain Synonym Crosswalk (Terrestrial vs. Marine vs. Robotics)"}
+| Concept | Terrestrial / LiDAR | Hydrographic / Marine | Robotics / Vision |
+| :--- | :--- | :--- | :--- |
+| Solid earth surface | **DTM** / bare earth | **DBM** / seafloor | Ground mesh / SDF |
+| Sensor alignment check | **Strip adjustment** / boresight | **Patch test** / crossline | Extrinsic calibration / loop closure |
+| Surface-to-datum bridge | Geoid model ($N$) | **Separation model (SEP)** | Local ENU/NED frame |
+| Outlier-resistant gridder | TIN / SMRF / kriging | **CUBE / CHRT** | TSDF / voxel occupancy |
+| Cloud-native chunk store | **COG** / **COPC** | **S-102** / **VR-BAG** | OctoMap / EPT |
+:::
+
+---
+
+## Alphabetical Glossary of Terms and Acronyms
+
+### 0–9 and Symbols
+
+- **2.5D** — Term carrying three incompatible meanings: (i) a single-valued scalar surface $z = f(x, y)$ (raster or TIN); (ii) planar vector geometry carrying a $Z$ attribute per vertex; or (iii) a building footprint extruded to a uniform roof height. *⚠ None of these three can represent two legitimate elevations at one $(x, y)$ location (bridges, overhangs, caves).* — @sec-ch40, @sec-ch54
+- **2.75D (2.8D)** — A 2-manifold surface embedded in 3D space without requiring unique projection onto the $(x, y)$ plane, permitting vertical facades and overhangs while lacking enclosed volumetric interiors. — @sec-ch40, @sec-ch54
+- **3D Tiles** — OGC community specification (`v1.1`, 2023) [@ogc2023tiles] for streaming massive heterogeneous 3D geospatial datasets (photogrammetric meshes, BIM, instanced buildings, and point clouds) over HTTP via hierarchical spatial bounding volumes. — @sec-ch42, @sec-ch50
+- **3DEP (3D Elevation Program)** — U.S. Geological Survey national program acquiring standardized bare-earth LiDAR (QL0–QL2 across the conterminous U.S., Hawaii, and territories) and IfSAR (Alaska) under the *Lidar Base Specification* [@usgs2025lbs]. — @sec-ch48, @sec-ch60
+- **3DGS (3D Gaussian Splatting)** — Explicit radiance-field representation modeling 3D scenes as millions of anisotropic 3D Gaussians $(\boldsymbol{\mu}_i, \boldsymbol{\Sigma}_i, \alpha_i, \text{SH}_i)$ rasterized via differentiable alpha blending [@kerbl2023gaussian]. — @sec-ch40, @sec-ch50
+- **3MF (3D Manufacturing Format)** — Compressed XML-in-ZIP additive-manufacturing mesh container preserving metric units, colors, and multi-material assignments, superseding uncalibrated legacy `.stl` files for tactile terrain printing. — @sec-ch50
+- **4D objects-by-change** — Spatiotemporal segmentation of dense multi-epoch LiDAR time series into discrete geomorphic erosion, deposition, or rockfall events coherent in $(x, y, z, t)$. — @sec-ch35, @sec-ch36
+
+### A
+
+- **Absolute accuracy** — Closeness of a coordinate or elevation to its true value in the stated external reference frame, as opposed to relative point-to-point consistency within a survey. — @sec-ch05, @sec-ch46
+- **Accuracy** — Closeness of agreement between a measured or modeled value and an accepted reference truth (`ISO 5725-1` trueness + precision; JCGM VIM [@jcgm2012jcgm]). *⚠ Distinct from precision (repeatability) and uncertainty (quantified dispersion); $\text{RMSE}$ is not a $95\%$ confidence bound.* — @sec-ch05, @sec-ch46
+- **ADCP (Acoustic Doppler Current Profiler)** — Water-column velocity profiler using Doppler shifts of acoustic scatterers; its 3- or 4-beam bottom-track mode yields opportunistic depth soundings. — @sec-ch15, @sec-ch19
+- **ADS-B (Automatic Dependent Surveillance–Broadcast)** — Cooperative aviation transponder broadcast of aircraft GNSS position, altitude, and velocity used to flag and filter airborne returns from LiDAR and stereo imagery. — @sec-ch27
+- **AEM (Airborne Electromagnetics)** — Inductive electromagnetic sounding from aircraft or helicopters mapping subsurface electrical conductivity, saltwater intrusion, permafrost, and depth to bedrock. — @sec-ch22
+- **AGL (Above Ground Level)** — Height of an aircraft, uncrewed aerial system, or sensor measured vertically above the local underlying terrain or obstacle surface rather than a geodetic datum. — @sec-ch26, @sec-ch53
+- **AHN (Actueel Hoogtebestand Nederland)** — Dutch national airborne LiDAR elevation program (`AHN1`–`AHN5`), a benchmark multi-epoch high-density countrywide point-cloud and DTM archive. — @sec-ch48
+- **AIS (Automatic Identification System)** — Maritime VHF transponder system (`ITU-R M.1371`) broadcasting vessel identity, dimensions, course, and GNSS position; used to mask vessel and wake artifacts and contextualize crowdsourced bathymetry. — @sec-ch15, @sec-ch27
+- **Aliasing** — Appearance of spurious low-frequency terrain artifacts when a continuous surface is sampled coarser than the Nyquist spacing ($\Delta s > \lambda_{\min}/2$). — @sec-ch38
+- **Allan variance** — Time-domain variance metric $\sigma_y^2(\tau)$ as a function of averaging cluster time $\tau$, used to separate white noise, bias instability, and random walk in atomic clocks and IMU gyroscopes/accelerometers. — @sec-ch06, @sec-ch12
+- **ALOS (Advanced Land Observing Satellite)** — JAXA Earth-observation series carrying the PRISM optical tri-stereo scanner (source of `AW3D` / `AW3D30`) and PALSAR L-band SAR. — @sec-ch20, @sec-ch48
+- **Altimetry (radar and laser)** — Nadir or narrow-swath ranging from satellite or aircraft to ocean, ice, water, or land surfaces, yielding along-track elevation profiles. — @sec-ch21, @sec-ch57
+- **AMR (Adaptive Mesh Refinement)** — Numerical discretization dynamically refining computational cells where terrain curvature, gradient, or hydrodynamic error is high. — @sec-ch40, @sec-ch52
+- **AMSL (Above Mean Sea Level)** — Informal term for orthometric elevation. *⚠ Insufficient as a datum specification because local "sea level" departs from the geoid by $\pm 1\text{–}2\text{ m}$ via sea surface topography and varies by epoch.* — @sec-ch04, @sec-ch09
+- **ANTEX (Antenna Exchange Format)** — IGS standard format tabulating satellite and receiver GNSS antenna Phase Center Offsets (PCO) and azimuth/elevation Phase Center Variations (PCV). — @sec-ch11, @sec-ch25
+- **ANUDEM** — Hutchinson's drainage-enforcing thin-plate-spline interpolation algorithm (basis of ArcGIS *Topo to Raster*) converting contours and stream vectors into hydrologically connected grids [@hutchinson1989procedure]. — @sec-ch31, @sec-ch33
+- **APD (Avalanche Photodiode)** — Semiconductor photodetector operated in linear gain mode or Geiger (single-photon) breakdown mode to sense weak backscattered LiDAR pulses. — @sec-ch17, @sec-ch18
+- **AR (Augmented Reality)** — Real-time registration and occlusion-aware overlay of georeferenced DEM meshes, subsurface utilities, or flood depths onto a live camera viewport via RTK GNSS, VIO, and VPS. — @sec-ch50
+- **ARA (Angular Range Analysis)** — Acoustic inversion estimating seafloor impedance, roughness, and grain size from the incidence/grazing-angle curve of calibrated multibeam backscatter. — @sec-ch23
+- **ArcticDEM** — High-resolution ($2\text{ m}$) time-stamped optical stereo DSM of the Arctic north of $60^\circ\text{N}$ produced from WorldView/GeoEye imagery using SETSM [@porter2018arcticdem]. — @sec-ch48, @sec-ch57
+- **Areoid** — The Martian equipotential reference surface (analog of Earth's geoid) defined from gravity spherical harmonics and used as the vertical zero for MOLA topography. — @sec-ch58
+- **ARP (Antenna Reference Point)** — Physical mechanical reference point on a GNSS antenna (typically the base of the mounting thread) to which monument offsets and PCO vectors refer. — @sec-ch11, @sec-ch25
+- **ASP (Ames Stereo Pipeline)** — NASA open-source stereogrammetry and photoclinometry suite for planetary, satellite pushbroom, and historical aerial frame imagery. — @sec-ch20, @sec-ch58, @sec-ch61
+- **Aspect ($\psi_{\text{aspect}}$)** — Compass azimuth ($0^\circ\text{–}360^\circ$ clockwise from North) of the steepest **downslope** gradient at a cell. *⚠ Opposite to the mathematical uphill gradient vector $\nabla z$; undefined on flat cells where slope $= 0$ (coded `-9999` or `-1` in GDAL).* — @sec-ch36, @sec-app-b
+- **ASPRS (American Society for Photogrammetry and Remote Sensing)** — Professional society publishing the LAS point-cloud specification and the *Positional Accuracy Standards for Digital Geospatial Data*. — @sec-ch60, @sec-app-d
+- **ASPRS LAS** — Standard binary point-cloud exchange format, at **Version 1.4 R15** (July 2019; R14 of March 2019 added classes 19–22; USGS LBS 2025 rev. A uses Class 20 ignored ground and Class 21 snowpack) [@asprs2019las; @usgs2025lbs]. — @sec-ch42, @sec-ch60
+- **ASPRS Positional Accuracy Standards** — Industry accuracy standard: **Edition 2** (2023; v2 June 2024) [@asprs2024pas; @abdullah2023asprs] reports $\text{RMSE}_V$ and $\text{RMSE}_H$ directly with NVA/VVA retained only as land-cover strata and checkpoint uncertainty folded in quadrature; **Edition 1 (2014/2015)** [@asprs2015asprsa] used $1.96 \times \text{RMSE}_V$ (NVA) and $Q_{0.95}(\lvert e\rvert)$ (VVA). — @sec-ch46, @sec-ch60
+- **ASTER / ASTER GDEM** — Advanced Spaceborne Thermal Emission and Reflection Radiometer aboard NASA's Terra satellite; nadir/aft NIR stereo source of the global $30\text{ m}$ `ASTER GDEM` DSM [@abrams2020aster]. — @sec-ch20, @sec-ch48
+- **ATIN (Adaptive Triangulated Irregular Network)** — Iterative ground-filtering algorithm (Axelsson 2000) progressively densifying a sparse seed TIN upward based on facet angles and distances [@axelsson2000generation]. — @sec-ch30, @sec-ch32
+- **ATLAS (Advanced Topographic Laser Altimeter System)** — $532\text{ nm}$ green six-beam photon-counting laser altimeter aboard ICESat-2 capable of terrestrial, cryospheric, and shallow bathymetric profiling [@markus2017ice]. — @sec-ch18, @sec-ch57
+- **ATL03 / ATL06 / ATL08** — ICESat-2 standard HDF5 products: global geolocated photons (`ATL03`), land-ice heights (`ATL06`), and land/canopy-height segments (`ATL08`). — @sec-ch48, @sec-ch57
+- **AUV (Autonomous Underwater Vehicle)** — Untethered robotic submersible flying $5\text{–}50\text{ m}$ above the deep seabed or beneath ice shelves for decimeter-scale multibeam and synthetic aperture sonar mapping. — @sec-ch15, @sec-ch57
+- **AW3D30 (ALOS World 3D – 30 m)** — Global 1-arcsecond ($\sim 30\text{ m}$) optical tri-stereo DSM produced by JAXA from ALOS PRISM imagery. — @sec-ch48, @sec-app-e
+
+### B
+
+- **Backscatter (acoustic)** — Echo intensity returned from the seabed or water column after correcting for spherical spreading, absorption, footprint area, and incidence angle; proxy for seafloor grain size and roughness. — @sec-ch23
+- **BAG (Bathymetric Attributed Grid)** — Open Navigation Surface HDF5 bathymetric format (`v2.0.1`) storing co-registered positive-up elevation and uncertainty rasters, ISO 19115 XML metadata, and a designated-sounding tracking list [@onswg2022bathymetric]. *⚠ Opposite vertical sign to IHO S-102 Ed. 3.0.0 ($+d \downarrow$).* — @sec-ch42, @sec-app-d
+- **BAN (Bathymetric-Aided Navigation)** — Subsea localization matching real-time multibeam or altimeter profiles against a stored bathymetric DEM via Bayesian particle filtering. — @sec-ch13, @sec-ch53
+- **BANA (Braille Authority of North America)** — Standards body defining tactile graphics guidelines (minimum line widths, Braille dot spacing, and elevation-step textures) for accessible maps. — @sec-ch50
+- **Bar check** — Empirical hydrographic calibration lowering a flat metal bar or acoustic reflector to known depths beneath a sonar transducer to verify draft and sound-speed index errors. — @sec-ch19, @sec-ch25
+- **Bare earth** — Solid mineral ground surface with vegetation, buildings, vehicles, and free-spanning bridges removed per a specified filtering rule. *⚠ Inpainted beneath opaque buildings and dense evergreen canopy; exact bridge/culvert rules vary by producer.* — @sec-ch04, @sec-ch32
+- **Bathymetry** — Measurement, modeling, and representation of water depth and submerged seabed, lakebed, or riverbed topography. — @sec-ch02, @sec-ch19
+- **Beam angle** — Off-nadir steering or arrival angle of a multibeam sonar or scanning LiDAR beam; controls footprint elongation and sensitivity to sound-speed refraction and roll errors. — @sec-ch17, @sec-ch19
+- **Beam footprint** — Surface area illuminated by one laser shot or ensonified by one sonar beam at target range ($D \approx 2 R \tan(\beta/2) / \cos\theta_i$). — @sec-ch16, @sec-ch19
+- **BedMachine** — Mass-conservation ice-thickness and subglacial-bed compilation for Greenland and Antarctica fusing radar echo sounding, ice velocities, and coastal multibeam bathymetry [@morlighem2017bedmachine]. — @sec-ch57, @sec-app-e
+- **Bedmap3** — Updated Antarctic ice-thickness, surface, and subglacial-bed gridded compilation [@pritchard2025bedmap3]. — @sec-ch57, @sec-app-e
+- **Bias (systematic error)** — Mean signed departure ($\mu_e = \mathbb{E}[\hat{z} - z_{\text{true}}]$) of an error distribution; removable through calibration or co-registration when known. — @sec-ch05, @sec-ch36
+- **Bielski et al. (2024)** — Foundational DEMIX benchmark study [@bielski2024demix] demonstrating that Copernicus GLO-30 outperforms legacy 1-arcsecond global DEMs across multiple terrain classes. — @sec-ch48
+- **Bilinear / bicubic resampling** — Continuous 4-neighbor and 16-neighbor grid-interpolation kernels used during reprojection; smoother than nearest neighbor but attenuate sharp peaks and deepen troughs slightly. — @sec-ch31
+- **BIM (Building Information Modeling)** — Object-oriented 3D architectural and civil engineering representation (standardized via IFC), frequently built on a local project datum rather than a national CRS. — @sec-ch54
+- **BIOMASS** — ESA P-band ($70\text{ cm}$ wavelength) polarimetric/tomographic SAR satellite mission probing sub-canopy structure, forest biomass, and ground topography. — @sec-ch21, @sec-ch55
+- **BlueTopo** — NOAA Office of Coast Survey public best-available bathymetric compilation derived from the National Bathymetric Source (NBS) with per-cell uncertainty and source metadata [@nocs2024bluetopoa]. — @sec-ch43, @sec-ch48
+- **Boresight** — Three small angular misalignments $(\delta\phi, \delta\theta, \delta\psi)$ between a sensor's optical/acoustic axes and the IMU body frame, estimated via strip calibration or patch tests. — @sec-ch12, @sec-ch25
+- **Bouguer anomaly** — Free-air gravity anomaly corrected for the gravitational attraction of rock mass between the observation point and the geoid/ellipsoid, revealing crustal density variations and bathymetric/subglacial relief. — @sec-ch22
+- **BPI (Bathymetric Position Index)** — Marine analog of TPI comparing a cell's depth to the mean depth of a concentric annulus to classify submarine ridges, slopes, flats, and valleys. — @sec-ch56
+- **Breakline** — Explicit 3D vector polyline (hard or soft) constraining TIN facets and gridding along sharp slope discontinuities such as curbs, retaining walls, bluff crests, and riverbanks. — @sec-ch31, @sec-ch32
+- **B-Rep (Boundary Representation)** — Solid-modeling scheme representing 3D polyhedral structures by watertight topological faces, edges, and vertices with consistent outward normals. — @sec-ch40, @sec-ch54
+- **Building height** — Vertical span of a structure. *⚠ Ambiguous until both bottom reference (grade plane, lowest/mean adjacent grade, entrance) and top reference (eave, ridge, median roof, highest parapet/equipment) are declared.* — @sec-ch04, @sec-ch54
+- **Bundle adjustment** — Simultaneous non-linear least-squares estimation of 6-DoF camera poses, interior lens calibration, and 3D tie-point coordinates minimizing image reprojection errors. — @sec-ch20
+
+### C
+
+- **CARE principles** — Collective benefit, Authority to control, Responsibility, and Ethics framework governing Indigenous data sovereignty alongside FAIR technical principles [@carroll2020care]. — @sec-ch59
+- **CATRF2022 (Caribbean Terrestrial Reference Frame of 2022)** — Plate-fixed dynamic terrestrial reference frame for the Caribbean plate in NOAA/NGS's modernized NSRS (final public beta Sept 2026, official release projected 2027) [@ngs2019blueprint]. — @sec-ch08, @sec-ch10
+- **CATZOC (Category of Zone of Confidence)** — IHO S-57 / S-101 chart reliability classification (`A1`, `A2`, `B`, `C`, `D`, `U`) encoding positional accuracy, depth accuracy, and full-seafloor search status [@iho2020mariners]. — @sec-ch53, @sec-ch60
+- **cBathy** — Spectral wave-kinematics algorithm inverting depth from spatial-temporal cross-spectra of surface wave celerity in shore-based or airborne video imagery. — @sec-ch22, @sec-ch56
+- **CDT (Constrained Delaunay Triangulation)** — Triangulation maximizing minimum interior angles while forcing predefined breakline segments to appear as triangle edges. — @sec-ch31, @sec-ch40
+- **CE90 / CE95 (Circular Error 90% / 95%)** — Radius of the horizontal circle centered on truth containing $90\%$ or $95\%$ of 2D positional errors ($\text{CE95} \approx 2.4477\,\sigma_{1D}$ for isotropic Gaussian errors). — @sec-ch05, @sec-ch46
+- **CF Conventions (Climate and Forecast Metadata)** — Standard NetCDF metadata schema encoding coordinate variables, units, positive-direction attributes, grid mappings, and fill values. — @sec-ch42, @sec-ch44
+- **CGVD2013 (Canadian Geodetic Vertical Datum of 2013)** — Modern gravimetric geoid-based orthometric datum of Canada defined by equipotential surface $W_0 = 62\,636\,856.0\text{ m}^2\text{s}^{-2}$. — @sec-ch09
+- **Chart datum (CD)** — Low-water tidal reference surface (e.g., LAT or MLLW) used for depths on nautical charts and tide tables. *⚠ Not an equipotential surface; differs from terrestrial orthometric datums by meters and slopes across estuaries.* — @sec-ch09, @sec-ch53
+- **Checkpoint (CP)** — Independent high-accuracy surveyed point withheld completely from calibration, adjustment, and modeling to provide an unbiased product accuracy audit. *⚠ Never reuse a control point as a checkpoint.* — @sec-ch25, @sec-ch46
+- **CHM (Canopy Height Model)** — Normalized DSM ($\text{DSM} - \text{DTM}$) evaluated over vegetation, representing canopy height above bare mineral ground. — @sec-ch04, @sec-ch55
+- **CHRT (CUBE with Hierarchical Resolution)** — Variable-resolution successor to CUBE that adapts grid cell size locally to sounding density and water depth [@calder2011design]. — @sec-ch31, @sec-ch60
+- **CI (Contour Interval)** — Constant vertical elevation or depth step separating adjacent regular contour isolines on a topographic map or nautical chart. — @sec-ch51
+- **CI/CD (Continuous Integration / Continuous Deployment)** — Automated geospatial testing pipelines verifying WKT2 validity, derivative invariants, volumetric closure, and STAC metadata on every code or catalog change. — @sec-ch45
+- **CityGML / CityJSON** — OGC semantic 3D city model standard (`v3.0`, 2021) [@ogccitygml302021ogc] and its compact developer-friendly JSON encoding representing buildings, bridges, terrain intersection curves, and LoD0–LoD3 geometry. — @sec-ch42, @sec-ch54
+- **COG (Cloud-Optimized GeoTIFF)** — Backward-compatible GeoTIFF (`OGC 1.0`, 2023) [@ogccog102023ogc] with internal tiling, overview pyramids, and consolidated header metadata enabling HTTP byte-range streaming. — @sec-ch42, @sec-ch45
+- **CoastalDEM** — Climate Central neural-network-corrected global coastal elevation model derived from SRTM to reduce positive vegetation/building elevation bias in low-lying floodplains. — @sec-ch48, @sec-ch56
+- **CoastSat** — Open-source satellite shoreline extraction toolkit combining sub-pixel water-index segmentation with tidal correction to track multi-decadal beach change. — @sec-ch33, @sec-ch56
+- **Coherence (InSAR, $\gamma$)** — Complex cross-correlation magnitude ($\gamma \in [0, 1]$) between two SAR acquisitions; measures phase stability and controls height/deformation precision. — @sec-ch21
+- **Collinearity equations** — Fundamental projective equations in photogrammetry stating that object point, perspective center, and image point lie on a straight ray in frame cameras. — @sec-ch20, @sec-app-b
+- **Combined scale factor (CSF)** — Product of map-projection point scale factor $k$ and sea-level elevation factor $R_\oplus / (R_\oplus + h)$, converting horizontal ground distances to projected grid distances. — @sec-ch08
+- **Compositing** — Merging heterogeneous elevation sources into a seamless mosaic via priority rules, supersession, and spatial feathering. — @sec-ch43
+- **Conformal prediction** — Distribution-free uncertainty calibration framework wrapping arbitrary point or ML predictors to produce finite-sample prediction intervals with guaranteed marginal coverage [@angelopoulos2023conformal]. — @sec-ch39, @sec-app-b
+- **Contour** — Isoline connecting points of equal elevation (**isohypse**) or equal depth (**isobath**). — @sec-ch51
+- **Control point (GCP)** — Surveyed physical target or feature with known 3D coordinates used to constrain bundle adjustment, strip alignment, or sensor orientation. — @sec-ch25
+- **COPC (Cloud-Optimized Point Cloud)** — Backward-compatible ASPRS LAZ 1.4 file (`v1.0`, 2021) [@hobuinc2021cloud] storing points in a clustered octree indexed by VLR/EVLR records for HTTP range streaming. — @sec-ch42, @sec-ch45
+- **Copernicus DEM (GLO-30 / GLO-90)** — Global $30\text{ m}$ (`GLO-30`) and $90\text{ m}$ (`GLO-90`) DSMs edited from DLR's TanDEM-X WorldDEM [@ads2024copernicus; @bielski2024demix]. — @sec-ch48, @sec-app-e
+- **Co-registration** — Estimating and removing 3D translation, rotation, tilt, or scale mismatches between two DEMs or point clouds over stable terrain prior to change detection. — @sec-ch36
+- **CORS (Continuously Operating Reference Station)** — Permanent monumented multi-GNSS station delivering continuous carrier-phase data for PPK/RTK baselines and tectonic velocity monitoring. — @sec-ch11, @sec-ch25
+- **CRM (Coastal Relief Model)** — NOAA NCEI regional 3-arcsecond ($\sim 90\text{ m}$) integrated topographic-bathymetric DEMs covering U.S. coastal margins. — @sec-ch48, @sec-app-e
+- **Crossline** — Survey line run roughly orthogonal to mainscheme sonar or LiDAR swaths to audit sound-speed, tide, boresight, and timing consistency across swaths. — @sec-ch25, @sec-ch26
+- **CRS (Coordinate Reference System)** — Mathematical system binding coordinate axes and units to Earth through a geodetic datum (and optional map projection and epoch) per ISO 19111 [@iso2019iso]. — @sec-ch08
+- **CryoSat-2** — ESA radar altimeter mission carrying SIRAL (SAR and SARIn interferometric modes) optimized for sea-ice freeboard and steep ice-sheet margins. — @sec-ch21, @sec-ch57
+- **CSB (Crowdsourced Bathymetry)** — Opportunistic depth and GNSS observations logged by volunteer vessels under **IHO B-12 Edition 3.0.0** (2023) [@iho2023b12]. — @sec-ch15, @sec-ch60
+- **CSDGM (Content Standard for Digital Geospatial Metadata)** — Legacy FGDC metadata standard (`FGDC-STD-001-1998`), largely superseded internationally by ISO 19115. — @sec-ch44
+- **CSF (Cloth Simulation Filter)** — Point-cloud ground classification algorithm inverting the cloud and simulating a rigid cloth draped onto bare-earth ridges and valleys [@zhang2016easy]. — @sec-ch30
+- **CTD (Conductivity, Temperature, Depth)** — Oceanographic profiler measuring electrical conductivity, temperature, and hydrostatic pressure to derive salinity, density, and sound speed. — @sec-ch19, @sec-ch25
+- **CUBE (Combined Uncertainty and Bathymetric Estimator)** — Sequential Bayesian hypothesis-tracking estimator (Calder & Mayer 2003) weighting multibeam soundings by per-sounding TPU to output depth and uncertainty surfaces [@calder2003automatic]. — @sec-ch31, @sec-ch60
+- **CUDEM (Continuously Updated Digital Elevation Model)** — NOAA NCEI seamless tiled coastal topobathymetric DEM ($1/9$- and $1/3$-arcsecond) with continuous supersession and uncertainty layers [@amante2023continuously]. — @sec-ch43, @sec-ch48
+- **Curvature (profile and plan)** — Second spatial derivatives of elevation measuring slope rate-of-change along the flow path (profile) and perpendicular to flow (plan/contour curvature). — @sec-ch52, @sec-app-b
+- **CVD (Color-Vision Deficiency)** — Impaired perception of red, green, or blue channels requiring perceptually uniform, monotonic-luminance colormaps (`viridis`, `cividis`) and dual visual encoding. — @sec-ch50
+- **CW (Continuous Wave)** — Unmodulated constant-frequency radar or sonar transmission whose range resolution depends on pulse duration $\tau$. — @sec-ch16, @sec-ch19
+
+### D
+
+- **D8 / D$\infty$** — Single-neighbor (`D8`, $45^\circ$ quantized) and continuous-angle two-neighbor (`D∞`) surface flow-routing algorithms on gridded DEMs. — @sec-ch33, @sec-ch52
+- **DAS (Distributed Acoustic Sensing)** — Fiber-optic Rayleigh backscatter interrogation converting dark telecommunication cables into dense arrays of strain/seismic sensors on land and seabed. — @sec-ch15, @sec-ch22
+- **Datasheet for datasets** — Standardized documentation artifact detailing a dataset's motivation, composition, collection process, biases, and intended uses. — @sec-ch44, @sec-ch59
+- **Datum (geodetic)** — Origin, scale, orientation, and realization (plus epoch in kinematic frames) anchoring a coordinate system to Earth. *⚠ "WGS 84" encompasses six distinct realizations spanning $>1.5\text{ m}$ relative to static regional frames.* — @sec-ch08, @sec-ch09
+- **DBM (Digital Bathymetric Model)** — Solid submerged terrain model (seabed, riverbed, or lakebed) with the water column, waves, kelp, and pelagic targets removed. — @sec-ch04, @sec-ch19
+- **DCAT / GeoDCAT-AP** — W3C Data Catalog Vocabulary and its European geospatial profile for web-federated dataset discovery. — @sec-ch44
+- **DCDB (IHO Data Centre for Digital Bathymetry)** — Global bathymetric repository hosted by NOAA NCEI stewarding multibeam, single-beam, and crowdsourced bathymetry. — @sec-ch44, @sec-ch48
+- **Deflection of the vertical** — Small angle ($\theta_{\text{def}} < 1'$) between the local gravity plumb line and the reference ellipsoid normal. — @sec-ch07
+- **Delta surface fill** — Void-filling technique interpolating elevation differences between a primary DEM and an auxiliary fill source along void boundaries before restoring the auxiliary surface. — @sec-ch34, @sec-ch43
+- **DeltaDTM** — Global $30\text{ m}$ coastal bare-earth DTM fusing ICESat-2, GEDI, and Copernicus/FABDEM corrections for low-lying deltas and floodplains [@pronk2024deltadtm]. — @sec-ch48, @sec-ch56
+- **DEM (Digital Elevation Model)** — Generic umbrella term for any digital representation of continuous terrain or seabed elevation [@guth2021terminology]. *⚠ Used for DSMs globally (`SRTM`, `Copernicus DEM`) but strictly for bare-earth DTMs in USGS 3DEP specifications.* — @sec-ch04
+- **DEMIX (Digital Elevation Model Intercomparison eXercise)** — Community statistical benchmarking methodology ranking global DEMs against LiDAR reference tiles using win/tie/loss criteria [@bielski2024demix]. — @sec-ch46, @sec-ch48
+- **Density (point / pulse)** — Number of laser shots (nominal pulse density, $\text{NPD}$) or returned 3D points per square meter ($\text{pts}\cdot\text{m}^{-2}$); governs bare-earth penetration under canopy. — @sec-ch17, @sec-ch38
+- **Depth ($d$)** — Vertical distance measured **positive downward ($\downarrow$)** from a water surface or Chart Datum to the submerged bed ($d = -z$ on a shared datum). — @sec-ch02, @sec-ch09
+- **Designated sounding** — Hydrographer-verified shoal sounding explicitly forced into a BAG/CUBE grid node so critical rock pinnacles or wrecks are not smoothed away. — @sec-ch31, @sec-ch53
+- **DGGS (Discrete Global Grid System)** — Hierarchical spatial reference system (`ISO 19170-1`) partitioning the globe into seamless multi-resolution equal-area or quasi-equal-area cells (`S2`, `H3`, `rHEALPix`, `ISEA`). — @sec-ch41
+- **DGPS (Differential GPS)** — Code-phase differential GNSS correction transmitting pseudorange offsets from known base stations to rovers ($0.3\text{–}2\text{ m}$ accuracy). — @sec-ch11
+- **DHM (Digital Height Model)** — Term used in European practice (*Digitales Höhenmodell*) as a generic DEM or in photogrammetry for $\text{nDSM} = \text{DSM} - \text{DTM}$. *⚠ Ambiguous without explicit definition.* — @sec-ch04
+- **Dilution of precision (DOP)** — Dimensionless satellite-geometry multiplier (`GDOP`, `PDOP`, `HDOP`, `VDOP`, `TDOP`) scaling ranging noise into coordinate uncertainty. — @sec-ch11
+- **Direct georeferencing** — Computing 3D ground or seabed coordinates directly from GNSS/INS trajectory, boresight, and lever arms without requiring ground control points per strip or image. — @sec-ch12, @sec-ch17
+- **DLG (Digital Line Graph)** — Legacy USGS topological vector format encoding contours, hydrography, and transportation lines. — @sec-ch41
+- **DMI (Distance Measuring Indicator)** — Wheel-mounted rotary encoder constraining longitudinal velocity in terrestrial mobile mapping INS filters during GNSS outages. — @sec-ch12, @sec-ch13
+- **DoD (DEM of Difference)** — Cell-wise elevation difference ($\Delta z = z_{t_2} - z_{t_1}$) between two co-registered DEM epochs quantifying erosion, deposition, subsidence, or construction volume. — @sec-ch36
+- **Doming** — Systematic bowl- or dome-shaped vertical distortion in SfM photogrammetry caused by unmodeled radial lens distortion combined with parallel nadir flight lines. — @sec-ch20, @sec-ch26
+- **DORIS (Doppler Orbitography and Radiopositioning Integrated by Satellite)** — French dual-frequency uplink Doppler tracking network supporting ITRF realization and satellite altimetry orbit determination. — @sec-ch08, @sec-ch21
+- **Draft** — Vertical depth of a sonar transducer's acoustic center below the instantaneous static waterline; must be paired with dynamic **squat** and **heave**. — @sec-ch19, @sec-ch25
+- **DSAS (Digital Shoreline Analysis System)** — USGS toolkit computing historical shoreline-change rates (linear regression, end-point rate) along shore-normal transects. — @sec-ch33, @sec-ch56
+- **DSM (Digital Surface Model)** — Elevation surface tracking the uppermost reflective boundary (tree canopies, roofs, bridge decks, water surfaces, and unobstructed ground), varying with sensor wavelength. — @sec-ch04
+- **DTED (Digital Terrain Elevation Data)** — U.S. military raster format and posting lattice (`MIL-PRF-89020B`, Levels 0–2); defines storage structure rather than bare-earth vs. DSM ontology. — @sec-ch42
+- **DTM (Digital Terrain Model)** — Bare-earth elevation model representing solid mineral ground (soil, rock, levees) with vegetation, buildings, and bridges removed and constrained by breaklines. — @sec-ch04, @sec-ch32
+- **DTON (Danger to Navigation)** — Uncharted or shoaler-than-charted submerged wreck, rock, or shoal requiring urgent reporting (e.g., within 24 hours under NOAA HSSD) for Notice to Mariners. — @sec-ch02, @sec-ch53
+- **DVL (Doppler Velocity Log)** — Subsea 4-beam acoustic Doppler sensor measuring 3-axis velocity relative to the seabed (or water mass) to bound AUV/ROV inertial drift. — @sec-ch13, @sec-ch15
+- **Dynamic height ($H^{\text{dyn}}$)** — Geopotential number divided by constant normal gravity at $45^\circ$ latitude ($C / \gamma_{45}$); equal along equipotential surfaces, standard for Great Lakes hydraulics (`IGLD85`). — @sec-ch07, @sec-ch09
+
+### E
+
+- **ECDIS (Electronic Chart Display and Information System)** — IMO-mandated shipboard navigation computer fusing official ENCs, GNSS, AIS, radar, and echo sounders with safety-contour alarms. — @sec-ch53
+- **ECEF (Earth-Centered, Earth-Fixed)** — Right-handed 3D geocentric Cartesian frame $(X, Y, Z)$ rotating with Earth, origin at center of mass, $Z$ along IERS Reference Pole, $X$ at Reference Meridian. — @sec-ch08, @sec-app-b
+- **Echo sounder** — Vertical nadir single-beam (**SBES**) or swath multibeam (**MBES**) sonar measuring water depth from acoustic two-way travel time and sound-speed models. — @sec-ch19
+- **EDL (Eye-Dome Lighting)** — Screen-space depth-discontinuity shading technique rendering crisp relief contrast on unlit 3D point clouds without computing surface normals [@boucheny2009interactive]. — @sec-ch50
+- **EDM (Electronic Distance Measurement)** — Optical, infrared, or microwave surveying instrument measuring slope distance via phase comparison or pulsed time-of-flight. — @sec-ch11, @sec-ch16
+- **EEZ (Exclusive Economic Zone)** — Maritime zone extending up to $200\text{ nmi}$ from coastal baselines under UNCLOS where coastal states hold sovereign resource and marine scientific survey jurisdiction. — @sec-ch59
+- **Effective resolution** — Smallest terrain wavelength or discrete feature reliably resolved by a DEM's actual sensor footprint and filtering; always coarser than nominal pixel size. — @sec-ch38, @sec-ch47
+- **Effective sample size ($N_{\text{eff}}$)** — Equivalent number of independent samples remaining after accounting for spatial autocorrelation among nearby elevation residuals. — @sec-ch05, @sec-ch39
+- **EGM96 / EGM2008** — NGA global spherical-harmonic geopotential models (`EGM96` degree 360; `EGM2008` degree 2190, $\sim 5'$ resolution) realizing global geoid undulations. — @sec-ch07
+- **EGPWS (Enhanced Ground Proximity Warning System)** — Aviation terrain-avoidance avionics comparing aircraft position against a tallest-point obstacle/terrain database to prevent controlled flight into terrain. — @sec-ch53
+- **EKF (Extended Kalman Filter)** — Recursive Bayesian estimator linearizing nonlinear motion and observation equations via first-order Jacobians; backbone of GNSS/INS trajectory integration. — @sec-ch12, @sec-ch14
+- **Elevation ($z$)** — Vertical coordinate measured **positive upward ($\uparrow$)** from a specified vertical datum (orthometric, normal, dynamic, or ellipsoidal). — @sec-ch04, @sec-ch09
+- **Ellipsoid (reference)** — Smooth mathematical oblate spheroid approximating Earth's figure (e.g., GRS80, WGS 84, Clarke 1866) parameterized by semi-major axis $a$ and flattening $f$. — @sec-ch07, @sec-ch08
+- **Ellipsoidal height ($h$ / HAE)** — Purely geometric height measured along the outward normal from the reference ellipsoid; natively measured by GNSS. *⚠ Not a gravity-driven elevation above sea level; water can flow toward higher $h$.* — @sec-ch07, @sec-ch09
+- **ENC (Electronic Navigational Chart)** — Official vector hydrographic chart database conforming to IHO `S-57` or next-generation `S-101` for use in ECDIS. — @sec-ch51, @sec-ch53
+- **ENU (East–North–Up)** — Right-handed topocentric local tangent plane frame used in terrestrial geodesy and mapping ($+X$ East, $+Y$ North, $+Z$ Up). — @sec-ch08, @sec-app-b
+- **Epoch ($t$, $t_0$)** — Instant in time to which coordinates refer in a dynamic reference frame experiencing secular plate motion or crustal deformation. — @sec-ch06, @sec-ch10
+- **EPSG (IOGP Geodetic Parameter Dataset)** — Authoritative registry assigning unique integer codes (`EPSG:4326`, `EPSG:4979`, etc.) to CRSs, ellipsoids, datums, and coordinate operations. — @sec-ch08
+- **EPT (Entwine Point Tiles)** — Directory-based octree point-cloud layout of LAZ or binary tiles for web streaming; historical precursor to single-file COPC. — @sec-ch42
+- **Error ($e$)** — Realized difference between a measured/modeled value and true value ($e = \hat{z} - z_{\text{true}}$); unknowable exactly without an independent higher-order reference. — @sec-ch05
+- **ERS (Ellipsoidally Referenced Surveying)** — Hydrographic survey workflow positioning the sonar directly relative to the reference ellipsoid via carrier-phase GNSS/INS and reducing depths to Chart Datum via a Separation Model ($\text{SEP}$). — @sec-ch09, @sec-ch19
+- **ESF (Edge Spread Function)** — Spatial step-response profile across a sharp physical target edge; differentiating ESF yields the Line Spread Function (LSF) and MTF. — @sec-ch25, @sec-ch38
+- **eTOD (Electronic Terrain and Obstacle Data)** — ICAO Annex 15 / PANS-AIM aviation terrain and obstacle dataset specification covering Areas 1–4 around aerodromes and en-route airspace. — @sec-ch53, @sec-ch60
+- **ETOPO** — NOAA NCEI global integrated land-and-ocean relief model (`ETOPO1` at $1'$; `ETOPO 2022` at $15''$ and regional $1''$). — @sec-ch48, @sec-app-e
+- **ETRS89 (European Terrestrial Reference System 1989)** — Plate-fixed reference frame co-moving with the stable Eurasian plate, coincident with ITRS at epoch `1989.0`. — @sec-ch08, @sec-ch10
+- **Euler pole** — Axis and angular rotation rate vector $\boldsymbol{\Omega}_{\text{plate}}$ describing rigid horizontal motion of a tectonic plate on the sphere ($\mathbf{v} = \boldsymbol{\Omega}_{\text{plate}} \times \mathbf{X}$). — @sec-ch10
+
+### F
+
+- **FABDEM (Forest And Buildings removed Copernicus DEM)** — Global $30\text{ m}$ bare-earth approximation applying machine-learning vegetation and building bias corrections to Copernicus GLO-30 [@hawker2022global]. — @sec-ch48, @sec-app-e
+- **Factor graph** — Bipartite probabilistic graphical model linking trajectory state nodes with GNSS, IMU preintegration, loop-closure, and terrain factors for global SLAM/trajectory optimization. — @sec-ch14
+- **FAIR principles** — Findable, Accessible, Interoperable, and Reusable scientific data stewardship principles [@wilkinson2016fair]. — @sec-ch44, @sec-ch59
+- **FathomDEM** — Vision-transformer-enhanced $30\text{ m}$ global bare-earth terrain model correcting Copernicus GLO-30 canopy and urban biases for flood modeling [@uhe2025fathomdem]. — @sec-ch48, @sec-ch52
+- **Feathering** — Smooth distance-weighted blending across overlap zones when mosaicking adjacent elevation datasets to prevent artificial scarps. — @sec-ch43
+- **FGDC (Federal Geographic Data Committee)** — U.S. interagency body coordinating the National Spatial Data Infrastructure and legacy accuracy/metadata standards (`NSSDA`, `CSDGM`). — @sec-ch44, @sec-ch60
+- **First return / last return** — Earliest and latest discrete echo digitized from a single emitted LiDAR pulse; approximate top of canopy/roof vs. lowest penetrated surface. *⚠ Last return on a dense roof or shrub is not ground.* — @sec-ch17, @sec-ch30
+- **FITS (Flexible Image Transport System)** — NASA/IAU self-describing scientific raster and table format widely used for planetary altimetry and stereo DEM archives. — @sec-ch42, @sec-ch58
+- **Flattening ($f$)** — Ellipsoidal oblateness $(a - b)/a$; for GRS80, $1/f = 298.257222101$. — @sec-ch07
+- **Fluid mud** — High-concentration cohesive sediment suspension ($\rho \approx 1030\text{–}1250\text{ kg/m}^3$) common in estuaries; reflects high-frequency sonar while remaining navigable below critical yield stress. — @sec-ch24
+- **FMCW (Frequency-Modulated Continuous-Wave)** — Chirped radar, LiDAR, or sonar ranging converting round-trip delay into a beat frequency via heterodyne mixing, enabling Doppler velocity measurement per return. — @sec-ch16, @sec-ch17
+- **FOG (Fiber-Optic Gyroscope)** — Solid-state optical gyroscope sensing rotation rate via the Sagnac phase shift between counter-propagating laser beams in a fiber coil. — @sec-ch12
+- **Footprint (laser)** — Ground area illuminated by a single laser pulse (beam divergence $\times$ slant range), averaging elevation over that patch. — @sec-ch17, @sec-ch38
+- **Foreshortening** — Side-looking radar geometric compression occurring when terrain slopes tilt toward the radar look direction, narrowing apparent ground range. — @sec-ch21
+- **FPM (NOAA Field Procedures Manual)** — Living operational manual (April 2014 PDF; online living edition since 2020) [@noaa2020fpm] specifying hydrographic patch tests, SVP casts, ERS, and QC procedures. — @sec-ch25, @sec-ch60
+- **FRD (Forward–Right–Down)** — Standard aerospace and marine platform body frame ($+x_b$ bow/nose, $+y_b$ starboard, $+z_b$ down); distinct from terrestrial mobile-mapping RFU frames. — @sec-ch12
+- **Full waveform** — Digitized continuous temporal backscatter amplitude profile $P(t)$ recorded per emitted LiDAR pulse rather than thresholded discrete echo times. — @sec-ch17, @sec-ch18
+
+### G
+
+- **Gaussian process (kriging)** — Spatial statistical interpolation modeling elevation or residuals via mean trend and covariance/variogram kernel, yielding optimal linear unbiased predictions and kriging variance. — @sec-ch31, @sec-ch39
+- **GCJ-02 ("Mars Coordinates")** — Mandatory Chinese geospatial coordinate obfuscation applying a nonlinear deterministic offset ($100\text{–}700\text{ m}$) to WGS 84 latitude and longitude. — @sec-ch08, @sec-ch59
+- **GCP (Ground Control Point)** — See *Control point*. — @sec-ch25
+- **GDAL (Geospatial Data Abstraction Library)** — Core open-source OSGeo C++/Python library and CLI suite for reading, warping, tiling, and analyzing raster (`GDAL`) and vector (`OGR`) geospatial data. — @sec-ch61, @sec-app-f
+- **GEBCO (General Bathymetric Chart of the Oceans)** — Joint IHO–IOC global $15\text{-arcsecond}$ ($\sim 450\text{ m}$) bathymetric and land compilation; reached **28.7 %** modern high-resolution ocean-floor coverage at **GEBCO_2026** (April 2026; 27.3 % in 2025; 26.1 % in 2024) [@gbcg2026gebco]. — @sec-ch48, @sec-ch62
+- **GEDI (Global Ecosystem Dynamics Investigation)** — Full-waveform $1064\text{ nm}$ laser altimeter aboard the International Space Station ($51.6^\circ\text{N–S}$) measuring canopy vertical structure and sub-canopy ground elevation [@dubayah2020global]. — @sec-ch48, @sec-ch55
+- **GEDTM30** — Global Ensemble Digital Terrain Model at $30\text{ m}$ fusing multi-source spaceborne elevation and GEDI/ICESat-2 bare-earth constraints [@ho2025gedtm30]. — @sec-ch48, @sec-app-e
+- **Geiger-mode LiDAR** — Photodiode-array LiDAR operating above breakdown voltage so single photons trigger avalanche pulses, yielding high area-collection rates with distinct dead-time and solar-noise behavior. — @sec-ch17
+- **Geoid** — Equipotential surface of Earth's gravity field ($W = W_0$) best approximating global mean sea level in a least-squares sense, serving as zero for orthometric heights [@torge2023geodesy]. — @sec-ch07
+- **Geoid model** — Numerical grid or spherical-harmonic realization of geoid undulation $N(\varphi, \lambda)$ (`EGM2008`, `GEOID18`, `GEOID2022`). — @sec-ch07, @sec-ch09
+- **Geoid undulation ($N$)** — Signed vertical separation between geoid and reference ellipsoid ($N = h - H$, ranging roughly $-106\text{ m}$ to $+85\text{ m}$ globally). — @sec-ch07
+- **GEOID18 / GEOID2022** — NGS hybrid U.S. geoid model (`GEOID18` tied to NAVD 88) and its purely gravimetric successor (`GEOID2022`, final public beta Sept 15, 2026) underpinning `NAPGD2022` [@ngs2019blueprint]. — @sec-ch07, @sec-ch09
+- **Geohash** — Base-32 Z-order interleaving string encoding WGS 84 latitude/longitude bounding boxes into hierarchical alphanumeric prefixes. — @sec-ch41
+- **Geomorphic Change Detection (GCD)** — Quantitative sediment-budget methodology and software estimating erosion/deposition volumes from repeat DEMs with spatially variable uncertainty thresholding. — @sec-ch36, @sec-ch61
+- **GeoPackage** — OGC SQLite-based open single-file database container (`v1.4`) storing vector features, tiled rasters, and extensions. — @sec-ch42
+- **GeoParquet** — Columnar Apache Parquet specification with standardized geometry metadata for cloud-native analytical vector and STAC catalog queries. — @sec-ch42, @sec-ch44
+- **Geopotential number ($C$)** — Gravity potential difference $C = W_0 - W(P) = \int_0^H g\,dH$ providing the physically rigorous foundation for orthometric, normal, and dynamic heights. — @sec-ch07
+- **GeoTIFF** — Tagged Image File Format embedded with OGC geospatial projection, registration, and affine transform tags (`OGC GeoTIFF 1.1`, 2019). — @sec-ch42
+- **GeoZarr** — Emerging OGC convention standardizing CRS, spatial coordinates, and multiresolution pyramids inside Zarr cloud array stores. — @sec-ch42, @sec-ch45
+- **GIA (Glacial Isostatic Adjustment)** — Viscoelastic rebound and subsidence of Earth's crust and mantle following Pleistocene and modern ice-mass changes ($\pm 1\text{–}15\text{ mm}\cdot\text{yr}^{-1}$). — @sec-ch10, @sec-ch57
+- **GLAS (Geoscience Laser Altimeter System)** — First spaceborne Earth laser altimeter ($1064/532\text{ nm}$, $70\text{ m}$ footprint) flown on NASA's ICESat mission (`2003–2009`). — @sec-ch21, @sec-ch57
+- **GLONASS** — Russian Federation global navigation satellite constellation using FDMA and CDMA signals. — @sec-ch11
+- **GMRT (Global Multi-Resolution Topography)** — Lamont-Doherty Marine Geoscience Data System synthesis integrating curated shipboard multibeam bathymetry with GEBCO and terrestrial DEMs. — @sec-ch48, @sec-app-e
+- **GMT (Generic Mapping Tools)** — Open-source C/CLI/PyGMT suite for gridding, surface splines in tension, gravity-bathymetry inversion, and publication cartography. — @sec-ch61, @sec-app-f
+- **GNSS (Global Navigation Satellite Systems)** — Umbrella term covering GPS, GLONASS, Galileo, BeiDou, and regional augmentations (QZSS, NavIC, SBAS). — @sec-ch11
+- **GNSS-R (GNSS Reflectometry)** — Opportunistic sensing using reflected GNSS multipath interference or delay-Doppler maps to measure water levels, tides, snow depth, and sea state. — @sec-ch13, @sec-ch15
+- **GPR (Ground-Penetrating Radar)** — High-frequency ($10\text{ MHz–}2\text{ GHz}$) pulsed radar mapping soil stratigraphy, permafrost, snow/ice thickness, and buried utilities. — @sec-ch22, @sec-ch54
+- **GPS (Global Positioning System)** — U.S. space-based navigation constellation (`NAVSTAR`) referenced to WGS 84 and GPS Time ($\text{TAI} - \text{GPST} = 19\text{ s}$ constant). — @sec-ch06, @sec-ch11
+- **Grade plane** — Building-code reference plane at average *finished* ground level adjoining exterior walls; base of code-defined building height. *⚠ Finished grade, not natural pre-construction terrain.* — @sec-ch54
+- **GRAIL (Gravity Recovery and Interior Laboratory)** — NASA twin-satellite lunar gravity mission producing high-degree spherical-harmonic selenopotential models. — @sec-ch58
+- **GRAV-D (Gravity for the Redefinition of the American Vertical Datum)** — NOAA NGS airborne gravimetry program providing seamless gravity data for `GEOID2022` and `NAPGD2022`. — @sec-ch07, @sec-ch09
+- **Group refractive index ($n_g$)** — Speed ratio $c_{\text{vac}} / v_g = n_p - \lambda\,\partial n_p / \partial\lambda \approx 1.357\text{–}1.365$ governing optical **pulse envelope travel time** in $532\text{ nm}$ bathymetric LiDAR (whereas Snell's Law ray bending uses $n_p$) [@quan1995empirical]. — @sec-ch18
+- **GRS80 (Geodetic Reference System 1980)** — IUGG reference ellipsoid ($a = 6\,378\,137.0\text{ m}$, $1/f = 298.257222101$) underlying NAD 83, ETRS89, and ITRF coordinate transformations. — @sec-ch07, @sec-ch08
+- **GSD (Ground Sample Distance)** — Linear distance on the ground between adjacent image pixel centers ($\text{GSD} = H \cdot p_{\text{pixel}} / f$). — @sec-ch20, @sec-ch38
+- **GSF (Generic Sensor Format)** — Open binary swath-bathymetry exchange format preserving raw ping travel times, angles, attitude, and sound-speed metadata. — @sec-ch42
+- **GSLIB (Geostatistical Software Library)** — Classical geostatistical suite and conventions for variogram modeling, kriging, and sequential Gaussian simulation. — @sec-ch39
+- **GTG (Geodetic Transformation Grid)** — GeoTIFF-based grid format adopted by PROJ for horizontal datum shifts, geoids, and crustal deformation velocities. — @sec-ch08, @sec-ch42
+- **GUM (Guide to the Expression of Uncertainty in Measurement)** — ISO/JCGM 100:2008 foundational metrology framework distinguishing Type A/B uncertainty components, standard uncertainty $u$, and expanded uncertainty $U = k\,u$ [@jcgm2008jcgm]. — @sec-ch05
+
+### H
+
+- **H3** — Uber's aperture-7 hexagonal hierarchical Discrete Global Grid System partitioning the sphere across 16 resolution levels (with 12 icosahedral vertex pentagons). — @sec-ch41
+- **HAE (Height Above Ellipsoid)** — See *Ellipsoidal height*. — @sec-ch07, @sec-ch09
+- **HAND (Height Above Nearest Drainage)** — Hydrologic terrain index measuring vertical elevation difference between each cell and the nearest river/drainage cell along flow paths, used for rapid flood-inundation mapping. — @sec-ch52
+- **HAT (Highest Astronomical Tide)** — Highest sea level predicted under average meteorological conditions over the full $18.61\text{-year}$ lunar nodal cycle. — @sec-ch09
+- **HDF5 (Hierarchical Data Format v5)** — Chunked self-describing scientific container underlying BAG, IHO S-102, NetCDF-4, ICESat-2, GEDI, and NISAR products. — @sec-ch42
+- **HDOP (Horizontal Dilution of Precision)** — Dimensionless satellite-geometry multiplier scaling GNSS pseudorange/phase noise into horizontal $(E, N)$ uncertainty. — @sec-ch11
+- **HEALPix** — Hierarchical Equal Area isoLatitude Pixelation of the sphere widely used in planetary science, cosmology, and global harmonic transforms. — @sec-ch41, @sec-ch58
+- **Heave** — High-frequency vertical wave-induced vessel displacement (seconds period), measured by an IMU/MRU and separated from static draft and low-frequency tides. — @sec-ch12, @sec-ch19
+- **Height anomaly ($\zeta$)** — Vertical separation between the physical Earth surface and the telluroid (equivalently between reference ellipsoid and quasi-geoid) in Molodensky's normal-height system. — @sec-ch07
+- **Height of ambiguity ($h_{2\pi}$)** — Topographic elevation change producing one full $2\pi$ interferometric phase fringe in InSAR ($h_{2\pi} = \frac{\lambda R\sin\theta_i}{p\,B_\perp}$). — @sec-ch21, @sec-app-b
+- **Helmert transformation** — 7-parameter (3 translations, 3 rotations, 1 scale) or 14-parameter (with rates) Euclidean similarity transformation linking 3D reference frames. — @sec-ch08, @sec-ch10
+- **Hillshade** — Shaded-relief rendering simulating Lambertian or diffuse illumination across surface normals computed from DEM finite differences [@horn1981hill]. — @sec-ch50, @sec-ch51
+- **HLZ (Helicopter Landing Zone)** — Terrain suitability classification identifying firm, obstacle-free patches meeting slope ($\lesssim 7^\circ\text{–}15^\circ$) and rotor-clearance constraints. — @sec-ch53
+- **Holiday (bathymetry)** — Unplanned coverage gap between adjacent multibeam swaths or survey lines violating required bathymetric coverage; requires infill or documented justification under NOAA HSSD. — @sec-ch26, @sec-ch34
+- **Horn operator** — Weighted $3\times 3$ central finite-difference stencil computing $\partial z/\partial x$ and $\partial z/\partial y$ for slope, aspect, and hillshading [@horn1981hill]. — @sec-ch50, @sec-app-b
+- **HSSD (NOAA Hydrographic Surveys Specifications and Deliverables)** — NOAA Office of Coast Survey mandatory specification (modernized framework launched 2024; `v2025.0.00` Jan 2025; 2026 updates for coverage deviations, NBS/BlueTopo, and S-100 alignment) [@noaa2025hssd]. — @sec-ch60, @sec-app-d
+- **HTDP (Horizontal Time-Dependent Positioning)** — NOAA NGS software transforming coordinates across epochs and frames using secular plate velocities, interseismic strain, and earthquake coseismic steps. — @sec-ch10
+- **Hydro-conditioning** — Algorithmic removal of spurious depressions (pits/sinks) via Priority-Flood filling or breaching so every grid cell routes flow to an outlet [@barnes2014priority]. — @sec-ch33, @sec-ch52
+- **Hydro-enforcement** — Breaching earthen embankments, road grades, and culverts along verified drainage lines (`burnlines`) so modeled water passes under bridges and through culverts. — @sec-ch33, @sec-ch52
+- **Hydro-flattening** — Constraining inland lakes/ponds ($\ge 2\text{ acres}$) to level water elevations and wide rivers ($\ge 30\text{ m}$) to step monotonically downstream in a bare-earth DTM [@usgs2025lbs]. *⚠ Leaves buried culverts closed.* — @sec-ch33
+- **HyVSEPs (Hydrographic Vertical Separation Surfaces)** — Canadian Hydrographic Service continuous separation models linking ellipsoidal heights to Chart Datum and CGVD2013 across Canadian tidal waters. — @sec-ch09
+
+### I
+
+- **IBCAO / IBCSO** — International Bathymetric Chart of the Arctic Ocean and Southern Ocean, regional high-latitude compilations integrated into GEBCO. — @sec-ch48, @sec-ch57
+- **IceChunk** — Open-source transactional tensor storage engine layered over Zarr (`2024`) providing ACID snapshots and concurrent cloud-native writes [@earthmover2024icechunk]. — @sec-ch42, @sec-ch45
+- **ICESat / ICESat-2** — NASA spaceborne laser altimeters (`ICESat` GLAS, `2003–2009`; `ICESat-2` ATLAS $532\text{ nm}$ photon-counting, `2018–`), providing global sub-decimeter elevation and shallow-water control tracks [@markus2017ice]. — @sec-ch21, @sec-ch57
+- **ICP (Iterative Closest Point)** — Iterative rigid or affine registration minimizing point-to-point or point-to-plane distances between overlapping 3D point clouds or LiDAR strips. — @sec-ch14, @sec-ch36
+- **IDW (Inverse Distance Weighting)** — Deterministic interpolation computing node elevation as a weighted mean with weights $w_i = d_i^{-p}$; cannot extrapolate beyond sample extrema and creates bull's-eye artifacts around sparse points. — @sec-ch31
+- **IFC (Industry Foundation Classes)** — `ISO 16739` open schema for exchanging 3D BIM building geometry, elements, and georeferencing metadata with GIS. — @sec-ch42, @sec-ch54
+- **IFOV (Instantaneous Field of View)** — Angular cone $\beta$ subtended by one optical detector or laser beam divergence. — @sec-ch16, @sec-ch20
+- **IGLD85 (International Great Lakes Datum of 1985)** — Dynamic-height vertical datum shared by the U.S. and Canada across the Great Lakes–St. Lawrence basin to preserve hydraulic levelness. — @sec-ch09
+- **IGS (International GNSS Service)** — Global consortium operating reference tracking networks and publishing precise satellite orbits, clocks, ANTEX calibrations, and ITRF realizations. — @sec-ch11, @sec-ch25
+- **IHO (International Hydrographic Organization)** — Intergovernmental authority establishing global hydrographic survey and charting standards (`S-44`, `S-100`, `S-102`, `S-158:102`, `S-4`, `C-51`, `B-12`, `B-13`). — @sec-ch60, @sec-app-d
+- **IHRS / IHRF (International Height Reference System / Frame)** — IAG global geopotential-number height system anchored to conventional $W_0 = 62\,636\,853.4\text{ m}^2\text{s}^{-2}$ for cross-continental unification. — @sec-ch07, @sec-ch09
+- **IMU (Inertial Measurement Unit)** — Orthogonal triad of accelerometers and gyroscopes measuring specific force and angular velocity in the platform body frame. — @sec-ch12
+- **IndoorGML** — OGC topological and semantic data model for indoor navigation networks, rooms, corridors, and multi-story connectivity. — @sec-ch54
+- **INS (Inertial Navigation System)** — Navigation processor integrating IMU measurements with gravity and strapdown mechanization equations to output position, velocity, and attitude. — @sec-ch12
+- **InSAR (Interferometric Synthetic Aperture Radar)** — Exploiting phase differences $\Delta\phi = -\frac{2\pi p}{\lambda}\frac{B_\perp}{R\sin\theta_i}\Delta z$ ($p=1$ single-pass bistatic, $p=2$ repeat-pass) between co-registered SAR images to map topography or millimeter-scale surface deformation. — @sec-ch21
+- **InSAS (Interferometric Synthetic Aperture Sonar)** — Underwater acoustic system combining synthetic aperture along-track focusing with vertical phase interferometry for centimeter-scale seabed imagery and bathymetry. — @sec-ch19
+- **INSPIRE** — European Union Directive `2007/2/EC` establishing harmonized spatial data specifications (including the Elevation theme `D2.8.II.1`) across member states. — @sec-ch44, @sec-ch60
+- **Intensity (LiDAR)** — Recorded peak amplitude or integrated return energy of a laser echo; valuable for surface classification but uncalibrated to physical reflectance without range, incidence, and atmospheric correction. — @sec-ch17, @sec-ch23
+- **International foot** — Exact unit `0.3048 m` (`1 ft = 0.3048 m`), superseding the deprecated U.S. survey foot nationwide after December 31, 2022 [@nist2019deprecation]. — @sec-ch08, @sec-ch59
+- **Interpolation** — Estimating surface values at unsampled locations from discrete observations (TIN, IDW, regularized splines, kriging/Gaussian processes). — @sec-ch31
+- **IoU (Intersection over Union)** — Segmentation overlap metric $\lvert A \cap B \rvert / \lvert A \cup B \rvert$ evaluating building, road, or landform extraction against ground truth. — @sec-ch37
+- **ISO 19111** — International standard (*Referencing by coordinates*) defining coordinate systems, geodetic datums, dynamic frames, and compound CRSs [@iso2019iso]. — @sec-ch08, @sec-ch60
+- **ISO 19115** — International geospatial metadata standard (`19115-1` fundamentals; `19115-2` acquisition/imagery extensions) [@iso2014iso]. — @sec-ch44
+- **ISO 19157** — International geographic data-quality standard (`19157-1:2023`) structuring positional accuracy, completeness, logical consistency, and temporal quality [@iso2023iso]. — @sec-ch46, @sec-ch60
+- **ISO 19162** — International standard defining Well-Known Text 2 (`WKT2`) for unambiguous CRS and datum-epoch serialization [@iso2019isoa]. — @sec-ch08, @sec-ch42
+- **Isostasy** — Buoyant gravitational equilibrium by which lithospheric thickness, crustal density, or flexural rigidity compensates topographic and bathymetric loads. — @sec-ch07, @sec-ch22
+- **ITRF (International Terrestrial Reference Frame)** — Global kinematic realization of ITRS (`ITRF88`–`ITRF2020`) combining VLBI, SLR, GNSS, and DORIS station positions and velocities [@altamimi2023itrf2020a]. — @sec-ch08, @sec-ch10
+
+### J–K
+
+- **JALBTCX (Joint Airborne Lidar Bathymetry Technical Center of Expertise)** — U.S. federal partnership (USACE, NOAA, USN, USGS) advancing coastal topobathymetric LiDAR and hyperspectral mapping. — @sec-ch18, @sec-ch56
+- **JCGM (Joint Committee for Guides in Metrology)** — International metrology body publishing the GUM (`JCGM 100`) and International Vocabulary of Metrology (`VIM`, `JCGM 200`) [@jcgm2008jcgm; @jcgm2012jcgm]. — @sec-ch05
+- **Kalibr** — Open-source multi-sensor calibration toolbox estimating camera–IMU temporal offsets, intrinsic parameters, and extrinsic SE(3) transforms. — @sec-ch14, @sec-ch25
+- **Kalman filter** — Optimal recursive minimum-variance state estimator for linear-Gaussian dynamic systems; forms the core of GNSS/INS navigation and CUBE depth estimation [@calder2003automatic]. — @sec-ch12, @sec-app-b
+- **KaRIn (Ka-band Radar Interferometer)** — Bistatic $35.75\text{ GHz}$ wide-swath radar interferometer aboard the SWOT satellite mapping 2D ocean surface topography and river/lake water elevations [@fu2024surface]. — @sec-ch21, @sec-ch56
+- **Kriging** — See *Gaussian process*. — @sec-ch31, @sec-ch39
+
+### L
+
+- **LAS / LAZ** — ASPRS binary point-cloud exchange format (`1.4 R15`) and its lossless arithmetic compression (`LASzip` / `.laz`) [@asprs2019las]. — @sec-ch42
+- **LAT (Lowest Astronomical Tide)** — Lowest water level predicted under average meteorological conditions over an $18.61\text{-year}$ cycle; IHO-recommended Chart Datum in tidal regimes. — @sec-ch09
+- **Layover** — Extreme SAR geometric distortion on steep foreslopes exceeding radar incidence angle ($\alpha > \theta_i$), causing mountaintops to arrive before bases and invert geometry. — @sec-ch21, @sec-ch34
+- **LBL (Long Baseline)** — Subsea acoustic positioning array of $\ge 3$ seafloor transponders ($0.1\text{–}5\text{ km}$ spacing) yielding decimeter-level deep-water localization independent of water depth. — @sec-ch13
+- **LBS (USGS Lidar Base Specification)** — Living USGS 3DEP specification (`2024 rev. A` Jan 2024; `2025 rev. A` June 2025) defining Quality Levels `QL0–QL3`, ASPRS classes `20`–`21`, swath overlap, and hydro-flattening [@usgs2025lbs]. — @sec-ch60, @sec-app-d
+- **LDP (Low-Distortion Projection)** — Custom local conformal projection scaled to mean project terrain elevation so grid distances match ground distances within $<10\text{–}20\text{ ppm}$. — @sec-ch08
+- **LE90 / LE95 (Linear Error 90% / 95%)** — Half-width of the symmetric vertical error interval containing $90\%$ ($\approx 1.6449\,\sigma_z$) or $95\%$ ($\approx 1.9600\,\sigma_z$) of errors under zero-mean normality. — @sec-ch05, @sec-ch46
+- **Least squares** — Parameter estimation minimizing the weighted sum of squared observation residuals ($\mathbf{v}^\top \mathbf{W} \mathbf{v}$). — @sec-ch05, @sec-app-b
+- **LEO-PNT** — Positioning, navigation, and timing services leveraging megaconstellations in low Earth orbit for stronger geometry and anti-jamming resilience. — @sec-ch11, @sec-ch62
+- **LERC (Limited Error Raster Compression)** — Fast floating-point raster compression guaranteeing a strict per-pixel maximum error tolerance $\lvert \hat{z} - z \rvert \le \epsilon_{\max}$ (lossless when $\epsilon_{\max}=0$). — @sec-ch42
+- **Level of detail (LoD, 3D models)** — CityGML semantic-geometric generalization hierarchy (`LoD0` footprints through `LoD3` architectural facades) [@ogccitygml302021ogc]. *⚠ Not to be confused with Level of Detection.* — @sec-ch54
+- **Level of detection (LoD)** — Minimum elevation difference $\text{LoD}_{95\%}$ statistically distinguishable from propagated noise in a DoD or M3C2 comparison [@lague2013accurate]. *⚠ Not Level of Detail.* — @sec-ch36
+- **Levelling (spirit / geodetic)** — Measuring differential orthometric/normal height increments using horizontal optical/digital lines of sight between graduated rods. — @sec-ch09, @sec-ch25
+- **Lever arm** — Rigid 3D offset vector measured in the platform body frame connecting IMU reference origin, GNSS antenna ARP, and LiDAR/sonar optical or acoustic centers. — @sec-ch12, @sec-ch25
+- **LiDAR (Light Detection and Ranging)** — Active optical ranging measuring distance, intensity, and multi-return vertical structure via pulsed or CW laser illumination. — @sec-ch17, @sec-ch18
+- **Lineage** — Documented machine- and human-readable history of source inputs, parameters, transforms, and software versions generating a dataset. — @sec-ch29, @sec-ch44
+- **LIO (LiDAR-Inertial Odometry)** — Tightly coupled state estimation fusing 3D LiDAR scan matching with high-rate IMU preintegration for real-time 6-DoF mapping. — @sec-ch14
+- **LMSL (Local Mean Sea Level)** — Arithmetic mean of hourly sea-level heights observed at a tide gauge over a 19-year National Tidal Datum Epoch. — @sec-ch09
+- **LOLA (Lunar Orbiter Laser Altimeter)** — Five-beam $1064\text{ nm}$ laser altimeter aboard NASA's Lunar Reconnaissance Orbiter defining the modern lunar geodetic topographic frame. — @sec-ch58
+- **Lowest adjacent grade (LAG)** — FEMA flood-insurance metric specifying the lowest natural or finished ground elevation touching a building's exterior perimeter (paired with highest adjacent grade, HAG). — @sec-ch52, @sec-ch54
+- **LRM (Local Relief Model)** — Archaeological and micro-topographic visualization subtracting a low-pass trend DEM from the original DTM to highlight decimeter-scale earthworks [@hesse2010lidar]. — @sec-ch50
+- **Lutocline** — Sharp vertical suspended-sediment concentration gradient marking the upper boundary of a fluid-mud layer; causes false shoal echoes on high-frequency ($200+\text{ kHz}$) sonar. — @sec-ch24
+- **Lyzenga model** — Classical log-linear radiative-transfer inversion deriving shallow-water bathymetry from multispectral optical imagery across varying bottom albedos. — @sec-ch22
+
+### M
+
+- **M3C2 (Multiscale Model-to-Model Cloud Comparison)** — Direct 3D point-cloud change detection computing signed distances along local surface normals within cylindrical neighborhoods with per-point $\text{LoD}_{95\%}$ [@lague2013accurate]. — @sec-ch36
+- **MAE (Mean Absolute Error)** — Arithmetic mean of absolute elevation residuals $\frac{1}{n}\sum \lvert e_i\rvert$; less sensitive to extreme blunders than RMSE. — @sec-ch05
+- **MAGSAC++** — Robust geometric model-fitting algorithm marginalizing over noise scales to eliminate fixed inlier threshold tuning in RANSAC pipelines. — @sec-ch20, @sec-ch37
+- **Map projection** — Bijective mathematical transformation from curved ellipsoidal coordinates $(\varphi, \lambda)$ to planar grid coordinates $(E, N)$, introducing controlled distortion in scale, area, or angle. — @sec-ch08
+- **Marching Cubes** — Volumetric surface-extraction algorithm triangulating the zero-crossing isosurface of a 3D scalar field or SDF into a watertight polygon mesh. — @sec-ch34, @sec-ch40
+- **MATRF2022 (Mariana Terrestrial Reference Frame of 2022)** — Plate-fixed kinematic reference frame for the Mariana plate in NOAA/NGS's modernized NSRS (final public beta Sept 2026; projected release 2027) [@ngs2019blueprint]. — @sec-ch08, @sec-ch10
+- **MBES (Multibeam Echosounder)** — Swath sonar forming hundreds of narrow across-track acoustic beams via orthogonal transmit/receive arrays (Mills Cross), measuring dense bathymetry and backscatter. — @sec-ch19
+- **Mean sea level (MSL)** — See *LMSL* and *AMSL*. *⚠ Never use "MSL" as an unqualified datum; specify tidal epoch or gravimetric geoid.* — @sec-ch04, @sec-ch09
+- **MEMS (Micro-Electro-Mechanical Systems)** — Chip-scale silicon inertial accelerometers/gyroscopes or oscillating micro-mirror LiDAR beam steerers. — @sec-ch12, @sec-ch17
+- **MERIT DEM / MERIT Hydro** — Error-corrected $90\text{ m}$ global terrain (`MERIT DEM`) and hydrologically conditioned global flow-network (`MERIT Hydro`) products [@yamazaki2019merit]. — @sec-ch48, @sec-ch52
+- **Mesh** — Continuous surface composed of connected polygons (typically triangles), capable of modeling vertical walls, bridges, and overhangs. — @sec-ch34, @sec-ch40
+- **MGRS (Military Grid Reference System)** — NATO alphanumeric grid reference layered over UTM and UPS projection zones. — @sec-ch41
+- **MHHW / MHW (Mean Higher High Water / Mean High Water)** — Tidal datums averaging higher-high or all-high waters over an NTDE; `MHW` defines the federal legal U.S. shoreline on NOAA charts. — @sec-ch09, @sec-ch33
+- **MLLW / MLW (Mean Lower Low Water / Mean Low Water)** — Tidal datums averaging lower-low or all-low waters over an NTDE; `MLLW` is the official U.S. coastal Chart Datum. — @sec-ch09
+- **MMS (Mobile Mapping System)** — Terrestrial vehicle-, rail-, boat-, or backpack-mounted rig integrating scanning LiDAR, calibrated cameras, GNSS, INS, and wheel odometry. — @sec-ch15
+- **Model card** — Structured transparency document detailing an ML elevation/segmentation model's training domain, metrics, failure modes, and area of applicability. — @sec-ch37, @sec-ch44
+- **Mogi model** — Analytical elastic half-space point-dilatation source modeling radial and vertical volcanic ground inflation/deflation measured by InSAR or repeat LiDAR. — @sec-ch10, @sec-ch21
+- **MOLA (Mars Orbiter Laser Altimeter)** — $1064\text{ nm}$ laser altimeter aboard Mars Global Surveyor establishing the global topographic and areoid reference frame of Mars. — @sec-ch58
+- **Monte Carlo propagation** — Numerical uncertainty propagation drawing repeated correlated random realizations from input error distributions to quantify nonlinear output uncertainty. — @sec-ch05, @sec-ch39
+- **Morton / Hilbert curve** — Locality-preserving 2D/3D space-filling curves mapping multidimensional tiles or octrees onto 1D storage keys for fast spatial indexing. — @sec-ch40, @sec-ch41
+- **Motion compensation** — Real-time or post-processed correction of LiDAR and sonar beam geometry for platform roll, pitch, heave, and yaw. — @sec-ch12, @sec-ch19
+- **MTF (Modulation Transfer Function)** — Spatial frequency response $\lvert \mathcal{F}\{\text{LSF}\}\rvert$ quantifying contrast preservation vs. spatial frequency (cycles/m) of sensors or gridding kernels. — @sec-ch25, @sec-ch38
+- **MTL (Mean Tide Level)** — Arithmetic midpoint between Mean High Water and Mean Low Water: $\text{MTL} = \frac{1}{2}(\text{MHW} + \text{MLW})$. — @sec-ch09
+- **Multi-valued surface** — Domain where multiple valid $z$ values coexist at one $(x, y)$ coordinate (bridge over river, tunnel, sea cliff overhang), requiring 3D meshes, voxels, or point clouds. — @sec-ch34, @sec-ch40
+- **MVP (Moving Vessel Profiler)** — Automated free-fall CTD/SVP winch measuring water-column sound-speed profiles while a hydrographic vessel remains underway at survey speed. — @sec-ch19, @sec-ch26
+- **MVS (Multi-View Stereo)** — Dense pixel-patch 3D surface reconstruction stage following SfM pose estimation. — @sec-ch20
+
+### N
+
+- **NAD 27 / NAD 83** — Legacy North American triangulation datum (`NAD 27`, Clarke 1866) and North American plate-fixed geocentric datum (`NAD 83`, GRS80, current realization `NAD83(2011)` epoch `2010.00`). — @sec-ch08
+- **NADCON / VERTCON** — NOAA NGS grid-transformation tools (`NADCON 5.0` / `NCAT`) converting between historical U.S. horizontal and vertical datums. — @sec-ch08, @sec-ch09
+- **NAPGD2022 (North American-Pacific Geopotential Datum of 2022)** — Gravimetric geoid-based vertical datum (`GEOID2022`, final public beta Sept 15, 2026; legacy data deadline Jan 13, 2027; official release projected 2027) replacing NAVD 88 [@ngs2019blueprint]. — @sec-ch09, @sec-ch62
+- **NASADEM** — Reprocessed global SRTM dataset incorporating ICESat control, improved phase unwrapping, and ASTER/ALOS void filling. — @sec-ch48, @sec-app-e
+- **NATRF2022 (North American Terrestrial Reference Frame of 2022)** — North American plate-fixed kinematic frame aligned with ITRF2020 (final public beta Sept 15, 2026; projected release 2027) replacing NAD 83 [@ngs2019blueprint]. — @sec-ch08, @sec-ch10
+- **Nautical depth** — PIANC Report 121 rheological definition of navigable harbor bottom in fluid-mud channels ($\tau_y \approx 70\text{–}100\text{ Pa}$ or $\rho_{\text{crit}} = 1200\text{–}1250\text{ kg/m}^3$) rather than high-frequency acoustic reflection [@pianc2014harbour]. — @sec-ch24, @sec-ch53
+- **NAVD 88 (North American Vertical Datum of 1988)** — Spirit-leveled Helmert orthometric datum anchored at Father Point/Rimouski, Quebec; exhibits a $\sim 1.5\text{ m}$ east–west/north–south tilt across CONUS relative to the gravimetric geoid. — @sec-ch09
+- **NBS (NOAA National Bathymetric Source)** — Living national bathymetric compilation applying automated supersession and quality tracking to feed BlueTopo and next-generation ENCs. — @sec-ch43, @sec-ch48
+- **nDSM (Normalized Digital Surface Model)** — Height of above-ground features above bare mineral earth ($\text{nDSM} = \text{DSM} - \text{DTM} \ge 0$). — @sec-ch04, @sec-ch32
+- **NDT (Normal Distributions Transform)** — Voxel-grid scan-registration algorithm modeling local point distributions as Gaussian ellipsoids for fast LiDAR odometry and SLAM. — @sec-ch14, @sec-ch36
+- **NED (North–East–Down)** — Right-handed local tangent plane frame used in aerospace and marine INS ($+X$ North, $+Y$ East, $+Z$ Down). *⚠ Opposite vertical axis sign and swapped horizontal axes relative to ENU.* — @sec-ch12, @sec-app-b
+- **NeRF (Neural Radiance Field)** — Implicit volumetric neural representation learning density $\sigma(\mathbf{x})$ and view-dependent radiance $\mathbf{c}(\mathbf{x}, \mathbf{d})$ from posed images [@mildenhall2020nerf]. — @sec-ch40, @sec-ch50
+- **NetCDF** — Self-describing multidimensional array format (`NetCDF-4` over HDF5), standard for oceanography, CF-compliant grids, and GMT surfaces. — @sec-ch42
+- **NGVD 29 (National Geodetic Vertical Datum of 1929)** — Legacy U.S. leveling datum ("Sea Level Datum of 1929") adjusted to 26 tide gauges, superseded by NAVD 88. — @sec-ch09
+- **NIR (Near-Infrared)** — Spectral band ($\sim 750\text{–}1600\text{ nm}$); $1064\text{ nm}$ and $1550\text{ nm}$ dominate topographic LiDAR and water-surface specular detection. — @sec-ch17, @sec-ch18
+- **NISAR (NASA–ISRO Synthetic Aperture Radar)** — Dual-frequency L-band ($24\text{ cm}$) and S-band ($10\text{ cm}$) polarimetric/interferometric SAR mission measuring crustal deformation, cryospheric dynamics, and vegetation structure. — @sec-ch21, @sec-ch35
+- **NMAD (Normalized Median Absolute Deviation)** — Robust scale estimator $\text{NMAD} = 1.4826 \times \text{median}_i(\lvert e_i - \text{median}(e)\rvert)$ matching standard deviation $\sigma$ for Gaussian errors while resisting heavy-tailed outliers [@hohle2009accuracy]. — @sec-ch05, @sec-ch46
+- **NMAS (National Map Accuracy Standards)** — Historical U.S. Bureau of the Budget (`1947`) cartographic accuracy rules tied to printed map scale and contour interval. — @sec-ch51, @sec-ch60
+- **NMEA (`0183` / `2000`)** — Serial ASCII (`$GPGGA`, `$GPZDA`) and marine CAN-bus (`NMEA 2000`) telemetry standards for GNSS receivers, attitude sensors, and echo sounders. — @sec-ch11, @sec-ch42
+- **NNR (No-Net-Rotation)** — Kinematic constraint requiring zero global net lithospheric angular momentum over Earth's surface (e.g., `NNR-MORVEL56`) to define ITRF rotational stability. — @sec-ch10
+- **Nodata** — Designated sentinel value (`-9999`, `NaN`, or `1000000.0` in S-102) indicating missing data. *⚠ Never treat nodata as `0.0 m`, and track void-filled cells separately via provenance masks.* — @sec-ch34, @sec-ch42
+- **Normal height ($H^*$)** — Molodensky geopotential height $C / \bar{\gamma}$ measured above the quasi-geoid without assuming crustal rock density; standard across much of Europe and Asia. — @sec-ch07
+- **NPS / NPD (Nominal Pulse Spacing / Density)** — Planned or achieved mean spacing ($\text{NPS} = 1/\sqrt{\text{NPD}}$) and pulses per square meter ($\text{NPD}$) of a LiDAR acquisition. — @sec-ch17, @sec-ch38
+- **NSRS (U.S. National Spatial Reference System)** — Official civilian coordinate, height, gravity, and shoreline infrastructure managed by NOAA's National Geodetic Survey (`NAD 83` / `NAVD 88` transitioning to `NATRF2022` / `NAPGD2022`) [@ngs2019blueprint]. — @sec-ch08, @sec-ch09
+- **NSSDA (National Standard for Spatial Data Accuracy)** — FGDC (`1998`) statistical reporting framework expressing horizontal and vertical positional accuracy at $95\%$ confidence. — @sec-ch46, @sec-ch60
+- **NTDE (National Tidal Datum Epoch)** — Specific 19-year observation period (`1983–2001`, transitioning to `2002–2020`) averaged by NOAA CO-OPS to span the $18.61\text{-year}$ lunar nodal cycle. — @sec-ch09
+- **NTRIP (Networked Transport of RTCM via Internet Protocol)** — HTTP-based streaming protocol delivering real-time RTK/PPP GNSS differential corrections from CORS networks to rovers. — @sec-ch11
+- **Nuth–Kääb co-registration** — Analytical DEM alignment method solving horizontal $(\Delta x, \Delta y)$ and vertical bias by regressing elevation differences $\Delta z / \tan\alpha$ against terrain aspect [@nuth2011registration]. — @sec-ch36, @sec-app-b
+- **NVA (Non-Vegetated Vertical Accuracy)** — Open bare-earth/low-grass checkpoint stratum in ASPRS/USGS standards: evaluated directly as $\text{RMSE}_V$ in **ASPRS Edition 2 (2023/2024)** [@asprs2024pas] and **USGS LBS 2024/2025 rev. A** [@usgs2025lbs], versus $1.96 \times \text{RMSE}_z$ in **Edition 1 (2014/2015)**. — @sec-ch46, @sec-ch60
+- **NWLON (National Water Level Observation Network)** — NOAA permanent coastal tide-gauge backbone anchoring U.S. tidal datums and VDatum separation surfaces. — @sec-ch09, @sec-ch25
+- **Nyquist frequency** — Half the spatial sampling frequency ($f_N = 1 / (2\Delta s)$), setting the theoretical shortest resolvable wavelength $\lambda_{\min} = 2\Delta s$. — @sec-ch38
+
+### O
+
+- **OAIS (Open Archival Information System)** — `ISO 14721` reference architecture for long-term digital preservation packages (SIP, AIP, DIP). — @sec-ch44
+- **Occlusion** — Region unobserved by a sensor because intervening structures, terrain ridges, or canopy block line of sight. — @sec-ch34
+- **OGC (Open Geospatial Consortium)** — International standards organization maintaining GeoTIFF, COG, GeoPackage, Simple Features, WKT2, CityGML, 3D Tiles, and DGGS specifications. — @sec-ch42, @sec-ch60
+- **Okada model** — Analytical elastic half-space dislocation equations relating fault slip geometry to 3D coseismic surface displacement fields measured by InSAR and differential LiDAR. — @sec-ch10
+- **OLC (Open Location Code / Plus Codes)** — Open-source hierarchical alphanumeric geocoding system dividing WGS 84 latitude/longitude into nested grid cells. — @sec-ch41
+- **Openness (topographic)** — Angular measure of terrain enclosure (negative openness) or sky exposure (positive openness) computed radially from elevation profiles [@yokoyama2002visualizing]. — @sec-ch50
+- **OPUS (Online Positioning User Service)** — NOAA NGS cloud service computing centimeter-level static GNSS positions from uploaded RINEX observations tied to CORS. — @sec-ch11, @sec-ch25
+- **Orthometric height ($H$)** — Physical height above the geoid measured along the curved plumb line ($H = C / \bar{g}$); closest rigorous quantity to "elevation above sea level." — @sec-ch07, @sec-ch09
+- **Orthophoto / orthomosaic** — Aerial or satellite imagery rectified against an elevation surface (DTM or DSM for true orthophotos) to remove relief displacement and perspective tilt. — @sec-ch20
+- **Outlier (blunder)** — Gross measurement or classification error lying outside the stochastic random error model (e.g., birds, acoustic multiples, multipath spikes). — @sec-ch05, @sec-ch30
+- **Overhang** — Surface element whose vertical projection overlaps another valid surface element at the same $(x, y)$ coordinate (sea cliffs, bridge undersides, tree boughs). — @sec-ch34
+- **Overviews (pyramids)** — Pre-computed reduced-resolution raster layers stored inside GeoTIFF/COG or BAG files for rapid multi-scale rendering. *⚠ Mean/bilinear overviews attenuate shoals and peaks; safety products require min/max pyramids.* — @sec-ch40, @sec-ch42
+
+### P
+
+- **PARC (Polarimetric Active Radar Calibrator)** — Active radar transponder with known cross-section and polarization signature deployed to calibrate airborne and spaceborne SAR/InSAR. — @sec-ch21, @sec-ch25
+- **Patch test** — Sea-trial calibration survey over flat seabed, steep slope, and discrete feature using opposing and speed-varied lines to solve MBES latency, pitch, roll, and heading boresight offsets. — @sec-ch19, @sec-ch25
+- **PATRF2022 (Pacific Terrestrial Reference Frame of 2022)** — Pacific plate-fixed dynamic reference frame in NOAA/NGS's modernized NSRS (final public beta Sept 2026; projected release 2027) [@ngs2019blueprint]. — @sec-ch08, @sec-ch10
+- **PCO / PCV (Phase Center Offset / Phase Center Variation)** — Vector offset and elevation/azimuth wave-front correction relating a GNSS antenna's mechanical ARP to its electrical signal phase center. — @sec-ch11, @sec-ch25
+- **PDAL (Point Data Abstraction Library)** — Open-source OSGeo C++/Python library providing declarative JSON pipelines for reading, filtering, reprojecting, and gridding point clouds. — @sec-ch61, @sec-app-f
+- **PDBS (Phase-Differencing Bathymetric Sonar)** — Wide-swath shallow-water interferometric sonar measuring acoustic wavefront phase differences across vertically spaced receive staves ($8\text{–}12\times$ water depth swath). — @sec-ch19
+- **PDOP (Position Dilution of Precision)** — 3D GNSS geometric multiplier $\sqrt{\text{HDOP}^2 + \text{VDOP}^2}$. — @sec-ch11
+- **PDS4 (Planetary Data System v4)** — NASA XML-labeled archival standard governing planetary elevation, spacecraft trajectory, and calibration products. — @sec-ch44, @sec-ch58
+- **Phase refractive index ($n_p$)** — Ratio $c_{\text{vac}} / v_p \approx 1.335\text{–}1.342$ at $532\text{ nm}$ governing Snell's Law ray refraction across the air–water interface (distinct from group index $n_g$ for pulse travel time) [@quan1995empirical]. — @sec-ch18
+- **Phase unwrapping** — Reconstructing continuous absolute phase (and elevation/deformation) from $2\pi$-modulo wrapped InSAR or InSAS interferograms across residues and layover boundaries. — @sec-ch21
+- **Photoclinometry** — See *Shape from Shading (SfS)*. — @sec-ch20, @sec-ch58
+- **Photogrammetry** — Recovering 3D geometry and elevation surfaces from overlapping 2D frame or pushbroom imagery via projective bundle adjustment and dense stereo matching. — @sec-ch20
+- **PIANC** — World Association for Waterborne Transport Infrastructure; Report 121 standardized rheological *Nautical Depth* for fluid-mud ports [@pianc2014harbour]. — @sec-ch24, @sec-ch60
+- **PICS (Pseudo-Invariant Calibration Sites)** — Radiometrically and geometrically stable desert/ice calibration sites (e.g., Railroad Valley, Dome C) used for orbital sensor validation. — @sec-ch25
+- **Pixel-is-area / pixel-is-point** — Grid registration metadata (`AREA_OR_POINT`) declaring whether cell value $Z[r,c]$ represents an integrated pixel area (origin at outer corner) or an exact lattice node (origin at node center). *⚠ Confusing the two shifts grids by half a pixel.* — @sec-ch04, @sec-ch31
+- **Planetocentric vs. planetographic latitude** — Center-of-body angle ($\varphi_c$) vs. surface-normal angle ($\varphi_g$) used in planetary mapping; differ significantly on oblate or triaxial bodies like Mars and asteroids. — @sec-ch58
+- **Plate motion** — Secular rigid rotation and margin deformation of tectonic plates ($\sim 1\text{–}12\text{ cm}\cdot\text{yr}^{-1}$), causing coordinates in global frames (`ITRF`) to drift relative to regional frames (`NAD 83`, `ETRS89`). — @sec-ch10
+- **PMF (Progressive Morphological Filter)** — Iterative ground-filtering method applying morphological opening (erosion followed by dilation) across increasing window sizes [@zhang2003progressive]. — @sec-ch30
+- **PnP (Perspective-n-Point)** — Computer-vision pose solver estimating 6-DoF camera orientation and position from 3D terrain points matched to 2D image keypoints. — @sec-ch14, @sec-ch50
+- **Point cloud** — Unstructured or octree-indexed set of 3D coordinates $(x, y, z)$ with per-point attributes (intensity, return number, classification, RGB, GPS time) from LiDAR, sonar, or MVS. — @sec-ch30, @sec-ch40
+- **PolInSAR (Polarimetric Interferometric SAR)** — Combining radar polarimetry and interferometry to separate canopy volume-scattering phase centers from bare-ground topography. — @sec-ch21, @sec-ch55
+- **PPK (Post-Processed Kinematic)** — Forward–backward post-processed differential carrier-phase GNSS trajectory estimation immune to real-time telemetry dropouts. — @sec-ch11, @sec-ch12
+- **PPP / PPP-AR (Precise Point Positioning / Ambiguity Resolution)** — Single-receiver centimeter-level GNSS positioning using IGS precise satellite orbits, clocks, and atmospheric products without a local base station. — @sec-ch11
+- **PPS (Pulse Per Second)** — High-precision $1\text{ Hz}$ hardware timing pulse emitted by GNSS receivers or atomic clocks to discipline IMU, LiDAR, and sonar clocks within $<50\text{ ns}$. — @sec-ch06
+- **Precision** — Repeatability or spread among replicate measurements under unchanged conditions; measures random dispersion, not closeness to truth. — @sec-ch05
+- **PREMIS** — Library of Congress digital preservation metadata dictionary tracking cryptographic fixity, provenance events, and archival format migrations. — @sec-ch44
+- **Priority-flood** — Optimal $O(N\log N)$ depression-filling algorithm using a priority queue to hydro-condition massive raster DEMs [@barnes2014priority]. — @sec-ch33, @sec-ch52
+- **PROJ** — Foundational open-source C/C++ geodetic library (`v9+`) executing CRS pipelines, datum transformations, and GTG grid shifts. — @sec-ch08, @sec-ch61
+- **PROV (W3C PROV-DM)** — World Wide Web Consortium graph data model linking `Entity`, `Activity`, and `Agent` nodes to formalize processing lineage. — @sec-ch29, @sec-ch44
+- **Provenance** — Auditable record of origin, instruments, calibrations, algorithms, and human edits producing an elevation deliverable. — @sec-ch29, @sec-ch44
+- **PSF (Point Spread Function)** — Spatial impulse response of an imaging, radar, LiDAR, or gridding operator to an ideal point target. — @sec-ch16, @sec-ch38
+- **PTP (Precision Time Protocol, IEEE 1588)** — Ethernet packet hardware-timestamping protocol synchronizing distributed mapping sensors to sub-microsecond accuracy. — @sec-ch06
+- **Pulse (LiDAR)** — Single emitted laser wavepacket; discrete-return sensors record one or more echoes per pulse, whereas full-waveform sensors digitize the entire return envelope. — @sec-ch17
+
+### Q
+
+- **QEM (Quadric Error Metrics)** — Iterative edge-collapse mesh decimation algorithm preserving sharp ridge crests and cliff breaks for LoD rendering and 3D printing. — @sec-ch40, @sec-ch50
+- **QL0–QL3 (USGS Quality Levels)** — USGS LBS tiers specifying bare-earth $\text{RMSE}_z$, ANPS, and ANPD (`QL0`: $\ge 8\text{ pls/m}^2, \le 5\text{ cm}$; `QL1`: $\ge 8\text{ pls/m}^2, \le 10\text{ cm}$; `QL2`: $\ge 2\text{ pls/m}^2, \le 10\text{ cm}$; `QL3`: $\ge 0.5\text{ pls/m}^2, \le 20\text{ cm}$) [@usgs2025lbs]. — @sec-ch60
+- **Quadtree / octree** — Hierarchical recursive spatial trees subdividing 2D squares into 4 quadrants or 3D cubes into 8 octants (`COPC`, `EPT`, `OctoMap`). — @sec-ch40, @sec-ch42
+- **Quantization noise** — Variance introduced by rounding continuous elevations to discrete step $q$ (e.g., millimeter LAS integer scaling or 16-bit integer rasters), with standard deviation $\sigma_q = q / \sqrt{12}$. — @sec-ch05, @sec-ch42
+- **Quasi-geoid** — Molodensky reference surface for normal heights $H^*$; coincides with the geoid over open oceans and diverges by centimeters to decimeters under high mountains. — @sec-ch07
+
+### R
+
+- **Radar altimetry** — Spaceborne or airborne nadir microwave ranging measuring sea surface height, marine gravity anomalies, ice-sheet topography, and large inland water levels. — @sec-ch21, @sec-ch22
+- **Radio-echo sounding (RES)** — VHF/UHF ($1\text{–}150\text{ MHz}$) ice-penetrating radar mapping glacier thickness, internal layering, and subglacial bed topography. — @sec-ch22, @sec-ch57
+- **RANSAC (Random Sample Consensus)** — Robust iterative estimation paradigm fitting planes, roof facets, or camera poses in point clouds/images contaminated by heavy outliers. — @sec-ch20, @sec-ch37
+- **Raw data** — Unprocessed sensor observations (waveform digitizer traces, raw sonar pings, raw imagery, RINEX/IMU streams) preserved for reprocessing when calibrations or datums improve. — @sec-ch29, @sec-ch44
+- **Ray tracing (acoustic)** — Integrating Snell's Law refraction equations through a layered Sound Velocity Profile $c(d)$ to determine exact acoustic travel path and 3D seafloor coordinates. — @sec-ch19, @sec-app-b
+- **RCR (Remove-Compute-Restore)** — Geodetic and compositing workflow subtracting a long-wavelength reference field, modeling high-frequency residuals, and restoring the reference surface. — @sec-ch07, @sec-ch43
+- **Reduced sounding** — Measured water depth corrected for sensor draft, dynamic squat, heave, sound speed, and tidal stage relative to Chart Datum. — @sec-ch02, @sec-ch19
+- **Refraction** — Bending and velocity slowdown of acoustic waves (across ocean thermoclines/haloclines) or optical rays (across atmosphere and the air–water interface); causes severe outer-beam "smiles/frowns" in swath sonar if unmodeled. — @sec-ch18, @sec-ch19
+- **Relative accuracy** — Internal geometric consistency between nearby points or overlapping survey swaths within a single acquisition, independent of global datum shift. — @sec-ch05, @sec-ch46
+- **REMA (Reference Elevation Model of Antarctica)** — Time-stamped $2\text{ m}$ optical stereo DSM of Antarctica generated from sub-meter satellite imagery [@howat2019reference]. — @sec-ch48, @sec-ch57
+- **Resampling** — Recomputing grid values onto a new spatial lattice or CRS using nearest-neighbor, bilinear, bicubic, or Lanczos kernels. — @sec-ch31
+- **Resolution** — Overloaded term conflating *pixel posting*, *point spacing*, *sensor footprint*, *effective spatial resolution*, and *vertical quantization*. *⚠ Always specify which physical quantity is quoted.* — @sec-ch04, @sec-ch38
+- **rHEALPix** — Rectified HEALPix Discrete Global Grid System supporting equal-area square and polar-cap cells with `ISO 19170-1` conformance. — @sec-ch41
+- **RINEX (Receiver Independent Exchange Format)** — Standardized ASCII/compact format archiving raw GNSS pseudoranges, carrier phases, Doppler, and broadcast navigation messages. — @sec-ch11, @sec-ch42
+- **RLG (Ring Laser Gyroscope)** — Navigation-grade optical gyroscope measuring rotation rate via Sagnac beat frequencies inside a closed triangular/square laser cavity. — @sec-ch12
+- **RMSE (Root Mean Square Error)** — $\text{RMSE}_z = \sqrt{\frac{1}{n}\sum (\hat{z}_i - z_{\text{ref},i})^2} = \sqrt{\text{bias}^2 + \sigma^2}$; primary accuracy statistic in ASPRS PAS Edition 2 and USGS LBS. — @sec-ch05, @sec-ch46
+- **Roughness** — Local surface micro-relief quantified by standard deviation of residuals from a fitted plane, vector dispersion, or terrain ruggedness index (TRI). — @sec-ch23, @sec-ch50
+- **ROV (Remotely Operated Vehicle)** — Tethered underwater robot delivering power and real-time video/sonar telemetry for deep-sea inspection, photogrammetry, and cliff bathymetry. — @sec-ch15, @sec-ch19
+- **RPC (Rational Polynomial Coefficients)** — Generalized 80-parameter cubic-ratio sensor model mapping $(\varphi, \lambda, h)$ to pushbroom satellite image $(l, s)$ coordinates without exposing proprietary ephemeris. — @sec-ch20
+- **RRIM (Red Relief Image Map)** — Direction-independent terrain visualization combining red slope saturation with positive/negative openness luminance [@chiba2008red]. — @sec-ch50
+- **RTIN (Right-Triangulated Irregular Network)** — Hierarchical binary right-triangle mesh recursively splitting hypotenuses to generate crack-free adaptive terrain meshes (`MARTINI`). — @sec-ch40
+- **RTK (Real-Time Kinematic)** — Carrier-phase differential GNSS resolving integer wavelength ambiguities in real time via radio/NTRIP link to achieve $1\text{–}3\text{ cm}$ positioning. — @sec-ch11
+- **RTS (Rauch–Tung–Striebel Smoother)** — Optimal two-pass (forward EKF + backward recursion) smoother producing post-processed SBET trajectories. — @sec-ch12
+
+### S
+
+- **S2** — Google's spherical-cube Discrete Global Grid System using quadratic area-equalizing projection and 64-bit Hilbert curve cell IDs. — @sec-ch41
+- **S-4** — *Regulations of the IHO for International (INT) Charts and Chart Specifications* (**Edition 4.10.0**, March 2026), governing cartographic compilation alongside C-51 (5th ed., 2014) and C-13 [@iho2026s4; @iho2014c51]. — @sec-ch51, @sec-ch60
+- **S-44** — *IHO Standards for Hydrographic Surveys* (**Edition 6.2.0**, October 2024; superseding Ed. 6.1.0 of 2022 and Ed. 6.0.0 of March 2020) defining Exclusive, Special, Order 1a/1b, and Order 2 surveys [@iho2024s44]. — @sec-ch60, @sec-app-d
+- **S-57** — Legacy IHO vector transfer standard for Electronic Navigational Charts, migrating toward S-100/S-101 [@iho2000iho]. — @sec-ch42, @sec-ch51
+- **S-67** — IHO *Mariners' Guide to Accuracy of Depth Information in ENCs* explaining CATZOC reliability tiers [@iho2020mariners]. — @sec-ch53, @sec-ch60
+- **S-100** — *IHO Universal Hydrographic Data Model* (**Edition 5.2.0**, July 2024), modern modular ISO 19100 framework replacing S-57 [@iho2024s100]. — @sec-ch42, @sec-ch60
+- **S-101** — Next-generation IHO Electronic Navigational Chart product specification built on S-100. — @sec-ch51, @sec-ch53
+- **S-102** — IHO *Bathymetric Surface Product Specification* (**Edition 3.0.0**, December 2024 operational; Ed. 3.1.0 in development by S-102PT) storing gridded bathymetry and per-node uncertainty in HDF5 [@iho2024s102]. *⚠ Encodes positive-down depth ($+d \downarrow$, fill `1000000.0`), opposite to BAG.* — @sec-ch42, @sec-ch60
+- **S-158:102** — IHO *Validation Checks for S-102 Bathymetric Surface* (**Edition 1.0.0**, December 2025) specifying automated schema, CRS, and range checks [@iho2025s158]. — @sec-ch45, @sec-ch60
+- **Sagnac effect** — Relativistic phase or frequency shift between counter-propagating light beams in a rotating loop; physical operating principle of RLG and FOG inertial gyroscopes. — @sec-ch06, @sec-ch12
+- **SAR (Synthetic Aperture Radar)** — Coherent side-looking microwave radar synthesizing long along-track virtual apertures via Doppler phase history processing. — @sec-ch21
+- **SAS (Synthetic Aperture Sonar)** — Coherent acoustic imaging sonar synthesizing multi-ping apertures along motion-compensated trajectories to achieve range-independent centimeter resolution. — @sec-ch19
+- **SBA (Sparse Bundle Adjustment)** — Nonlinear least-squares bundle adjustment exploiting sparse Schur-complement block structure across thousands of images. — @sec-ch20
+- **SBAS** — Dual acronym: (1) *Satellite-Based Augmentation System* (geostationary GNSS corrections such as WAAS/EGNOS); (2) *Small Baseline Subset* multi-temporal InSAR time-series inversion. — @sec-ch11, @sec-ch21
+- **SBES (Single-Beam Echosounder)** — Nadir-pointing acoustic depth sounder emitting one conical beam directly beneath the vessel. — @sec-ch19
+- **SBET (Smoothed Best Estimate of Trajectory)** — Binary post-processed trajectory format (`200 Hz`) from RTS smoothing storing 3D position, velocity, roll, pitch, heading, and companion `SMRMSG` uncertainty bounds. — @sec-ch12, @sec-ch42
+- **SBL (Short Baseline)** — Hull-mounted acoustic positioning array ($10\text{–}50\text{ m}$ baseline) triangulating subsea targets via time-of-arrival differences. — @sec-ch13
+- **SBP (Sub-Bottom Profiler)** — Low-frequency ($0.5\text{–}24\text{ kHz}$) chirp or parametric sonar penetrating seafloor sediments to map stratigraphy, fluid mud, and buried paleochannels. — @sec-ch19, @sec-ch24
+- **Schuler tuning** — Matching inertial navigation vertical-channel feedback loop period to Earth's surface pendulum period ($T = 2\pi\sqrt{R_\oplus/g} \approx 84.4\text{ min}$) so horizontal accelerations do not tilt the local vertical. — @sec-ch12
+- **SDB (Satellite-Derived Bathymetry)** — Inferring shallow coastal depth ($0\text{–}30\text{ m}$) from multispectral/hyperspectral imagery or wave kinematics under **IHO B-13 Edition 1.0.0** (March 2024) [@iho2024b13]. — @sec-ch22, @sec-ch60
+- **SDF / TSDF ((Truncated) Signed Distance Field)** — 3D volumetric voxel grid storing signed distance to the nearest surface ($d = 0$ isosurface), natively capturing caves, overhangs, and real-time SLAM fusion. — @sec-ch14, @sec-ch40
+- **Seabed 2030** — Nippon Foundation–GEBCO initiative coordinating global ocean-floor mapping by 2030 (**28.7 %** mapped at `GEBCO_2026`, April 2026; 27.3 % in 2025; 26.1 % in 2024; $\approx 6\%$ in 2017) [@mayer2018nippon; @gbcg2026gebco]. — @sec-ch48, @sec-ch62
+- **Selective Availability** — Intentional GPS civilian clock/ephemeris degradation disabled permanently on May 2, 2000. — @sec-ch11, @sec-ch62
+- **SEP (Separation Model)** — Continuous 2D surface $\text{SEP}(\varphi, \lambda) = h_{\text{CD}} = N + \text{TSS} + \Delta z_{\text{CD}-\text{LMSL}}$ transforming ellipsoidally referenced heights directly to Chart Datum (`VDatum`, `VORF`) [@parker2003national]. — @sec-ch09, @sec-ch19
+- **SfM (Structure from Motion)** — Photogrammetric pipeline solving camera intrinsics, 6-DoF exterior poses, and sparse 3D structure simultaneously from unordered overlapping imagery. — @sec-ch20
+- **SfS (Shape from Shading / Photoclinometry)** — Recovering fine-scale surface slope vectors and topography from pixel shading variations under known illumination geometry and surface BRDF. — @sec-ch20, @sec-ch58
+- **SGM (Semi-Global Matching)** — Dense stereo disparity estimation aggregating 1D dynamic-programming smoothness costs along 8–16 radial paths per pixel. — @sec-ch20
+- **SGS (Sequential Gaussian Simulation)** — Conditional geostatistical Monte Carlo simulation generating equiprobable DEM error realizations honoring local variance and spatial variogram structure. — @sec-ch39
+- **Shadow (radar / LiDAR / sonar)** — Unobserved terrain zone occluded behind steep ridges, structures, or seabed boulders in oblique active sensing. — @sec-ch21, @sec-ch34
+- **Shoal-biased** — Gridding or overview generalization preserving the shallowest verified depth per cell so navigational hazards are never masked. *⚠ Introduces negative depth bias if misused for dredging volume computation.* — @sec-ch03, @sec-ch31
+- **Shoreline** — Legally or tidally defined land–water datum intersection (`MHW`, `MLLW`, `LAT`). *⚠ Not equivalent to the instantaneous visible wet–dry sand line or image water edge.* — @sec-ch33, @sec-ch59
+- **Shreve hydraulic potential** — Subglacial water-routing potential $\Phi = \rho_w g z_b + \rho_i g (z_s - z_b)$ showing that subglacial water is $\sim 11\times$ more sensitive to ice-surface slope than bed slope. — @sec-ch57
+- **Single-photon LiDAR** — High-altitude, high-repetition photon-counting LiDAR architecture detecting individual returning photons amidst solar background noise. — @sec-ch17, @sec-ch18
+- **Sky-view factor (SVF)** — Fraction $\in [0, 1]$ of the sky hemisphere visible from a terrain cell, used for diffuse illumination relief rendering and radiative energy budgets [@zaksek2011sky]. — @sec-ch50
+- **SLAM (Simultaneous Localization and Mapping)** — Jointly estimating a mobile platform's 6-DoF trajectory and building a consistent 3D map in GNSS-denied environments via scan matching and loop closures. — @sec-ch14
+- **Slope ($\alpha$)** — Steepness magnitude $\alpha = \arctan(\|\nabla z\|_2)$ expressed in degrees or percent grade ($\tan\alpha \times 100\%$). — @sec-ch01, @sec-app-b
+- **SMRF (Simple Morphological Filter)** — Open-source progressive-opening and inpainting ground-classification algorithm implemented in PDAL [@pingel2013improved]. — @sec-ch30
+- **SOR (Statistical Outlier Removal)** — Point-cloud denoising filter discarding points whose mean $k$-nearest-neighbor distance exceeds $\mu + m\sigma$. — @sec-ch30
+- **Sound speed profile (SSP / SVP)** — Vertical profile of acoustic wave speed $c(d)$ derived from CTD or direct time-of-flight velocimeters to ray-trace oblique multibeam pings. — @sec-ch19, @sec-ch25
+- **Sounding** — Single discrete water-depth observation; raw before corrections, *reduced* once referred to Chart Datum. — @sec-ch02, @sec-ch19
+- **Spatial autocorrelation** — Correlation of terrain values or DEM errors as a function of lag distance, reducing effective sample size and inflating area-integrated volume uncertainty. — @sec-ch05, @sec-ch39
+- **SPC (Stereophotoclinometry)** — Hybrid multi-view stereo and multi-illumination shading method reconstructing 3D shape models of irregular asteroids and comets. — @sec-ch58
+- **SPCS2022 (State Plane Coordinate System of 2022)** — Updated U.S. State Plane zones aligned with `NATRF2022` / `PATRF2022` / `CATRF2022` / `MATRF2022` and strictly metric/international-foot coordinates (final public beta Sept 2026) [@ngs2019blueprint]. — @sec-ch08
+- **Speckle** — Coherent granular interference noise intrinsic to single-look SAR and SAS amplitude imagery. — @sec-ch19, @sec-ch21
+- **SPICE** — NASA NAIF planetary geometry toolkit archiving spacecraft trajectories (`SPK`), planetary orientation (`PCK`), camera pointing (`CK`), and clocks (`SCLK`). — @sec-ch58
+- **Splat** — See *3DGS*. — @sec-ch40, @sec-ch50
+- **Spline (thin-plate, tension)** — Smooth surface interpolation minimizing curvature energy (biharmonic $\nabla^4 z$) balanced by a tension parameter ($\nabla^2 z$) to prevent overshoots. — @sec-ch31
+- **Squat** — Hydrodynamic hull sinkage and trim change proportional to vessel speed squared in shallow water; alters effective sonar transducer draft underway. — @sec-ch19, @sec-ch25
+- **SRTM (Shuttle Radar Topography Mission)** — February 2000 single-pass C-band and X-band bistatic InSAR mission mapping $60^\circ\text{N}$–$56^\circ\text{S}$ land topography [@farr2007shuttle]. *⚠ Measures mid-canopy radar scattering center over forests, not bare earth.* — @sec-ch21, @sec-ch48
+- **SRTM15+** — Global $15\text{-arcsecond}$ bathymetry and topography grid fusing multibeam/single-beam soundings with satellite-altimetry marine gravity predictions. — @sec-ch22, @sec-ch48
+- **SSS (Side-Scan Sonar)** — Towed or hull-mounted wide-swath acoustic imaging sonar recording high-resolution seabed backscatter and acoustic shadow lengths for hazard/wreck detection. — @sec-ch19, @sec-ch23
+- **STAC (SpatioTemporal Asset Catalog)** — Open JSON and GeoParquet catalog specification indexing spatiotemporal geospatial assets (COGs, COPCs, meshes) for federated cloud search [@staccontributo2021spatiotempor]. — @sec-ch44, @sec-ch45
+- **STL (Stereolithography)** — Legacy triangle-soup mesh format lacking embedded units, CRS, or color metadata; largely replaced by `.3mf` for 3D terrain printing. — @sec-ch42, @sec-ch50
+- **Strip adjustment** — Simultaneous least-squares alignment of overlapping airborne LiDAR flight strips solving residual boresight, lever-arm, and trajectory drift errors. — @sec-ch17, @sec-ch29
+- **Stumpf ratio** — Empirical log-band reflectance ratio model relating blue/green satellite radiance ratios to shallow-water bathymetry without requiring bottom-albedo inversion. — @sec-ch22
+- **Super-resolution** — Inferring finer grid postings from coarse DEMs using deep learning or auxiliary imagery. *⚠ Generates plausible statistical texture, not newly measured geometric truth.* — @sec-ch38
+- **Supersession** — Automated or rule-based compilation precedence replacing older or lower-confidence survey data with newer authoritative surveys (`NBS`, `CUDEM`). — @sec-ch43
+- **SVS (Sound Velocity Sensor)** — Instantaneous time-of-flight velocimeter mounted adjacent to a multibeam transducer face to enable accurate electronic beam steering. — @sec-ch19
+- **SWOT (Surface Water and Ocean Topography)** — Joint NASA–CNES satellite mission (`2022–`) using the KaRIn radar interferometer to map global ocean mesoscale topography and inland river/lake water elevations [@fu2024surface]. — @sec-ch21, @sec-ch56
+- **Systematic error** — See *Bias*. — @sec-ch05
+
+### T
+
+- **TAI (Temps Atomique International)** — Continuous leap-second-free atomic timescale maintained by BIPM ($\text{TAI} - \text{GPST} = 19.000\text{ s}$ constant). — @sec-ch06
+- **Tallest-point surface** — Safety-critical grid aggregation preserving maximum subaerial obstacle elevation within every cell across overview levels for aviation TAWS/EGPWS. — @sec-ch03, @sec-ch53
+- **TanDEM-X** — DLR twin X-band radar satellites flying in close Helix formation to acquire single-pass bistatic InSAR for WorldDEM and Copernicus DEM [@zink2021tandem]. — @sec-ch21, @sec-ch48
+- **TAWS (Terrain Awareness and Warning System)** — ICAO/FAA regulatory umbrella for onboard aircraft terrain-avoidance avionics (including EGPWS). — @sec-ch53
+- **TBDEM (Topo-Bathymetric DEM)** — Seamless solid-earth surface fusing subaerial DTM and submerged DBM across the nearshore transition on a unified vertical datum (`CUDEM`, `CoNED`) [@amante2023continuously]. — @sec-ch04, @sec-ch56
+- **TERCOM (Terrain Contour Matching)** — Early terrain-aided navigation correlating radar-minus-barometric elevation strips against onboard reference DEM matrices. — @sec-ch13
+- **Terrain-aided navigation (TRN)** — Localization in GNSS-denied air, land, or subsea environments by matching sensed terrain/bathymetry profiles against a stored reference DEM. — @sec-ch13, @sec-ch53
+- **Terrain intersection curve (TIC)** — CityGML 3D polyline marking where a building wall meets the bare-earth DTM, preventing floating or buried structures. — @sec-ch54
+- **THU (Total Horizontal Uncertainty)** — Propagated 2D horizontal radial positional uncertainty at $95\%$ confidence ($\text{THU}_{95\%} \approx 2.4477\sqrt{(\sigma_E^2 + \sigma_N^2)/2}$ for isotropic errors) [@iho2024s44]. — @sec-ch05, @sec-ch60
+- **TID (Type Identifier)** — Per-cell integer provenance code distributed alongside GEBCO and SRTM15+ indicating whether a pixel comes from multibeam, single-beam, LiDAR, or gravity prediction. — @sec-ch44, @sec-ch48
+- **Tidal datum** — Coastal vertical reference derived by averaging specific phases of tide-gauge observations over a 19-year tidal datum epoch (`MLLW`, `LAT`, `MHW`, `LMSL`). — @sec-ch09
+- **Tide correction** — Reduction of acoustic soundings from instantaneous water level to Chart Datum using observed gauges, tidal zoning, or hydrodynamic models. — @sec-ch09, @sec-ch19
+- **Tide-coordinated shoreline** — Coastal shoreline vector extracted at the exact instant water elevation matches a target tidal datum (`MHW` or `MLLW`) rather than arbitrary image acquisition time. — @sec-ch33, @sec-ch56
+- **TIN (Triangulated Irregular Network)** — Vector surface partitioning a 2D domain into contiguous non-overlapping triangles anchored at irregular sample points and breaklines. — @sec-ch31, @sec-ch40
+- **TLS (Terrestrial Laser Scanner)** — Tripod-mounted static panoramic 3D LiDAR acquiring millimeter-to-centimeter point clouds of outcrops, bridges, dams, and buildings. — @sec-ch15, @sec-ch17
+- **TPI (Topographic Position Index)** — Difference between a pixel's elevation and the mean elevation of its surrounding radial or annular neighborhood ($\text{TPI} = z_0 - \bar{z}_R$). — @sec-ch50, @sec-ch52
+- **TPU (Total Propagated Uncertainty)** — Full 3D statistical error model propagating GNSS, INS, lever-arm, boresight, timing, refraction, and separation uncertainties via Jacobian $\mathbf{J}\,\boldsymbol{\Sigma}_{\boldsymbol{\theta}}\,\mathbf{J}^\top$. — @sec-ch05, @sec-ch19
+- **TSS (Topography of the Sea Surface / Mean Dynamic Topography)** — Stationary departure of Local Mean Sea Level from the gravimetric geoid ($\text{TSS} = H_{\text{LMSL}} - H_{\text{geoid}}$) sustained by currents, winds, and steric density gradients. — @sec-ch07, @sec-ch09
+- **TVG (Time-Varying Gain)** — Range-dependent sonar amplifier curve compensating acoustic two-way spherical spreading and seawater absorption. — @sec-ch19, @sec-ch23
+- **TVU (Total Vertical Uncertainty)** — Propagated 1D vertical uncertainty at $95\%$ confidence ($1.9600\,\sigma_U$); bounded in IHO S-44 Ed. 6.2.0 by $\text{TVU}_{\max}(d) = \sqrt{a^2 + (b\,d)^2}$ [@iho2024s44]. — @sec-ch05, @sec-ch60
+- **TWI (Topographic Wetness Index)** — Hydrologic index $\ln(a / \tan\beta)$ relating specific upslope catchment area $a$ to local slope $\beta$ to identify saturation and landslide-prone zones. — @sec-ch52
+
+### U
+
+- **UAS / UAV (Uncrewed Aerial System / Vehicle)** — Fixed-wing, multirotor, or VTOL drone carrying low-altitude photogrammetric cameras, LiDAR, or magnetometers. — @sec-ch15, @sec-ch26
+- **UKC (Under-Keel Clearance)** — Vertical safety margin between the deepest hull point (including static draft, squat, wave heave/pitch/roll, and heel) and charted seabed or nautical bottom. — @sec-ch02, @sec-ch53
+- **Uncertainty** — Quantified doubt about the true value of a measurand (`GUM`) characterizing dispersion of plausible values; a state of knowledge rather than a single realized error [@jcgm2008jcgm]. — @sec-ch05
+- **Uncertainty raster** — Co-registered per-cell $\sigma_z$ or $95\%$ interval band shipped alongside an elevation surface (`BAG`, `S-102`, `CUDEM`). — @sec-ch39, @sec-ch42
+- **UNCLOS (UN Convention on the Law of the Sea)** — International treaty (`1982`) governing coastal baselines, $12\text{ nmi}$ territorial seas, $200\text{ nmi}$ EEZs, and Article 76 continental shelf claims using bathymetric evidence. — @sec-ch59
+- **US survey foot** — Legacy unit `1200/3937 m` officially retired/deprecated on **December 31, 2022** by NIST/NGS in favor of the exact `0.3048 m` international foot [@nist2019deprecation]. *⚠ Differs by 2 ppm ($\approx 0.6\text{ m}$ over $300\text{ km}$ State Plane coordinates).* — @sec-ch08, @sec-ch59
+- **USBL (Ultra-Short Baseline)** — Compact subsea acoustic transceiver head ($<30\text{ cm}$ aperture) measuring slant range and phase-derived bearing to an underwater transponder or AUV/ROV. — @sec-ch13
+- **USGS (U.S. Geological Survey)** — Primary U.S. civilian topographic mapping agency stewarding *The National Map*, `3DEP`, and the *Lidar Base Specification*. — @sec-ch48, @sec-ch60
+- **USNG (United States National Grid)** — FGDC alphanumeric grid standard compatible with MGRS on NAD 83/WGS 84 UTM projections. — @sec-ch41
+- **USV / ASV (Uncrewed / Autonomous Surface Vessel)** — Robotic surface craft carrying single-beam or multibeam sonars for shallow-hazard, nearshore, and long-endurance offshore mapping. — @sec-ch15
+- **UTC (Coordinated Universal Time)** — Civil atomic timescale tracking TAI rate within $\pm 0.9\text{ s}$ of Earth rotation (`UT1`) via discontinuous leap seconds. *⚠ Leap-second mismatches between UTC and GPST cause 18 s timing jumps in trajectory fusion.* — @sec-ch06
+
+### V
+
+- **Val3dity** — Open-source geometric validator verifying `ISO 19107` topological validity (watertightness, planarity, orientation) of 3D city models and meshes. — @sec-ch40, @sec-ch54
+- **Variogram ($\gamma(\mathbf{h})$)** — Plot of half the expected squared elevation/residual difference $\frac{1}{2}\mathbb{E}[(z(\mathbf{x}+\mathbf{h}) - z(\mathbf{x}))^2]$ vs. lag $\mathbf{h}$, parameterizing spatial correlation for kriging and SGS. — @sec-ch05, @sec-ch39
+- **VCSEL (Vertical-Cavity Surface-Emitting Laser)** — Compact semiconductor laser array emitting perpendicular to the wafer surface, used in flash LiDAR and mobile-device ToF sensors. — @sec-ch17
+- **VDatum (Vertical Datum Transformation Tool)** — NOAA open-source software and spatial grid suite transforming heights/depths across ellipsoidal, orthometric, and tidal datums in U.S. coastal waters [@parker2003national]. — @sec-ch09, @sec-ch61
+- **VDOP (Vertical Dilution of Precision)** — GNSS satellite-geometry multiplier for height precision; typically $1.5\text{–}3\times$ larger than HDOP because satellites are visible only above the horizon. — @sec-ch11
+- **VERTCON** — See *NADCON / VERTCON*. — @sec-ch09
+- **Vertical datum** — Reference surface (`ellipsoid`, `geoid`, `quasi-geoid`, `tidal datum`, or local benchmark) from which vertical coordinates $z$ or $d$ are reckoned. — @sec-ch09
+- **VIM (International Vocabulary of Metrology)** — JCGM 200:2012 authoritative standard defining *error*, *accuracy*, *trueness*, *precision*, and *uncertainty* [@jcgm2012jcgm]. — @sec-ch05
+- **VIO (Visual-Inertial Odometry)** — Real-time ego-motion estimation fusing monocular/stereo camera feature tracking with IMU preintegration. — @sec-ch14
+- **VLBI (Very Long Baseline Interferometry)** — Space-geodetic radio interferometry observing extragalactic quasars to anchor Earth orientation (`UT1`) and ITRF scale/orientation. — @sec-ch06, @sec-ch08
+- **VLM (Vertical Land Motion)** — Secular uplift or subsidence ($\text{mm}\cdot\text{yr}^{-1}$) driven by tectonics, GIA, groundwater/hydrocarbon extraction, or delta compaction. — @sec-ch10, @sec-ch56
+- **VLR / EVLR (Variable Length Record / Extended VLR)** — Extensible metadata blocks inside LAS/LAZ files storing WKT2 CRS strings, scanner calibration, waveforms, and COPC octree indices. — @sec-ch42
+- **Void** — Spatial region of a DEM lacking valid observations due to water absorption, radar shadow, clouds, or survey holidays. — @sec-ch34
+- **Void fill** — Filling DEM gaps via spatial interpolation or blending auxiliary sources. *⚠ Must be flagged in provenance masks because filled elevations carry higher uncertainty.* — @sec-ch34, @sec-ch43
+- **VORF (Vertical Offshore Reference Frame)** — UK Hydrographic Office continuous separation model linking ETRS89/ITRF ellipsoidal heights to Chart Datum (`LAT`) across UK and Irish waters. — @sec-ch09
+- **Voxel** — Regular 3D volumetric grid cell storing occupancy, SDF distance, or return density in complex multi-valued environments. — @sec-ch40
+- **VPS (Visual Positioning System)** — Camera-based localization matching live visual features against a pre-surveyed 3D reference map via PnP in GNSS-denied canyons or interiors. — @sec-ch13, @sec-ch50
+- **VR-BAG (Variable-Resolution BAG)** — Extension of the HDF5 BAG specification permitting coarse super-cells to contain variable-density sub-grids matching depth-dependent sonar resolution. — @sec-ch42, @sec-ch60
+- **VRS (Virtual Reference Station)** — Network RTK service interpolating atmospheric and clock corrections from regional CORS stations to synthesize a virtual base adjacent to the rover. — @sec-ch11
+- **VVA (Vegetated Vertical Accuracy)** — Vegetated/forested checkpoint stratum in ASPRS/USGS standards: reported directly as $\text{RMSE}_V$ (no pass/fail) in **ASPRS Edition 2 (2023/2024)** [@asprs2024pas] and **USGS LBS 2024/2025 rev. A** [@usgs2025lbs], versus the non-parametric 95th-percentile $Q_{0.95}(\lvert e\rvert)$ in **Edition 1 (2014/2015)**. — @sec-ch46, @sec-ch60
+
+### W
+
+- **WAAS (Wide Area Augmentation System)** — North American FAA Satellite-Based Augmentation System broadcasting real-time differential GPS corrections via geostationary satellites. — @sec-ch11
+- **Water column (WCI, Water Column Imaging)** — Full acoustic backscatter time series logged between sonar transducer and past the seabed to detect gas seeps, kelp, fish schools, and submerged wreck masts. — @sec-ch19, @sec-ch27
+- **Wave-kinematics bathymetry** — Inferring shallow-water depth from surface wave phase speed and dispersion relations observed in optical video, satellite sequences, or X-band marine radar. — @sec-ch22
+- **WCAG (Web Content Accessibility Guidelines)** — W3C accessibility standard (`v2.2`, 2023) mandating non-color-only dual encoding (`SC 1.4.1`) for maps, profiles, and interactive web viewers. — @sec-ch50
+- **WGS 84 (World Geodetic System 1984)** — Global reference ellipsoid and dynamic terrestrial reference frame maintained by NGA through progressive realizations (`G730` to `G2139`/`G2296`). *⚠ Static web maps (`EPSG:4326`) treat WGS 84 as an epoch-less ensemble, hiding decimeter-to-meter offsets.* — @sec-ch08
+- **what3words** — Proprietary commercial geocoding scheme assigning three dictionary words to $3\text{ m} \times 3\text{ m}$ squares. *⚠ Non-hierarchical and vulnerable to homophone/transcription errors in safety-critical response.* — @sec-ch41
+- **White ribbon** — Unmapped shallow nearshore and surf-zone gap separating terrestrial LiDAR/photogrammetry from vessel-borne multibeam sonar coverage. — @sec-ch18, @sec-ch56
+- **WKT / WKT2** — Well-Known Text for vector geometries (`ISO 19125`) and for Coordinate Reference Systems (`ISO 19162`, `WKT2`) unambiguously encoding dynamic datums and epochs [@iso2019isoa]. — @sec-ch08, @sec-ch42
+- **WSE (Water Surface Elevation)** — Instantaneous elevation of the air–water interface of a river, lake, wetland, or estuary relative to a specified vertical datum. — @sec-ch33, @sec-ch56
+
+### X–Z
+
+- **xDEM** — Open-source Python package for DEM co-registration (Nuth–Kääb, ICP), bias correction, and spatially correlated uncertainty propagation. — @sec-ch36, @sec-ch61
+- **XGEOID** — NOAA NGS experimental gravimetric geoid model series (`XGEOID14`–`XGEOID20`) validating GRAV-D data prior to `GEOID2022`. — @sec-ch07, @sec-ch09
+- **XGM2019e** — High-degree combined global Earth gravity field model (`degree 5399`, $\sim 2'$ resolution) integrating satellite gravity, terrestrial anomalies, and topographic-bathymetric forward modeling. — @sec-ch07
+- **Zarr** — Chunked, compressed N-dimensional cloud array format (`v3`, 2023) [@zdt2023zarr] enabling parallel reads and writes on object storage (`S3`, `GCS`), paired with `IceChunk` for transactional commits. — @sec-ch42, @sec-ch45
+- **Zevenbergen–Thorne operator** — Four-neighbor finite-difference estimator fitting a local quadratic surface to compute slope, aspect, and profile/plan curvature [@zevenbergen1987quantitative]. — @sec-ch52, @sec-app-b
+- **Zone of confidence** — See *CATZOC*. — @sec-ch53, @sec-ch60

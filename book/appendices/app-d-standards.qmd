@@ -1,3 +1,426 @@
 # Standards and Specifications Registry {#sec-app-d}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 13) -->
+*This appendix provides the unified, 2026-verified registry of standards, specifications, statutory instruments, and technical guidance documents cited across The Digital Elevation Models Handbook.*
+
+**In this appendix.** Whereas @sec-ch60 cross-walks major survey and product specifications by acceptance test logic and @sec-ch59 analyzes legal and sovereignty regimes, this registry catalogs every normative document by domain, issuing authority, verified edition, governed scope, and handbook cross-reference. Contract clauses remain anchored to the edition in force at award, and standards bodies revise digital specifications continuously; always verify the issuing authority's live catalog before incorporating a standard by reference into procurement documents or automated compliance pipelines. Coordinate conventions, elevation ($+z\uparrow$) versus depth ($+d\downarrow$) sign definitions, and statistical notation follow the [Notation Reference](../front-matter/notation.qmd).
+
+## Registry Conventions, Test Logic, and Active Transitions
+
+Every entry in the domain tables below records six attributes: **Identifier**, **Title**, **Issuer**, **Verified Edition (2026)**, **Governs**, and **Handbook Chapters**. Citations (`[@citekey]`) appear wherever a primary BibTeX record exists in the handbook bibliography; historical and superseded documents are retained explicitly because archival DEMs and legacy contracts still carry their statistical formulas and datum conventions.
+
+```{mermaid}
+%%| label: fig-app-d-standards-map
+%%| fig-cap: "Domain architecture of standards and specifications governing elevation and bathymetry workflows."
+flowchart TD
+    CORE["Metrology and Geodetic Foundations (ISO 19111, IERS, JCGM, NSRS)"]
+    CORE --> ACQ["Acquisition and Accuracy Standards"]
+    CORE --> FMT["Data Models, Formats, and Geometries"]
+    ACQ --> HYDRO["Hydrographic (IHO S-44 Ed. 6.2.0, NOAA HSSD, USACE)"]
+    ACQ --> TOPO["Terrestrial (USGS LBS 2025 rev. A, ASPRS Ed. 2 v2)"]
+    ACQ --> AERO["Aviation (ICAO Annex 15, Doc 10066, RTCA DO-276C)"]
+    FMT --> CONT["Containers (LAS 1.4 R15, COPC, COG, BAG, S-102 Ed. 3.0.0)"]
+    FMT --> DGGS["3D Semantics and DGGS (CityGML 3.0, ISO 19170-1, H3, S2)"]
+    HYDRO --> QUAL["Quality, Catalogs, and Archives (ISO 19157-1, STAC 1.1, OAIS)"]
+    TOPO --> QUAL
+    AERO --> QUAL
+    CONT --> QUAL
+    QUAL --> GOV["Legal, Policy, and Domain Codes (UNCLOS, INSPIRE, JORC, ASCE 38-22)"]
+```
+
+To make headline numbers across domains directly comparable in pre-contract audits, @fig-app-d-allowances places the vertical uncertainty bounds of active hydrographic, terrestrial, engineering, and aeronautical specifications on a common equivalent $1\sigma$ scale alongside the depth-dependent allowances of **IHO S-44 Edition 6.2.0** [@iho2024s44].
+
+```{python}
+#| label: fig-app-d-allowances
+#| fig-cap: "Equivalent 1-sigma vertical allowances across major 2026-active specifications under unbiased Gaussian error assumptions: depth-dependent IHO S-44 Ed. 6.2.0 orders (TVU_max / 1.9600), USGS LBS 2025 rev. A / ASPRS PAS Ed. 2 v2 RMSE_V tiers, USACE EM 1110-2-1003 navigation tolerances (95% / 1.9600), and ICAO PANS-AIM eTOD Areas 3-4 (LE90 / 1.6449)."
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+depths = np.linspace(0.0, 60.0, 300)
+
+s44_tiers = [
+    ("IHO S-44 Ed. 6.2.0 Exclusive (a=0.15 m, b=0.0075)", 0.15, 0.0075, "#1B9E77"),
+    ("IHO S-44 Ed. 6.2.0 Special (a=0.25 m, b=0.0075)", 0.25, 0.0075, "#D95F02"),
+    ("IHO S-44 Ed. 6.2.0 Order 1a/1b (a=0.50 m, b=0.013)", 0.50, 0.0130, "#7570B3"),
+    ("IHO S-44 Ed. 6.2.0 Order 2 (a=1.00 m, b=0.023)", 1.00, 0.0230, "#E7298A"),
+]
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.2), constrained_layout=True)
+
+for label, a, b, col in s44_tiers:
+    tvu_95 = np.hypot(a, b * depths)
+    ax1.plot(depths, tvu_95 / 1.9600, color=col, lw=2.0, label=label)
+
+ax1.axhline(0.050, color="#222222", ls="--", lw=1.3, label="USGS LBS QL0 / ASPRS 5 cm (0.050 m)")
+ax1.axhline(0.100, color="#222222", ls="-.", lw=1.3, label="USGS LBS QL1-QL2 / ASPRS 10 cm (0.100 m)")
+ax1.axhline(0.200, color="#666666", ls=":", lw=1.5, label="USGS LBS QL3 / ASPRS 20 cm (0.200 m)")
+ax1.axhline(0.24 / 1.9600, color="#1F78B4", ls="--", lw=1.2, label="USACE coastal dredge 95% (0.24 m -> 0.122 m)")
+ax1.axhline(0.500 / 1.6449, color="#A6761D", ls="--", lw=1.3, label="ICAO eTOD Area 3 (0.50 m LE90 -> 0.304 m)")
+ax1.axhline(1.000 / 1.6449, color="#A6761D", ls=":", lw=1.5, label="ICAO eTOD Area 4 (1.00 m LE90 -> 0.608 m)")
+
+ax1.set_xlim(0, 60)
+ax1.set_ylim(0, 1.32)
+ax1.set_xlabel("Water depth d (m, +d down) or terrain baseline")
+ax1.set_ylabel("Equivalent 1-sigma allowance (m)")
+ax1.set_title("(a) Equivalent 1-Sigma Allowances Across Domains")
+ax1.legend(fontsize=6.3, loc="upper left", frameon=True, framealpha=0.95)
+ax1.grid(alpha=0.25)
+
+# Panel (b): Monotonic comparison at d = 20 m (coastal harbor / nearshore overlap)
+d_ref = 20.0
+labels = [
+    "LBS QL0 / ASPRS 5 cm",
+    "LBS QL1-QL2 / ASPRS 10 cm",
+    "S-44 Exclusive (d=20 m)",
+    "USACE Coastal (95% 0.24 m)",
+    "S-44 Special (d=20 m)",
+    "LBS QL3 / ASPRS 20 cm",
+    "S-44 Order 1a/1b (d=20 m)",
+    "ICAO eTOD Area 3 (LE90)",
+    "S-44 Order 2 (d=20 m)",
+    "ICAO eTOD Area 4 (LE90)",
+]
+vals = [
+    0.050,
+    0.100,
+    np.hypot(0.15, 0.0075 * d_ref) / 1.9600,
+    0.24 / 1.9600,
+    np.hypot(0.25, 0.0075 * d_ref) / 1.9600,
+    0.200,
+    np.hypot(0.50, 0.0130 * d_ref) / 1.9600,
+    0.500 / 1.6449,
+    np.hypot(1.00, 0.0230 * d_ref) / 1.9600,
+    1.000 / 1.6449,
+]
+colors = [
+    "#222222", "#444444", "#1B9E77", "#1F78B4", "#D95F02",
+    "#777777", "#7570B3", "#A6761D", "#E7298A", "#C49A3D"
+]
+y_pos = np.arange(len(labels))
+bars = ax2.barh(y_pos, vals, color=colors, alpha=0.88)
+ax2.set_yticks(y_pos)
+ax2.set_yticklabels(labels, fontsize=7.2)
+ax2.set_xlabel("Equivalent 1-sigma allowance at d = 20 m (m)")
+ax2.set_title("(b) Standardized Comparison at 20 m Depth")
+ax2.set_xlim(0, 0.72)
+for bar, v in zip(bars, vals):
+    ax2.text(v + 0.01, bar.get_y() + bar.get_height() / 2, f"{v:.3f} m", va="center", fontsize=6.8)
+ax2.grid(axis="x", alpha=0.25)
+
+plt.show()
+```
+
+::: {.callout-warning title="Definitions That Bite: Edition Drift, S-102 Sign Reversal, and Legacy Multipliers"}
+Three cross-edition traps routinely break contracts and ingestion pipelines:
+
+1. **IHO S-44 Ed. 6.2.0 (October 2024)** [@iho2024s44] supersedes **Ed. 6.1.0 (2022)** and **Ed. 6.0.0 (March 2020)**. Verify that contract orders cite Ed. 6.2.0 explicitly when invoking the Survey Matrix or Exclusive Order ($a = 0.15\text{ m}, b = 0.0075, \text{THU}_{\max} = 1.0\text{ m}$).
+2. **IHO S-102 Ed. 3.0.0 (December 2024)** [@iho2024s102] encodes `BathymetryCoverage` as **positive-down depth ($+d\downarrow$)** with negative values for drying heights and fill `1000000.0`—opposite **ONSWG BAG v2.0.1** ($+z\uparrow$) [@onswg2022bathymetric] and early S-102 Ed. 1.0/2.0 drafts (@sec-ch42). GDAL's `S102` driver defaults to `DEPTH` and requires `-oo DEPTH_OR_ELEVATION=ELEVATION` to flip signs into positive-up topobathymetric workflows.
+3. **ASPRS Positional Accuracy Standards Edition 2 (2023; v2 June 2024)** [@asprs2024pas] and **USGS LBS 2025 rev. A** [@usgs2025lbs] report $\text{RMSE}_V$ and $\text{RMSE}_H$ directly with NVA/VVA kept as land-cover strata and checkpoint survey uncertainty folded in quadrature. The $1.96 \times \text{RMSE}_V$ (NVA) and $95\text{th}$-percentile VVA pass/fail statistics belong exclusively to **Edition 1 (2014/2015)** [@asprs2015asprs] and pre-2024 LBS contracts.
+:::
+
+::: {.callout-important title="Active 2022–2027 North American Geodetic Transitions"}
+Two North American framework transitions affect active contracts, CRS tags, and legacy dataset migrations:
+
+- **U.S. Survey Foot retirement:** Officially deprecated and retired on **December 31, 2022** by NIST and NOAA/NGS [@nist2020deprecation]. All new state plane coordinates, elevations, and engineering contracts must use the exact **International Foot (`0.3048 m`)** or SI meters; older `NAD83` state plane zones in U.S. Survey Feet (`1200/3937 m`) must be flagged explicitly during transformation (@sec-ch08).
+- **NGS Modernized NSRS (`NATRF2022` / `PATRF2022` / `CATRF2022` / `MATRF2022`, `NAPGD2022`, `GEOID2022`, `SPCS2022`):** Final public beta suite released **September 15, 2026** (`beta.ngs.noaa.gov`), with the legacy NSRS data submission deadline on **January 13, 2027** and projected official FGCS release in **2027** [@ngs2017blueprint; @ngs2019blueprint; @ngs2021blueprint]. For OPUS Projects GNSS control surveys, **NOAA TM NOS NGS 92 (2024)** [@zenk2024classifications] supersedes **NOS NGS-58 (1997)** [@nngs1997guidelines] and **NOS NGS-59 (2008)** [@nngs2008guidelines].
+:::
+
+## Hydrographic Surveys, Charting, and Bathymetry
+
+Hydrographic specifications govern seafloor depth uncertainty, object detection cubes, bathymetric coverage, navigation product encoding, and tidal datums (@sec-ch02, @sec-ch19, @sec-ch53, @sec-ch56, @sec-ch60).
+
+| Identifier | Title | Issuer | Verified Edition (2026) | Governs | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **IHO S-44** [@iho2024s44] | Standards for Hydrographic Surveys | IHO | **Ed. 6.2.0** (Oct 2024; supersedes Ed. 6.1.0 [2022] and Ed. 6.0.0 [Mar 2020]) | Exclusive ($a=0.15\text{ m}, b=0.0075, \text{THU}_{\max}=1.0\text{ m}$), Special ($a=0.25\text{ m}, b=0.0075, \text{THU}_{\max}=2.0\text{ m}$), Order 1a/1b ($a=0.50\text{ m}, b=0.013, \text{THU}_{\max}=5.0\text{ m}+0.05d$), Order 2 ($a=1.00\text{ m}, b=0.023, \text{THU}_{\max}=20.0\text{ m}+0.10d$); feature cubes; Survey Matrix | @sec-ch02, @sec-ch18, @sec-ch19, @sec-ch53, @sec-ch60 |
+| **IHO S-57** [@iho2000iho] | Transfer Standard for Digital Hydrographic Data | IHO | Ed. 3.1 (2000) + supplements | Legacy vector ENC encoding (`SOUNDG`, `DEPCNT`, `DEPARE`) and `CATZOC` quality zones | @sec-ch33, @sec-ch41, @sec-ch51, @sec-ch53 |
+| **IHO S-100** [@iho2024s100] | Universal Hydrographic Data Model | IHO | **Ed. 5.2.0** (Jul 2024) | Framework for S-1xx specifications; Part 10c HDF5 encoding and Part 15 security | @sec-ch42, @sec-ch43, @sec-ch53, @sec-ch60 |
+| **IHO S-101** | Electronic Navigational Chart Product Specification | IHO | **Ed. 2.0.0** (Dec 2024) | Next-generation S-100 vector ENC; Quality of Bathymetric Data (`QoBD`) | @sec-ch51, @sec-ch53, @sec-ch60 |
+| **IHO S-102** [@iho2024s102] | Bathymetric Surface Product Specification | IHO | **Ed. 3.0.0** (Dec 2024 operational; Ed. 3.1.0 in development by S-102PT) | Gridded $+d\downarrow$ depth with $95\%$ `uncertainty` and `QualityOfBathymetryCoverage` RAT | @sec-ch09, @sec-ch31, @sec-ch42, @sec-ch60 |
+| **IHO S-104** | Water Level Information for Surface Navigation | IHO | **Ed. 2.0.0** (Dec 2024) | Dynamic water-level grids for under-keel clearance | @sec-ch09, @sec-ch53, @sec-ch56 |
+| **IHO S-111** | Surface Currents Product Specification | IHO | **Ed. 2.0.0** (Dec 2024) | Surface current vector fields for ECDIS navigation | @sec-ch53 |
+| **IHO S-158:102** [@iho2025s158] | Validation Checks for S-102 Bathymetric Surface | IHO | **Ed. 1.0.0** (Dec 2025) | Automated HDF5 schema, CRS, attribute, and bound conformance checks | @sec-ch42, @sec-ch45, @sec-ch60 |
+| **IHO S-67** [@iho2020mariners] | Mariners' Guide to Accuracy of Depth Information in ENCs | IHO | Ed. 1.0.0 (2020) | Interpreting `CATZOC` categories and depth-uncertainty polygons | @sec-ch47, @sec-ch51, @sec-ch53 |
+| **IHO S-4** [@iho2026s4] | Regulations for International (INT) Charts and Chart Specifications | IHO | **Ed. 4.10.0** (Mar 2026) | Chart symbology, shoal selection, kelp/bottom quality, and source diagrams | @sec-ch23, @sec-ch50, @sec-ch51, @sec-ch53 |
+| **IHO C-51** [@iho2014c51] | Manual on Technical Aspects of UNCLOS (TALOS) | IHO/IAG/IOC | **5th ed.** (2014) | Baselines, Foot of the Continental Slope, and bathymetry for maritime boundaries | @sec-ch59 |
+| **IHO S-32** | Hydrographic Dictionary | IHO | Online living edition | Authoritative hydrographic terminology | @sec-app-a |
+| **IHO C-13** | Manual on Hydrography | IHO | Ed. 1.0.0 (2005), corr. 2011 | Classical and modern hydrographic survey theory and refraction | @sec-ch16, @sec-ch19, @sec-ch26 |
+| **IHO B-11** [@gbcg2026gebco] | GEBCO Cook Book (IOC Manuals & Guides 63) | IHO/IOC/GEBCO | Oct 2019 ed. (living document, first issued 2012); paired with **GEBCO_2026** (Apr 2026, $28.7\%$ mapped) | Bathymetric gridding, Seabed 2030 compilation, and `TID` attribution | @sec-ch22, @sec-ch43, @sec-ch48 |
+| **IHO B-12** [@iho2023b12] | Guidance on Crowdsourced Bathymetry | IHO | **Ed. 3.0.0** (2023) | Volunteer depth logging, metadata schemas, and coastal state consent | @sec-ch15, @sec-ch43, @sec-ch59, @sec-ch62 |
+| **IHO B-13** [@iho2024b13] | Guidance to Satellite-Derived Bathymetry | IHO | **Ed. 1.0.0** (Mar 2024) | Optical SDB inversion methods, uncertainty quantification, and charting limits | @sec-ch22, @sec-ch43, @sec-ch60 |
+| **NOAA HSSD** [@noaa2025hssd; @nocs2024hydrographic] | NOS Hydrographic Surveys Specifications and Deliverables | NOAA OCS | Modernized framework (2024), updated annually (**v2025.0.00** Jan 2025; **2026 updates**) | U.S. charting deliverables, TPU, CUBE, VR-BAG, crosslines, holiday/deviation logs, and S-100/BlueTopo alignment | @sec-ch19, @sec-ch26, @sec-ch34, @sec-ch60 |
+| **NOAA FPM** [@noaafpm2014field; @noaa2020fpm] | Field Procedures Manual | NOAA OCS | Apr 2014 PDF; 2020+ online living manual | Patch tests, sound-speed cadence, ERS, crosslines, and field QC | @sec-ch12, @sec-ch25, @sec-ch26, @sec-ch60 |
+| **NOS Hydrographic Manual** [@hawley1928hydrographic; @umbach1976hydrographic] | Hydrographic Manual (1928 Hawley; 4th ed. 1976 Umbach) | NOAA NOS | 1928 / 1976 (historical) | Pre-GNSS lead-line, sextant, and analog single-beam smooth-sheet interpretation | @sec-ch47, @sec-ch60, @sec-ch62 |
+| **NOAA SP CO-OPS 1 & 2** [@noscoops2000tidal; @noaa2003computationa] | Tidal Datums and Their Applications; Computational Techniques | NOAA CO-OPS | 2000 (2001 printing) / 2003 | 19-year NTDE epochs, tidal datum computation, and short-series transfer | @sec-ch09, @sec-ch33, @sec-ch56, @sec-ch59 |
+| **NOAA NBS / BlueTopo** [@nocs2024bluetopoa] | National Bathymetric Source / BlueTopo Specifications | NOAA OCS | Living product spec (2020–) | Supersession scoring, uncertainty blending, and contributor Raster Attribute Tables | @sec-ch43, @sec-ch48, @sec-ch51 |
+| **USACE EM 1110-2-1003** [@usace20131110] | Hydrographic Surveying | USACE | Nov 2013 | Navigation-channel and unbiased dredging payment tolerances ($\pm 0.15\text{–}0.24\text{ m}$ at $95\%$) | @sec-ch03, @sec-ch53, @sec-ch55, @sec-ch60 |
+| **LINZ HYSPEC** | Contract Specifications for Hydrographic Surveys | Toitū Te Whenua LINZ | v2.0 (Jul 2020); v3.0 update | New Zealand hydrographic contract acquisition and deliverables | @sec-ch60 |
+| **CHS Standards** | Standards for Hydrographic Surveys | Canadian Hydrographic Service | Ed. 4 (Feb 2021) | Canadian S-44 implementation and charting requirements | @sec-ch60 |
+| **UKHO / MCA CHP** | Civil Hydrography Programme / ADMIRALTY Survey Specifications | UKHO / MCA | Programme-specific | UK and overseas-territory seabed mapping specifications | @sec-ch60 |
+| **AusSeabed / HIPP** | Australian Multibeam Guidelines; HydroScheme Specifications | Geoscience Australia / AHO | Multibeam Guidelines v2 (Jul 2020; GA Record 2018/019) | Australian multibeam acquisition, calibration, and metadata | @sec-ch60 |
+
+: Registry of hydrographic survey, charting, and bathymetric product specifications. {#tbl-app-d-hydro}
+
+## Topographic LiDAR, Photogrammetry, and Mapping Accuracy
+
+Terrestrial specifications govern airborne and UAS LiDAR point density, point classification, bare-earth filtering, hydro-flattening, and external checkpoint accuracy reporting (@sec-ch05, @sec-ch17, @sec-ch20, @sec-ch30, @sec-ch46, @sec-ch60).
+
+| Identifier | Title | Issuer | Verified Edition (2026) | Governs | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **USGS LBS** [@usgs2025lbs; @usgs2024lidar] | Lidar Base Specification | USGS NGP | **2025 rev. A** (June 2025; succeeding 2024 rev. A [Jan 2024] and TM 11-B4 v1.0–v1.3) | 3DEP `QL0`–`QL3`, $\text{ANPD}/\text{ANPS}$, swath relative checks, hydro-flattening, `Class 20`/`21`, `MSHR NoData`, ASPRS Ed. 2 alignment | @sec-ch01, @sec-ch17, @sec-ch30, @sec-ch33, @sec-ch60 |
+| **ASPRS PAS** [@asprs2024pas; @abdullah2023asprs] | Positional Accuracy Standards for Digital Geospatial Data | ASPRS | **Edition 2, v2** (June 2024; v1 2023); supersedes **Ed. 1** (2014/2015) [@asprs2015asprs] | Direct $\text{RMSE}_V$, $\text{RMSE}_H$, $\text{RMSE}_{3D}$; NVA/VVA strata ($M \ge 30$); quadrature $\sigma_{\text{cp}}$; Low Confidence Polygons; report-only VVA | @sec-ch05, @sec-ch17, @sec-ch20, @sec-ch46, @sec-ch60 |
+| **ASPRS LAS** [@asprs2019las; @asprs2013las] | LAS Specification & Topo-Bathy Domain Profile | ASPRS | **1.4 – R15** (Jul 2019; R14 Mar 2019 added classes 19–22); Topo-Bathy profile (classes 40–45) | Point Data Record Formats `0–10`, classification codes, bit flags, WKT2 CRS VLRs, waveform packets | @sec-ch18, @sec-ch27, @sec-ch30, @sec-ch40, @sec-ch42 |
+| **FGDC-STD-007.3** [@fgdc1998geospatial] | Geospatial Positioning Accuracy Standards, Part 3: NSSDA | FGDC | 1998 (legacy benchmark) | $1.9600\times\text{RMSE}_z$ linear and $1.7308\times\text{RMSE}_r$ circular $95\%$ bounds; $\ge 20$ checkpoints | @sec-ch05, @sec-ch25, @sec-ch46, @sec-ch60 |
+| **NMAS** [@ubb1947united] | United States National Map Accuracy Standards | U.S. Bureau of the Budget | 1947 (historical) | Legacy printed-map rules ($90\%$ within $1/2$ contour interval vertically, $0.51\text{–}0.85\text{ mm}$ [$1/50\text{–}1/30\text{ in}$] at scale) | @sec-ch46, @sec-ch51, @sec-ch60, @sec-ch62 |
+| **NDEP Guidelines** [@ndep2004guidelines] | Guidelines for Digital Elevation Data | NDEP | v1.0 (2004, historical) | Introduced FVA/SVA/CVA land-cover stratification (precursor to NVA/VVA) | @sec-ch05, @sec-ch60 |
+| **FEMA G&S** [@fema2022guidelines; @fema2023national] | Guidance for Flood Risk Analysis and Mapping — Elevation Guidance; NFIP Elevation Certificate | FEMA | Elevation Guidance (Nov 2022); Elevation Certificate (2023) | Ties NFIP flood studies to 3DEP QL2+, NAVD 88, channel geometry, and certified building elevations | @sec-ch52, @sec-ch54, @sec-ch59, @sec-ch60 |
+| **USACE EM 1110-1-1000** [@usace20151110] | Photogrammetric and LiDAR Mapping | USACE | 2015 | Civil-works airborne imagery, LiDAR accuracy, and engineering mapping tolerances | @sec-ch26, @sec-ch55, @sec-ch60 |
+| **ICSM LiDAR Specs** [@icsm2010icsm] | LiDAR Acquisition Specifications and Tender Template | ICSM | v1.0 (Nov 2010) | Australian and New Zealand airborne LiDAR procurement template | @sec-ch17, @sec-ch26, @sec-ch60 |
+| **NRCan HRDEM / Guidelines** | High Resolution DEM Product Spec; Federal Airborne LiDAR Guideline | Natural Resources Canada | HRDEM Ed. 1.7 (May 2026); Guideline v3.1 / CSA W229.1 | Canadian national DEM assembly and airborne LiDAR acquisition | @sec-ch17, @sec-ch48, @sec-ch60 |
+| **UK EA LiDAR Spec** | National LIDAR Programme Technical Specification | Environment Agency (England) | Phase 1–2 technical spec ($\pm 15\text{ cm}$ RMSE) | $1\text{ m}$ national open bare-earth DTM and DSM | @sec-ch48, @sec-ch52, @sec-ch60 |
+| **AHN Specs** | *Kwaliteitsbeschrijving* (AHN4/AHN5 Product Specifications) | Rijkswaterstaat / Het Waterschapshuis | AHN4/AHN5 (2020–) | Dutch national ultra-dense LiDAR classification and quality metrics | @sec-ch48, @sec-ch52, @sec-ch60 |
+| **ASPRS UAS Guidelines** [@asprs2024pas] | Best Practices and Guidelines for Mapping with UAS | ASPRS | PAS Ed. 2, v2, Addendum V (Jun 2024) | Small-UAS photogrammetric and LiDAR acquisition, GCP layout, and validation | @sec-ch15, @sec-ch20, @sec-ch60 |
+| **ISPRS / EuroSDR Benchmarks** [@sithole2004experimental; @rottensteiner2014results] | Ground Filtering, Dense Matching, and 3D Classification Benchmarks | ISPRS / EuroSDR | 2004–2021+ | Standardized empirical intercomparison datasets (Vaihingen, Hessigheim, OpenGF) | @sec-ch20, @sec-ch30, @sec-app-h |
+| **USGS US Topo Standard** [@davis2019topo] | US Topo Product Standard (TM 11-B2) | USGS | 2019 | Automated topographic quadrangle contour generation and symbology | @sec-ch50, @sec-ch51 |
+
+: Registry of topographic LiDAR, photogrammetric, and mapping accuracy specifications. {#tbl-app-d-topo}
+
+## Geodesy, Reference Frames, Datums, and Time
+
+Geodetic and metrological specifications govern ellipsoids, gravity models, dynamic reference frames, coordinate transformations, time scales, and uncertainty propagation (@sec-ch05 through @sec-ch11, @sec-ch25).
+
+| Identifier | Title | Issuer | Verified Edition (2026) | Governs | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **ISO 19111** [@iso2019iso; @iso191112019iso] | Geographic information — Referencing by coordinates | ISO/TC 211 / OGC | 2019 (`OGC 18-005r4`) | CRS conceptual schema including dynamic frames, `COORDINATEEPOCH`, and point-motion operations | @sec-ch06, @sec-ch08, @sec-ch10, @sec-ch35 |
+| **IOGP 373-07-2 (GN 7-2)** | Guidance Note 7-2: Coordinate Conversions and Transformations | IOGP Geomatics | Report 373-07-02 (continuously updated with EPSG) | Normative projection and Helmert transformation formulas used by EPSG and `PROJ` | @sec-ch08, @sec-app-b |
+| **IOGP 373-25 (GN 25)** [@iogp2018dynamic] | Guidance Note 25: Dynamic vs. Static CRS and Use of ITRF | IOGP Geomatics | GN 373-25 (2018+) | Epoch propagation, plate-motion operations, and dynamic-to-static frame conversions | @sec-ch10, @sec-ch35 |
+| **OGC GGXF 1.0** [@ogc2024ggxf] | Geodetic data Grid eXchange Format | OGC | 1.0 (`OGC 22-051r7`, 2024) | NetCDF-4/HDF5 container for geoid undulations, velocity fields, and earthquake deformation grids | @sec-ch08, @sec-ch09, @sec-ch10, @sec-ch44 |
+| **NOAA TM NOS NGS-58 & 59** [@nngs1997guidelines; @nngs2008guidelines] | Guidelines for GPS-Derived Ellipsoid / Orthometric Heights | NGS | 1997 / 2008 (**superseded for OPUS Projects by NGS 92 [2024]**) | Legacy static GNSS occupation standards ($2\text{ cm}$ and $5\text{ cm}$) | @sec-ch09, @sec-ch11, @sec-ch25, @sec-ch46 |
+| **NOAA TM NOS NGS 92** [@zenk2024classifications] | Classification Standards for GNSS Geodetic Control Surveys | NGS | **2024** | Current OPUS Projects GNSS control survey classifications replacing NGS-58 and NGS-59 | @sec-ch11, @sec-ch46, @sec-ch60 |
+| **FGCC Standards** [@fgcc1984standards] | Standards and Specifications for Geodetic Control Networks | FGCC | 1984 | Classical spirit-leveling loop closure tolerances ($b\sqrt{K}$) and horizontal orders | @sec-ch07, @sec-ch13, @sec-ch25, @sec-ch60 |
+| **NOAA TR NOS NGS 62, 64, 67** [@ngs2017blueprint; @ngs2021blueprint; @ngs2019blueprint] | Blueprints for the Modernized NSRS (Parts 1–3) | NGS | 2017–2021; **final public beta Sept 15, 2026**; legacy cutoff **Jan 13, 2027**; official FGCS release projected **2027** | `NATRF2022`/`PATRF2022`/`CATRF2022`/`MATRF2022`, `NAPGD2022`, `GEOID2022`, `SPCS2022`, and `IFVM` | @sec-ch07, @sec-ch08, @sec-ch09, @sec-ch10, @sec-ch62 |
+| **NIST / NOAA Survey Foot** [@nist2020deprecation] | Deprecation of the United States (U.S.) Survey Foot | NIST / NOAA | `85 FR 62698` (retired **Dec 31, 2022**) | Mandates exact International Foot (`0.3048 m`) across all U.S. geodetic and mapping work | @sec-ch01, @sec-ch08, @sec-ch09, @sec-ch60 |
+| **IERS Conventions** [@petit2010iers] | IERS Conventions (2010), IERS Technical Note 36 | IERS | 2010 + online updates | Solid-Earth tides, loading, permanent tide systems, and Earth-orientation parameters | @sec-ch06, @sec-ch07, @sec-ch08, @sec-ch35 |
+| **ITRF2020** [@altamimi2023itrf2020a] | International Terrestrial Reference Frame 2020 | IERS ITRS Centre | 2022 / 2023 | Global terrestrial frame, tectonic plate motion model, and post-seismic deformation | @sec-ch08, @sec-ch10 |
+| **NGA.STND.0036 (WGS 84)** [@nga2014department] | DoD World Geodetic System 1984 | NGA | 2014 + `G2139`/`G2296` realizations | WGS 84 ellipsoid, realizations, and `EGM2008` gravitational model | @sec-ch04, @sec-ch07, @sec-ch08 |
+| **IAG Res. No. 1 (2015)** [@sanchez2016conventional] | International Height Reference System (IHRS) | IAG | 2015 | Defines conventional geoid potential $W_0 = 62\,636\,853.4\text{ m}^2\cdot\text{s}^{-2}$ | @sec-ch07, @sec-ch62 |
+| **GDA2020 Technical Manual** [@gaicsm2024geocentric] | Geocentric Datum of Australia 2020 Technical Manual | ICSM | v1.8 (Apr 2024) | GDA2020 static frame, ATRF dynamic frame, and two-step transformations | @sec-ch06, @sec-ch08, @sec-ch10 |
+| **NZGD2000 Deformation Model** [@crook2016geophysics] | NZGD2000 Deformation Model (`LINZS25000`) | LINZ | v20180701+ | Secular velocity and coseismic patch grids (including Kaikōura 2016) | @sec-ch10, @sec-ch36 |
+| **NOAA VDatum** [@parker2003national] | Vertical Datum Transformation Documentation | NOAA | v4.8 (Sept 2025) | Ellipsoidal–orthometric–tidal datum transformations in U.S. coastal waters | @sec-ch09, @sec-ch33, @sec-ch56 |
+| **IOC Manuals & Guides 14** | Manual on Sea Level Measurement and Interpretation | IOC/UNESCO | Vols. I–V (1985–2016) | Tide-gauge installation, leveling, and datum stabilization | @sec-ch09, @sec-ch26 |
+| **BIPM SI / CGPM Res. 4** [@bipm2019si; @cgpm2022resolution] | SI Brochure (9th ed.) & 27th CGPM Resolution 4 | BIPM / CGPM | 2019 (v3.01 2024) / 2022 | SI definitions and maximum UTC–UT1 tolerance roadmap toward 2035 | @sec-ch06 |
+| **JCGM 100 / 101 / 200** [@jcgm2008jcgm; @jcgm2008jcgma; @jcgm2012jcgm] | GUM, Monte Carlo Supplement 1, and VIM (3rd ed.) | JCGM | 2008 / 2012 | Analytical and Monte Carlo uncertainty propagation and metrology vocabulary | @sec-ch04, @sec-ch05, @sec-ch16, @sec-ch39 |
+
+: Registry of geodetic, datum, reference-frame, and metrological standards. {#tbl-app-d-geodesy}
+
+## Aviation Terrain, Obstacles, and Airspace Operations
+
+Aeronautical specifications emphasize $90\%$ linear/circular error bounds ($\text{LE90}/\text{CE90}$), end-to-end data-chain integrity ($10^{-3}$ to $10^{-5}$), obstacle-clearance surfaces, and uncrewed airspace rules (@sec-ch13, @sec-ch15, @sec-ch32, @sec-ch53, @sec-ch60).
+
+| Identifier | Title | Issuer | Verified Edition (2026) | Governs | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **ICAO Annex 15** [@icao2018annex] | Aeronautical Information Services | ICAO | 16th ed. (2018) + Amdt 43 (2024) | Statutory eTOD mandates across Areas 1–4 and state AIP obligations | @sec-ch01, @sec-ch53, @sec-ch59, @sec-ch60 |
+| **ICAO Annex 4** | Aeronautical Charts | ICAO | 11th ed. (Jul 2009) + Amdt 63 (Aug 2026) | Chart terrain relief, minimum sector altitudes, and obstacle portrayal | @sec-ch51, @sec-ch53 |
+| **ICAO Doc 10066** [@icao2018procedures] | Procedures for Air Navigation Services — Aeronautical Information Management (PANS-AIM) | ICAO | 1st ed. (2018) + amendments | Numerical eTOD terrain/obstacle tables ($\text{LE90}$, $\text{CE90}$, post spacing, integrity) | @sec-ch38, @sec-ch53, @sec-ch60 |
+| **ICAO Doc 9881** [@icao2010guidelines] | Guidelines for Electronic Terrain, Obstacle and Aerodrome Mapping Information | ICAO | 1st ed. (2006) | Practical eTOD acquisition, bare-earth vs. DSM, and validation guidance | @sec-ch53, @sec-ch60 |
+| **RTCA DO-276C / EUROCAE ED-98C** [@rtca2015276c] | User Requirements for Terrain and Obstacle Data | RTCA / EUROCAE | DO-276C / ED-98C (2015) | Terrain/obstacle numerical accuracy, surface semantics, and TAWS requirements | @sec-ch01, @sec-ch32, @sec-ch53, @sec-ch60 |
+| **RTCA DO-200B / EUROCAE ED-76A** [@rtca2015standards] | Standards for Processing Aeronautical Data | RTCA / EUROCAE | DO-200B / ED-76A (2015) | Data Quality Requirements (DQR) and aeronautical process-assurance chains | @sec-ch53, @sec-ch59, @sec-ch60 |
+| **FAA AC 150/5300-18B** [@ufaa2009general] | General Guidance and Specifications for Submission of Aeronautical Surveys to NGS | FAA | 18B (May 2009; Chg 1 Feb 2014; 18C cancelled 2016) | Airport GIS (AGIS) runway, obstruction, and terrain survey tolerances | @sec-ch32, @sec-ch53, @sec-ch59, @sec-ch60 |
+| **FAA AC 150/5300-16B, -17C** | Airport Geodetic Control / Remote Sensing Standards | FAA | 16B (Jul 2019), 17C (Sept 2011, Chg 1) | Primary/secondary airport control stations and aerial imagery/LiDAR rules | @sec-ch53, @sec-ch60 |
+| **14 CFR Part 77** [@faa2010part77] | Safe, Efficient Use, and Preservation of the Navigable Airspace | FAA | Current CFR | Imaginary obstruction evaluation surfaces and FAA Form 7460-1 filings | @sec-ch53, @sec-ch59 |
+| **FAA Order 8260.19K & AC 70/7460-1N** [@faa2025order826019k; @faa2026ac7074601n] | Flight Procedures and Airspace; Obstruction Marking and Lighting | FAA | **Order 8260.19K** (Jan 2025); **AC 70/7460-1N** (Aug 2026) | Instrument procedure obstacle accuracy code `1A`: $\pm 6.1\text{ m}$ ($20\text{ ft}$) H / $\pm 0.91\text{ m}$ ($3\text{ ft}$) V, $95\%$ confidence tolerance, and marking/lighting | @sec-ch59 |
+| **14 CFR Part 107 / EASA (EU) 2019/947** [@euasa2019commission] | Small Unmanned Aircraft Systems Operations | FAA / EASA | Current CFR / (EU) 2019/947 | VLOS limits, $120\text{ m}$ ($400\text{ ft}$) AGL ceilings, Remote ID, and SORA BVLOS | @sec-ch13, @sec-ch15, @sec-ch26, @sec-ch53 |
+| **EUROCONTROL TOD Manual** | Terrain and Obstacle Data Manual | EUROCONTROL | Ed. 3.0 (May 2021; `GUID-0158`) | European eTOD compilation, verification, and cross-border harmonization | @sec-ch53, @sec-ch60 |
+
+: Registry of aviation terrain, obstacle, and airspace standards. {#tbl-app-d-aviation}
+
+## Data Formats, Containers, and 3D Geometries
+
+Container specifications govern binary layout, compression, chunking, CRS tags, pixel registration (`RasterPixelIsArea` vs. `RasterPixelIsPoint`), and vertical sign conventions (@sec-ch40 through @sec-ch42, @sec-ch50, @sec-ch54).
+
+| Identifier | Title | Issuer | Verified Edition (2026) | Governs | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **OGC GeoTIFF 1.1** [@ogc2019ogc] | OGC GeoTIFF Standard | OGC | 1.1 (`OGC 19-008r4`, 2019) | TIFF georeferencing tags, `GTRasterTypeGeoKey`, and EPSG/PROJ integration | @sec-ch08, @sec-ch31, @sec-ch42, @sec-ch47 |
+| **OGC COG 1.0** [@ogc2023cloud] | Cloud Optimized GeoTIFF Standard | OGC | 1.0 (`OGC 21-026`, 2023) | Internal tiling, IFD headers, and overview pyramids for HTTP range reads | @sec-ch28, @sec-ch38, @sec-ch42, @sec-ch45 |
+| **COPC 1.0** [@hobuinc2021cloud] | Cloud Optimized Point Cloud | Hobu / community | 1.0 (2021) | Single-file LAZ 1.4 octree hierarchy enabling spatial HTTP streaming | @sec-ch23, @sec-ch40, @sec-ch42, @sec-ch45 |
+| **ASPRS LAS 1.4** [@asprs2019las] | LAS Specification | ASPRS | 1.4 – R15 (Jul 2019) | Point Data Record Formats, VLRs/EVLRs, WKT2 CRS, and Extra Bytes | @sec-ch17, @sec-ch40, @sec-ch42, @sec-ch61 |
+| **ONS BAG** [@onswg2022bathymetric] | Bathymetric Attributed Grid Format Specification | Open Navigation Surface WG | **FSD 2.0.1** (2022) | HDF5 $+z\uparrow$ elevation + uncertainty + `tracking_list` + VR refinements | @sec-ch19, @sec-ch31, @sec-ch40, @sec-ch42 |
+| **IHO S-100 Part 10c** [@iho2024s100] | HDF5 Data Format Encoding | IHO | With S-100 Ed. 5.2.0 (2024) | Canonical HDF5 array layout for S-102, S-104, and S-111 | @sec-ch42 |
+| **MIL-PRF-89020B** [@nga2000mil] | Performance Specification: Digital Terrain Elevation Data (DTED) | NGA | Revision B (2000) | DTED Levels 0–2 ($30''$, $3''$, $1''$) fixed-grid binary tiles | @sec-ch38, @sec-ch42, @sec-ch60 |
+| **CF Conventions** [@eaton2024netcdf] | Climate and Forecast Metadata Conventions | CF community | **1.12** (Dec 2024) | NetCDF coordinate variables, time axes, and `grid_mapping` attributes | @sec-ch06, @sec-ch24, @sec-ch42 |
+| **Zarr v3 & IceChunk** [@zdt2023zarr; @earthmover2024icechunk] | Zarr Storage Spec; IceChunk Transactional Tensor Engine | Zarr / Earthmover | **Zarr v3** (2024); IceChunk (2024) | Cloud-native chunked N-D arrays and transactional versioning (with GeoZarr draft) | @sec-ch24, @sec-ch42, @sec-ch45, @sec-ch57 |
+| **OGC GeoPackage** [@ogc2024ogc] | GeoPackage Encoding Standard | OGC | **1.4.0** (`OGC 12-128r19`, 2024) | SQLite single-file container for vectors, tile pyramids, and gridded coverages | @sec-ch24, @sec-ch41, @sec-ch42 |
+| **GeoParquet** | GeoParquet Specification | OGC / community | **1.1** (2024) | Columnar Apache Parquet vector encoding with WKB geometry and spatial metadata | @sec-ch41, @sec-ch42, @sec-ch44 |
+| **IETF RFC 7946** [@butler2016geojson] | The GeoJSON Format | IETF | 2016 | Web JSON vector exchange locked to WGS 84 / ellipsoidal $h$ and CCW rings | @sec-ch41 |
+| **ISO 19125-1 / OGC SFA** [@iso1912512011iso; @ogc2011opengis] | Simple Feature Access — Part 1: Common Architecture | ISO / OGC | ISO 19125-1:2004 (OGC SFA alignment 2011); SFA 1.2.1 | 2.5D `Z`/`M` primitives, `TINZ`/`PolyhedralSurfaceZ`, WKT/WKB, and DE-9IM | @sec-ch41 |
+| **OGC CityGML & CityJSON** [@ogccitygml302021ogc; @ledoux2019cityjson] | City Geography Markup Language; CityJSON Spec | OGC | **CityGML 3.0** (2021); **CityJSON 2.0** (2023) | Semantic 3D city models, `LoD 0–3`, terrain intersections, and JSON encoding | @sec-ch04, @sec-ch37, @sec-ch40, @sec-ch54 |
+| **OGC IndoorGML** [@kang2017standard] | Indoor Geography Markup Language | OGC | **2.0 Part 1** Conceptual Model (approved Mar 2025, published Jun 2025) | Cellular space graphs and indoor navigation topology | @sec-ch54 |
+| **ISO 16739-1 (IFC)** [@iso2018industry] | Industry Foundation Classes (IFC) for BIM | ISO / buildingSMART | IFC 4 / IFC 4.3 (`ISO 16739-1:2024`) | Parametric architectural solids and `IfcMapConversion` georeferencing | @sec-ch40, @sec-ch42, @sec-ch54, @sec-ch55 |
+| **OGC 3D Tiles & I3S** [@ogc2023tiles] | 3D Tiles Specification; Indexed 3D Scene Layers | OGC / Cesium / Esri | **3D Tiles 1.1** (2023); **I3S 1.3** (`17-014r9`, 2023) | Hierarchical HLOD streaming of ECEF 3D meshes, buildings, and point clouds | @sec-ch34, @sec-ch40, @sec-ch50 |
+| **quantized-mesh** | Quantized-mesh Terrain Format | Cesium | 1.0 | WebGL triangle-mesh terrain tile streaming with skirt geometry | @sec-ch50 |
+| **LandXML** | LandXML Schema | LandXML.org | 1.2 (2008) | Civil-engineering TIN surfaces, alignments, and cross-sections | @sec-ch55 |
+| **ASTM E2807 (E57)** [@astminternatio2019e2807] | Standard Specification for 3D Imaging Data Exchange | ASTM | E2807-11 (2019) | Vendor-neutral terrestrial laser-scan point clouds, poses, and imagery | @sec-ch17, @sec-ch42 |
+| **GSF** | Generic Sensor Format | Leidos / community | **v03.11** (Mar 2025; v03.10 Jul 2024) | Multibeam swath bathymetry and ping-level sensor exchange | @sec-ch42 |
+
+: Registry of elevation data formats, containers, and 3D geometry encodings. {#tbl-app-d-formats}
+
+## Metadata, Data Quality, Catalogs, and Digital Archives
+
+Metadata, catalog, and preservation standards preserve CRS definitions, processing lineage, quality metrics, and persistent identifiers across decades (@sec-ch29, @sec-ch44, @sec-ch45, @sec-ch47).
+
+| Identifier | Title | Issuer | Verified Edition (2026) | Governs | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **ISO 19115-1/-2/-3** [@iso2014iso; @iso2019isob] | Geographic information — Metadata (Fundamentals; Acquisition/Processing; XML) | ISO/TC 211 | 19115-1:2014 (+Amd 1/2); 19115-2:2019; **19115-3:2023** | Core discovery metadata, `LI_Lineage`/`LE_Processing`, and XML schema | @sec-ch29, @sec-ch38, @sec-ch44, @sec-ch49 |
+| **ISO 19157-1** [@iso2023iso] | Geographic information — Data quality — Part 1: General requirements | ISO/TC 211 | **2023** (supersedes 19157:2013) | Six quality elements (completeness, logical consistency, positional, thematic, temporal, usability) | @sec-ch03, @sec-ch05, @sec-ch34, @sec-ch44, @sec-ch60 |
+| **ISO 5725-1** [@iso2023isoa] | Accuracy (Trueness and Precision) of Measurement Methods and Results | ISO | **2023** | Formal separation of trueness (bias) and precision (dispersion) | @sec-ch04, @sec-ch05, @sec-ch47 |
+| **ISO 19131** | Geographic information — Data product specifications | ISO/TC 211 | **2022** | Canonical structure and sections of formal geospatial product specs | @sec-ch60 |
+| **FGDC-STD-001** [@fgdc1998content] | Content Standard for Digital Geospatial Metadata (CSDGM) | FGDC | 1998 (v2) | Legacy U.S. federal metadata profile and data-quality lineage blocks | @sec-ch44, @sec-ch62 |
+| **FGDC-STD-001.2** [@fgdc2001shoreline] | Shoreline Metadata Profile (and lidar guidance) | FGDC / USGS | 2001 | Tidal stage, shoreline proxy, and vertical datum documentation | @sec-ch33, @sec-ch36, @sec-ch44 |
+| **STAC** [@hanson2021spatiotempor] | SpatioTemporal Asset Catalog Specification | STAC community | **1.1.0** (2024); STAC API 1.0.0; GeoParquet (2024) | JSON catalog items, collections, and extensions (`proj`, `raster`, `pointcloud`, `processing`) | @sec-ch28, @sec-ch29, @sec-ch44, @sec-ch45 |
+| **OGC API – Records** | OGC API — Records — Part 1: Core | OGC | **1.0** (approved Apr 2025, published May 2025) | Modern REST/JSON catalog search API superseding CSW 2.0.2 | @sec-ch44 |
+| **DCAT / GeoDCAT-AP** | Data Catalog Vocabulary; Geospatial Application Profile | W3C / EU SEMIC | **DCAT 3** (Aug 2024); **GeoDCAT-AP v3.0.0** (Oct 2024) | Linked-data catalog descriptions for national and EU open-data portals | @sec-ch44 |
+| **INSPIRE D2.8.II.1** [@ecitwge2013specificatio] | Data Specification on Elevation — Technical Guidelines | European Commission JRC | v3.0 (2013) | EU Elevation theme data model (grid, TIN, breaklines), CRS, and quality rules | @sec-ch04, @sec-ch44, @sec-ch60 |
+| **ISO 14721 / CCSDS 650.0** [@ccsds2024reference] | Open Archival Information System (OAIS) Reference Model | ISO / CCSDS | **3rd ed.** (Mar 2025 / Magenta Book 2024) | SIP/AIP/DIP archival packaging, fixity, and representation information | @sec-ch44 |
+| **ISO 16363** [@iso2012iso] | Audit and Certification of Trustworthy Digital Repositories | ISO | 2012 | Formal audit metrics for long-term digital repository trustworthiness | @sec-ch44 |
+| **W3C PROV** [@w3c2013prov; @moreau2013prov] | PROV Data Model (PROV-DM) and Ontology (PROV-O) | W3C | 2013 | Directed acyclic provenance graphs linking Entities, Activities, and Agents | @sec-ch29, @sec-ch44, @sec-ch62 |
+| **RFC 8493 & PREMIS v3** [@kunze2018bagit; @lc2015premis] | BagIt File Packaging Format; PREMIS Preservation Metadata | IETF / Library of Congress | 2018 / v3.0 (2015) | Cryptographic manifest bagging (`SHA-256`/`512`) and preservation event logs | @sec-ch44 |
+| **DataCite Schema** | DataCite Metadata Schema | DataCite | **4.6** (Dec 2024) | Dataset DOI registration, version relations, and bounding boxes | @sec-ch44 |
+| **FAIR & CARE** [@wilkinson2016fair; @carroll2020care] | FAIR Guiding Principles; CARE Principles for Indigenous Data Governance | FORCE11 / GIDA | 2016 / 2019 | Machine-actionable reuse (`F, A, I, R`) paired with Indigenous sovereignty (`C, A, R, E`) | @sec-ch28, @sec-ch44, @sec-ch59 |
+| **CoreTrustSeal** | CoreTrustSeal Trustworthy Data Repositories Requirements | CoreTrustSeal | 2023–2025 | Community-tier repository certification (e.g., OpenTopography, NCEI) | @sec-ch44 |
+
+: Registry of metadata, data quality, discovery catalog, and archival preservation standards. {#tbl-app-d-metadata}
+
+## European Union and INSPIRE Frameworks
+
+European Union directives and regulations establish binding spatial data infrastructure (SDI), open high-value dataset mandates, flood-risk cycles, and privacy constraints across member states (@sec-ch52, @sec-ch59, @sec-ch60).
+
+| Identifier | Title | Issuer | Verified Edition (2026) | Governs | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Directive 2007/2/EC** [@epc2007directive] | INSPIRE Directive | EU | 2007 (**revision proposed Dec 2025 under GreenData4All, `COM(2025) 985`**) | Pan-European SDI obligations including Annex II Elevation theme | @sec-ch44, @sec-ch59, @sec-ch60, @sec-ch62 |
+| **Regulation (EU) 1089/2010** | Interoperability of Spatial Data Sets and Services | EU | 2010 + amendments | Legally binding INSPIRE Elevation schema and CRS requirements | @sec-ch60 |
+| **Regulation (EU) 2023/138** [@ec2023highvalue] | High-Value Datasets Implementing Regulation | EU | 2023 (applicable since June 2024) | Mandates free, machine-readable, API-accessible elevation datasets under CC BY 4.0 or equivalent | @sec-ch59 |
+| **Directive (EU) 2019/1024** | Open Data and Re-Use of Public Sector Information Directive | EU | 2019 | Parent open-data framework enabling High-Value Dataset mandates | @sec-ch59 |
+| **Directive 2007/60/EC** [@epc2007directivea] | EU Floods Directive | EU | 2007 | Six-year flood hazard and risk mapping cycles driving national LiDAR | @sec-ch52 |
+| **Regulation (EU) 2016/679 (GDPR)** [@epc2016regulation] | General Data Protection Regulation | EU | 2016 | Personal data protection for identifiable 3D scans, faces, and license plates | @sec-ch59 |
+| **Copernicus Data Policy** | Regulation (EU) 377/2014 & Delegated Reg. 1159/2013 | EU | 2013–2014 | Full, free, and open access to Sentinel-1/-2/-3 and Copernicus DEM inputs | @sec-ch21, @sec-ch48, @sec-ch59 |
+
+: Registry of European Union and INSPIRE elevation directives and regulations. {#tbl-app-d-eu}
+
+## Selected ISO/TC 211 Geographic Information Standards
+
+The ISO 19100 suite provides the underlying conceptual schemas imported by OGC, INSPIRE, IHO S-100, and national mapping agencies (@sec-ch08, @sec-ch40, @sec-ch41, @sec-ch44, @sec-ch60).
+
+| Identifier | Title | Verified Edition (2026) | Relevance to Elevation Practice | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- |
+| **ISO 19101-1** | Reference model — Part 1: Fundamentals | 2014 | Overarching architectural model for the ISO 19100 series | @sec-ch44 |
+| **ISO 19107** | Spatial schema | 2019 | 2D and 3D vector geometry and topological primitives | @sec-ch41, @sec-ch54 |
+| **ISO 19108** | Temporal schema | 2002 + Cor. 2006 | Time instants, intervals, and temporal CRS in metadata | @sec-ch06 |
+| **ISO 19109** | Rules for application schema | 2015 | General Feature Model used by INSPIRE and CityGML | @sec-ch41 |
+| **ISO 19111** [@iso2019iso; @iso191112019iso] | Referencing by coordinates | 2019 | Static and dynamic CRSs, `COORDINATEEPOCH`, and compound vertical frames | @sec-ch08, @sec-ch10 |
+| **ISO 19112** | Spatial referencing by geographic identifiers | 2019 | Gazetteers, place names, and hierarchical location codes | @sec-ch41 |
+| **ISO 19115-1/-2/-3** [@iso2014iso; @iso2019isob] | Metadata (Fundamentals; Acquisition; XML) | 2014 / 2019 / **2023** | Discovery, sensor calibration, processing lineage, and XML schemas | @sec-ch29, @sec-ch44 |
+| **ISO 19123-1** | Schema for coverage geometry and functions — Part 1 | **2023** | Formal continuous/discrete grid coverage model (grids, TINs, point sets) | @sec-ch40 |
+| **ISO 19125-1** [@iso1912512011iso] | Simple feature access — Part 1: Common architecture | 2004 (OGC SFA alignment 2011) | Standardized WKT/WKB 2.5D vector geometry | @sec-ch41 |
+| **ISO 19130-1** | Imagery sensor models for geopositioning — Part 1 | 2018 | Physical pushbroom, SAR, and RPC sensor model metadata | @sec-ch20 |
+| **ISO 19131** | Data product specifications | **2022** | Normative template for writing geospatial product specifications | @sec-ch60 |
+| **ISO 19139-1** | Metadata XML schema implementation | 2019 | Legacy XML encoding preceding ISO 19115-3:2023 | @sec-ch44 |
+| **ISO 19152-1** | Land Administration Domain Model (LADM) — Part 1 | **2024** (supersedes 2012) | Generic conceptual cadastre model supporting 3D legal parcels | @sec-ch54, @sec-ch59 |
+| **ISO 19157-1** [@iso2023iso] | Data quality — Part 1: General requirements | **2023** (supersedes 2013) | Formal quality elements, evaluation methods, and reporting | @sec-ch05, @sec-ch46, @sec-ch60 |
+| **ISO 19159-1** | Calibration and validation of remote sensing sensors — Part 1 | 2014 | Optical radiometric and geometric cal/val vocabulary | @sec-ch25 |
+| **ISO 19162** [@iso191622019iso] | Well-known text representation of CRS (`WKT2`) | 2019 | Unambiguous machine-readable CRS serialization (replaces PROJ4 strings) | @sec-ch08, @sec-ch42, @sec-ch45 |
+| **ISO 19165-1** | Preservation of digital data and metadata — Part 1 | 2018 | Geospatial extension to OAIS preservation requirements | @sec-ch44 |
+| **ISO 19170-1** [@iso1917012021iso] | Discrete Global Grid Systems — Part 1: Core | 2021 | Equal-area hierarchical planetary tessellation and quantization | @sec-ch41, @sec-ch62 |
+| **ISO/TS 19163-1** | Content components and encoding rules for imagery and gridded data | 2016 | Interoperable grid encoding profiles | @sec-ch42 |
+| **ISO/IEC 23053** | Framework for AI systems using machine learning | 2022 | Standardized lifecycle terminology for ML elevation pipelines | @sec-ch37 |
+
+: Selected ISO/TC 211 geographic information standards supporting elevation workflows. {#tbl-app-d-iso}
+
+## Discrete Global Grid Systems and Location Codes
+
+Hierarchical global grids and short alphanumeric location codes support multi-resolution aggregation, cross-sensor indexing, and emergency dispatch (@sec-ch41, @sec-ch62).
+
+| Identifier | Title | Issuer | Verified Edition (2026) | Governs | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **OGC Topic 21 / ISO 19170-1** [@ogc2017topic; @iso1917012021iso] | Discrete Global Grid Systems Abstract Specification | OGC / ISO | `OGC 20-040r3` (2021) / ISO 19170-1:2021 | Cell area uniformity, topological neighborhood operations, and hierarchical quantization | @sec-ch41, @sec-ch62 |
+| **OGC API – DGGS** | OGC API — Discrete Global Grid Systems — Part 1: Core | OGC | **v1.0** (`OGC 21-038r1`, Oct 2025) | Standardized REST/web API for querying DGGS zones and elevation data | @sec-ch41 |
+| **FGDC-STD-011-2001** [@fgdc2001united] | United States National Grid (USNG) | FGDC | 2001 | MGRS-compatible metric alphanumeric grid for civil emergency mapping | @sec-ch41, @sec-ch51 |
+| **DMA TM 8358.1 (MGRS)** [@ngadma1990datums] | Datums, Ellipsoids, Grids, and Grid Reference Systems | NGA / DMA | 1990 | Military Grid Reference System UTM/UPS alphanumeric encoding | @sec-ch41 |
+| **Open Location Code** [@rinckes2014open] | Plus Codes Specification | Google (open source) | Living spec (2014–) | Open, offline-computable short geographic location codes | @sec-ch41 |
+| **H3 & S2 Geometry** [@brodsky2018uber; @veach2017geometry] | H3 Hexagonal Index; Google S2 Spherical Geometry | Uber / Google (open source) | H3 v4; S2 current | Icosahedral hexagonal (`H3`) and cube-sphere Hilbert (`S2`) spatial indexing | @sec-ch41 |
+
+: Registry of Discrete Global Grid System (DGGS) and location-code specifications. {#tbl-app-d-dggs}
+
+## Machine Learning, Provenance, and Software Governance
+
+Machine-learning elevation models and open-source processing tools require structured training-data lineage, model documentation, licensing hygiene, and software citation standards (@sec-ch37, @sec-ch48, @sec-ch61, @sec-ch62).
+
+| Identifier | Title | Issuer | Verified Edition (2026) | Governs | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **OGC TrainingDML-AI** [@ogc2023trainingdml] | Training Data Markup Language for AI — Part 1: Conceptual Model | OGC | 1.0 (`OGC 23-008r3`, 2023) | Standardized ML training-set provenance, labels, licensing, and sensor metadata | @sec-ch37, @sec-ch62 |
+| **Model Cards** [@mitchell2019cards] | Model Cards for Model Reporting | Mitchell et al. | 2019 | Structured disclosure of trained model scope, metrics, and failure regimes | @sec-ch37, @sec-ch38 |
+| **Datasheets for Datasets** [@gebru2021datasheets] | Datasheets for Datasets | Gebru et al. | 2021 | Dataset provenance, collection biases, maintenance, and intended use | @sec-ch37, @sec-ch48 |
+| **ISO/IEC 23053** | Framework for AI Systems Using Machine Learning | ISO/IEC JTC 1 | 2022 | Shared terminology and component boundaries for ML systems | @sec-ch37 |
+| **OSGeo Incubation & SPDX** | OSGeo Project Incubation Criteria; SPDX (`ISO/IEC 5962:2021`) | OSGeo / Linux Foundation | Current / 2021 | Open-source community governance and machine-readable SBOM licensing | @sec-ch61 |
+| **FAIR4RS & Software Citation** [@smith2016software] | FAIR Principles for Research Software; Software Citation Principles | RDA/ReSA/FORCE11 | 2022 / 2016 | Persistent identifiers, versioned citation, and reproducible software archiving | @sec-ch61 |
+| **W3C WCAG 2.2 & BANA** [@w3c2023web; @bana2012guidelines] | Web Content Accessibility Guidelines 2.2; Tactile Graphics Guidelines | W3C / BANA | 2023 / 2012 | Contrast ratios, dual-channel visual encoding, and 3D-printed tactile relief rules | @sec-ch50 |
+
+: Registry of machine learning, software governance, and accessibility standards. {#tbl-app-d-ml}
+
+## Legal, Regulatory, Sovereignty, and Licensing Instruments
+
+Legal regimes define maritime zones, open-data mandates, licensing terms, privacy boundaries, export controls, and Indigenous data sovereignty (@sec-ch52, @sec-ch55, @sec-ch59).
+
+| Identifier | Title | Issuer | Verified Edition (2026) | Governs | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **UNCLOS** [@unitednations1982united] | United Nations Convention on the Law of the Sea | UN | 1982 (in force 1994) | Territorial sea baselines (Art. 5), EEZ, Art. 76 continental shelf, Art. 121 islands, Part XIII MSR consent | @sec-ch09, @sec-ch15, @sec-ch33, @sec-ch59 |
+| **CLCS/11** [@clcs1999guidelines] | Scientific and Technical Guidelines of the Commission on the Limits of the Continental Shelf | UN CLCS | 1999 | Evidentiary expectations for bathymetric accuracy and Foot of the Continental Slope | @sec-ch59 |
+| **UNESCO 2001** [@unesco2001convention] | Convention on the Protection of the Underwater Cultural Heritage | UNESCO | 2001 (in force 2009) | Protection and non-disclosure rules for submerged archaeological sites | @sec-ch59 |
+| **India Geospatial Guidelines** [@governmentofin2021guidelines] | Guidelines for Acquiring and Producing Geospatial Data and Services | DST, Government of India | Feb 2021 | Liberalized domestic regime restricting $> 1\text{ m}$ horizontal / $3\text{ m}$ vertical resolution to Indian entities | @sec-ch59 |
+| **OPEN Government Data Act** | Title II, Foundations for Evidence-Based Policymaking Act | U.S. Congress | Pub. L. 115-435 (2019) | Open, machine-readable federal geospatial data by default | @sec-ch59 |
+| **Creative Commons & UK OGL v3** | CC0 / CC BY 4.0 / BY-SA / BY-NC; Open Government Licence | Creative Commons / UK National Archives | CC 4.0 (2013); CC0 (2009); OGL v3.0 (2014) | Standardized attribution, share-alike, and public-sector licensing terms | @sec-ch59 |
+| **ITAR / EAR & 15 CFR Part 960** | Export Controls & Private Remote Sensing Space Systems Licensing | U.S. State / Commerce | Current CFR (`22 CFR 120–130`; `15 CFR 730–774`) | Export restrictions on inertial/sonar hardware and commercial satellite licensing | @sec-ch59 |
+| **Wassenaar Arrangement** | List of Dual-Use Goods and Technologies | Wassenaar Participating States | Annual lists | Multilateral export controls covering navigation-grade IMUs and high-end sonars | @sec-ch59 |
+| **44 CFR Part 65 (NFIP)** [@fema2022guidelines] | Identification and Mapping of Special Hazard Areas | FEMA | Current CFR | Levee accreditation—$0.91\text{ m}$ ($3\text{ ft}$) freeboard—and flood-map revision criteria | @sec-ch52, @sec-ch59 |
+| **40 CFR Part 258 (RCRA Subtitle D)** [@uepa1991cfr] | Criteria for Municipal Solid Waste Landfills | U.S. EPA | Current CFR | Annual airspace capacity certification and final-cover survey compliance | @sec-ch55 |
+| **OMB Circular A-94** [@omb2023circular] | Guidelines and Discount Rates for Benefit–Cost Analysis | U.S. OMB | 2023 | Federal discount-rate and uncertainty methodology underlying 3DEP / 3D Nation studies | @sec-ch28 |
+
+: Registry of legal, regulatory, sovereignty, and licensing instruments. {#tbl-app-d-legal}
+
+## Civil Engineering, Utilities, Mining, Power, and Planetary Standards
+
+Domain-specific engineering, marine geophysics, structural, and planetary standards adapt elevation and bathymetric accuracy rules to specialized physical environments (@sec-ch19, @sec-ch23, @sec-ch24, @sec-ch32, @sec-ch54, @sec-ch55, @sec-ch58).
+
+| Identifier | Title | Issuer | Verified Edition (2026) | Governs | Handbook Chapters |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **ASCE 38-22** [@asce2022standard] | Standard Guideline for Investigating and Documenting Existing Utilities | ASCE | 2022 | Subsurface utility Quality Levels `QL-A` through `QL-D` | @sec-ch24, @sec-ch54 |
+| **JORC Code** [@jorc2012australasian] | Australasian Code for Reporting of Mineral Resources and Ore Reserves | JORC | 2012 (2025 draft update circulated; final edition pending) | Competent Person topographic and volumetric reconciliation rules | @sec-ch55 |
+| **NI 43-101 / CIM** [@cim2014cim] | Standards of Disclosure for Mineral Projects | CSA / CIM | 2011 (amended) / 2014 | Qualified Person audit requirements for mining survey surfaces | @sec-ch55 |
+| **GISTM** [@icmm2020global] | Global Industry Standard on Tailings Management | ICMM / UNEP / PRI | 2020 | Deformation, freeboard, and Trigger Action Response Plan (`TARP`) monitoring | @sec-ch24, @sec-ch49, @sec-ch55 |
+| **IEEE Std 738** [@ieee2023ieee] | Standard for Calculating the Current–Temperature Relationship of Bare Overhead Conductors | IEEE | **2023** | Thermal sag modeling coupling LiDAR catenary geometry to ampacity | @sec-ch32, @sec-ch49 |
+| **NERC FAC-003-5** [@naerc2024reliability] | Transmission Vegetation Management | NERC | **FAC-003-5** (effective Apr 2024) | Mandatory conductor-to-vegetation clearances under design sag and blowout | @sec-ch01, @sec-ch32 |
+| **IEEE Std 952** [@ieee2020ieee] | Standard for Specifying and Testing Single-Axis Interferometric Fiber Optic Gyros | IEEE | 2020 | Allan variance and inertial sensor performance characterization | @sec-ch12, @sec-ch25 |
+| **ISO 17123 series** | Field Procedures for Testing Geodetic and Surveying Instruments | ISO | Parts 1–9 (various dates) | Field precision tests for levels, total stations, GNSS, and terrestrial scanners | @sec-ch14, @sec-ch25, @sec-ch55 |
+| **ALTA/NSPS** | Minimum Standard Detail Requirements for ALTA/NSPS Land Title Surveys | ALTA / NSPS | 2021 | Boundary and parcel survey relative positional precision tolerances | @sec-ch59 |
+| **PIANC Report No. 121** [@pianc2014harbour] | Harbour Approach Channels — Design Guidelines | PIANC | 2014 | Operational nautical depth ($1{,}200\text{ kg}\cdot\text{m}^{-3}$ density / $70\text{–}100\text{ Pa}$ yield stress) | @sec-ch19, @sec-ch24, @sec-ch53, @sec-ch56 |
+| **GeoHab & ICES CRR 326** [@lurton2015backscatter; @lamarche2018recommendati; @demer2015calibrationa] | Backscatter Guidelines; Calibration of Acoustic Instruments | GeoHab / ICES | 2015 / 2018 | Multibeam backscatter normalization and sphere calibration protocols | @sec-ch19, @sec-ch23 |
+| **IMCA S 017 / M 244** [@imca2017s017] | Guidance on Vessel USBL Systems | IMCA | Rev. 1 (2017); Rev. 1.1 (2024) | Vessel USBL–MRU pairing and dynamic spin/box-in calibration | @sec-ch13 |
+| **FGDC CMECS** [@fgdc2012coastal] | Coastal and Marine Ecological Classification Standard | FGDC | 2012 | Standardized benthic substrate, geoform, and biotic classification hierarchy | @sec-ch02, @sec-ch23 |
+| **2024 IBC** [@icc20242024] | International Building Code | International Code Council | 2024 | Structural elevation, story-height, and flood-hazard design references | @sec-ch54 |
+| **IAU WGCCRE Report** [@archinal2018report] | Report of the IAU Working Group on Cartographic Coordinates and Rotational Elements | IAU | 2015 report (published 2018) | Planetary spin poles, prime meridians, reference radii, and `IAU_2015` codes | @sec-ch58 |
+| **NASA PDS4 & NAIF SPICE** [@npds2024pds4; @acton1996ancillary] | Planetary Data System Standards; SPICE Kernel Architecture | NASA PDS / NAIF | **PDS4 IM 1.26.0.0** (Jun 2026) | XML archival schemas (`Cartography` dictionary) and spacecraft ephemeris/pointing kernels | @sec-ch58 |
+
+: Registry of civil engineering, utilities, mining, marine geophysics, and planetary standards. {#tbl-app-d-engineering}
+
+## Pre-Contract Edition Audit Workflow
+
+Before freezing a procurement specification, data-ingestion schema, or automated CI validation gate, run this six-step edition audit (detailed authoring templates appear in @sec-ch60 and operational checklists in @sec-app-g):
+
+::: {.callout-note title="How to Cite Standards in Specifications"}
+Always write specifications **by reference** rather than paraphrasing tolerances: state the exact identifier, edition/revision date, tier or order, vertical sign ($+z\uparrow$ vs. $+d\downarrow$), and precedence hierarchy if two documents overlap (for example, `IHO S-44 Ed. 6.2.0 Order 1a` for submerged TPU and `2.0 m` feature detection; `USGS LBS 2025 rev. A QL2` and `ASPRS PAS Ed. 2 v2` for upland bare-earth validation).
+:::
+
+1. **Verify live edition status:** Confirm whether the governing authority has issued a revision after 2026 (especially annual living documents such as **NOAA HSSD**, **USGS LBS**, **IHO S-102** Ed. 3.1.0+, and **NGS Modernized NSRS** release milestones).
+2. **Lock metric and confidence definitions:** Distinguish direct $\text{RMSE}_V/\text{RMSE}_H$ (**ASPRS Ed. 2 v2**, **USGS LBS 2025 rev. A**) from legacy $1.96\times$ multipliers (**ASPRS Ed. 1**, **NSSDA**), modeled $95\%$ TPU (**IHO S-44 Ed. 6.2.0**), and $90\%$ integrity-coupled bounds (**ICAO Doc 10066**).
+3. **Verify vertical sign and pixel registration:** Enforce `+d` down in **IHO S-102 Ed. 3.0.0** vs. `+z` up in **ONSWG BAG v2.0.1** and terrestrial DEMs, and check `RasterPixelIsArea` vs. `RasterPixelIsPoint` in **OGC GeoTIFF 1.1 / COG 1.0** (@sec-ch31, @sec-ch42).
+4. **Lock unit and frame epoch:** Reject **U.S. Survey Foot** definitions (retired December 31, 2022) in new work and record explicit coordinate epochs (`ISO 19111:2019` / `WKT2`) across **ITRF2020** and the **Modernized NSRS (2026–2027)** transition (@sec-ch08, @sec-ch10).
+5. **Confirm automated validator versions:** Match `S-158:102` checks to the exact **S-102** edition in force, run `pdal` / `copc` / `rio-cogeo` schema checks, and archive validation reports alongside **ISO 19157-1:2023** quality metadata (@sec-ch44, @sec-ch45).
+6. **Check statutory and sovereignty overlays:** Screen project boundaries for **UNCLOS** consent, **INSPIRE / EU 2023/138** open-data obligations, **FAA Part 77 / Order 8260.19K**, national resolution thresholds, and **CARE** Indigenous data governance (@sec-ch59).
