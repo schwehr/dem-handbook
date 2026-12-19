@@ -1,3 +1,374 @@
 # Water Surfaces, Shorelines, and Hydro-Conditioning {#sec-ch33}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 7) -->
+*Part VI shifts from bare-earth filtering and thin structures (@sec-ch32) to the one surface a topographic sensor cannot measure reliably, cannot omit, and cannot interpret without a datum and a timestamp: liquid water and the land–water boundary.*
+
+**In this chapter.** You will explain why near-infrared LiDAR, optical photogrammetry, and repeat-pass InSAR fail or bias over water, and how hard breaklines in constrained Delaunay triangulations preserve abrupt hydraulic boundaries. You will separate cartographic hydro-flattening, structure-aware hydro-enforcement, and algorithmic hydro-conditioning, and quantify why blind pit filling fabricates phantom reservoirs behind road embankments. You will classify variable water regimes with surface-water occurrence climatology, bridge the intertidal white ribbon between terrestrial and marine surveys, and extract shorelines across four competing ontologies—instantaneous, tidal, geomorphic, and legal (*Borax* 1935; UNCLOS Article 5). Finally, you will propagate vertical elevation and datum errors through foreshore slope amplification $\Delta x = \Delta z / \tan\beta_f$, apply Priority-Flood filling and least-cost breaching, and audit every modification before archiving.
+
+Vertical coordinates follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H, H^{\text{dyn}}$) is **positive upward ($\uparrow$)**, whereas **bathymetric depth** ($d$) is **positive downward ($\downarrow$)**, with $z = -d$ on a shared vertical zero.
+
+## Water in Elevation Sensors and Breakline Constraints
+
+### Sensor Physics Over Water Surfaces
+
+Near-infrared (NIR) LiDAR pulses at $1064\text{ nm}$ and $1550\text{ nm}$ (@sec-ch17) cannot sample water reliably. Liquid water exhibits strong O–H vibrational absorption: pure-water absorption coefficients are $a_w \approx 14.4\text{ m}^{-1}$ at $1064\text{ nm}$ ($e$-folding length $69\text{ mm}$) and $\sim 1{,}200\text{ m}^{-1}$ at $1550\text{ nm}$ [@kou1993refractive; @pope1997absorption]. Unabsorbed energy reflects specularly. On calm water, off-nadir beams glance away, leaving wide data voids flanked by a narrow strip of intense nadir returns; on rippled water, capillary wave facets return sporadic pulses biased slightly low; in turbid rivers, suspended sediment generates weak subsurface backscatter delayed by uncorrected travel time in water. Passive photogrammetry (@sec-ch20) fails because moving ripples and sun glint destroy stereo texture, while repeat-pass InSAR (@sec-ch21) decorrelates over water within milliseconds. Green bathymetric LiDAR at $532\text{ nm}$ (@sec-ch18) penetrates clear shallow water but still drops out in breaking surf and turbid estuaries. Generic void-filling methods appear in @sec-ch34; water requires hydraulic and geometric constraints because its surface follows gravity equipotentials and open-channel flow.
+
+Gridding an uncorrected NIR point cloud across a lake or river triangulates sparse water returns to surrounding banks, producing pitted lakes, tilted planes, and rivers alternating between troughs and bank-to-bank ridges.
+
+### Hard vs. Soft Breaklines for Water Boundaries
+
+As detailed in @sec-ch31, unconstrained 2D Delaunay triangulation applies the empty-circumcircle rule blindly and creates flat triangles across contour bends, whereas a **Constrained Delaunay Triangulation (CDT)** forces triangle edges along 3D **breaklines** so facets never cross physical discontinuities. Over water bodies, breaklines enforce two distinct hydraulic behaviors:
+
+1. **Hard breaklines ($C^0$ continuous, $\nabla z$ discontinuous):** Elevation $z(x,y)$ remains continuous across the line while the normal slope $\nabla z \cdot \hat{\mathbf{n}}_\perp$ jumps abruptly. Along closed lake perimeters, double-line river banks, seawalls, and levee crests, hard breaklines block triangulation and neighborhood searches from bridging bank tops to sparse water returns, preserving sharp channel margins while holding water surfaces flat across-channel and monotonic downstream.
+2. **Soft breaklines ($C^1$ continuous):** Vertices are forced along survey boundaries, tile seams, shoreline buffers, or submerged/dry 3D channel thalwegs to maintain elevation fidelity and continuous downslope paths without imposing artificial slope breaks.
+
+## Hydro-Flattening, Hydro-Enforcement, and Hydro-Conditioning
+
+Early terrain contracts used "hydro-correction" ambiguously for three operations that alter different surfaces for different ends (@tbl-ch33-hydro-ops). Under the **USGS Lidar Base Specification (LBS) 2025 rev. A** [@usgs2025lbs; @heidemann2018lidar], those operations are strictly separated.
+
+### Hydro-Flattening (Cartographic DEM Surface)
+
+**Hydro-flattening** edits only the bare-earth gridded DEM and its TIN breaklines; the classified point cloud remains geometrically unmodified (water returns move to ASPRS Class 9, and ground returns inside a breakline buffer move to Class 20, Ignored Ground [@asprs2019las]). Under USGS LBS 2025 rev. A [@usgs2025lbs]:
+
+- **Ponds and lakes $\ge 2\text{ acres}$ ($\approx 0.81\text{ ha}$):** Bounded by closed 3D breaklines at a single constant elevation at or just below the lowest reliable adjacent shore ground returns.
+- **Rivers and streams $\ge 30\text{ m}$ ($100\text{ ft}$) nominal width:** Bounded by double-line bank breaklines. Opposite bank vertices share identical elevations (flat perpendicular to flow), and longitudinal elevation decreases **monotonically** downstream ($\partial z / \partial s \le 0$).
+- **Structures preserved:** Road embankments over buried culverts remain at road grade, while free-spanning bridge decks are removed (ASPRS Class 17) via abutment saddle breaklines (@sec-ch32).
+
+Hydro-flattening yields a clean cartographic and earthwork DEM without claiming bathymetry or non-acquisition water levels. Flattened lakes and intact culverts remain hydrologic sinks.
+
+### Hydro-Enforcement (Hydraulic Structure Connectivity)
+
+**Hydro-enforcement** modifies bare-earth elevations at hydraulic crossings so water routes through unseen structures [@poppenga2010selective; @poppenga2016hydrologic]. Where a buried culvert or bridge constriction carries a stream under a roadway, hydro-enforcement cuts a digital trench ("burnline") through the embankment to the invert elevation or removes residual abutment fill. Because it alters surveyed road grades, USGS LBS treats hydro-enforcement as an optional, masked derivative separate from the base bare-earth DEM. In 2D hydrodynamic models (e.g., HEC-RAS 2D), modelers often preserve intact embankments in the terrain mesh—capturing storm overtopping—and route under-road flow via an explicit 1D culvert link.
+
+### Hydro-Conditioning (Algorithmic Flow Routing Preparation)
+
+**Hydro-conditioning** applies sink filling, depression breaching, and flat-gradient resolution across an entire grid so every cell drains to the domain edge. It is an analyst-side preparation step performed on a working copy; the conditioned grid must never replace the archival terrain DEM.
+
+| Dimension | Hydro-Flattening | Hydro-Enforcement | Hydro-Conditioning |
+| :--- | :--- | :--- | :--- |
+| **Primary Goal** | Clean cartographic bare-earth DEM | Flow connectivity through culverts/bridges | Monotonic cell-to-outlet routing |
+| **Actor** | Data producer (LBS base product) | Hydraulic specialist (optional deliverable) | Hydrologist / GIS analyst |
+| **Lakes & Ponds** | Constant level ($\ge 2\text{ acres} / 0.81\text{ ha}$) | Level pool or drained to outlet invert | Flats sloped slightly toward outlet |
+| **Rivers & Streams** | Flat across, monotonic downstream ($\ge 30\text{ m}$) | Continuous thalweg across stream orders | Every cell routed downslope |
+| **Culvert Embankments** | Preserved intact at road grade | Breached to invert (or 1D link) | Resolved algorithmically (breach/fill) |
+| **Archival Status** | Standard base DEM | Masked derivative product | Ephemeral modeling surface only |
+
+: Comparison of hydro-flattening, hydro-enforcement, and hydro-conditioning [@usgs2025lbs; @poppenga2016hydrologic]. {#tbl-ch33-hydro-ops}
+
+::: {.callout-warning title="Definitions That Bite: 'Hydro-Corrected' Means Three Different Things"}
+Before the first USGS LBS [@heidemann2012lidar], vendor deliverables labeled "hydro-corrected" could mean flattening, culvert breaching, or global sink filling. Treating a hydro-enforced DEM as unedited terrain distorts highway cut–fill volumes, whereas routing runoff across a hydro-flattened DEM ponds floodwater behind unbreached culverts. Equally destructive is flattening a river to a single horizontal plane rather than a monotonic slope: across a $50\text{ km}$ reach falling $0.2\text{ m}\cdot\text{km}^{-1}$, a horizontal plane errs by $10\text{ m}$ at one end.
+:::
+
+::: {.callout-note title="Worked Example: Phantom Reservoir Volume vs. Least-Cost Culvert Breaching"}
+A rural two-lane highway crosses a V-shaped creek valley on an earthen embankment of crest elevation $z_{\text{road}} = 105.00\text{ m}$ and prism width $W_{\text{road}} = 18.0\text{ m}$ on a $1.0\text{ m}$ grid. A buried culvert ($D = 1.50\text{ m}$) runs from upstream invert $z_{\text{inv,up}} = 100.00\text{ m}$ to downstream invert $z_{\text{inv,dn}} = 99.80\text{ m}$, creating an apparent $5.00\text{ m}$ dam in the bare-earth LiDAR DTM. Suppose the upstream valley impoundment area follows $A(h_w) = 12{,}000\,h_w^2\text{ m}^2$ above the invert:
+
+1. **Naive sink filling:** Raising the valley to overtop $105.00\text{ m}$ ($h_w = 5.00\text{ m}$) alters $\sim 300{,}000$ cells and creates a **phantom reservoir volume** of
+   $$V_{\text{phantom}} = \int_{0}^{5.00\text{ m}} 12{,}000\,h_w^2\,dh_w = 4{,}000 \times (5.00)^3 = 500{,}000\text{ m}^3.$$
+2. **Least-cost culvert breaching [@lindsay2015modelling]:** Excavating a $1\text{-cell}$ trench along the $18\text{ m}$ culvert line modifies just $18$ cells ($0.006\%$ of filled cells) with cumulative elevation change $C_{\text{breach}} \approx 18 \times 5.00\text{ m} = 90.0\text{ m}$, restoring true connectivity.
+:::
+
+## Dynamic Water Levels: Reservoirs, Floods, Rivers, Lakes, and Wetlands
+
+A DEM cell stores one elevation $z(x,y)$, whereas real water moves across tides, storm hydrographs, reservoir drawdowns, and droughts (@sec-ch35). Topographic LiDAR captures the instantaneous water level on acquisition day $t_0$—a valid measurement of that hour, not a permanent land surface.
+
+### Classifying Permanent, Seasonal, and Flood Water
+
+NIR voids alone cannot distinguish lakes from dark asphalt or floods. Combining NIR intensity, return density, contemporaneous imagery, and **JRC Global Surface Water (GSW)** occurrence [@pekel2016high] ($30\text{ m}$ Landsat climatology since 1984) provides a reproducible decision rule:
+
+- **$\ge 90\%$ occurrence:** Permanent lakes, reservoirs at normal pool, and perennial rivers (flatten).
+- **$10\%\text{–}90\%$ occurrence:** Reservoir drawdown zones, tidal flats, and seasonal floodplains. LiDAR flown at drawdown captures valuable exposed-bed geometry; flatten only the remaining water pool, record the acquisition date and pool stage, and retain exposed-bed points.
+- **$< 10\%$ occurrence:** Dry ephemeral channels (legitimate terrain—do not flatten) or post-storm floodwaters (flag as flood stage rather than bare earth).
+
+```python
+import ee
+
+ee.Initialize()
+aoi = ee.Geometry.Rectangle([-122.60, 38.00, -122.40, 38.15])
+gsw = ee.Image("JRC/GSW1_4/GlobalSurfaceWater").select("occurrence")
+
+hist = gsw.reduceRegion(
+    reducer=ee.Reducer.fixedHistogram(0, 101, 10),
+    geometry=aoi, scale=30, maxPixels=1e9,
+)
+print("Occurrence histogram:", hist.get("occurrence").getInfo())
+
+task = ee.batch.Export.image.toDrive(
+    image=gsw.gte(90).clip(aoi),
+    description="gsw_permanent_water_mask", scale=30, region=aoi,
+)
+task.start()
+```
+
+### Rivers: Stage Calibration, Bathymetry Gaps, and Synthetic Burn-In
+
+In a NIR LiDAR DTM, the submerged river cross-section below acquisition stage—the **bathymetry gap**—is absent, understating low-flow hydraulic conveyance. Analysts bridge this gap via four escalating options: (1) pairing the flattened water-surface slope with survey-date gauge discharge as a free stage–discharge roughness check (@sec-ch52); (2) **synthetic stream burning** along hydrography centerlines [@lindsay2016practice], which embeds an unmeasured depth hypothesis that must remain isolated from archival terrain; (3) surveyed cross-sections or shallow-draft sonar (@sec-ch19), required by FEMA wherever channels convey major flood flow [@fema2022guidelines]; and (4) $532\text{ nm}$ bathymetric LiDAR in clear shallow reaches (@sec-ch18). Winter acquisitions over **ice-covered rivers** record rough ice above open-water stage and must be masked.
+
+### Lakes, Dynamic Datums, and Marsh Platforms
+
+Large lakes use dynamic-height datums to remove gravity-driven apparent tilts (@sec-ch09, @sec-ch10). The Laurentian Great Lakes rely on the **International Great Lakes Datum of 1985 (IGLD 85)** ($H^{\text{dyn}}$ at Rimouski, epoch $1985.0$) [@ccglbhhd1995establishmen]. Because glacial isostatic adjustment tilts the basins $10\text{–}16\text{ cm}$ over 35 years, **IGLD 2020** (epoch $2020.0$, targeted for 2027 alongside NAPGD2022) replaces leveling with GNSS and `GEOID2022`. Merging NAVD 88 LiDAR with IGLD 85 bathymetry requires dynamic-to-orthometric conversion to avoid decimeter steps. For reservoirs, integrating drawdown LiDAR and pool sonar yields **stage–storage capacity curves** and multi-epoch sedimentation volumes.
+
+In tidal **salt marshes and mangroves**, bare-earth ground filters (@sec-ch32) leave positive vegetation biases of $+0.10\text{–}0.30\text{ m}$ in low *Spartina* marsh, $+0.40\text{–}1.50\text{ m}$ in tall cordgrass, and $+2.0\text{–}5.0\text{ m}$ in dense *Rhizophora* mangroves [@hladik2012accuracy; @medeiros2015adjusting]. Because marsh inundation hinges on decimeter elevation margins, empirical biomass-regression adjustments calibrated against RTK transects—or explicit positive-bias disclosures—are mandatory.
+
+## Shoreline Ontologies: Instantaneous, Tidal, Geomorphic, and Legal
+
+"Shoreline" encompasses more than 45 operational indicators [@boak2005shoreline] spanning four distinct ontologies (@fig-ch33-shoreline-ontologies, @tbl-ch33-shorelines). Confusing an observed waterline with a tidal datum contour shifts horizontal position by tens to hundreds of meters.
+
+```{mermaid}
+%%| label: fig-ch33-shoreline-ontologies
+%%| fig-cap: "Four competing shoreline ontologies across the coastal interface and the physical, ecological, and legal couplings that shift extracted contours."
+flowchart TD
+    Coast["Coastal Interface (x, y, z, t)"]
+
+    subgraph Ontologies["Four Competing Shoreline Ontologies"]
+        Phys["1. Physical / Instantaneous Waterline: Wet-Dry Swash, NIR Dropout, SAR Edge"]
+        Geod["2. Tidal / Geodetic Datum Contour: MHW, MLLW, and LAT over 18.6-yr NTDE"]
+        Eco["3. Ecological / Geomorphic Indicator: Dune Toe, Bluff Crest, Wrack, Marsh Fringe"]
+        Legal["4. Legal / Cadastral Boundary: Borax (1935) MHW, UNCLOS Art. 5, Pre-Avulsive Line"]
+    end
+
+    Coast --> Phys
+    Coast --> Geod
+    Coast --> Eco
+    Coast --> Legal
+
+    Phys -.->|"Uncompensated dz / tan(beta) shifts x by 10 to 500 m"| Geod
+    Eco -.->|"Halophytic canopy bias (+0.4 to +5 m) shifts MHW seaward"| Geod
+    Geod ==>|"Zero-contour defines legal upland boundary and UNCLOS baseline"| Legal
+```
+
+### Physical, Tidal, and Geomorphic Shorelines
+
+1. **Physical / instantaneous waterlines:** Imagery, SAR, and NIR LiDAR record the **instantaneous waterline (IWL)** at time $t_0$—governed by Total Water Level $z_{\text{TWL}}$ (Local Mean Sea Level, tide, inverted-barometer and wind surge $\approx -0.995\text{ cm}\cdot\text{hPa}^{-1}$, wave radiation-stress setup [@longuethiggins1964radiation], and swash runup $R_{2\%}$ [@stockdon2006empirical])—or the tonal wet–dry **High-Water Line (HWL)** pushed $0.2\text{–}2.0\text{ m}$ above astronomical MHW by wave swash.
+2. **Tidal / geodetic datum contours:** Authoritative charts intersect bare-earth terrain $z_{\text{bare}}(x,y)$ with a tidal datum averaged over a **19-year National Tidal Datum Epoch (NTDE)** spanning the $18.61\text{-year}$ lunar nodal cycle (@sec-ch09; @gill2000tidal; @parker2007tidal; active U.S. NTDE **1983–2001**, with **2002–2020** scheduled near 2029). **Mean High Water (MHW)** defines the official U.S. charted shoreline [@graham2003national] (MHWS or HAT under IHO S-4 [@iho2026s4]); **Mean Lower Low Water (MLLW)** (U.S.) and **Lowest Astronomical Tide (LAT)** (international) define Chart Datum ($d = 0$).
+3. **Ecological / geomorphic indicators:** Dune toe, Primary Frontal Dune crest, and bluff crest are extracted from bare-earth curvature extrema ($\partial^2 z / \partial s^2$) [@wernette2016automated] for FEMA wave-hazard modeling; conversely, digitizing vegetation lines or contouring unfiltered *Spartina*/mangrove surfaces introduces $+0.4\text{ to }+5.0\text{ m}$ vertical bias, pushing contours hundreds of meters seaward.
+
+### Legal Boundaries: *Borax* (1935) and UNCLOS
+
+Under the U.S. Public Trust Doctrine, ***Borax Consolidated, Ltd. v. City of Los Angeles*, 296 U.S. 10 (1935)** [@scus1935borax] established that the federal boundary between private upland and state tidelands is the scientific **MHW intersection** averaged over the $18.6\text{-year}$ lunar nodal cycle—not visible vegetation or storm marks [@shalowitz1962shore; @reed2000shore]. State exceptions include Texas (MHHW on Spanish/Mexican grants), five eastern "low-water" states down to MLW (MA, ME, DE, PA, VA), and Hawaii (upper wash of waves). Internationally, **UNCLOS (1982, effective 1994)** [@unitednations1982united] Article 5 anchors the **normal baseline** to the charted low-water line (MLLW or LAT), Article 7 governs straight baselines, and Article 13 defines low-tide elevations within $12\text{ nmi}$ that expand maritime zones. Cadastral law separates gradual **accretion/erosion** (boundary migrates ambulatorily with MHW) from sudden **avulsion** such as storm breaches (boundary freezes at its pre-avulsive MHW coordinates, reconstructed from archived pre-event DEMs).
+
+| Shoreline Ontology | Indicator / Datum | Extraction Basis | Offset vs. MHW ($\Delta z$) | Horizontal Shift ($\tan\beta_f = 0.01$) | Primary Role |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| **Physical** | IWL / Wet–Dry HWL | $z_{\text{TWL}}(t_0)$ or tonal swash edge | $-2.5\text{ to }+3.5\text{ m}$ | $-250\text{ to }+350\text{ m}$ | Satellite monitoring (needs tide + runup removal) |
+| **Tidal Datum** | **MHW Zero-Contour** | Bare-earth DTM $-$ VDatum MHW | $0.00\text{ m}$ (Ref.) | $0.00\text{ m}$ (Ref.) | U.S. charted shoreline; *Borax* (1935) title line |
+| **Tidal Datum** | **MLLW / LAT Zero-Contour** | Bare seabed $-$ VDatum MLLW/LAT | $-0.3\text{ to }-10.0\text{ m}$ | $-30\text{ to }-1{,}000\text{ m}$ | Chart Datum ($d=0$); UNCLOS Art. 5 baseline |
+| **Geomorphic** | Marsh Fringe / Dune Toe | Canopy edge or curvature $\partial^2 z/\partial s^2$ | $+0.4\text{ to }+30\text{ m}$ | $-2{,}000\text{ to }+150\text{ m}$ | Habitat mapping / FEMA Zone VE delineation |
+| **Legal** | Pre-Avulsive MHW | Pre-event DTM + epoch-matched MHW | Decoupled post-storm | Fixed $(x,y)$ | Quiet-title litigation after sudden breaches |
+
+: Shoreline ontologies, representative offsets, and operational roles [@boak2005shoreline; @shalowitz1962shore; @unitednations1982united]. {#tbl-ch33-shorelines}
+
+### Why Shorelines Move: Sediment, Water, and Datums
+
+Multi-epoch shoreline change studies (@sec-ch36, @sec-ch56) must separate three mechanisms that shift contour $(x,y)$ coordinates: (1) **sediment transport** (storm erosion, seasonal berm–bar migration); (2) **relative sea-level rise** ($\sim 3\text{–}4\text{ mm}\cdot\text{yr}^{-1}$ eustatic plus subsidence, moving MHW $3.5\text{ m}$ landward per decade on a $1:100$ beach with zero erosion); and (3) **datum/epoch updates**, such as shifting from 1960–1978 to 1983–2001 NTDE or upgrading NAVD 88 to **NAPGD2022** (final public beta September 15, 2026; legacy submission deadline January 13, 2027; projected official release 2027). Because foreshore slope $\tan\beta_f$ amplifies vertical offsets horizontally via $\Delta x = \Delta z / \tan\beta_f$, shoreline uncertainty varies sharply across beach morphologies (@fig-ch33-shoreline-slope).
+
+```{python}
+#| label: fig-ch33-shoreline-slope
+#| fig-cap: "Slope-amplified shoreline separation and uncertainty (seed 42): (a) cross-shore profile in NAVD 88 (+z up) showing Instantaneous Total Water Level (IWL at x = 40.5 m), legal MHW (x = 55.0 m), and chart-datum MLLW (x = 108.0 m); (b) 95% cross-shore positional uncertainty U_x,95% across foreshore slopes tan(beta_f) for three vertical error regimes."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.4, 4.2), constrained_layout=True)
+
+x = np.linspace(0.0, 220.0, 441)
+z_base = (
+    3.6 * np.exp(-((x - 18.0) / 14.0) ** 2)
+    + 1.35 * 0.5 * (1.0 - np.tanh((x - 65.0) / 28.0))
+    - 0.014 * (x - 50.0)
+)
+z_bare = z_base + rng.normal(0.0, 0.015, size=x.size)
+
+mhw_z, lmsl_z, mllw_z, twl_z = 0.85, 0.10, -0.75, 1.55
+ax1.plot(x, z_bare, color="#1b4f72", lw=2.0, label="Bare-earth DTM (NAVD 88)")
+ax1.axhline(twl_z, color="#d35400", ls="-.", lw=1.3, label=f"Instantaneous TWL ({twl_z:.2f} m)")
+ax1.axhline(mhw_z, color="#117a65", ls="-", lw=1.5, label=f"MHW legal shoreline ({mhw_z:.2f} m)")
+ax1.axhline(lmsl_z, color="0.45", ls=":", lw=1.1, label=f"LMSL ({lmsl_z:.2f} m)")
+ax1.axhline(mllw_z, color="#2e86c1", ls="--", lw=1.4, label=f"MLLW chart datum ({mllw_z:.2f} m)")
+
+for z_lvl, col, tag in [(twl_z, "#d35400", "IWL"), (mhw_z, "#117a65", "MHW"), (mllw_z, "#2e86c1", "MLLW")]:
+    idx = int(np.argmin(np.abs(z_bare - z_lvl)))
+    ax1.plot(x[idx], z_bare[idx], "o", color=col, ms=6, zorder=5)
+    ax1.annotate(
+        f"{tag} ({x[idx]:.0f} m)", xy=(x[idx], z_bare[idx]),
+        xytext=(x[idx] + 7.0, z_bare[idx] + 0.26),
+        fontsize=8, color=col, fontweight="bold",
+    )
+
+ax1.fill_between(x, z_bare, mllw_z, where=(z_bare < mllw_z), color="#aed6f1", alpha=0.45)
+ax1.set_xlim(0.0, 220.0); ax1.set_ylim(-1.8, 4.2)
+ax1.set_xlabel("Cross-shore distance x (m, seaward)")
+ax1.set_ylabel("Elevation z (m, NAVD 88, +up)")
+ax1.set_title("(a) Physical vs. Tidal Datum Intersections")
+ax1.legend(fontsize=7.5, loc="upper right"); ax1.grid(True, alpha=0.25)
+
+slopes = np.logspace(-3, -0.7, 200)
+sigma_x_dem = 0.30
+for sz, col, lbl in [
+    (0.08, "#117a65", r"High-precision LiDAR + VDatum ($\sigma_z=0.08\ \mathrm{m}$)"),
+    (0.15, "#2e86c1", r"Standard coastal LiDAR + VDatum ($\sigma_z=0.15\ \mathrm{m}$)"),
+    (0.40, "#c0392b", r"Legacy DEM / global grid ($\sigma_z=0.40\ \mathrm{m}$)"),
+]:
+    ax2.loglog(slopes, 1.96 * np.hypot(sigma_x_dem, sz / slopes), color=col, lw=1.9, label=lbl)
+
+for s_ref, name in [(0.002, "Mudflat\n(1:500)"), (0.02, "Dissipative\n(1:50)"), (0.10, "Reflective\n(1:10)")]:
+    ax2.axvline(s_ref, color="0.5", ls=":", lw=1.0)
+    ax2.text(s_ref * 1.07, 1.3, name, fontsize=7.5, color="0.3")
+
+ax2.set_xlim(1e-3, 0.2); ax2.set_ylim(1.0, 1000.0)
+ax2.set_xlabel(r"Foreshore slope $\tan\beta_f$ (dimensionless)")
+ax2.set_ylabel(r"Cross-shore 95% uncertainty $U_{x,95\%}$ (m)")
+ax2.set_title(r"(b) Slope Amplification ($U_{x,95\%} \approx 1.96\,\sigma_z/\tan\beta_f$)")
+ax2.legend(fontsize=7.5, loc="upper right"); ax2.grid(True, which="both", alpha=0.25)
+plt.show()
+```
+
+## Topobathymetric Stitching, the White Ribbon, and Datum Contouring
+
+### Bridging the Intertidal White Ribbon
+
+Between terrestrial land maps and offshore sonar soundings lies the **white ribbon** ($-3\text{ m} \le z \le +2\text{ m}$, or $0\text{–}3\text{ m}$ depth)—historically left blank by three sensor limits: (1) multibeam vessels cannot safely enter breaking surf $< 2\text{–}4\text{ m}$, swath width $W_{\text{swath}} = 2\,d\tan(\theta_{\max}/2)$ collapses ($4.3\text{ m}$ at $d=1\text{ m}$ for $130^\circ$), and surf bubbles scatter pings (@sec-ch19); (2) $1064/1550\text{ nm}$ NIR LiDAR extinguishes at the water skin; and (3) $532\text{ nm}$ bathymetric LiDAR loses penetration to foam, turbidity ($K_d > 1.5\text{ m}^{-1}$), and pulse-overlap dead zones below $d_{\min} \approx 0.15\text{–}0.30\text{ m}$ (@sec-ch18). Modern programs close the gap by scheduling spring low-water NIR/UAV flights, deploying waveform-deconvolving $532\text{ nm}$ topobathymetric LiDAR, running shallow-draft uncrewed surface vessels at high tide, and supplementing turbid reaches with satellite-derived bathymetry (@sec-ch22).
+
+### Seamless Integration and Four-Stage Datum Contouring
+
+Assembling seamless coastal topobathymetric DEMs—such as USGS CoNED [@danielson2016topobathymet] and NOAA CUDEM [@amante2023continuously]—follows four practices [@eakins2014challenges] (@sec-ch43): (1) convert orthometric topography and chart-datum bathymetry onto a common datum via a spatially varying separation grid ($\text{SEP}$, such as NOAA VDatum [@parker2003national], whose $5\text{–}20\text{ cm}$ uncertainty peaks inside estuaries); (2) standardize horizontal frame, epoch, and positive-up sign ($z = -d$); (3) composite by source priority with feathered seams and a per-cell source-ID raster; and (4) enforce cross-seam zero-contour agreement.
+
+Extracting a clean datum shoreline from the seamless grid executes four stages: subtract the VDatum separation grid ($z_{\text{datum}} = z_{\text{dem}} - S_{\text{dem}\to\text{datum}}$); extract $z_{\text{datum}} = 0.00\text{ m}$ via sub-cell Marching Squares [@lorensen1987marching]; purge noise micro-speckle rings below minimum chart area ($25\text{–}100\text{ m}^2$ under NOAA HSSD [@noaa2025hssd]) with topology-preserving simplification [@douglas1973algorithms]; and attach local $U_{x,95\%}$ buffers.
+
+```bash
+gdal_calc.py -A coastal_topobathy_navd88.tif -B vdatum_navd88_to_mhw.tif \
+  --outfile=dem_mhw_zero.tif --calc="A - B" --NoDataValue=-9999
+gdal_contour -b 1 -fl 0.0 -a elev_mhw dem_mhw_zero.tif mhw_raw.gpkg -nln mhw_contour
+ogr2ogr -f GPKG mhw_clean.gpkg mhw_raw.gpkg -dialect SQLITE \
+  -sql "SELECT * FROM mhw_contour WHERE NOT (ST_IsClosed(geom) AND ST_Length(geom) < 30.0)"
+```
+
+::: {.callout-caution title="Case File: Sea-Level Rise Exposure Mapping and Datum Blindness"}
+Post-2005 sea-level-rise exposure studies frequently contoured $1.0\text{ m}$ inundation directly on NAVD 88 LiDAR DEMs, treating orthometric zero as high water and omitting vertical uncertainty. Gesch [-@gesch2009analysis; -@gesch2018best] showed that NAVD 88 offsets MHHW by decimeters along U.S. coasts and that $10\text{–}20\text{ cm}$ LiDAR RMSE plus VDatum error limits minimum resolvable increments at $95\%$ confidence to $0.3\text{–}0.5\text{ m}$. Operational coastal flood viewers now require VDatum conversion to MHHW and explicit confidence bounds.
+:::
+
+## Hydro-Conditioning for Flow Routing
+
+Flow routing assigns downslope directions to delineate streams and catchments, but raw DEMs contain **flats** (from hydro-flattening or quantization) and **depressions** (from interpolation voids, noise, unseen culverts, or real karst sinkholes, prairie potholes, playas, and detention basins). **Filling** [@jenson1988extracting; @barnes2014priority] raises every sink to its spill elevation; **least-cost breaching** [@lindsay2015modelling; @lindsay2016efficient] carves a minimal trench through thin barriers such as road embankments, and hybrid breach-then-fill limits breach depth/length before filling residual broad pits. Breaching alters vastly fewer cells on high-resolution LiDAR DTMs while mimicking culvert hydraulics, whereas verified natural closed basins should be whitelisted against wetland and geology inventories.
+
+Flats are resolved by imposing slight gradients toward outlets [@garbrecht1997assignment; @barnes2014priority]. Flow routing uses either **D8** [@ocallaghan1984extraction] (single steepest neighbor; sharp in channels) or **D$\infty$** [@tarboton1997method] (continuous facet dispersion; realistic on hillslopes). Elevation above the routed stream yields **Height Above Nearest Drainage (HAND)** [@nobre2011height], whose flood-depth estimates shift abruptly wherever an unbreached culvert misroutes a sub-catchment.
+
+```bash
+whitebox_tools -r=FillDepressions -i=dtm.tif -o=dtm_fill.tif --fix_flats
+whitebox_tools -r=BreachDepressionsLeastCost -i=dtm.tif -o=dtm_breach.tif --dist=50 --fill
+gdal_calc.py -A dtm_fill.tif -B dtm.tif --outfile=fill_delta.tif --calc="A-B" --NoDataValue=-9999
+gdal_calc.py -A dtm_breach.tif -B dtm.tif --outfile=breach_delta.tif --calc="A-B" --NoDataValue=-9999
+whitebox_tools -r=D8Pointer -i=dtm_breach.tif -o=d8_ptr.tif
+whitebox_tools -r=D8FlowAccumulation -i=d8_ptr.tif -o=facc.tif --pntr
+```
+
+## Mathematical Foundations
+
+### Total Water Level and Wave Runup
+
+At epoch $t_0$, instantaneous **Total Water Level** $z_{\text{TWL}}$ ($\text{m}$, positive upward) combines Local Mean Sea Level, tide, non-tidal surge, wave setup, and swash:
+
+$$
+z_{\text{TWL}}(x, y, t_0) = z_{\text{LMSL}}(x, y) + z_{\text{tide}}(x, y, t_0) + \eta_{\text{surge}}(x, y, t_0) + \bar{\eta}_{\text{setup}}(x, y, t_0) + \eta_{\text{swash}}(x, y, t_0).
+$$ {#eq-ch33-twl}
+
+The $2\%$ exceedance wave runup envelope $R_{2\%}$ above still-water level on beaches of foreshore slope $\tan\beta_f$, deep-water significant wave height $H_0$, and peak wavelength $L_0 = \frac{g}{2\pi}T_p^2$ follows Stockdon et al. [-@stockdon2006empirical]:
+
+$$
+R_{2\%} = 1.1 \left( 0.35\,\tan\beta_f\sqrt{H_0 L_0} + \frac{\sqrt{H_0 L_0\left(0.563\,\tan^2\beta_f + 0.004\right)}}{2} \right),
+$$ {#eq-ch33-runup}
+
+reducing to $R_{2\%} = 0.043\sqrt{H_0 L_0}$ on ultra-dissipative beaches ($\xi_0 = \tan\beta_f/\sqrt{H_0/L_0} < 0.3$).
+
+### Slope Amplification of Vertical and Datum Uncertainty
+
+For foreshore slope $\tan\beta_f = \|\nabla z\|_2$, a vertical offset $\Delta z$ shifts a datum contour horizontally by $\Delta x = \Delta z / \tan\beta_f$. Combining independent DEM horizontal uncertainty $\sigma_{x,\text{DEM}}$, DEM vertical uncertainty $\sigma_{z,\text{DEM}}$, and separation uncertainty $\sigma_{\text{datum}}$ gives the 1D cross-shore standard deviation and $95\%$ confidence half-width:
+
+$$
+\sigma_{x,\text{shoreline}} = \sqrt{\sigma_{x,\text{DEM}}^2 + \frac{\sigma_{z,\text{DEM}}^2 + \sigma_{\text{datum}}^2}{\tan^2\beta_f}}, \qquad U_{x,95\%} = 1.96\,\sigma_{x,\text{shoreline}}.
+$$ {#eq-ch33-slope-amp}
+
+For change $\Delta x_{12}$ between two independent epochs, combined noise is $\sigma_{x,12} = \sqrt{\sigma_{x,1}^2 + \sigma_{x,2}^2}$.
+
+### D8, D$\infty$, and Priority-Flood Complexity
+
+For cell $c$ and neighbors $n_i$ separated by $d_i$ ($\Delta s$ cardinal, $\Delta s\sqrt{2}$ diagonal), **D8** selects $\arg\max_i (z_c - z_{n_i})/d_i$ over strictly lower neighbors [@ocallaghan1984extraction]. **D$\infty$** [@tarboton1997method] finds steepest descent angle $\theta$ across eight triangular facets and splits outflow between its two bounding grid directions separated by angle $\alpha \in [0, \pi/4]$ from $\theta$:
+
+$$
+p_1 = \frac{\pi/4 - \alpha}{\pi/4}, \qquad p_2 = \frac{\alpha}{\pi/4}, \qquad p_1 + p_2 = 1.
+$$ {#eq-ch33-dinf}
+
+**Priority-Flood** [@barnes2014priority] seeds a min-priority queue with edge cells, pops the lowest cell $c$, and sets unvisited neighbors to $z_n \leftarrow \max(z_n, z_c)$ (or $z_c + \epsilon$ across flats), running in $O(n\log n)$ time with a binary heap or $O(n)$ with integer radix buckets.
+
+### Coastline Fractal Scaling
+
+With coastline fractal dimension $D \in [1.0, 1.3]$, digitized shoreline length $L$ scales with grid or step size $\epsilon$ as [@mandelbrot1967how]:
+
+$$
+L(\epsilon) = k\,\epsilon^{1-D}.
+$$ {#eq-ch33-fractal}
+
+For $D = 1.25$, a $1\text{ m}$ LiDAR shoreline is $(30)^{0.25} \approx 2.34$ times longer than a $30\text{ m}$ shoreline on the same coast, invalidating unscaled cross-resolution length comparisons.
+
+## Validation, Error Budgets, and Uncertainty
+
+Validation spans water identification, surface/shoreline accuracy, and conditioning impact:
+
+1. **Water identification:** Audit hydro-flattening polygons against contemporaneous orthoimagery, JRC GSW ($\ge 90\%$), and hydrography via commission (dark roofs, dry salt pans) and omission (narrow streams) confusion matrices. Check flight-line timestamps against tide-gauge logs on coastal surveys.
+2. **Surface and shoreline accuracy:** Check flattened lake/river elevations against co-incident stream-gauge stage and run automated monotonicity tests ($\Delta z / \Delta s \le 0$) along every double-line river. Report bare-earth shoreline input accuracy under **ASPRS Positional Accuracy Standards Edition 2 (2023/v2 2024)** [@asprs2024pas] as $\text{RMSE}_V$ and $\text{RMSE}_H$ with NVA/VVA land-cover strata and checkpoint error in quadrature (noting $1.96\times\text{RMSE}_V$ and 95th-percentile VVA as legacy Edition 1 metrics). Map $\sigma_{x,\text{shoreline}}$ via @eq-ch33-slope-amp and verify against RTK beach profiles; audit subaqueous seams under **IHO S-44 Ed. 6.2.0** [@iho2024s44] TVU.
+3. **Conditioning audit:** Archive $\Delta z_{\text{cond}} = z_{\text{cond}} - z_{\text{raw}}$, report altered cell percentage, mean/max $|\Delta z_{\text{cond}}|$, and inspect the ten largest modified patches (culverts missed, real sinks filled, or sensor blunders), alongside stream-network buffer overlap against mapped hydrography.
+
+::: {.callout-important title="Uncertainty Budget: LiDAR-Derived MHW Shoreline on a Dissipative Beach"}
+Evaluate a coastal LiDAR bare-earth DTM ($\text{RMSE}_V = 0.10\text{ m}$, $\text{RMSE}_H = 0.30\text{ m}$) shifted from NAVD 88 to 1983–2001 MHW via VDatum ($\sigma_{\text{VDatum}} = 0.08\text{ m}$ $1\sigma$) with residual wrack/vegetation bias uncertainty $\sigma_{\text{veg}} = 0.05\text{ m}$ ($1\sigma$).
+
+| Error Component | Vertical $1\sigma$ ($\text{m}$) | Cross-Shore $1\sigma$, $\tan\beta_f = 0.020$ ($\text{m}$) | Cross-Shore $1\sigma$, $\tan\beta_f = 0.005$ ($\text{m}$) |
+| :--- | :---: | :---: | :---: |
+| Bare-earth DTM vertical error ($\text{RMSE}_V$) | $0.10$ | $5.0$ | $20.0$ |
+| VDatum NAVD 88 $\to$ MHW transformation | $0.08$ | $4.0$ | $16.0$ |
+| Residual wrack / marsh bias at MHW | $0.05$ | $2.5$ | $10.0$ |
+| Intrinsic DEM horizontal error ($\text{RMSE}_H$) | — | $0.3$ | $0.3$ |
+| **Single-epoch combined ($1\sigma$ quadrature)** | **$0.137$** | **$6.9$** | **$27.5$** |
+| **Single-epoch $95\%$ confidence ($1.96\,\sigma$)** | **$0.269$** | **$13.5$** | **$53.9$** |
+
+At $95\%$ confidence, MHW position is known to $\pm 13.5\text{ m}$ on the $1:50$ beach and $\pm 53.9\text{ m}$ on the $1:200$ tidal flat (propagating unrounded $\sigma_z = 0.13748\text{ m}$ via @eq-ch33-slope-amp); two-epoch change smaller than $\sqrt{2}\times 13.5 \approx 19\text{ m}$ on the beach is indistinguishable from noise.
+:::
+
+## Historical Evolution
+
+Shorelines began as surveyed field lines before becoming datum contours: U.S. Coast Survey T-sheets (1830s onward) traced the high-water line by plane table, and *Borax* (1935) [@scus1935borax] settled its legal definition as an 18.6-year tidal datum. Tide-coordinated aerial photography replaced plane tables from the 1920s, codified in Shalowitz's *Shore and Sea Boundaries* [@shalowitz1962shore; @shalowitz1964shore] and Reed [-@reed2000shore], while UNCLOS (1982 ⟨H⟩, effective 1994 ⟨H⟩) [@unitednations1982united] anchored maritime baselines to charted low-water lines.
+
+Digital drainage extraction started with Peucker and Douglas [-@peucker1975detection], O'Callaghan and Mark's [-@ocallaghan1984extraction] D8, Jenson and Domingue's [-@jenson1988extracting] sink filling, and Tarboton's [-@tarboton1997method] D$\infty$. Combining LiDAR with VDatum [@li2002tide; @parker2003national] turned tide-coordinated shorelines into datum computations, powering NOAA CUSP [@graham2003national] and integrated coastal DEMs [@danielson2016topobathymet; @amante2023continuously]. Meter-scale LiDAR DTMs broke blind pit filling behind culverts, prompting USGS LBS hydro-flattening [@heidemann2012lidar], Priority-Flood [@barnes2014priority], least-cost breaching [@lindsay2015modelling; @lindsay2016efficient], and Landsat surface-water occurrence [@pekel2016high]. ICESat-2 [@markus2017ice; @parrish2019validation] and SWOT [@biancamaria2016swot; @fu2024surface] now observe water elevations directly from orbit (@sec-app-c).
+
+## Software Ecosystem
+
+- **Open-source conditioning & routing:** **WhiteboxTools** [@lindsay2016whitebox] (`FillDepressions`, `BreachDepressionsLeastCost`, `D8Pointer`, `DInfPointer`, `ElevationAboveStream` for HAND; caveat: default pit-filling tools remove real basins silently); **RichDEM** [@barnes2014priority] (fast Priority-Flood; caveat: single-node memory limits without tiling); **TauDEM** [@tarboton1997method] (MPI-parallel D$\infty$; caveat: requires pre-conditioned pits); **GRASS GIS** [@neteler2012grass] (`r.watershed` least-cost routing without filling; caveat: `r.carve` alters output terrain permanently); **TopoToolbox** [@schwanghart2014topotoolbox] (MATLAB dependency) and **pysheds** (in-memory raster limits).
+- **Datums & shorelines:** **GDAL/OGR** [@warmerdam2008geospatial] and **PDAL** [@butler2021pdal] / **lidR** [@roussel2020lidr] (datum arithmetic, `gdal_contour`, LAS Classes 9/20; caveat: `gdal_contour` emits noise micro-rings); **NOAA VDatum** (U.S. datum transformations; caveat: uncertainty spikes in unmodeled upper estuaries); **CoastSat** [@vos2019coastsat] (Earth Engine satellite waterlines; caveat: requires tidal and runup correction).
+- **Commercial suites:** **ArcGIS Spatial Analyst / Arc Hydro** (caveat: lacks native D$\infty$ in core hydrology tools); **Terrasolid TerraScan/TerraModeler** (production LBS breaklines; caveat: heavy manual QA); **Global Mapper**; and **HEC-RAS 2D** (couples 2D terrain meshes with 1D culverts; caveat: unedited bridge decks block flood routing). See @sec-app-f.
+
+## Standards and Guides
+
+- **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs; @heidemann2018lidar]: Hydro-flattening ($2\text{-acre}$ ponds, $30\text{ m}$ rivers), monotonic breaklines, ASPRS Class 9/20, and enforcement/conditioning separation.
+- **ASPRS LAS 1.4 R15** [@asprs2019las] & **Positional Accuracy Standards Ed. 2 (2023/v2 2024)** [@asprs2024pas]: Water/ignored-ground classes and $\text{RMSE}_V$/$\text{RMSE}_H$ accuracy reporting.
+- **NOAA NOS CO-OPS 1 & 3** [@gill2000tidal; @parker2007tidal], **NOAA HSSD (2025)** [@noaa2025hssd], **FGDC Shoreline Metadata Profile** [@fgdc2001shoreline], and **Shalowitz / Reed** [@shalowitz1962shore; @reed2000shore]: Tidal datums, NTDE epochs, CUSP compilation, and *Borax* doctrine.
+- **IHO S-44 Ed. 6.2.0** [@iho2024s44], **S-102 Ed. 3.0.0** [@iho2024s102], **S-57 Ed. 3.1** [@iho2000iho], **S-4 Ed. 4.10.0** [@iho2026s4], and **UNCLOS (1982)** [@unitednations1982united]: Subaqueous TVU/THU, positive-up bathymetric grids, `COALNE` encoding, and maritime baselines.
+- **FEMA Flood Risk Elevation Guidance** [@fema2022guidelines]: Surveyed channel geometry and hydraulic structure representation. See @sec-app-d.
+
+## Common Pitfalls
+
+- **Flattening a river horizontally $\to$** Treating a sloped channel as a lake forces $10\text{ m}$ errors over $50\text{ km}$ at $0.2\text{ m}\cdot\text{km}^{-1}$ $\to$ Profile breaklines longitudinally; enforce monotonic downstream fall.
+- **Filling real closed basins $\to$** Default pit filling destroys karst, potholes, and playas $\to$ Inspect largest fill polygons against wetland maps; breach first and whitelist natural basins.
+- **Extracting shorelines from unfiltered DSMs or marshes $\to$** $+0.4\text{ to }+5.0\text{ m}$ *Spartina*/mangrove bias pushes contours seaward $\to$ Compare against RTK transects; apply biomass corrections.
+- **Contouring orthometric zero ($H_{\text{NAVD88}} = 0$) as the coastline $\to$** Ignores tidal range by decimeters to meters $\to$ Subtract a VDatum separation grid before Marching Squares.
+- **Mixing unmatched tidal epochs or vertical datums in change analysis $\to$** Epoch or NAVD 88 $\to$ NAPGD2022 shifts mimic erosion $\to$ Transform all epochs to one datum and NTDE first.
+- **Archiving burned-in channels or breached roads as terrain $\to$** Modeling cuts masquerade as bare earth $\to$ Track edits in masks and archive conditioned grids separately.
+- **Treating unbreached culverts as dams $\to$** Routing ponds phantom reservoirs behind roads, skewing HAND $\to$ Inspect fill lobes along roads; breach using culvert inventories.
+- **Stitching NAVD 88 land to MLLW bathymetry without VDatum $\to$** Injects decimeter-to-meter steps at the white ribbon $\to$ Check cross-shore profiles; apply spatially varying $\text{SEP}$.
+- **Presenting drawdown reservoirs or flood surveys as permanent ground $\to$** Exposes temporary bed or flood surface as terrain $\to$ Verify against gauge logs and JRC GSW; tag water level and date.
+- **Reporting mudflat shoreline change without $\sigma_z/\tan\beta_f$ error bars $\to$** $0.15\text{ m}$ noise creates $\sim 60\text{ m}$ ($95\%$) jitter at $1:200$ $\to$ Map local $U_{x,95\%}$ before claiming change.
+
+## Key Takeaways
+
+- Water is a dynamic surface governed by timestamp and datum; a bare-earth DEM captures only acquisition-day water levels.
+- Hydro-flattening (cartographic DEM), hydro-enforcement (masked structure cuts), and hydro-conditioning (ephemeral routing grid) are distinct operations—never overwrite archival terrain with conditioned surfaces.
+- Hard breaklines in Constrained Delaunay Triangulations preserve $C^0$ continuity across river banks, levees, and lake boundaries without bridging land and water returns (@sec-ch31).
+- Combine NIR intensity, contemporaneous imagery, and JRC GSW occurrence to separate permanent water, seasonal drawdowns, dry ephemeral beds, and floods.
+- Shorelines split into four incompatible ontologies—instantaneous, tidal datum, geomorphic, and legal (*Borax* 1935 MHW; UNCLOS Article 5 charted low-water line)—with horizontal uncertainty amplified as $\sigma_z/\tan\beta_f$.
+- Closing the intertidal white ribbon requires coordinated low-tide LiDAR/UAV, $532\text{ nm}$ topobathy LiDAR, high-tide shallow sonar, a spatially varying VDatum grid, and micro-speckle filtering.
+- Breach culverts before filling, preserve verified natural basins, archive conditioning difference rasters, and isolate synthetic river burn-ins from measured terrain.

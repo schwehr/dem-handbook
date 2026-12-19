@@ -1,3 +1,409 @@
 # Interpolation, Gridding, and Grid Registration {#sec-ch31}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 7) -->
+*Part VII turns from point-cloud cleaning (@sec-ch30) to surface construction: how discrete elevations and depths become a continuous surface model, what a cell value actually represents, and why two valid grids of the same terrain can disagree by half a cell and an entire hillside.*
+
+**In this chapter.** You will select among standard surface estimators—nearest neighbor, inverse distance weighting (IDW), TIN-linear, natural neighbor, thin-plate and tensioned splines (Smith–Wessel and regularized splines with tension), ordinary and universal kriging, ANUDEM drainage-enforced splines, binning statistics, CUBE node estimation, moving least squares, and Poisson reconstruction—based on point density, terrain morphology, and operational intent. You will distinguish cell **statistic** from spatial **support** (point sample versus cell area), set grid spacing from point spacing without oversampling, and diagnose half-cell **pixel-is-area** versus **pixel-is-point** registration mismatches that masquerade as slope-correlated vertical errors. You will enforce hard and soft breaklines, bound void interpolation with proximity and count masks, build **shoal-biased** and **uncertainty-weighted** overview pyramids honoring vertical sign conventions, and quantify gridding uncertainty via kriging variance, block cross-validation, and withheld checkpoints.
+
+## Surface Discretization: Regular Grids vs. TINs
+
+Once classified (@sec-ch30), discrete 3D points are discretized into a continuous 2.5D terrain surface using either **regular rectilinear grids (rasters)** or **triangulated irregular networks (TINs)** (@sec-ch40).
+
+### Regular Grids and the Affine Geotransform
+
+A regular grid stores elevations as an $M \times N$ matrix $z[i, j]$ indexed by column $i \in \{0, \dots, N-1\}$ and row $j \in \{0, \dots, M-1\}$. Projected coordinates $(X, Y)$ map to grid indices via the six-parameter affine geotransform (@eq-ch31-affine), where $(\text{GT}_0, \text{GT}_3)$ locates the origin, $(\text{GT}_1, \text{GT}_5)$ sets cell width and height ($\text{GT}_5 < 0$ for north-up rasters), and $(\text{GT}_2, \text{GT}_4)$ encodes rotation or shear. Implicit indexing gives rasters zero topology overhead, cache-coherent windows, and fast GPU rendering, at the cost of uniform spatial sampling: resolving a $0.15\text{ m}$ road curb across a $10\text{ km}$ plain forces sub-decimeter cells everywhere or blurs the curb.
+
+### Triangulated Irregular Networks and Constrained Breaklines
+
+Introduced to terrain modeling by @peucker1978triangulated, a TIN forms a contiguous mesh of non-overlapping triangular facets whose vertices are measured samples. Triangle density adapts naturally to relief—dense small facets along gullies and scarps, wide facets across flat plains—reducing element counts by $80\%\text{–}90\%$ relative to high-resolution rasters without altering measured coordinates.
+
+Terrain TINs enforce the **Delaunay criterion** [@delaunay1934sur]: no vertex lies strictly inside the circumcircle of any triangle (@eq-ch31-delaunay). Maximizing the minimum interior angle suppresses needle-like "sliver" triangles whose ill-conditioned planes amplify vertical noise $\sigma_z$ into false slope spikes. Unconstrained Delaunay triangulation still fails in two regimes: (1) across abrupt linear features (curbs, seawalls, levees), where triangles bridge the break and round the crest; and (2) on digitized contour lines, where three vertices on the *same* contour ($z_i = z_j = z_k$) connect across a bend or spur to create horizontal ($\nabla z = \mathbf{0}$) **"wedding-cake" flat triangles** [@wise2000assessing]. A **Constrained Delaunay Triangulation (CDT)** [@chew1989constrained; @shewchuk1996triangle] forces triangle edges along 3D vector **breaklines**, overriding the empty-circumcircle test across constrained edges so facets never cross a physical discontinuity.
+
+## Interpolation and Gridding Algorithms
+
+Every interpolator encodes an assumption about surface behavior between samples; interpolation error is the mismatch between that assumption and true terrain (@tbl-ch31-estimators).
+
+### Taxonomy of Surface Estimators
+
+| Method | Continuity & Exactness | Strengths | Primary Artifacts / Limits | Best Use Case |
+| :--- | :--- | :--- | :--- | :--- |
+| **Nearest Neighbor** | $C^{-1}$; exact | Fastest; zero invented values | Stair-stepped Voronoi cells; edge slope spikes | Categorical/provenance masks; baseline |
+| **IDW** [@shepard1968two] | $C^0$ at points, $C^\infty$ away; exact | Bounded in $[\min z_i, \max z_i]$; local | Bull's-eyes around isolated points; flattens peaks/pits | Dense LiDAR local mean (small radius) |
+| **TIN-Linear** [@peucker1978triangulated] | $C^0$; exact; CDT breaklines | No overshoot or smoothing; honors breaks | Slope discontinuities at edges; contour flat triangles | Dense LiDAR; sharp engineered breaklines |
+| **Natural Neighbor** [@sibson1981brief] | $C^1$ away from points; exact | Parameter-free; adapts to anisotropic density | Undefined outside convex hull; slower on $10^8+$ clouds | Moderate-density irregular surveys |
+| **Thin-Plate Spline (TPS)** [@mitas1999spatial] | $C^2$; exact (or regularized) | Smooth analytic derivatives ($\nabla z, \mathbf{H}(z)$) | **Overshoot / ringing** at scarps; wild void extrapolation | Smooth low-relief surfaces from sparse points |
+| **Spline in Tension** [@smith1990gridding; @mitasova1993interpolatio] | $C^2$; exact (`surface`) or smoothed (`v.surf.rst`) | Tension $T$ damps overshoot; `v.surf.rst` filters noise | Sensitive to tension/smoothing under uneven density | Sparse tracklines, contours, mixed gaps |
+| **Ordinary / Universal Kriging** [@matheron1963principles; @cressie1993statistics] | Exact (zero nugget); BLUP | Optimal under variogram; yields kriging variance $\sigma_K^2$ | Requires stationarity; $\mathcal{O}(N^3)$ forces local search | Sparse soundings, boreholes, UQ layers |
+| **ANUDEM** [@hutchinson1989procedure] | Discretized $C^1$/$C^2$; drainage-enforced | Removes spurious sinks; enforces stream flow | Destroys real closed karst/glacial depressions | Contour + stream hydro-DEMs |
+| **Binning (`mean`, `min`, `max`, `median`)** | Cell statistic; empty cells `nodata` | Explicit cell semantics; fast streaming | Leaves gaps empty; `min`/`max` amplify noise | Dense LiDAR ($\ge 2\text{ pt}\cdot\text{m}^{-2}$) and MBES |
+| **CUBE** [@calder2003automatic] | Bayesian multi-hypothesis node | Rejects kelp, fish, and acoustic multiples; outputs TVU | Smooths sub-grid boulders unless designated | Operational hydrography (`S-102`, `BAG`) |
+| **Moving Least Squares (MLS)** | Smooth local polynomial | Filters noise; clean local derivatives | Rounds sharp crests and edges | Point-cloud denoising and normal estimation |
+| **Poisson Reconstruction** [@kazhdan2006poisson] | Watertight 3D implicit mesh | Recovers overhangs, arches, and caves | Not a 2.5D gridder; hallucinates membranes over holes | Cliffs, bridges, caves (@sec-ch34) |
+
+: Taxonomy of spatial interpolation, binning, and surface reconstruction estimators used in DEM and DBM production. {#tbl-ch31-estimators}
+
+```{python}
+#| label: fig-ch31-interpolators
+#| fig-cap: "Behavior of spatial interpolators and overview decimation kernels. (a) On a 1D cross-section straddling a terrace scarp and an unsampled gully, unconstrained zero-tension splines (TPS) overshoot at the crest and toe, Smith–Wessel tensioned splines (T = 0.85) damp ringing, and IDW (p = 2) flattens the unsampled gully floor. (b) Downsampling a 1 m positive-up (+z) bathymetric grid containing a -2.0 m rock pinnacle in -40 m water with an arithmetic average erases the shoal below a -14.0 m vessel draft by 2x decimation, whereas shoal-biased max (+z) preserves it across all pyramid levels."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.interpolate import CubicSpline
+
+rng = np.random.default_rng(42)
+x_fine = np.linspace(0, 40, 401)
+def true_terrain(x):
+    return 10.0 + 3.0 / (1.0 + np.exp((x - 14.0) / 0.35)) - 1.7 * np.exp(-((x - 28.0) / 1.8) ** 2) + 0.12 * np.sin(0.25 * x)
+
+z_true = true_terrain(x_fine)
+x_pts = np.array([0.0, 2.5, 5.0, 8.0, 11.0, 13.0, 15.2, 18.0, 21.5, 25.0, 26.8, 29.4, 32.0, 35.5, 40.0])
+z_pts = true_terrain(x_pts)
+
+z_near = z_pts[np.argmin(np.abs(x_fine[:, None] - x_pts[None, :]), axis=1)]
+dist = np.abs(x_fine[:, None] - x_pts[None, :])
+with np.errstate(divide="ignore"):
+    w = np.where(dist < 1e-12, 1e12, dist ** (-2.0))
+z_idw = (w @ z_pts) / w.sum(axis=1)
+z_tin = np.interp(x_fine, x_pts, z_pts)
+z_tps = CubicSpline(x_pts, z_pts, bc_type="natural")(x_fine)
+
+# Continuous curvature spline in tension: (1 - T)*Lc^2 * z'''' - T * z'' = 0
+T, dx, Lc, N = 0.85, x_fine[1] - x_fine[0], 2.5, len(x_fine)
+A, b = np.zeros((N, N)), np.zeros(N)
+pin_vals = {int(round(xp / dx)): zp for xp, zp in zip(x_pts, z_pts)}
+for i in range(N):
+    if i in pin_vals:
+        A[i, i], b[i] = 1.0, pin_vals[i]
+    elif i == 1 or i == N - 2:
+        A[i, i - 1], A[i, i], A[i, i + 1] = 1.0, -2.0, 1.0
+    else:
+        c4, c2 = (1.0 - T) * (Lc ** 2) / (dx ** 4), T / (dx ** 2)
+        A[i, i - 2] += c4; A[i, i - 1] += -4.0 * c4 - c2; A[i, i] += 6.0 * c4 + 2.0 * c2
+        A[i, i + 1] += -4.0 * c4 - c2; A[i, i + 2] += c4
+z_tension = np.linalg.solve(A, b)
+
+grid = np.full((64, 64), -40.0) + rng.normal(0.0, 0.3, size=(64, 64))
+grid[31, 31] = -2.0
+levels = [1, 2, 4, 8, 16]
+avg_shoal, max_shoal = [], []
+for f in levels:
+    blocks = grid.reshape(64 // f, f, 64 // f, f)
+    avg_shoal.append(float(blocks.mean(axis=(1, 3)).max()))
+    max_shoal.append(float(blocks.max(axis=(1, 3)).max()))
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4), gridspec_kw={"width_ratios": [1.45, 1.0]})
+ax1.plot(x_fine, z_true, color="#222222", lw=2.0, label="True terrain")
+ax1.step(x_fine, z_near, where="mid", color="#999999", lw=1.0, ls=":", label="Nearest neighbor")
+ax1.plot(x_fine, z_idw, color="#d95f02", lw=1.5, ls="--", label="IDW (p = 2)")
+ax1.plot(x_fine, z_tin, color="#1b9e77", lw=1.5, label="TIN-linear")
+ax1.plot(x_fine, z_tps, color="#7570b3", lw=1.6, label="Spline (T = 0, TPS)")
+ax1.plot(x_fine, z_tension, color="#e7298a", lw=1.6, ls="-.", label=f"Spline in tension (T = {T:.2f})")
+ax1.scatter(x_pts, z_pts, color="#000000", s=26, zorder=6, label="Ground samples")
+
+toe_idx = np.argmin(z_tps[145:185]) + 145
+ax1.annotate("Spline overshoot\n(crest & toe)", xy=(x_fine[toe_idx], z_tps[toe_idx]), xytext=(16.6, 10.9),
+             arrowprops=dict(arrowstyle="->", color="#7570b3", lw=1.0), fontsize=8.3, color="#504b8a")
+ax1.annotate("IDW flattens\ngully floor", xy=(28.0, z_idw[280]), xytext=(30.8, 8.35),
+             arrowprops=dict(arrowstyle="->", color="#d95f02", lw=1.0), fontsize=8.3, color="#a84900")
+ax1.set_title("(a) Interpolators across terrace scarp and gully", fontsize=10.5)
+ax1.set_xlabel("Profile distance x (m)"); ax1.set_ylabel("Elevation z (m, +z up)")
+ax1.set_ylim(7.7, 14.3); ax1.grid(alpha=0.25)
+ax1.legend(loc="lower left", fontsize=7.6, frameon=True, ncol=2)
+
+x_idx = np.arange(len(levels))
+ax2.plot(x_idx, max_shoal, marker="o", color="#1b9e77", lw=2.0, label="Shoal-biased (max on +z)")
+ax2.plot(x_idx, avg_shoal, marker="s", color="#d95f02", lw=2.0, ls="--", label="Arithmetic average")
+ax2.axhline(-14.0, color="#b2182b", lw=1.3, ls=":", label="Vessel draft (-14.0 m)")
+ax2.fill_between(x_idx, -45.0, -14.0, color="#b2182b", alpha=0.07)
+for xi, ya, ym in zip(x_idx, avg_shoal, max_shoal):
+    ax2.text(xi, ya - 2.6, f"{ya:.1f}", ha="center", fontsize=8, color="#a84900")
+    if xi > 0:
+        ax2.text(xi, ym + 1.2, f"{ym:.1f}", ha="center", fontsize=8, color="#147356")
+ax2.set_xticks(x_idx); ax2.set_xticklabels([f"{f}x\n({f} m)" for f in levels])
+ax2.set_ylim(-45, 2.5); ax2.set_title("(b) Overview decimation of a -2.0 m pinnacle", fontsize=10.5)
+ax2.set_xlabel("Overview decimation factor (cell size)"); ax2.set_ylabel("Shallowest cell elevation z (m, +z up)")
+ax2.grid(alpha=0.25); ax2.legend(loc="center right", fontsize=8.0, frameon=True)
+plt.tight_layout(); plt.show()
+```
+
+### Physical Splines, Kriging, and CUBE in Practice
+
+- **Tensioned and Regularized Splines:** A pure biharmonic thin-plate spline ($\nabla^4 z = 0$) behaves like a stiff steel plate, ringing above crests and dipping below toes (@fig-ch31-interpolators a). @smith1990gridding solved this in GMT's `surface` by blending bending energy with membrane tension $T \in [0, 1]$ (@eq-ch31-tension-pde): $T = 0$ is minimum curvature, $T \to 1$ approaches a harmonic surface bounded by the data extrema, and $T \approx 0.25\text{–}0.35$ suits most bathymetry and topography after pre-filtering with `blockmedian`. For noisy data, @mitasova1993interpolatio and @mitasova2005simultaneous introduced the **regularized spline with tension (RST)** (GRASS `v.surf.rst`), adding a smoothing weight $w_0$ tuned via cross-validation.
+- **Kriging:** Formalized by @matheron1963principles (@cressie1993statistics; @chiles2012geostatistic), **ordinary kriging** fits an empirical semivariogram $\hat{\gamma}(\mathbf{h})$ and computes the Best Linear Unbiased Predictor (BLUP) plus spatial **kriging variance** $\sigma_K^2(\mathbf{x}_0)$ (@eq-ch31-ok); **universal kriging** models deterministic trends or external drift. Global inversion scales as $\mathcal{O}(N^3)$, so terrain pipelines restrict kriging to local search neighborhoods or sparse surveys and residual error modeling (@sec-ch39).
+- **CUBE:** @calder2003automatic built the **Combined Uncertainty and Bathymetry Estimator (CUBE)** for multibeam hydrography (@sec-ch19). Using calibrated $1\sigma$ THU/TVU inputs, CUBE tracks competing depth hypotheses per node via Kalman updates, isolating the true seafloor from fish, kelp, and multiples. Variable-resolution variants [@calder2011design; @calder2017computationa] scale cell size with depth and density, though hydrographers still designate sub-grid shoal boulders manually.
+
+::: {.callout-tip title="Rule of Thumb: Choosing Interpolators by Point Density"}
+When cell size $\Delta x$ meets or exceeds mean point spacing $\Delta s$ (dense LiDAR, $\ge 2\text{–}8\text{ pt}\cdot\text{m}^{-2}$), TIN-linear, natural neighbor, small-radius IDW, and mean binning agree within per-point noise on smooth ground; **cell statistic** and **breaklines** govern quality. When $\Delta x \ll \Delta s$ (sparse ship tracks, ICESat-2/GEDI profiles, contours), the interpolator's model dominates: choose kriging, tensioned splines, or drainage-enforced ANUDEM deliberately and ship an uncertainty and distance-to-observation raster.
+:::
+
+## Cell Semantics, Support, and Spacing
+
+Two choices define what every grid cell means, yet raster headers rarely record either: the **cell statistic** and the **spatial support**.
+
+### Statistic and Support
+
+Thirty LiDAR ground returns inside one $1\text{ m} \times 1\text{ m}$ cell yield five distinct products depending on the aggregation rule:
+- **Arithmetic mean:** Low-noise estimate conserving volume $\iint z\,dA$ for earthworks and mass balance.
+- **Minimum (`min`):** On $+z$ LiDAR, suppresses residual grass but turns every low noise spike into a hydrologic sink; on $+d \downarrow$ bathymetry, enforces **shoal-biased** chart safety (equivalent to `max` on $+z$ `IHO S-102` and `BAG` grids).
+- **Maximum (`max`):** On $+z$ DSMs, preserves towers, wires, and canopy crowns for aviation; on hydrologic DTMs, creates artificial channel dams.
+- **Median or quantile:** Outlier-resistant estimator for noisy stereo photogrammetry or single-photon LiDAR.
+- **Interpolated center evaluation:** Evaluates a continuous surface (TIN, spline, kriging) at cell center $(x_i, y_j)$.
+
+This distinguishes **point support** (field value at infinitesimal coordinate $(x_i, y_j)$) from **area support** (a statistic integrated over the $\Delta x \times \Delta y$ cell rectangle). Differencing a point-support grid against an area-support grid of identical terrain produces curvature-coupled residuals ($\propto \nabla^2 z \cdot \Delta x^2$): over convex ridges the area mean lies below the center point, while in concave valleys it lies above. At $1\text{ m}$ spacing the difference is centimeters; at $30\text{ m}$ in mountains it reaches meters and masquerades as geomorphic change (@sec-ch36).
+
+::: {.callout-warning title="Definitions That Bite: Cell Spacing Is Not Effective Resolution"}
+Grid metadata reports **cell spacing** ($\Delta x$), not **effective spatial resolution** (@sec-ch38). A "$1\text{ m}$ DEM" may be an unsmoothed TIN, an area mean of $8\text{ pt}\cdot\text{m}^{-2}$ LiDAR, or a $5\text{ m}$ stereo grid bicubically oversampled to $1\text{ m}$. By the Nyquist limit [@nyquist1928certain], samples at mean spacing $\Delta s$ resolve no wavelengths shorter than $\lambda_{\text{Nyquist}} = 2\,\Delta s$; subdividing cells below $\Delta s$ adds smoothness and $\Delta x^{-2}$ storage, never terrain detail.
+:::
+
+### Cell Size vs. Point Spacing
+
+For $N$ points over area $A$, point density is $\rho_{\text{pts}} = N/A$ and nominal spacing is $\Delta s = 1/\sqrt{\rho_{\text{pts}}}$. Following @hengl2006finding, $\Delta x \gg \Delta s$ averages many points per cell; $\Delta x \approx \Delta s$ averages one point per cell ($\approx e^{-1} \approx 37\%$ empty under Poisson sampling, suited to TIN-linear or natural neighbor with a count layer); and $\Delta x \ll \Delta s$ is **oversampling**, where slope and curvature reflect the interpolator rather than terrain. The USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs] ties DEM spacing directly to quality level: QL1 ($\ge 8\text{ pt}\cdot\text{m}^{-2}$, $\Delta s \le 0.35\text{ m}$) $\to 0.5\text{ m}$; QL2 ($\ge 2\text{ pt}\cdot\text{m}^{-2}$, $\Delta s \le 0.71\text{ m}$) $\to 1.0\text{ m}$; QL3 ($\ge 0.5\text{ pt}\cdot\text{m}^{-2}$, $\Delta s \le 1.41\text{ m}$) $\to 2.0\text{ m}$.
+
+## Grid Registration: Pixel-is-Area vs. Pixel-is-Point
+
+Grid **registration** defines where array indices $(i, j)$ sit relative to the declared bounding box (@fig-ch31-registration). Registration errors are the leading cause of multi-meter systematic disagreements between public DEMs (@sec-ch47, @sec-ch48).
+
+```{mermaid}
+%%| label: fig-ch31-registration
+%%| fig-cap: "PixelIsArea (GeoTIFF/GDAL default) versus PixelIsPoint (GMT/NetCDF gridline default) registration, illustrating the half-cell diagonal offset and shared tile-boundary nodes."
+flowchart LR
+    subgraph Area["PixelIsArea (Cell Registered)"]
+        A1["Origin (GT_0, GT_3): Top-Left Outer Corner"]
+        A2["Sample Center: (GT_0 + 0.5*dx, GT_3 - 0.5*dy)"]
+        A3["1 deg at 1 arcsec: 3,600 x 3,600 non-overlapping cells"]
+    end
+
+    subgraph Point["PixelIsPoint (Gridline / Node Registered)"]
+        P1["Origin (GT_0, GT_3): Exact Top-Left Node"]
+        P2["Nodes sit on gridline intersections"]
+        P3["1 deg at 1 arcsec: 3,601 x 3,601 shared-edge tiles"]
+    end
+
+    Area <-->|"Uncompensated swap shifts grid by (+0.5*dx, -0.5*dy)"| Point
+```
+
+### Conventions, Software Defaults, and Half-Cell Vertical Error
+
+Under **pixel-is-area** (`RasterPixelIsArea` in OGC GeoTIFF 1.1 [@ogc2019ogc]; `-r` in GMT [@wessel2019generic]), $(\text{GT}_0, \text{GT}_3)$ sits at the **outer top-left corner** of pixel $[0, 0]$, placing the cell center at $(\text{GT}_0 + \frac{1}{2}\Delta x, \text{GT}_3 - \frac{1}{2}\Delta y)$. A $1^\circ$ tile at $1''$ contains $3\,600 \times 3\,600$ non-overlapping cells centered at $0.5'', 1.5'', \dots, 3599.5''$. Under **pixel-is-point** (`RasterPixelIsPoint`; GMT's default gridline mode), $(\text{GT}_0, \text{GT}_3)$ locates **node $[0, 0]$** directly, giving $3\,601 \times 3\,601$ nodes from $0''$ to $3600''$ whose outermost rows and columns overlap adjacent tiles.
+
+Library defaults clash: GDAL [@warmerdam2008geospatial] defaults to `AREA_OR_POINT=Area` and internally shifts `PixelIsPoint` GeoTIFF geotransforms by $(-\frac{1}{2}\Delta x, +\frac{1}{2}\Delta y)$ unless `GTIFF_POINT_GEO_IGNORE` is set; re-saving data with `AREA_OR_POINT=Area` while keeping a node geotransform silently moves the DEM half a cell. GMT defaults to gridline registration and uses `gmt grdedit -T` to toggle between node and pixel registration losslessly without resampling.
+
+Misinterpreting registration shifts every cell by $\Delta\mathbf{x} = (+\frac{1}{2}\Delta x, -\frac{1}{2}\Delta y)^\top$. On a $1''$ ($\approx 30\text{ m}$) global DEM such as SRTM [@farr2007shuttle] or Copernicus DEM [@ads2024copernicus]—where original $3\,601 \times 3\,601$ node-registered tiles contrast with $3\,600 \times 3\,600$ COG redistributions—the diagonal shift is $\sqrt{15^2 + (-15)^2} = \mathbf{21.21\text{ m}}$ toward $135^\circ$. On a $\alpha = 30^\circ$ southeast-facing slope, first-order Taylor expansion (@eq-ch31-reg-shift) creates an apparent vertical error of $\tan(30^\circ) \times 21.213\text{ m} = \mathbf{12.25\text{ m}}$. Mosaicking $3\,601 \times 3\,601$ tiles with `gdal_merge.py` or naive concatenation duplicates or drops shared seam rows; always mosaic overlapping node-registered tiles with `gdalwarp` or `gmt grdblend`.
+
+::: {.callout-note title="Worked Example: Diagnosing a Half-Cell Registration Shift via Slope Regression"}
+Two $1''$ DEMs near $\varphi = 20^\circ$ ($\Delta x \approx 29.0\text{ m}$, $\Delta y \approx 30.8\text{ m}$) show mean difference $+0.10\text{ m}$ yet $\text{RMSE}_z = 6.20\text{ m}$, with residuals positive on east slopes and negative on west slopes. Regressing $\Delta z \approx -(a\,z_x + b\,z_y) + c$ (@eq-ch31-reg-shift) [@nuth2011registration] gives $a = +14.8\text{ m}$ and $b = -15.1\text{ m}$—matching $\delta_x = +\frac{1}{2}\Delta x = +14.5\text{ m}$ and $\delta_y = -\frac{1}{2}\Delta y = -15.4\text{ m}$. Auditing and fixing `AREA_OR_POINT` losslessly drops $\text{RMSE}_z$ from $6.20\text{ m}$ to $1.90\text{ m}$:
+
+```bash
+gdalinfo -json input_dem.tif | grep -E "AREA_OR_POINT|geoTransform"
+gmt grdedit node_registered_dem.nc -T -Gpixel_registered_dem.nc
+gdal_edit.py -mo AREA_OR_POINT=Point mislabeled_area.tif
+```
+:::
+
+## Breaklines, Anisotropy, Voids, and Edge Effects
+
+Terrain features violate isotropic smoothness through sharp creases, directional fabric, and missing observations.
+
+- **Hard vs. soft breaklines:** **Hard breaklines** impose a $C^0$ gradient jump (cliff crests, retaining walls, curbs, lake shorelines) by blocking triangle edges and neighborhood searches across the line; **soft breaklines** pin elevations along smooth ridges or crowns without creating creases. Hydro-flattening (@sec-ch33) enforces constant lake levels and monotonic rivers via paired breaklines, which USGS LBS 2025 rev. A [@usgs2025lbs] requires alongside the raster DTM so surfaces remain reproducible.
+- **Anisotropy:** Dunes, drumlins, and terraces vary faster across strike than along strike; kriging uses directional variograms, while IDW/RST rescale rotated coordinates. Scan-line and contour clustering create **sampling anisotropy**, cured by quadrant or octant searches (`gdal_grid` `min_points_per_quadrant`, GMT `nearneighbor -N`).
+- **Voids and hull edges:** Separate within-support interpolation from void filling and hull extrapolation (@sec-ch34). Set a finite search radius so wide gaps remain `nodata`, clip to the survey hull, and fill documented gaps with boundary IDW (`gdal_fillnodata.py`), delta-surface fill [@grohman2006filling; @reuter2007evaluation], or hydro-constraints. Deliver per-cell **count** and **distance-to-nearest-observation** (`gdal_proximity.py`) masks modeled on the Copernicus DEM Edit Data, Filling, and Height Error Masks [@ads2024copernicus].
+
+## Overviews, Pyramids, and Multi-Scale Decimation
+
+Hierarchical power-of-two **overviews (pyramids)** ($2\times, 4\times, 8\times, \dots$) accelerate rendering and multi-scale queries in Cloud-Optimized GeoTIFFs [@ogc2023ogc], but choosing the wrong decimation kernel destroys safety-critical extrema (@fig-ch31-interpolators b; @tbl-ch31-overview-kernels).
+
+### The Average-Decimation Trap and Sign Conventions
+
+Default `average`, `bilinear`, or `cubic` [@keys1981cubic; @duchon1979lanczos] downsampling acts as a low-pass filter that erases isolated hazards. A $1\text{ m}^2$ granite pinnacle rising to depth $d = 2.0\text{ m}$ ($z = -2.0\text{ m}$) inside a uniform $40.0\text{ m}$ fairway ($z = -40.0\text{ m}$) averages to $d_{\text{avg}} = (2.0 + 40.0 + 40.0 + 40.0)/4 = \mathbf{30.5\text{ m}}$ at $2\times$ and $d_{\text{avg}} = (2.0 + 15 \times 40.0)/16 \approx \mathbf{37.6\text{ m}}$ at $4\times$ (consistent with @fig-ch31-interpolators b within its simulated $\pm 0.3\text{ m}$ noise), concealing a lethal grounding hazard from a $14\text{ m}$-draft vessel. Identically, averaging an aviation terrain model erases $300\text{ m}$ radio masts from coarse terrain-avoidance displays (@sec-ch53).
+
+::: {.callout-warning title="Definitions That Bite: Positive-Down Depth (+d) vs. Positive-Up Elevation (+z) Overview Sign Trap"}
+Verify vertical sign conventions in the [Notation Reference](../front-matter/notation.qmd) before building pyramids:
+- **Positive-down depth ($+d \downarrow$, legacy hydrography):** Shoals have small positive values ($d = +2.0\text{ m}$ vs. $+40.0\text{ m}$); **shoal-biased** decimation uses **`min`**.
+- **Positive-up elevation ($+z \uparrow$, mandatory in `IHO S-102`, `BAG`, `NOAA CUDEM`, and `GEBCO`):** Shoals have less-negative values ($z = -2.0\text{ m}$ vs. $-40.0\text{ m}$). Running `-r min` selects $-40.0\text{ m}$ and **erases the shoal**. On positive-up bathymetry and topo-bathy DEMs, **shoal-biased decimation MUST use `max`**.
+:::
+
+| Overview Kernel | Block Rule ($m \times m$) | Domain & Sign | Operational Purpose |
+| :--- | :--- | :--- | :--- |
+| **Shoal-Biased** | $\min_k d_k$ (`+d`) / $\max_k z_k$ (`+z`) | Marine charting (`S-102`, `BAG`) | Preserves shallowest hazard at every zoom |
+| **Tallest-Obstacle** | $\max_k z_k$ (`+z`) | Aviation (`DTED`), powerlines | Preserves towers, masts, and ridges |
+| **Uncertainty-Weighted** | $\sum_k (z_k/\sigma_k^2)/\sum_k \sigma_k^{-2}$ | Multi-sensor `BAG`, `CUDEM` | Downweights noisy SDB/interpolated cells |
+| **Arithmetic Mean (`average`)** | $\frac{1}{M}\sum_k z_k$ | Hydrology, volumetrics | Conserves regional volume $\iint z\,dA$ |
+| **Majority Vote (`mode`)** | $\operatorname{argmax}_c \sum_k \mathbb{I}(c_k = c)$ | Classification, `TID` masks | Prevents invalid fractional class IDs |
+
+: Overview decimation kernels, block aggregation rules, vertical sign conventions, and operational purposes. {#tbl-ch31-overview-kernels}
+
+Notably, GDAL's `gdaladdo` supports `nearest`, `average`, `rms`, `gauss`, `bilinear`, `cubic`, `cubicspline`, `lanczos`, `average_magphase`, and `mode`, **omitting `min` and `max`**. Build shoal- or obstacle-biased overviews per tier with `gdalwarp -ovr NONE -r max` (or `-r min` on $+d$) and attach them explicitly:
+
+```bash
+# Shoal-biased overviews on positive-up (+z) S-102/BAG GeoTIFF via gdalwarp
+gdalwarp -ovr NONE -r max -tr 2 2 bathy_pos_up_1m.tif ovr_2m.tif
+gdalwarp -ovr NONE -r max -tr 4 4 ovr_2m.tif ovr_4m.tif
+gdal raster overview add --overview-src ovr_2m.tif bathy_pos_up_1m.tif
+gdal raster overview add --overview-src ovr_4m.tif bathy_pos_up_1m.tif
+
+# Volume-conserving DEMs (+z): average; Classification/TID masks: mode
+gdaladdo -r average -ro watershed_dem.tif 2 4 8 16 32
+gdaladdo -r mode -ro tid_provenance_mask.tif 2 4 8 16 32
+```
+
+### Uncertainty-Weighted Pyramids and Correlated Bias
+
+When a DEM carries co-registered $1\sigma$ uncertainty $\sigma_z[i, j]$—such as `NOAA CUDEM` [@amante2023continuously] blending $\sigma_z = 0.10\text{ m}$ multibeam with $\sigma_z = 1.50\text{ m}$ Satellite-Derived Bathymetry (SDB)—inverse-variance decimation (@eq-ch31-invvar-overview) weights child cells by $w_k = \sigma_k^{-2}$ while separating uncorrelated random scatter $\sigma_{\text{rand},k}^2$ ($\rho_{k\ell} = \delta_{k\ell}$) from fully correlated systematic datum/sound-speed bias $\sigma_{\text{sys}}^2$ ($\rho_{k\ell} = 1$) so systematic error does not shrink artificially across coarse pyramid levels.
+
+For a $2 \times 2$ coastal transition block containing three multibeam cells ($z_1 = -10.10\text{ m}$, $z_2 = -10.20\text{ m}$, $z_3 = -10.15\text{ m}$, each $\sigma_{\text{rand}} = 0.08\text{ m}$, $\sigma_{\text{sys}} = 0.06\text{ m} \implies \sigma_k = 0.10\text{ m}$, $w_k = 100\text{ m}^{-2}$) and one turbid SDB cell ($z_4 = -6.50\text{ m}$, $\sigma_{\text{rand}} = 1.50\text{ m}$, $\sigma_{\text{sys}} = 0.06\text{ m} \implies \sigma_4 = 1.501\text{ m}$, $w_4 = 0.444\text{ m}^{-2}$): naive `average` gives $\mathbf{-9.238\text{ m}}$ ($+0.91\text{ m}$ bias), whereas inverse-variance weighting assigns SDB $0.15\%$ weight, yielding $z_{\text{parent}} = \mathbf{-10.145\text{ m}}$ and $\sigma_{\text{parent}} = \sqrt{0.0462^2 + 0.060^2} = \mathbf{0.076\text{ m}}$:
+
+```python
+import numpy as np
+
+def decimate_invvar_2x2(z_fine: np.ndarray, sigma_rand: np.ndarray, sigma_sys: np.ndarray):
+    H2, W2 = (z_fine.shape[0] // 2) * 2, (z_fine.shape[1] // 2) * 2
+    shp = (H2 // 2, 2, W2 // 2, 2)
+    zb = z_fine[:H2, :W2].reshape(shp).transpose(0, 2, 1, 3).reshape(H2 // 2, W2 // 2, 4)
+    sr = sigma_rand[:H2, :W2].reshape(shp).transpose(0, 2, 1, 3).reshape(H2 // 2, W2 // 2, 4)
+    ss = sigma_sys[:H2, :W2].reshape(shp).transpose(0, 2, 1, 3).reshape(H2 // 2, W2 // 2, 4)
+    w = np.where(np.isfinite(zb), 1.0 / np.maximum(sr ** 2 + ss ** 2, 1e-8), 0.0)
+    w_sum = np.sum(w, axis=-1, keepdims=True)
+    wn = np.divide(w, w_sum, out=np.zeros_like(w), where=w_sum > 0)
+    zc = np.where(w_sum[..., 0] > 0, np.sum(wn * np.nan_to_num(zb), axis=-1), np.nan)
+    sc = np.sqrt(np.sum((wn ** 2) * np.nan_to_num(sr ** 2), axis=-1) + (np.sum(wn * np.nan_to_num(ss), axis=-1)) ** 2)
+    return zc, np.where(w_sum[..., 0] > 0, sc, np.nan)
+```
+
+## Mathematical Foundations
+
+Following the [Notation Reference](../front-matter/notation.qmd), $\mathbf{x} = [x, y]^\top$ denotes projected planar coordinates, $z$ is positive-up elevation, $(\Delta x, \Delta y)$ is grid spacing, and $\nabla z = [z_x, z_y]^\top$ is the terrain gradient.
+
+**Affine geotransform.** Pixel indices $(i, j)$ map to map coordinates $(X, Y)$ via:
+$$
+\begin{bmatrix} X \\ Y \end{bmatrix} = \begin{bmatrix} \text{GT}_0 \\ \text{GT}_3 \end{bmatrix} + \begin{bmatrix} \text{GT}_1 & \text{GT}_2 \\ \text{GT}_4 & \text{GT}_5 \end{bmatrix} \begin{bmatrix} i \\ j \end{bmatrix}
+$$ {#eq-ch31-affine}
+
+**Inverse distance weighting.** For query $\mathbf{x}$, samples $z_i$ at $\mathbf{x}_i$, distance $d_i = \|\mathbf{x} - \mathbf{x}_i\|_2$, and power $p > 0$, @eq-ch31-idw guarantees boundedness within sample extrema:
+$$
+\hat{z}(\mathbf{x}) = \frac{\sum_{i=1}^n d_i^{-p}\, z_i}{\sum_{i=1}^n d_i^{-p}}, \qquad \lim_{d_i \to 0} \hat{z}(\mathbf{x}) = z_i, \qquad \min_{1 \le i \le n} z_i \le \hat{z}(\mathbf{x}) \le \max_{1 \le i \le n} z_i
+$$ {#eq-ch31-idw}
+
+**Delaunay criterion.** For counter-clockwise triangle $(p_i, p_j, p_k)$ and test vertex $p_q \notin \{p_i, p_j, p_k\}$:
+$$
+\det\begin{bmatrix} x_i - x_q & y_i - y_q & (x_i - x_q)^2 + (y_i - y_q)^2 \\ x_j - x_q & y_j - y_q & (x_j - x_q)^2 + (y_j - y_q)^2 \\ x_k - x_q & y_k - y_q & (x_k - x_q)^2 + (y_k - y_q)^2 \end{bmatrix} \le 0
+$$ {#eq-ch31-delaunay}
+
+**Sibson natural neighbor weights.** Inserting $\mathbf{x}_0$ into the Voronoi diagram [@voronoi1908nouvelles] steals area $A_i(\mathbf{x}_0)$ from neighbor $i$ within total cell area $A(\mathbf{x}_0) = \sum_i A_i(\mathbf{x}_0)$ (@eq-ch31-sibson):
+$$
+\hat{z}(\mathbf{x}_0) = \sum_i \frac{A_i(\mathbf{x}_0)}{A(\mathbf{x}_0)}\, z_i
+$$ {#eq-ch31-sibson}
+
+**Thin-plate and tensioned splines.** With smoothing weight $\lambda \ge 0$, the regularized TPS minimizes bending energy (@eq-ch31-tps), yielding radial basis $\phi(r) = r^2\ln r$ as $\lambda \to 0$:
+$$
+\min_{f} \sum_{i=1}^n \big(f(\mathbf{x}_i) - z_i\big)^2 + \lambda \iint_{\mathbb{R}^2} \left(f_{xx}^2 + 2 f_{xy}^2 + f_{yy}^2\right) dx\,dy
+$$ {#eq-ch31-tps}
+Adding membrane tension $T \in [0, 1]$ with characteristic scale $L_c = \Delta x$ yields the @smith1990gridding Euler–Lagrange equation:
+$$
+(1 - T)\,L_c^2\,\nabla^4 z - T\,\nabla^2 z = 0
+$$ {#eq-ch31-tension-pde}
+
+**Empirical semivariogram and ordinary kriging.** With empirical semivariogram $\hat{\gamma}(\mathbf{h}) = \frac{1}{2|N(\mathbf{h})|}\sum_{(i,j)\in N(\mathbf{h})}(z_i - z_j)^2$ and fitted model $\gamma(\mathbf{h})$ (nugget $c_0^{\text{nug}}$, partial sill $c_s$, range $r_{\text{var}}$), ordinary kriging solves for weights $\boldsymbol{\lambda}$, Lagrange multiplier $\mu$, and prediction variance $\sigma_K^2(\mathbf{x}_0)$:
+$$
+\begin{bmatrix} \boldsymbol{\Gamma} & \mathbf{1} \\ \mathbf{1}^\top & 0 \end{bmatrix} \begin{bmatrix} \boldsymbol{\lambda} \\ \mu \end{bmatrix} = \begin{bmatrix} \boldsymbol{\gamma}_0 \\ 1 \end{bmatrix}, \qquad \sigma_K^2(\mathbf{x}_0) = \boldsymbol{\lambda}^\top \boldsymbol{\gamma}_0 + \mu
+$$ {#eq-ch31-ok}
+
+**Registration shift vertical error.** A horizontal offset $\Delta\mathbf{x} = [\delta_x, \delta_y]^\top$ induces first-order vertical difference:
+$$
+\Delta z(\mathbf{x}) \approx -\nabla z(\mathbf{x}) \cdot \Delta\mathbf{x} = -\left(\delta_x\,\frac{\partial z}{\partial x} + \delta_y\,\frac{\partial z}{\partial y}\right)
+$$ {#eq-ch31-reg-shift}
+
+**Inverse-variance overview decimation.** Across $M = m^2$ valid child cells with normalized weights $\tilde{w}_k = \sigma_k^{-2} / \sum_{j=1}^M \sigma_j^{-2}$, random variance $\sigma_{\text{rand},k}^2$, and fully correlated systematic uncertainty $\sigma_{\text{sys},k}$:
+$$
+z_{\text{parent}} = \sum_{k=1}^M \tilde{w}_k z_k, \qquad \sigma_{\text{parent}}^2 = \sum_{k=1}^M \tilde{w}_k^2 \sigma_{\text{rand},k}^2 + \left(\sum_{k=1}^M \tilde{w}_k \sigma_{\text{sys},k}\right)^2
+$$ {#eq-ch31-invvar-overview}
+
+## Validation, Error Budgets, and Uncertainty
+
+Gridding errors divide into **sampling error** (unmeasured intra-cell or inter-track relief, cured only by denser data), **interpolator model error** (overshoot, flattening, wrong variogram, cured by method selection), and **definition error** (wrong statistic, support, registration, or overview rule, cured only by specification auditing).
+
+Four tools quantify interpolation uncertainty: **kriging variance** $\sigma_K^2$ (@eq-ch31-ok, capturing sample geometry but ignoring local roughness unless stratified); **leave-out and spatial block cross-validation** [@roberts2017cross; @amante2016accuracy], withholding void-sized blocks to calibrate empirical $\sigma(d_{\text{obs}}, \alpha)$ against observation distance and slope; **bootstrap/Monte Carlo ensembles** [@jakobsson2002effect] perturbing input coordinates by sensor uncertainty; and **count and proximity layers** (`gdal_proximity.py`).
+
+::: {.callout-important title="Uncertainty Budget: 1 m LiDAR DTM vs. 10 m Sparse Bathymetry"}
+Indicative gridding-stage $1\sigma$ vertical error contributions for a $1\text{ m}$ airborne LiDAR DTM ($8\text{ pt}\cdot\text{m}^{-2}$, $\Delta s \approx 0.35\text{ m}$) versus a $10\text{ m}$ bathymetric compilation from $50\text{–}500\text{ m}$ tracks [@jakobsson2002effect; @amante2016accuracy]; verify locally against withheld checkpoints.
+
+| Error Component | $1\text{ m}$ LiDAR DTM ($1\sigma$) | $10\text{ m}$ Sparse Bathymetry ($1\sigma$) | Diagnostic Test |
+| :--- | :--- | :--- | :--- |
+| **Within-cell / inter-track relief (open)** | $0.01\text{–}0.03\text{ m}$ | $0.10\text{–}0.50\text{ m}$ | Leave-out residuals, low slope |
+| **Relief at breaklines / steep slopes** | $0.10\text{–}0.50\text{ m}$ (local) | $1.0\text{–}10.0\text{ m}$ | Residuals by $\alpha$ and curvature |
+| **Model error (overshoot / flattening)** | $0.00\text{–}0.20\text{ m}$ at breaks | $0.50\text{–}5.0\text{ m}$ in canyons | Two-method difference maps |
+| **Void fill across $k$-cell gap** | Scales as $k\,\Delta x\tan\alpha$ | Scales with gap $\times$ roughness | Block cross-validation vs. $d_{\text{obs}}$ |
+| **Statistic (`min` vs. `mean`)** | $0.05\text{–}0.15\text{ m}$ in grass | Meters on rocky seabed | Compare `min`, `mean`, `max` grids |
+| **Half-cell registration mismatch** | $0.5\text{ m}\times\tan 17^\circ \approx 0.15\text{ m}$ | $5.0\text{ m}\times\tan 17^\circ \approx 1.5\text{ m}$ | Slope-gradient regression (@eq-ch31-reg-shift) |
+| **Wrong overview kernel (`average`)** | Drops crests $< 2\Delta x$/level | Erases isolated shoals | Check level-$k$ extrema vs. Level 0 |
+| **Illustrative RSS (registered, open)** | **$0.02\text{–}0.05\text{ m}$** | **$0.25\text{–}1.0\text{ m}$** | $\text{RMSE}_z$, $\text{NMAD}$, $Q_{0.95}$ |
+:::
+
+**Verification protocol.** (1) Withhold $10\%$ of ground/seabed points and compare at least two distinct methods (e.g., TIN-linear vs. tensioned spline) to isolate breakline and gap disagreements; (2) run void-sized block cross-validation to parameterize $\sigma(d_{\text{obs}}, \alpha)$; (3) check `AREA_OR_POINT` and slope-gradient shifts (@eq-ch31-reg-shift); (4) compare overview extrema against Level 0; and (5) inspect cell-count and proximity masks. Always report interpolator parameters, statistic, support, registration, cell size vs. $\Delta s$, breaklines, void mask, overview kernel, and uncertainty layer:
+
+```bash
+pdal translate tile_ground.laz ground.csv -f filters.range \
+  --filters.range.limits="Classification[2:2]" --writers.text.order="X,Y,Z"
+awk 'NR==1 || (NR-1)%10 != 0' ground.csv > train.csv
+awk 'NR==1 || (NR-1)%10 == 0' ground.csv > check.csv
+ogr2ogr -f GPKG train.gpkg train.csv -oo X_POSSIBLE_NAMES=X -oo Y_POSSIBLE_NAMES=Y -oo Z_POSSIBLE_NAMES=Z -a_srs EPSG:6339
+read XMIN XMAX YMIN YMAX < <(gmt info train.csv -hi1 -C -I1 | awk '{print $1,$2,$3,$4}')
+C="-txe $XMIN $XMAX -tye $YMIN $YMAX -tr 1 1 -ot Float32 -a_srs EPSG:6339 -zfield Z"
+
+gdal_grid -a nearest:radius=3 $C train.gpkg dtm_nearest.tif
+gdal_grid -a invdist:power=2:radius=3:min_points=3 $C train.gpkg dtm_idw.tif
+gdal_grid -a average:radius=1.0:min_points=1 $C train.gpkg dtm_mean.tif
+gdal_grid -a linear:radius=5 $C train.gpkg dtm_tin.tif
+gmt surface train.csv -R$XMIN/$XMAX/$YMIN/$YMAX -I1 -T0.35 -r -hi1 -Gdtm_spline.tif=gd:GTiff
+gmt nearneighbor train.csv -R$XMIN/$XMAX/$YMIN/$YMAX -I1 -S3 -N4 -r -hi1 -Gdtm_nn.tif=gd:GTiff
+```
+
+## Historical Evolution
+
+Gridding synthesizes computational geometry, mining geostatistics, and hydrographic error modeling (full chronology in @sec-app-c; ⟨H⟩ marks milestones from @schwehr2024gis). @voronoi1908nouvelles and @delaunay1934sur laid the geometric dual foundations decades before digital computers. In the 1960s, @shepard1968two formulated IDW for computer mapping while @matheron1963principles formalized kriging [@cressie1993statistics].
+
+In 1978, @peucker1978triangulated ⟨H⟩ introduced the TIN as an adaptive terrain structure, followed by @sibson1981brief's natural neighbor interpolation and @chew1989constrained's constrained Delaunay triangulation. Between 1989 and 1993, @hutchinson1989procedure introduced drainage-enforced ANUDEM, @smith1990gridding brought tensioned minimum-curvature splines to GMT, and @mitasova1993interpolatio added regularization for noisy clouds.
+
+The 2000 SRTM mission ⟨H⟩ [@farr2007shuttle] standardized $3\,601 \times 3\,601$ node-registered $1^\circ$ tiles globally, exposing half-cell registration traps across software ecosystems. In marine mapping, @jakobsson2002effect quantified compilation error propagation and @calder2003automatic introduced CUBE, embedding per-node uncertainty into BAG [@onswg2022bathymetric] and IHO S-102 [@iho2024s102]. Finally, @hengl2006finding codified pixel-size selection, @kazhdan2006poisson enabled 3D Poisson meshing, and COG [@ogc2023ogc] plus block cross-validation [@amante2016accuracy] made overview rules and uncertainty rasters routine deliverables.
+
+## Software Ecosystem
+
+Practitioners run gridding, registration, and pyramid pipelines across open-source and commercial tools (full catalog in @sec-app-f):
+
+- **`GDAL` (`gdal_grid`, `gdalwarp`, `gdaladdo`, `gdal_proximity.py`):** [@warmerdam2008geospatial] Raster registration and gridding. *Caveat:* `gdal_grid` slows on millions of points without radius/point caps, and `gdaladdo` omits `min`/`max`.
+- **`GMT` (`surface`, `nearneighbor`, `blockmedian`, `grdedit -T`):** [@wessel2019generic] Reference tensioned splines and lossless registration toggles. *Caveat:* Defaults to gridline (`PixelIsPoint`) registration rather than GeoTIFF `PixelIsArea`.
+- **`PDAL` (`writers.gdal`):** [@butler2021pdal] Fast streaming point binning (`min`, `max`, `mean`, `idw`, `count`, `stdev`). *Caveat:* Binning with IDW fallback, not constrained TIN interpolation.
+- **`GRASS GIS` (`v.surf.rst`, `r.surf.nnbathy`):** [@neteler2012grass] Regularized splines with tension, cross-validation, and natural neighbor. *Caveat:* `v.surf.rst` parameters require tuning across uneven point densities.
+- **`GSTools` / `scikit-gstat` / `xdem` (Python):** [@muller2022gstools; @glaciohack2024xdem] Kriging with prediction variance and Nuth–Kääb co-registration. *Caveat:* Kriging requires local neighborhood limits on large clouds.
+- **`MB-System` (`mbgrid`) and `WhiteboxTools`:** [@caress1996improved; @lindsay2016whitebox] Swath gridding with count/$\sigma$ layers and breakline-aware TIN/IDW. *Caveat:* Outer-beam acoustic outliers must be filtered prior to unweighted gridding.
+- **Commercial / restricted (`CARIS HIPS`, `QPS Qimera`, `ArcGIS Pro`, `LAStools`, `ANUDEM`):** Operational CUBE surfaces, Topo to Raster, and streaming `las2dem`/`blast2dem` TINs. *Caveat:* GUI defaults often apply silent cell sizes or `average` pyramids unless overridden.
+
+## Standards and Guides
+
+Gridding and registration workflows align with active international standards (master registry in @sec-app-d):
+
+- **OGC GeoTIFF 1.1 [@ogc2019ogc] and OGC COG 1.0 [@ogc2023ogc]:** Normative `GTRasterTypeGeoKey` (`RasterPixelIsArea` vs. `RasterPixelIsPoint`) and internal overview encoding.
+- **USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs]:** Quality-level cell spacings, mandatory 3D hydro-flattening breaklines, and void-handling deliverables.
+- **ASPRS Positional Accuracy Standards Ed. 2, v2 (2024) [@asprs2024pas; @abdullah2023asprs]:** Mandates accuracy evaluation (`RMSE_V`, `RMSE_H`) on the interpolated DEM surface at withheld checkpoints.
+- **IHO S-44 Ed. 6.2.0 [@iho2024s44], S-102 Ed. 3.0.0 [@iho2024s102], S-158:102 Ed. 1.0.0 [@iho2025s158], NOAA HSSD (v2025.0.00 / 2026) [@noaa2025hssd], and ONS BAG v2.0.1 [@onswg2022bathymetric]:** Positive-up ($+z$) depth-plus-uncertainty grids and shoal-biased sounding preservation.
+- **NOAA NCEI CUDEM Guidance [@amante2009etopo1; @amante2023continuously]:** Multi-source coastal gridding, delta-surface void filling, and spatially explicit cross-validated uncertainty rasters.
+
+## Common Pitfalls
+
+- **Unconstrained spline overshoot at scarps** $\to$ biharmonic bending rings beyond sample bounds $\to$ compare with TIN-linear, apply Smith–Wessel tension $T > 0$, or enforce breaklines.
+- **Using `min`-binned LiDAR DTMs for hydrology** $\to$ low outliers create artificial sinks that fragment drainage $\to$ use `mean` or TIN/RST interpolation for hydrology.
+- **Using `mean`-binned grids for nautical charts** $\to$ isolated shoals average into surrounding deep water $\to$ enforce shoal-biased selection or CUBE with designated soundings.
+- **Swapping `min` and `max` on $+z$ vs. $+d$ pyramids** $\to$ `-r min` on positive-up `S-102`/`BAG` erases shoals by keeping the deepest abyss $\to$ use `min` on $+d$, `max` on $+z$.
+- **Building `average` overviews on navigation or aviation DEMs** $\to$ coarse levels smooth away rock pinnacles and masts $\to$ generate per-level extrema with `gdalwarp -ovr NONE -r max` (or `-r min` on $+d$).
+- **Ignoring `PixelIsArea` vs. `PixelIsPoint` registration** $\to$ silent half-cell shifts cause meter-scale slope-coupled vertical bias $\to$ audit `AREA_OR_POINT`, test via @eq-ch31-reg-shift, and toggle with `gmt grdedit -T`.
+- **Mosaicking node-registered tiles with `gdal_merge.py`** $\to$ shared boundary rows duplicate or vanish, leaving $1$-cell seams $\to$ mosaic with `gdalwarp` or `gmt grdblend`.
+- **Oversampling sparse points onto fine grids** $\to$ empty cells reflect interpolator artifacts rather than Nyquist detail $\to$ keep $\Delta x \ge \Delta s$ and deliver cell-count rasters.
+- **Allowing splines to bridge wide voids** $\to$ unconstrained curvature hallucinates terrain across lakes or shadows $\to$ cap search radii, fill explicitly, and deliver proximity masks.
+- **Omitting breaklines from DTM deliverables** $\to$ hydro-flattening cannot be audited or reproduced $\to$ deliver 3D breaklines alongside the DTM.
+- **Differencing point-support and area-support DEMs** $\to$ curvature ($\nabla^2 z$) masquerades as elevation change $\to$ resample both grids to identical support before differencing.
+
+## Key Takeaways
+
+- An elevation grid is defined jointly by its **interpolator**, **binning statistic**, **spatial support** (point vs. area), and **registration** (`PixelIsArea` vs. `PixelIsPoint`); document all four in metadata and file tags.
+- At dense LiDAR spacing ($\Delta x \ge \Delta s$), local interpolators agree closely on smooth terrain; the cell **statistic** and **constrained breaklines** dominate fitness for use.
+- At sparse survey density ($\Delta x \ll \Delta s$), choose tensioned splines, kriging, or ANUDEM deliberately and ship count, distance-to-observation, and uncertainty rasters.
+- A half-cell registration mismatch induces apparent vertical bias exceeding $12\text{ m}$ on $30^\circ$ slopes at $1''$ spacing; verify `AREA_OR_POINT` and run slope-gradient regression before trusting any DEM difference.
+- Match overview decimation kernels to operational risk and vertical sign (`max` on $+z$ or `min` on $+d$ for shoals/obstacles, inverse-variance for multi-sensor uncertainty, `average` for mass balance, `mode` for masks), noting that `gdaladdo` omits `min`/`max`.
+- Validate every grid with withheld checkpoints, void-sized block cross-validation, two-method difference maps, and overview extremum checks.

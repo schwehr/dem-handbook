@@ -1,3 +1,445 @@
 # Processing Pipelines, Levels, and Computational Lineage {#sec-ch29}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 7) -->
+*Part VI opens by examining the computational chain connecting raw sensor telemetry (@sec-ch15–@sec-ch24) and acquisition economics (@sec-ch28) to the classification, gridding, and hydro-conditioning algorithms of @sec-ch30–@sec-ch34.*
+
+**In this chapter.** Every elevation product is the end of a computational pipeline, and many of its worst errors are introduced—or hidden—inside processing rather than at the sensor. You will map NASA Earth Observing System processing levels ($\text{L0}$–$\text{L4}$), USGS `3DEP` tiers, and hydrographic deliverables onto a ten-stage reference chain from raw binary streams to archived grids. You will pinpoint where information dies irreversibly across airborne LiDAR, multibeam echosounder ($\text{MBES}$), Structure from Motion ($\text{SfM}$), $\text{InSAR}$, satellite stereo, and Satellite-Derived Bathymetry ($\text{SDB}$) chains, and decide which intermediates to keep. You will construct deterministic, containerized `PDAL`/`GDAL` workflows pinned to container digests and geoid grids, emit machine-readable **W3C PROV** and **ISO 19115** lineage sidecars, store human edits as replayable operations, enforce stratified regression gates, and prevent tile-seam and pyramid-scale artifacts in cloud runs.
+
+## Processing Levels and the Ten-Stage Reference Pipeline
+
+Throughout this chapter, coordinate and vertical conventions follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z$, ellipsoidal height $h$, orthometric height $H$) is **positive upward ($\uparrow$)** in local East–North–Up ($\text{ENU}$) frames, whereas **water depth** ($d = -z$ on a common vertical zero) is **positive downward ($\downarrow$)** in North–East–Down ($\text{NED}$) and Forward–Right–Down ($\text{FRD}$) frames.
+
+Raw elevation instruments output digitized waveforms, nanosecond time-of-flight counts, acoustic two-way travel times, optical frames, or complex radar echoes logged alongside asynchronous navigation streams. Converting those signals into terrain or seabed models crosses a sequence of calibration and discretization boundaries. NASA's Earth Observing System (EOS) formalized six **processing levels** [@nesds2024processing] widely adopted across Earth observation:
+
+- **Level 0 ($\text{L0}$):** Unprocessed instrument payloads at full native resolution with communications artifacts removed.
+- **Level 1A ($\text{L1A}$):** $\text{L0}$ data with ancillary navigation, time-sync, and calibration coefficients appended but unapplied.
+- **Level 1B ($\text{L1B}$):** Calibrated sensor-space quantities (slant ranges, radiance, or single-look complex radar echoes).
+- **Level 2 ($\text{L2}$):** Derived geophysical variables—geolocated points, photon heights, or swath soundings—at native sensor sampling.
+- **Level 3 ($\text{L3}$):** Geophysical variables mapped to uniform space–time grids (`GeoTIFF`/`COG`, `BAG`, `IHO S-102`).
+- **Level 4 ($\text{L4}$):** Model outputs or multi-sensor analytical syntheses (hydro-conditioned $\text{DEM}$s, canopy-removed terrain composites, volume budgets).
+
+Because elevation workflows span trajectory fusion, point classification, and archival stewardship, a single NASA level hides multiple irreversible choices. Expanding $\text{L0}$–$\text{L4}$ yields the ten-stage reference pipeline used across Part VI (@tbl-ch29-ten-stage; @fig-ch29-pipeline-levels).
+
+| Stage | Step | EOS Level | Typical Artifacts | Discarded Information | Embedded Decisions |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **0** | Raw telemetry | $\text{L0}$–$\text{L1A}$ | `.rxp`, `.kmall`, `.all`, raw images, `L0` radar, `RINEX`/$\text{IMU}$ | Pre-trigger floor (if thresholded) | Sampling rate, pulse coding, raw retention |
+| **1** | Trajectory & pose | $\text{L1A}$–$\text{L1B}$ | `SBET` (`.pos`), camera poses, precise orbits | Raw carrier-phase residuals | Base stations, Kalman smoother tuning |
+| **2** | Georeferencing | $\text{L1B}$–$\text{L2}$ | `LAS`/`LAZ`, `GSF`, per-ping soundings, `SLC` | Waveforms / water-column logs | Lever arm, boresight, $\text{SVP}$, datum/epoch |
+| **3** | Cleaning | $\text{L2}$ | Noise flags (ASPRS `7`/`18`), reject flags | Deleted spikes (if stripped) | Outlier filter ($k$, $\sigma$), `CUBE` gate |
+| **4** | Classification | $\text{L2}$ | `COPC`/`LAZ` (`2`–`6`, `9`, `17`), shoals | Alternative class probabilities | Ground filter (`SMRF`/`CSF`), edit polygons |
+| **5** | Surface model | $\text{L3}$ | `Float32` `COG`, `VR-BAG`, `S-102`, `TIN` | Sub-cell point positions & scatter | Grid spacing $\Delta s$, interpolator, registration |
+| **6** | Derived products | $\text{L4}$ | Hydro-`DTM`, `nDSM`, slope, contours | Datum offset (slope), inter-contour | Hydro-breaching/burning, chart thinning |
+| **7** | Quality assurance | Cross-stage | Checkpoints, crosslines, seam rasters | Spatial structure if scalar `RMSE` | Strata (`NVA`/`VVA`), acceptance gates |
+| **8** | Lineage | Cross-stage | `ISO 19115`, **W3C PROV** JSON-LD, `STAC` | Unlogged GUI parameters | Automated provenance vs. manual prose |
+| **9** | Archive | Persistent | Checksums, `BagIt` [@kunze2018bagit], `DOI` | Superseded calibrations if overwritten | Cold/hot tiering, identifiers, access rules |
+
+: Ten-stage reference elevation pipeline mapped to NASA EOS processing levels ($\text{L0}$–$\text{L4}$), artifacts, losses, and decisions [@nesds2024processing; @usgs2025lbs; @noaa2025hssd]. {#tbl-ch29-ten-stage}
+
+Three structural rules govern this chain. Every rightward arrow is **lossy**: fine geometry discarded upstream cannot be reconstructed from a grid. Production is **non-linear**: Stage 7 QA failures routinely route workflows back to Stage 1 (re-solving a trajectory after a bad crossover) or Stage 4 (reclassifying an embankment), and published lineage must expose those loops. Finally, **reprocessing is the normal lifecycle**: national programs repeatedly re-datum (e.g., migrating to **NAPGD2022** / **GEOID2022**), reclassify, and re-grid legacy point clouds and soundings as algorithms and geoids evolve.
+
+```{mermaid}
+%%| label: fig-ch29-pipeline-levels
+%%| fig-cap: "Ten-stage reference elevation pipeline mapped onto NASA EOS levels L0 to L4, showing irreversible loss boundaries and non-linear QA feedback loops to trajectory re-solving and semantic reclassification."
+flowchart LR
+    S0["Stage 0: Raw Telemetry (L0-L1A)"] --> S1["Stage 1: Trajectory and Pose (L1A-L1B)"]
+    S1 --> S2["Stage 2: Georeferenced Cloud (L1B-L2)"]
+    S2 --> S3["Stage 3: Outlier Cleaning (L2)"]
+    S3 --> S4["Stage 4: Semantic Classification (L2)"]
+    S4 -->|"Irreversible Points-to-Grid Boundary"| S5["Stage 5: Surface Model (L3)"]
+    S5 --> S6["Stage 6: Derived Products (L4)"]
+    S6 --> S7["Stage 7: Stratified QA Gates"]
+    S7 -->|"Failed Crossline or Drift"| S1
+    S7 -->|"Failed VVA or Bridge/Levee"| S4
+    S7 -->|"Pass"| S8["Stage 8: W3C PROV and ISO Lineage"]
+    S8 --> S9["Stage 9: Fixity Archive and STAC"]
+```
+
+::: {.callout-warning title="Definitions That Bite: Level Collisions and Frame-Sign Traps"}
+1. **"Level 2" and "Level 3" are community-specific.** In NASA EOS [@nesds2024processing], $\text{L2}$ is native swath data and $\text{L3}$ is gridded. In Copernicus optical imagery, however, Sentinel-2 `L2A` is already an orthorectified *grid*; USGS `3DEP` specifies Quality Levels (`QL0`–`QL3`) [@usgs2025lbs]; and NOAA hydrography uses processing tiers for chart readiness [@noaa2025hssd]. Never assume "Level 2" implies ungridded or uninterpolated data without inspecting the schema.
+2. **Vertical sign flips silently invert deliverables.** Trajectory solvers emit `SBET` solutions in $\text{NED}$/$\text{FRD}$ ($+d$ down), whereas `LAS` clouds and **IHO S-102 Ed. 3.0.0** bathymetry [@iho2024s102] store elevation **positive upward ($+z \uparrow$, so subaqueous $z < 0$)**. Inverting geoid undulation $N$ or boresight sign creates a $2N$ elevation bias or doubles swath tilt.
+:::
+
+## Sensor-Specific Pipeline Realizations
+
+The ten-stage skeleton is generic, but the stages where subtle errors enter depend on sensor physics (@sec-ch17–@sec-ch22).
+
+### Airborne, Mobile, and Terrestrial LiDAR
+
+Airborne topographic LiDAR (@sec-ch17) ingests three asynchronous streams—laser ranges with scan angles, $\text{GNSS}$ carrier phases, and $200\text{–}1{,}000\text{ Hz}$ $\text{IMU}$ increments—plus calibration tables. Stage 0 aligns hardware clocks to GPS Time or UTC via Pulse-Per-Second ($\text{PPS}$) and Precision Time Protocol ($\text{PTP}$, IEEE 1588) (@sec-ch06): a $1\text{ ms}$ lag at $75\text{ m}\cdot\text{s}^{-1}$ shifts points $7.5\text{ cm}$ along-track and couples pitch rate into height ripples. Stage 1 runs a tightly coupled forward–backward **Extended Kalman Filter (EKF) and Rauch–Tung–Striebel (RTS) smoother** [@groves2013principles; @takasu2009development] to produce a $100\text{–}200\text{ Hz}$ **Smooth Best Estimate of Trajectory (`SBET`)** with attitude covariances (@sec-ch12).
+
+Stage 2 applies atmospheric group-refractive delay ($n_{\text{g,air}} \approx 1.00028$ [@ciddor1996refractive]; in $532\text{ nm}$ bathymetric LiDAR, Snell bending uses phase index $n_p \approx 1.335\text{–}1.342$ while travel-time slowdown uses group index $n_g \approx 1.357\text{–}1.365$ to avoid $+1.6\%\text{–}1.8\%$ depth bias (@sec-ch18)) and evaluates direct 3D georeferencing (@eq-ch29-georef) [@schenk2001modeling; @glennie2007rigorous]. Strip adjustment (`TerraMatch`, `BayesMap StripAlign`) refines boresight residuals, mirror-scale curvature, and trajectory splines across overlaps [@glira2015corresponden] (@sec-ch25), after which ellipsoidal heights $h$ transform to orthometric heights ($H = h - N$, @sec-ch09)—the step most frequently omitted or applied twice. Stage 3 flags Multiple-Time-Around ($\text{MTA}$) echoes and clouds (`Classes 7/18`) non-destructively; Stage 4 classifies ground (`2`), vegetation (`3–5`), buildings (`6`), water (`9`), and bridges (`17`) [@asprs2019las; @usgs2025lbs] (@sec-ch30); and Stages 5–6 build hydro-flattened $\text{DTM}$s and $\text{DSM}$s (@sec-ch31–@sec-ch33). Information silently vanishes when $1\text{–}2\text{ GHz}$ full waveforms [@wagner2006gaussian; @mallet2009full] collapse to discrete echoes, when intensity is normalized without recording range formulas [@kashani2015review], or when downstream tools delete `Overlap` or `Withheld` points instead of filtering explicitly.
+
+### Multibeam Echosounder Bathymetry and ERS
+
+Coastal and deep-water $\text{MBES}$ pipelines (@sec-ch19) parse raw `.all`/`.kmall` or `.s7k` datagrams containing per-beam travel times, steering angles, motion/heave, positioning, and **Sound Velocity Profiles ($\text{SVP}$)** [@dinn1995effect; @beaudoin2004application]. Stage 2 ray-traces through the stratified $\text{SVP}$: a $1\text{ m}\cdot\text{s}^{-1}$ mismatch bends outer beams into across-swath "smiles" or "frowns." Reduction to chart datum applies zoned water levels or **Ellipsoidally Referenced Surveying (`ERS`)**, combining `SBET` ellipsoidal heights and dynamic vessel squat/draft with a separation model ($\text{SEP}$, e.g., NOAA `VDatum` [@parker2003national]).
+
+Rather than deleting outlier pings—which makes surveys unauditable and risks "over-cleaning" real rocks—modern workflows flag blunders and estimate surfaces with **CUBE** [@calder2003automatic] or variable-resolution **CHRT** [@calder2017computationa], weighting multi-hypothesis depth nodes by per-sounding Total Propagated Uncertainty ($\text{TPU}$) [@hare2011modelling]. Stage 5 outputs a `BAG`/`VR-BAG` [@onswg2022bathymetric] or **IHO S-102 Ed. 3.0.0** HDF5 grid [@iho2024s102] with positive-up elevation ($z = -d$) and uncertainty bands, feeding shoal-biased Stage 6 chart soundings. **NOAA HSSD** [@noaa2025hssd] and the **Field Procedures Manual** [@noaa2020fpm] mandate archiving raw datagrams, processed soundings, $\text{SVP}$ casts, tide/`ERS` grids, `CUBE` surfaces, and Descriptive Reports. The open-source NOAA `Kluster` pipeline automates Stages 1–5 declaratively:
+
+```python
+# Illustrative NOAA HSTB Kluster pipeline (Stages 1-5): .kmall + SBET + SVP -> VR-BAG
+from HSTB.kluster.fqpr_convenience import perform_all_processing, generate_new_surface
+
+fq = perform_all_processing(
+    filname=["0001_20250614_120000_SurveyVessel.kmall"],
+    navfiles=["20250614_pospac_sbet.out"],
+    errorfiles=["20250614_pospac_smrmsg.out"],
+    svfiles=["20250614_casts.svp"],
+    outfold="/data/survey_fqpr",
+    coord_system="NAD83",   # NAD83(2011) UTM; migrating to NATRF2022 upon official release
+    vert_ref="ellipse",     # Ellipsoidally Referenced Surveying (ERS)
+)
+surf = generate_new_surface(fq, grid_type="variable_resolution_tile", output_path="/data/harbor_vr")
+surf.export("/data/harbor_vr.bag", export_format="bag")
+```
+
+Hydrographic blind spots include discarded water-column/backscatter logs, unrecorded $\text{SVP}$-to-ping association rules, deleted rather than flagged soundings, and dropped `CUBE` secondary hypotheses.
+
+### Photogrammetry, Structure from Motion, InSAR, and SDB
+
+- **Photogrammetry and $\text{SfM}$ (@sec-ch20):** Feature matching and **bundle adjustment ($\text{BA}$)** solve camera poses, interior orientation, and sparse tie points [@schonberger2016structure] before dense stereo matching. Unconstrained self-calibration on parallel nadir strips couples focal length with height, inducing decimeter-to-meter "doming" unless oblique frames or ground control break the correlation [@james2014mitigating]. Most $\text{SfM}$ tools emit pixel reprojection errors rather than 3D covariance, requiring empirical checkpoints. Satellite pushbroom stereo uses Rational Polynomial Coefficients ($\text{RPC}$s) bias-corrected against control or `ICESat-2` [@shean2016automated; @beyer2018ames].
+- **$\text{InSAR}$ (@sec-ch21):** Sub-pixel `SLC` coregistration, interferogram flattening, **phase unwrapping** [@chen2001two], baseline-to-height scaling, and geocoding leave one dominant failure: phase-unwrapping jumps equal to integer heights of ambiguity (tens of meters in TanDEM-X [@zink2021tandem]), visible only in auxiliary masks [@rizzoli2017generation] and irrecoverable from bare grids.
+- **Satellite-Derived Bathymetry ($\text{SDB}$, @sec-ch22):** Atmospheric, sun-glint, and turbidity corrections feed empirical or radiative-transfer depth inversions calibrated against soundings [@stumpf2003determinatio; @caballero2019retrieval; @iho2024b13]. Because training soundings govern absolute depth, lineage must pin the exact sounding subset, epoch, and vertical datum.
+
+## Information Loss Across Stages and Intermediate Retention
+
+A $100\text{ km}^2$ elevation survey compresses by two to three orders of magnitude from raw waveforms or water-column acoustic datagrams down to a $1\text{ m}$ `COG` (@fig-ch29-loss-and-budget a; @tbl-ch29-retention). Every stage trades recoverability for compactness:
+
+- **Waveforms / water-column logs $\to$ discrete observations (Stage 0 $\to$ 2):** Digitized $1\text{ GHz}$ LiDAR waveforms hold echo width and weak sub-canopy returns lost in real-time thresholding; multibeam water-column logs hold gas plumes and kelp. Because waveforms expand storage $10\text{–}50\times$, most programs drop them, forfeiting future re-detection.
+- **Georeferenced $\to$ cleaned & classified points (Stage 2 $\to$ 4):** Non-destructive flagging preserves full auditability at negligible `LAZ` [@isenburg2013laszip] overhead, whereas *deleting* noise or overlap points prevents reclassifying terrain later—which is why **USGS LBS 2025 rev. A** mandates all-return classified clouds [@usgs2025lbs].
+- **Classified cloud $\to$ grid (Stage 4 $\to$ 5):** Rasterization (@sec-ch31) discards sub-cell point positions and vertical scatter, locks in `Area`/`Point` registration and one interpolator, and hides sparse support unless companion count, nearest-distance, and uncertainty layers accompany the elevation grid.
+- **Grid $\to$ pyramids and derivatives (Stage 5 $\to$ 6):** Averaged overview pyramids damp peaks and shoals; slope/aspect maps lose datum offsets; contours discard inter-contour relief; hillshades destroy quantitative heights.
+
+```{python}
+#| label: fig-ch29-loss-and-budget
+#| fig-cap: "Pipeline compression and stage-wise error accumulation (seed 42). (a) Typical data volume across Stages 0 to 6 for a 100 km^2 airborne LiDAR (QL1) and coastal MBES survey, showing the auditable non-destructive tier and irreversible waveform and gridding loss boundaries. (b) Random 1-sigma quadrature total vs. systematic-bias-inflated RMSE for open-terrain (NVA) and vegetated (VVA) LiDAR DTMs and a 30 m outer-beam (60 deg) MBES ERS survey, including an uncompensated 25 ms PPS latency penalty."
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+stages = ["0 Raw", "1 SBET", "2 Georef", "3 Clean", "4 Class", "5 Grid", "6 Derived"]
+x = np.arange(len(stages))
+vol_als = np.array([280.0, 0.4, 22.0, 22.0, 24.0, 0.65, 0.45])
+vol_mbes = np.array([420.0, 0.5, 38.0, 38.0, 18.0, 0.90, 0.05])
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.6, 4.1), constrained_layout=True)
+
+ax1.semilogy(x, vol_als, marker="o", lw=2.1, color="#1F77B4", label="Airborne LiDAR (QL1, 100 km^2)")
+ax1.semilogy(x, vol_mbes, marker="s", lw=2.1, ls="--", color="#2CA02C", label="Coastal MBES (WCI+GSF, 100 km^2)")
+ax1.axvspan(1.5, 4.5, color="#FFF3CD", alpha=0.55, label="Auditable non-destructive tier")
+ax1.axvline(0.5, color="#D62728", lw=1.0, ls=":", alpha=0.8)
+ax1.axvline(4.5, color="#D62728", lw=1.0, ls=":", alpha=0.8)
+ax1.annotate("Waveform / WCI\ndiscarded", xy=(0.5, 180), xytext=(0.62, 130),
+             fontsize=7.2, color="#901010")
+ax1.annotate("Points -> Grid\nloss boundary", xy=(4.5, 12), xytext=(3.15, 2.8),
+             fontsize=7.2, color="#901010",
+             arrowprops=dict(arrowstyle="->", color="#901010", lw=0.9))
+ax1.set_xticks(x)
+ax1.set_xticklabels(stages, rotation=22, ha="right", fontsize=8.0)
+ax1.set_ylim(0.02, 1000)
+ax1.set_ylabel("Typical artefact volume (GB, log scale)")
+ax1.set_title("(a) Pipeline Data Volume and Loss Boundaries")
+ax1.legend(fontsize=7.2, loc="lower left", frameon=True)
+ax1.grid(True, which="both", alpha=0.25)
+
+regimes = ["ALS DTM\n(Open NVA)", "ALS DTM\n(Veg VVA)", "MBES ERS\n(30 m, 60 deg)"]
+y_pos = np.arange(len(regimes))
+
+traj_var  = np.array([5.0**2, 5.0**2, 2.5**2 + 2.0**2])
+calib_var = np.array([3.5**2, 3.5**2, 1.36**2])
+phys_var  = np.array([2.0**2, 2.0**2, 7.5**2])
+datum_var = np.array([3.0**2, 3.0**2, 5.0**2])
+proc_var  = np.array([1.5**2 + 2.5**2, 14.0**2 + 4.0**2, 0.0])
+
+tot_rand = np.sqrt(traj_var + calib_var + phys_var + datum_var + proc_var)
+bias = np.array([0.5, 12.0, 0.0])
+tot_rmse = np.sqrt(tot_rand**2 + bias**2)
+
+w = 0.34
+ax2.barh(y_pos + w/2, tot_rand, height=w, color="#1F77B4", label="Random sigma_total (quadrature)")
+ax2.barh(y_pos - w/2, tot_rmse, height=w, color="#D62728", alpha=0.85, label="Total RMSE (with systematic bias)")
+
+ax2.scatter(np.sqrt(traj_var), y_pos + w/2, color="#FF7F0E", marker="d", s=34, zorder=5, label="Trajectory/Heave 1-sigma")
+ax2.scatter(np.sqrt(phys_var), y_pos + w/2, color="#2CA02C", marker="^", s=34, zorder=5, label="Range/SVP 1-sigma")
+ax2.scatter(np.sqrt(proc_var), y_pos + w/2, color="#9467BD", marker="o", s=34, zorder=5, label="Class/Grid 1-sigma")
+
+mbes_lat_rmse = np.sqrt(tot_rand[2]**2 + (8.55 / np.sqrt(2.0))**2)
+ax2.scatter([mbes_lat_rmse], [y_pos[2] - w/2], color="#8C564B", marker="X", s=55, zorder=6,
+            label="MBES + 25 ms PPS latency")
+
+ax2.axvline(10.0, color="#1F77B4", lw=1.2, ls="--", alpha=0.8)
+ax2.text(10.3, 0.32, "USGS QL1/QL2\nNVA (10 cm)", fontsize=7.0, color="#1F77B4")
+s44_special_1s = np.hypot(25.0, 0.75 * 30.0) / 1.9600
+ax2.axvline(s44_special_1s, color="#2CA02C", lw=1.2, ls=":", alpha=0.9)
+ax2.text(s44_special_1s + 0.25, 1.95, f"S-44 Special 1-sigma\n({s44_special_1s:.1f} cm at 30 m)", fontsize=7.0, color="#146414")
+
+for i in range(len(regimes)):
+    if i < 2:
+        ax2.text(tot_rmse[i] + 0.4, y_pos[i] - w/2, f"{tot_rmse[i]:.1f} cm", va="center", fontsize=7.4, color="#901010")
+    else:
+        ax2.text(mbes_lat_rmse + 0.45, y_pos[i] - w/2, f"{tot_rmse[i]:.1f} -> {mbes_lat_rmse:.1f} cm", va="center", fontsize=7.2, color="#8C564B")
+    ax2.text(tot_rand[i] + 0.4, y_pos[i] + w/2, f"{tot_rand[i]:.1f} cm", va="center", fontsize=7.4, color="#1F77B4")
+
+ax2.set_yticks(y_pos)
+ax2.set_yticklabels(regimes, fontsize=8.0)
+ax2.set_xlim(0, 26.5)
+ax2.set_xlabel("Vertical uncertainty / RMSE (cm, 1-sigma)")
+ax2.set_title("(b) Stage-Wise Uncertainty vs. Systematic Bias")
+ax2.legend(fontsize=6.6, loc="lower right", frameon=True)
+ax2.grid(True, axis="x", alpha=0.25)
+
+plt.show()
+```
+
+| Intermediate Artifact | Volume ($100\text{ km}^2$) | Recoverable? | Regeneration Cost | Retention Policy |
+| :--- | :--- | :--- | :--- | :--- |
+| **Raw waveforms / WCI** | $120\text{–}450\text{ GB}$ | No | Impossible without re-survey | Cold-tier archive for marsh, canopy, or seep programs |
+| **`SBET` & `SVP` casts** | $0.2\text{–}1.0\text{ GB}$ | No | High (raw `RINEX`/`IMU`) | Retain permanently with calibration reports |
+| **Classified `COPC`/`LAZ`, `GSF`** | $18\text{–}45\text{ GB}$ | Partial | High (re-cleaning + manual QA) | Mandatory primary deliverable (`3DEP` / `NCEI`) |
+| **Dense `SfM` clouds** | $10\text{–}60\text{ GB}$ | Yes (from images) | Compute only (if pinned) | Optional if calibrated images and `BA` poses archived |
+| **Final `COG` / `VR-BAG` / `S-102`** | $0.4\text{–}2.5\text{ GB}$ | Yes (from Stage 4) | Low (minutes on cluster) | Publish online with uncertainty and point-count bands |
+
+: Intermediate storage footprints, recoverability, and retention policies for a $100\text{ km}^2$ survey. {#tbl-ch29-retention}
+
+::: {.callout-tip title="Rule of Thumb: Which Intermediates to Retain"}
+Retain every artifact whose regeneration exceeds cold-storage cost or captures external ties and human decisions: `SBET` trajectories, $\text{SVP}$ casts, calibration reports, classified `COPC`/`LAZ` clouds, and rejected-sounding flags always qualify. Intermediate unmerged rasters and dense `SfM` clouds can be regenerated from pinned containers and raw imagery. Document retention boundaries explicitly in lineage (e.g., *"waveforms dropped Stage 0$\to$2; overlap retained with `Overlap` bit; noise retained as Class 7"*).
+:::
+
+## Deterministic Reproducibility and Environment Pinning
+
+A pipeline is deterministic when a second party reproduces identical products from raw inputs and lineage within numerical tolerance. Four common engineering leaks break reproducibility:
+
+1. **Software default drift:** Ground filters (`PDAL` `filters.smrf`, `LAStools` `lasground`) and `GDAL` warpers change default radii or resampling kernels across minor releases. Recording *"classified with PDAL"* without version and effective parameters invites silent drift.
+2. **Unrecorded configuration and datum state:** Strip-adjustment weights, `CUBE` capture distances, exact geoid grid filenames, and $\text{SVP}$ pairing rules alter elevations by centimeters to decimeters.
+3. **Implicit environment state:** `GDAL_NUM_THREADS`, `PROJ_NETWORK`, `PROJ_DATA` directory contents [@evers2017transformati], and locale settings alter coordinate transforms across hosts.
+4. **Algorithmic nondeterminism:** Multi-threaded reductions, `RANSAC` sampling [@fischler1981random], $\text{SfM}$ matching, cloth simulation, and `GPU` neural inference vary across runs unless seeds are pinned.
+
+Remedies are straightforward: **pin software and geoid checksums** via lockfiles and `PROJ_NETWORK=OFF`; **containerize** runtimes (`Docker`/`Apptainer`) and record the immutable image `SHA-256` digest; **externalize parameters** in versioned declarative configs rather than GUI sessions; and **emit effective runtime metadata** automatically. The template below runs a Stage 2$\to$5 `PDAL`/`GDAL` workflow and writes a **W3C PROV** JSON-LD sidecar capturing `--metadata` resolved defaults, pinned digests, and input/output hashes:
+
+```json
+{
+  "pipeline": [
+    {"type": "readers.las", "filename": "tile.laz", "override_srs": "EPSG:6339+5703"},
+    {"type": "filters.assign", "value": "Classification = 0"},
+    {"type": "filters.elm", "cell": 10.0, "threshold": 1.0},
+    {"type": "filters.outlier", "method": "statistical", "mean_k": 8, "multiplier": 2.5},
+    {"type": "filters.smrf", "ignore": "Classification[7:7]", "cell": 1.0,
+     "slope": 0.15, "window": 18.0, "threshold": 0.5, "scalar": 1.25},
+    {"type": "writers.las", "filename": "tile_ground.laz",
+     "minor_version": 4, "dataformat_id": 6, "forward": "all"},
+    {"type": "filters.range", "limits": "Classification[2:2]"},
+    {"type": "writers.gdal", "filename": "tile_dtm_raw.tif", "resolution": 1.0,
+     "output_type": "idw", "radius": 1.5, "window_size": 3, "nodata": -9999,
+     "data_type": "float32", "gdalopts": "TILED=YES"}
+  ]
+}
+```
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+export PROJ_NETWORK=OFF
+export LC_ALL=C
+
+pdal pipeline dtm_pipeline.json --metadata tile_dtm.pdal-metadata.json
+gdal_translate tile_dtm_raw.tif tile_dtm.tif -of COG \
+  -co COMPRESS=ZSTD -co PREDICTOR=3 -co BLOCKSIZE=512
+
+python3 - <<'EOF'
+import datetime, glob, hashlib, json, os, platform, subprocess
+
+def sha256(p):
+    h = hashlib.sha256()
+    with open(p, "rb") as f:
+        for b in iter(lambda: f.read(1 << 20), b""):
+            h.update(b)
+    return h.hexdigest()
+
+proj_dir = os.environ.get("PROJ_DATA", "")
+geoid_grids = sorted(
+    p for pat in ("*.tif", "*.gtx")
+    for p in glob.glob(os.path.join(proj_dir, pat))
+) if proj_dir else []
+used_inputs = ["tile.laz", "dtm_pipeline.json", "tile_dtm.pdal-metadata.json", *geoid_grids]
+
+prov = {
+    "@context": "https://www.w3.org/ns/prov",
+    "activity": {
+        "id": "urn:dem:dtm:" + datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "type": "prov:Activity",
+        "pdal_version": subprocess.check_output(["pdal", "--version"]).decode().strip(),
+        "gdal_version": subprocess.check_output(["gdalinfo", "--version"]).decode().strip(),
+        "container_digest": os.environ.get("CONTAINER_DIGEST", "unpinned-local"),
+        "host": platform.platform(),
+        "effective_metadata": "tile_dtm.pdal-metadata.json",
+    },
+    "used": [{"id": p, "sha256": sha256(p)} for p in used_inputs],
+    "generated": [{"id": f, "sha256": sha256(f)} for f in ("tile_ground.laz", "tile_dtm.tif")],
+}
+with open("tile_dtm.prov.json", "w") as f:
+    json.dump(prov, f, indent=2)
+EOF
+```
+
+Passing `--metadata` forces `PDAL` to serialize resolved defaults alongside user parameters, catching silent version drift via automated JSON diffs.
+
+## Computational Lineage, Human Edits, and Cloud Execution
+
+### Formal Lineage Models: ISO 19115, W3C PROV, and STAC
+
+Three standards structure computational lineage (@sec-ch44): **ISO 19115-1:2014** [@iso2014iso] defines `LI_Lineage`, `LI_ProcessStep`, and `LI_Source`, extended by **ISO 19115-2:2019** [@iso2019isob] (`LE_Processing`, `LE_Algorithm`) for imagery and grids; **W3C PROV** (`PROV-DM`/`PROV-O`, 2013 [@w3c2013prov; @moreau2013prov; @moreau2013provenance]) encodes directed acyclic provenance graphs linking *Entities*, *Activities*, and *Agents* via `used`, `wasGeneratedBy`, and `wasAssociatedWith` (@fig-ch29-prov-dag); and the **STAC `processing` extension** [@hanson2021spatiotempor; @staccontributo2021spatiotempor] exposes `processing:level`, `processing:lineage`, and `processing:software` inside catalog JSON items linking to full `.prov.json` sidecars.
+
+```{mermaid}
+%%| label: fig-ch29-prov-dag
+%%| fig-cap: "W3C PROV lineage DAG for a distributed cloud elevation pipeline: Entities (input COPC tiles, pinned container digest, geoid grid, output COG), Activities (buffered worker runs and seam check), and Agents."
+flowchart LR
+    E_in["Entity: Raw/Georef COPC Tiles (SHA-256)"] -->|"used"| A_proc["Activity: Tiled PDAL/GDAL Run (Buffered Halo w_buf)"]
+    E_cfg["Entity: Pipeline JSON + Pinned Container Digest"] -->|"used"| A_proc
+    E_geoid["Entity: Geoid Grid (GEOID18 / GEOID2022 SHA-256)"] -->|"used"| A_proc
+    Ag_sw["Agent: Pinned PDAL 2.7 / GDAL 3.9"] -->|"wasAssociatedWith"| A_proc
+    A_proc -->|"wasGeneratedBy"| E_tile["Entity: Tile DTM COG + Effective Metadata"]
+    E_tile -->|"used"| A_qa["Activity: Mosaic Seam Check + Stratified QA Gate"]
+    Ag_op["Agent: Lead Analyst + Replayable Edit Log"] -->|"wasAssociatedWith"| A_qa
+    A_qa -->|"wasGeneratedBy"| E_out["Entity: Published COG + .prov.json + STAC Item"]
+```
+
+### Human-in-the-Loop Operations and Inter-Operator Variability
+
+Manual adjudication—resolving `CUBE` hypotheses around wrecks, reclassifying bridge decks and levees, or digitizing hydro-breaklines—is indispensable yet breaks reproducibility when stored as unlogged file edits. In the ISPRS ground-filter benchmark, @sithole2004experimental noted residual ambiguity inside manually edited reference clouds, and multi-analyst comparisons report several percent disagreement concentrated in low shrub, terraces, and building margins. In hydrography, manual over-cleaning of real seafloor features drove the shift to `CUBE` hypothesis adjudication [@calder2003automatic]. To keep human judgment auditable, encode manual edits as **replayable vector rules** (`{"polygon_id": 42, "from_class": 2, "to_class": 17, "reason": "bridge deck"}`) tagged with operator ID and timestamp, preserve raw algorithmic labels beneath overrides, and dual-edit $1\%\text{–}2\%$ of tiles to measure inter-operator spread (@sec-ch46).
+
+::: {.callout-caution title="Case File: SRTM Finishing and Unrecorded Manual Edits"}
+During NGA "finishing" of the Shuttle Radar Topography Mission (`SRTM`, 2000 `⟨H⟩` [@farr2007shuttle]), analysts flattened water bodies, set constant shorelines, and patched radar spikes using general rules [@slater2006srtm] rather than replayable polygon logs. Comparing `SRTM` v2.1 against finished `SRTMGL1` v3 or `NASADEM` [@buckley2020nasadem] revealed concentrated coastal and lake-margin differences representing undocumented editing choices rather than physical terrain change. Without an explicit replayable edit layer, multi-version `DEM` differencing conflates analyst edits with geomorphic change.
+:::
+
+### QA Gates, Stratified Regression Testing, and Cloud Execution
+
+Production pipelines require three automated test tiers (@sec-ch45): **stage unit assertions** checking point-retention ratios, `SBET` max covariance, compound CRS/epoch tags, matching raster/metadata `nodata`, and geoid checksums; **quantitative QA gates** encoding **USGS LBS 2025 rev. A** ($\text{RMSD}_z$, $\text{ANPS}$, $2\times\text{NPS}$ coverage, `NVA` $\text{RMSE}_V$ [@usgs2025lbs]) or **IHO S-44 Ed. 6.2.0** ($\text{TVU}_{95\%}$, $\text{THU}_{95\%}$ [@iho2024s44]); and **stratified regression suites** executed on fixed benchmark tiles (@sec-app-h) containing bridges, levees, steep forest, marsh, and flat aprons so localized feature regressions cannot hide behind passing global $\text{RMSE}$.
+
+Cloud-native engines—**COPC** [@hobuinc2021cloud], **COG** [@ogc2023cloud], **Zarr v3** / **Icechunk** [@zdt2023zarr], **Dask** / **Pangeo** [@rocklin2015dask; @abernathey2021cloud; @hoyer2017xarray], `xdem` [@glaciohack2024xdem], **Apache Sedona** [@yu2019spatial], and **Google Earth Engine** (`⟨H⟩` [@gorelick2017google])—execute pipelines on parallel spot workers near object storage (@sec-ch28; @sec-ch45). Distributed processing adds two failure modes: **tile-boundary seams** when neighborhood operators (`SMRF`, `IDW`, focal filters) omit buffered halos (@eq-ch29-halo), and **implicit pyramid-scale evaluation** in server-side platforms like Earth Engine when output scale defaults to an aggregated overview level (@sec-ch31). Automated tile-vs.-mosaic seam checks and explicit native-scale pinning prevent both hazards.
+
+## Mathematical Foundations
+
+**Direct georeferencing and timing-latency coupling.** In local frame $l$ ($\text{ENU}$ $+z \uparrow$ or $\text{NED}$ $+d \downarrow$, related by @eq-notation-enu-ned) and $\text{FRD}$ body frame $b$, instantaneous target position $\mathbf{p}_{\text{target}}^l(t)$ combines trajectory $\mathbf{p}_{\text{IMU}}^l$, attitude $\mathbf{R}_b^l(\phi, \theta, \psi) \in \text{SO}(3)$, lever arm $\mathbf{l}_{\text{lever}}^b$, boresight $\mathbf{R}_s^b(\delta\phi, \delta\theta, \delta\psi)$, and sensor range vector $\mathbf{r}_{\text{target}}^s(t)$ [@schenk2001modeling; @glennie2007rigorous]:
+
+$$
+\mathbf{p}_{\text{target}}^l(t) = \mathbf{p}_{\text{IMU}}^l(t + \delta t_{\text{lat}}) + \mathbf{R}_b^l\!\big(\phi(t + \delta t_{\text{lat}}), \theta(t + \delta t_{\text{lat}}), \psi(t + \delta t_{\text{lat}})\big)\left[\mathbf{l}_{\text{lever}}^b + \mathbf{R}_s^b(\delta\phi, \delta\theta, \delta\psi)\,\mathbf{r}_{\text{target}}^s(t)\right]
+$$ {#eq-ch29-georef}
+
+Linearizing an uncompensated clock latency $\delta t_{\text{lat}}$ under roll rate $\dot{\phi}$ at across-track offset $y = d\tan\beta$ (or $H_{\text{agl}}\tan\theta_{\text{scan}}$) yields dynamic washboard depth/height oscillations:
+
+$$
+\Delta z_{\text{lat}} = -\Delta d_{\text{lat}} \approx -y\,\dot{\phi}\,\delta t_{\text{lat}}, \qquad \Delta x_{\text{lat}} \approx v\,\delta t_{\text{lat}} + R\,\dot{\theta}\,\delta t_{\text{lat}}
+$$ {#eq-ch29-latency}
+
+**Covariance propagation, bias accumulation, and effective sample size.** Given parameter covariance $\mathbf{\Sigma}_{\text{params}}$ and Jacobian $\mathbf{J} = \partial \mathbf{p}_{\text{target}}^l / \partial \boldsymbol{\theta}_{\text{params}}$ of @eq-ch29-georef, first-order uncertainty propagation [@jcgm2008evaluation] yields point covariance (@eq-ch29-cov-prop):
+
+$$
+\mathbf{\Sigma}_{xyz} = \mathbf{J}\,\mathbf{\Sigma}_{\text{params}}\,\mathbf{J}^\top
+$$ {#eq-ch29-cov-prop}
+
+Across $K$ pipeline stages, stage $k$ introduces random error $\epsilon_k$ (variance $\sigma_k^2$) and systematic bias $b_k$. While independent variances sum in quadrature, **biases sum linearly** in total Mean Squared Error ($\text{MSE}$) [@heuvelink1998error]:
+
+$$
+\text{MSE}_{\text{total}} = \left(\sum_{k=1}^{K} b_k\right)^2 + \sum_{k=1}^{K} \sigma_k^2 + 2\sum_{1 \le j < k \le K} \operatorname{Cov}(\epsilon_j, \epsilon_k)
+$$ {#eq-ch29-stage-mse}
+
+Because trajectory and datum errors correlate points over length scale $L_{\text{corr}}$, $M$ closely spaced checkpoints carry reduced effective independent sample count $M_{\text{eff}}$:
+
+$$
+M_{\text{eff}} \approx \frac{M}{1 + \frac{2}{M}\sum_{i < j} \exp\!\left(-\frac{\|\mathbf{x}_i - \mathbf{x}_j\|_2}{L_{\text{corr}}}\right)}
+$$ {#eq-ch29-neff}
+
+**Gridding loss, halo invariance, and provenance hashing.** Averaging $n_c$ points of variance $\sigma_{\text{pt}}^2$ into a grid cell of spacing $\Delta s$ and subsequent quantization step $\Delta q$ yields cell variance $\sigma_{\text{cell}}^2$ (@eq-ch29-grid-loss). A tiled distributed execution of $J$ neighborhood filters of radii $r_j$ matches global execution only when buffered by halo $w_{\text{buf}}$ (@eq-ch29-halo), and linking stage input digest $H_{k-1}$, parameter payload $\mathbf{P}_k$, container digest $D_{\text{env}}$, and output digest $O_k$ yields a verifiable cryptographic provenance chain (@eq-ch29-prov-hash):
+
+$$
+\sigma_{\text{cell}}^2 = \frac{\sigma_{\text{pt}}^2}{n_c} + \sigma_{\text{rough}}^2(\Delta s) + \frac{\Delta q^2}{12}
+$$ {#eq-ch29-grid-loss}
+
+$$
+w_{\text{buf}} \ge \sum_{j=1}^{J} r_j, \qquad H_k = \text{SHA-256}\big(H_{k-1} \,\|\, \mathbf{P}_k \,\|\, D_{\text{env}} \,\|\, O_k\big)
+$$ {#eq-ch29-halo}
+
+$$
+\text{Verify}(H_K) \iff \forall k \in \{1,\dots,K\},\quad H_k = \text{SHA-256}\big(H_{k-1} \,\|\, \mathbf{P}_k \,\|\, D_{\text{env}} \,\|\, O_k\big)
+$$ {#eq-ch29-prov-hash}
+
+## Validation, Error Budgets, and Uncertainty
+
+Validating a processing pipeline requires three layers beyond end-state checkpoint matching:
+
+1. **Stage-wise spatial error separation:** Trajectory drift varies smoothly over kilometers; boresight roll grows antisymmetrically with $\tan\theta_{\text{scan}}$; mirror scale bends both edges symmetrically; $\text{SVP}$ errors curve outer sonar beams; classification residuals cluster in vegetation; and datum shifts create regional offsets (@sec-ch47). Pair checkpoints with swath-overlap $\text{RMSD}_z$ maps, scan-angle curves, and land-cover stratification.
+2. **Correlated propagation and bias separation:** Separate linear systematic biases ($b_k$) from random variances in @eq-ch29-stage-mse and discount $M$ to $M_{\text{eff}}$ (@eq-ch29-neff) when checkpoints fall along single strips.
+3. **Reproducibility diff verification:** Re-run a benchmark tile from Stage 0 or Stage 2 using the published `.prov.json` and pinned container; deterministic `Float32` pipelines must match within $\max|\Delta z_{\text{repro}}| \le 10^{-6}\text{ m}$, while stochastic runs must document empirical seeded spread.
+
+::: {.callout-important title="Uncertainty Budget: Stage-Wise Vertical Error in Airborne LiDAR"}
+Representative $1\sigma$ vertical error terms for airborne topographic LiDAR $\text{DTM}$s ($1{,}000\text{–}1{,}500\text{ m}$ AGL; @sec-ch17; @usgs2025lbs). Non-vegetated (`NVA`) random quadrature totals $\approx 5\text{–}12\text{ cm}$ ($1\sigma$), whereas vegetated (`VVA`) error is dominated by positively biased Stage 3–4 classification residuals (@fig-ch29-loss-and-budget b).
+
+| Stage | Error Component | Typical $1\sigma$ (or Bias) | Isolating Diagnostic |
+| :--- | :--- | :--- | :--- |
+| **1. Trajectory** | Post-processed `GNSS`/`INS` height | $3\text{–}8\text{ cm}$ ($1\sigma$) | Baseline length, `PDOP`, forward–backward separation |
+| **1–2. Calibration** | Residual boresight / lever arm | $2\text{–}5\text{ cm}$ edge ($1\sigma$) | Inter-swath $\text{RMSD}_z$ on flat aprons vs. scan angle |
+| **2. Range** | Timing & range noise (hard surface) | $1\text{–}3\text{ cm}$ ($1\sigma$) | Intra-swath roughness on pavement |
+| **2. Datum** | Geoid model ($h \to H$) | $2\text{–}5\text{ cm}$ regional ($1\sigma$) | Independent leveled benchmarks |
+| **3–4. Classification** | Canopy / low-veg misclassification | $5\text{–}30\text{ cm}$ ($1\sigma$) + bias | `VVA` vegetated checkpoints vs. `NVA` |
+| **5. Gridding** | $1\text{ m}$ interpolation ($\sim 8\text{ pts}\cdot\text{m}^{-2}$) | $1\text{–}5\text{ cm}$ smooth; $10\text{–}50\text{ cm}$ breaklines | Leave-one-out on withheld ground points |
+| **7. QA Survey** | Reference checkpoint survey | $1\text{–}3\text{ cm}$ (`RTK`), $<1\text{ cm}$ (leveled) | Re-occupation of $10\%$ checkpoint subset |
+:::
+
+::: {.callout-note title="Worked Example: Coastal Multibeam Timing Audit and Stratified DTM Gate"}
+**Part A — Multibeam ERS Timing & S-44 Special Order Audit.** A vessel surveys a $d = 30.0\text{ m}$ channel at $v = 4.0\text{ m}\cdot\text{s}^{-1}$ ($7.8\text{ kn}$) with sinusoidal roll $\phi_0 = 3.0^\circ$ ($0.0524\text{ rad}$) and period $T_p = 5.0\text{ s}$ ($\max|\dot{\phi}| = \frac{2\pi}{T_p}\phi_0 = 0.0658\text{ rad}\cdot\text{s}^{-1}$).
+1. *Latency audit:* An uncompensated $\delta t_{\text{lat}} = 25\text{ ms}$ $\text{PPS}$ lag at the $60^\circ$ outer beam ($y = 30.0\tan 60^\circ = 51.96\text{ m}$) injects via @eq-ch29-latency a seafloor washboard amplitude $\Delta d_{\text{lat}} = 51.96 \times 0.0658 \times 0.025 = \mathbf{\pm 8.55\text{ cm}}$ ($\text{RMS} = 6.05\text{ cm}$). Restoring $\text{PPS}$ ($\delta t_{\text{lat}} < 0.2\text{ ms}$) cuts $\Delta d_{\text{lat}}$ below $0.7\text{ mm}$.
+2. *Propagated $\text{TVU}$:* With $\text{PPS}$ restored, $1\sigma$ uncertainties at $60^\circ$ are $\sigma_{h,\text{SBET}} = 0.025\text{ m}$, $\sigma_{\text{heave}} = 0.020\text{ m}$, $\sigma_{d,\text{roll}} = 51.96 \times 2.618\times 10^{-4} = 0.0136\text{ m}$ ($\sigma_\phi = 0.015^\circ$), $\sigma_{d,\text{SVP}} = 0.075\text{ m}$, and $\sigma_{\text{SEP}} = 0.050\text{ m}$. Combining via @eq-ch29-stage-mse yields:
+$$\sigma_{d,\text{total}} = \sqrt{0.025^2 + 0.020^2 + 0.0136^2 + 0.075^2 + 0.050^2} = \mathbf{0.0966\text{ m}} \implies \text{TVU}_{95\%} = 1.9600 \times 0.0966 = \mathbf{0.189\text{ m}}$$
+This passes **IHO S-44 Ed. 6.2.0 Special Order** ($\text{TVU}_{\max} = \sqrt{0.25^2 + (0.0075 \times 30.0)^2} = \mathbf{0.336\text{ m}}$) with margin before `CUBE` gridding (@fig-ch29-loss-and-budget b).
+
+**Part B — Stratified DTM Regression Gate.** Tuning `PDAL` `SMRF` on a benchmark tile ($n = 11{,}520$) moves aggregate $\text{RMSE}_z$ from $0.072\text{ m}$ to $0.075\text{ m}$ and mean error from $+0.011\text{ m}$ to $+0.009\text{ m}$—passing global gates ($<10\%$ $\text{RMSE}$ shift). On the levee sub-stratum ($n = 410$), however, mean error drops from $-0.04\text{ m}$ to $\mathbf{-0.19\text{ m}}$ as the wider window shaves the crest. Stratified regression gates catch localized failures masked by tile averages.
+:::
+
+**What to report.** Every deliverable should document: its `.prov.json` or provenance graph; pinned software, container, and `PROJ`/geoid digests; the vertical-datum transformation stage; QA gate scores; land-cover/terrain-stratified accuracy; replayable human-edit logs and dual-edit spread; and measured reproducibility residual $\max|\Delta z_{\text{repro}}|$.
+
+## Historical Evolution
+
+Through the 1980s, elevation processing ran as bespoke batch jobs documented only in operator notebooks (@sec-app-c). NASA's **EOSDIS** formalized the $\text{L0}$–$\text{L4}$ processing-level taxonomy in the early 1990s [@nesds2024processing], standardizing calibration and gridding boundaries. Kinematic $\text{GNSS}$/$\text{INS}$ direct georeferencing then shifted airborne LiDAR and photogrammetry to `SBET`-centered pipelines, while the **Shuttle Radar Topography Mission (`SRTM`, 2000 `⟨H⟩` [@schwehr2024gis; @farr2007shuttle])** demonstrated the pitfalls of unlogged manual finishing edits [@slater2006srtm].
+
+In 2003, **CUBE** [@calder2003automatic] replaced destructive sonar point deletion with uncertainty-weighted hypothesis estimation. Between 2009 and 2012, **Google Earth Engine (`⟨H⟩`, 2009–2010)** pioneered planetary-scale server-side evaluation [@gorelick2017google], while **PDAL** (first releases ~2011 `⟨H⟩`, 1.0 in 2015 [@butler2021pdal]) and **LAS 1.4** established scriptable open-source point-cloud JSON pipelines. The **W3C PROV** recommendation (2013 [@w3c2013prov]), **FAIR Principles** (2016 [@wilkinson2016fair]), and cloud-native **COG**, **COPC** (2021 `⟨H⟩` [@hobuinc2021cloud]), and **STAC** (1.0 in 2021 `⟨H⟩`, 1.1 in 2024 [@hanson2021spatiotempor]) converged to make container digests, spatial octrees, and machine-readable lineage standard engineering practice.
+
+## Software Ecosystem
+
+Production workflows combine open-source, hosted, and commercial engines (master index in @sec-app-f):
+
+- **Open-source stacks:** `PDAL` [@butler2021pdal] (`--metadata` effective parameter capture; *caveat:* filter defaults shift across versions); `GDAL` [@warmerdam2008geospatial] (`COG`/`VRT` pipelines; *caveat:* `gdalwarp` defaults to nearest-neighbor resampling); `PROJ` [@evers2017transformati] (requires `PROJ_NETWORK=OFF` for deterministic grid selection); `MB-System` [@caress1996improved] (`.par` parameter lineage; *caveat:* sidecars must stay paired with `.mb` files); NOAA `Kluster` (Python/Dask multibeam processing; *caveat:* less mature than certified commercial suites); `Ames Stereo Pipeline` [@beyer2018ames] and `MicMac` [@rupnik2017micmac] (stereo pipelines; *caveat:* memory-heavy without tiling); `ISCE2`/`GMTSAR` [@rosen2012insar; @sandwell2011open] (`InSAR`; *caveat:* unwrapping requires coherence checks); and `xarray`/`Dask`/`Pangeo`/`xdem` [@hoyer2017xarray; @rocklin2015dask; @abernathey2021cloud; @glaciohack2024xdem] (*caveat:* chunk boundaries require halo buffers).
+- **Free hosted platforms:** **Google Earth Engine (`⟨H⟩`)** [@gorelick2017google] (*caveat:* implicit pyramid-level selection alters statistics unless native scale is pinned, and server-side environments cannot be exported as containers).
+- **Commercial suites:** **Applanix POSPac**, **NovAtel Inertial Explorer** (`SBET` trajectory reports), **Terrasolid TerraScan/TerraMatch**, **Teledyne CARIS HIPS & SIPS**, **QPS Qimera**, **Agisoft Metashape** (*caveat:* omits random seeds), **RIEGL RiPROCESS**, and **Hexagon HxMap**. *Shared caveat:* Closed binaries cannot be re-executed without matching license keys, making `.prov.json` sidecars and archived Stage 4 point clouds indispensable.
+
+## Standards and Guides
+
+Pipeline lineage, deliverables, and QA gates rest on overlapping specifications (master registry in @sec-app-d):
+
+- **ISO 19115-1:2014 [@iso2014iso], ISO 19115-2:2019 [@iso2019isob], & ISO 19157-1:2023 [@iso2023iso]:** Define `LI_Lineage`/`LE_Processing` metadata and structured data-quality QA reporting.
+- **W3C PROV (2013) [@w3c2013prov; @moreau2013prov] & FAIR Principles [@wilkinson2016fair]:** Specify machine-readable Entity–Activity–Agent DAG provenance (`R1.2`).
+- **OGC COG 1.0 (2023) [@ogc2023cloud], COPC 1.0 (2021) [@hobuinc2021cloud], & STAC 1.0/1.1 (`processing` extension) [@hanson2021spatiotempor]:** Standardize cloud-native streaming assets and catalog provenance fields.
+- **USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs] & ASPRS Positional Accuracy Standards Ed. 2 (v2, 2024) [@asprs2024pas]:** Mandate all-return classified `LAS 1.4 R15` [@asprs2019las] deliverables, `RMSE_V`/`RMSE_H` over `NVA`/`VVA` strata, and processing lineage.
+- **IHO S-44 Ed. 6.2.0 (2024) [@iho2024s44], S-102 Ed. 3.0.0 (2024) [@iho2024s102], S-158:102 Ed. 1.0.0 (2025) [@iho2025s158], B-13 Ed. 1.0.0 (2024) [@iho2024b13], NOAA HSSD [@noaa2025hssd], & FPM [@noaa2020fpm]:** Define hydrographic deliverables, `TVU`/`THU` QA gates, and `S-102` validation checks.
+
+## Common Pitfalls
+
+- **Overwriting raw telemetry with "corrected" files** $\to$ Destroys trajectory re-solving and waveform re-detection $\to$ Archive immutable Stage 0/1 inputs with checksums first.
+- **Leaving software defaults implicit** $\to$ Minor `PDAL`/`GDAL`/`PROJ` updates silently alter thresholds or network grids $\to$ Pin container digests, set `PROJ_NETWORK=OFF`, and dump `pdal pipeline --metadata`.
+- **Publishing lineage only in PDFs** $\to$ Blocks automated validation and hides missing datum tags $\to$ Generate **W3C PROV** / **STAC** JSON directly from pipeline execution.
+- **Delivering only the final grid** $\to$ Locks in one interpolator and classification permanently $\to$ Archive Stage 4 `COPC`/`LAZ` clouds and flagged soundings (`GSF`) alongside grids.
+- **Double-applying or skipping the vertical datum** $\to$ Misaligned `SBET` and gridding datums shift elevations by geoid height $N$ $\to$ Isolate datum shifts in one named stage checked against leveled benchmarks.
+- **Treating `Overlap` or `Withheld` bits as deletions** $\to$ Downstream tools silently drop valid geometry $\to$ Filter explicitly with `filters.range` and log the rule.
+- **Gating solely on aggregate tile `RMSE`** $\to$ Hides localized failures on levees, bridges, and marshes $\to$ Enforce land-cover- and feature-stratified QA and regression gates.
+- **Running unseeded stochastic steps** $\to$ `RANSAC`, $\text{SfM}$, and `ML` classifiers diverge across runs $\to$ Pin random seeds and report empirical spread where nondeterminism remains.
+- **Omitting tile halos in distributed runs** $\to$ Creates elevation steps along tile edges $\to$ Buffer reads by $w_{\text{buf}} \ge \sum r_j$ and run mosaic seam checks.
+- **Storing manual edits as modified copies** $\to$ Breaks replayability on reprocessed inputs $\to$ Persist edits as vector polygon rules with operator, timestamp, and rationale.
+
+## Key Takeaways
+
+- Archive raw telemetry, `SBET` trajectories, $\text{SVP}$ casts, and non-destructively flagged Stage 4 point clouds (`COPC`/`LAZ`) or soundings (`GSF`); reprocessing is the normal elevation lifecycle.
+- Map every workflow onto the ten-stage chain and verify community level labels ($\text{L0}$–$\text{L4}$, `L2A`, `QL`, `NOAA` tiers) and vertical signs ($+z \uparrow$ vs. $+d \downarrow$).
+- Respect irreversible loss boundaries—waveform-to-discrete reduction and points-to-grid rasterization—and emit companion count, distance, and uncertainty layers with final grids.
+- Guarantee reproducibility via pinned lockfiles, container `SHA-256` digests, `PROJ_NETWORK=OFF`, seeded stochastic steps, and pipeline-generated **W3C PROV** / **ISO 19115** sidecars.
+- Store human edits as replayable polygon rules with authorship, and quantify inter-operator variance across dual-edited sample tiles.
+- Separate linear systematic biases ($b_k$) from quadrature random variances ($\sigma_k^2$) and trajectory correlations ($M_{\text{eff}}$) in stage-wise error budgets.
+- Enforce unit invariants, stratified regression gates on benchmark tiles, and buffered halo seam checks ($w_{\text{buf}} \ge \sum r_j$) on every distributed pipeline.

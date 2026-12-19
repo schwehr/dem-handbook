@@ -1483,3 +1483,4 @@ schuler1923storung | Foundational 1923 paper deriving the 84.4-minute Schuler pe
 fofonoff1983algorithms | UNESCO 1983 (EOS-80) technical paper defining seawater property and Saunders-Fofonoff pressure-to-depth algorithms.
 ioc2010teos | IOC/SCOR/IAPSO 2010 TEOS-10 thermodynamic equation of seawater manual.
 imca2017s017 | IMCA recommended practice for vessel USBL integration, MRU pairing, and dynamic spin/box-in calibration.
+scus1935borax | U.S. Supreme Court decision establishing Mean High Water over the 18.6-year lunar nodal cycle as the federal legal boundary between upland and state-owned tidelands.

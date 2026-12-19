@@ -1,3 +1,372 @@
 # Point-Cloud Cleaning, Filtering, and Classification {#sec-ch30}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 7) -->
+*Part VI moves from pipeline lineage (@sec-ch29) to the semantic filtering that turns raw georeferenced points into labeled surface evidence before gridding (@sec-ch31), structural separation (@sec-ch32), and hydro-conditioning (@sec-ch33).*
+
+**In this chapter.** You will diagnose high, low, multiple-time-around, and acoustic noise in laser and sonar clouds and flag outliers without deleting valid returns, leveraging LAS 1.4 attributes, waveform widths, and $kd$-tree/octree indexing. You will apply **ASPRS LAS 1.4 R15** classes, topo-bathy codes, flag bits, and hydrographic accepted/rejected records while authoring unambiguous ground-inclusion policies. You will evaluate and tune **slope**, **PMF**, **SMRF**, **PTD**, **robust interpolation**, **MCC**, **skewness balancing**, **CSF**, and **3D deep networks** (**PointNet++**, **RandLA-Net**, **KPConv** on **OpenGF**), quantifying how terrain and density drive **Type I** and **Type II** errors into DTM bias. Finally, you will connect **CUBE/CHRT** hypothesis cleaning to topographic QA, manage manual-editing human factors and audit trails, and verify deliverables via stratified **Wilson** intervals, **USGS LBS 2025 rev. A**, and **ASPRS Edition 2**.
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is **positive upward ($\uparrow$)**, **depth** ($d$) is **positive downward ($\downarrow$)** with $z = -d$ on a shared datum, terrestrial frames use **$\text{ENU}$**, and marine/aero kinematics use **$\text{NED}$** and **$\text{FRD}$**.
+
+## Noise Taxonomies and Outlier Filtering
+
+Georeferenced points are a mixture of true surfaces, mid-air or water-column targets, and sensor artifacts. Because every bare-earth filter treats the lowest local returns as terrain evidence, noise screening must precede classification.
+
+### Species of Point-Cloud Noise
+
+- **High isolated points:** Birds, insects, cloud wisps, and—in single-photon LiDAR (SPL) and Geiger-mode ($\text{GmAPD}$) sensors—solar background photons and detector dark counts (@sec-ch17) [@degnan2016scanning; @stoker2016evaluation].
+- **Low isolated points:** Multipath reflections (pulses bouncing off walls or trailers before hitting soil and arriving late below ground), specular water/glass reflections, and timing glitches. Low outliers are far more damaging than high noise because lower-envelope ground filters anchor downward onto them.
+- **Multiple-time-around (MTA) sheets:** When $\text{PRF} > c_0/(2R)$ for target slant range $R$ ($150\text{ m}$ unambiguous range at $1\text{ MHz}$), echoes assigned to the wrong pulse shift by integer multiples of $c_0/(2\,\text{PRF})$, forming phantom surfaces over steep relief (@sec-ch17).
+- **Mixed-pixel ("veil") artifacts:** Continuous-wave phase-shift terrestrial scanners average foreground and background phasors when a spot splits across an edge, creating mid-air trails (@sec-ch17).
+- **Hydrographic fliers and blunders:** Multibeam echosounders (MBES) generate isolated **fliers** (bubbles, fish, kelp, sidelobes) and structured **blunders** (sound-speed curl, motion dropouts, tide errors) (@sec-ch19) [@hughesclarke2018impact].
+
+### Attribute Diagnostics and Spatial Acceleration
+
+In **ASPRS LAS 1.4** (`PDRF 6–10`; @asprs2019las), $32\text{-bit}$ scaled integers ($0.001\text{ m}$) preserve millimeter coordinates without `float32` truncation, paired with `float64` **GPS Time**, $16\text{-bit}$ calibrated **Intensity** or backscatter (@sec-ch23), $4\text{-bit}$ **Return Number / Total Returns** ($1 \le n \le N \le 15$, isolating $n = N$ sub-canopy last returns), $0.006^\circ$ **Scan Angle**, **Point Source ID** (flightline/swath), and **`Extra Bytes`** VLRs storing per-point $\text{THU}/\text{TVU}$. Where $1\text{–}2\text{ GHz}$ full-waveform digitization (`WDP` / `PulseWaves`) is recorded, Gaussian decomposition [@wagner2006gaussian; @mallet2009full] extracts echo width $s_k$ and amplitude $A_k$, separating narrow branch spikes from slope-broadened ground and resolving shallow bathymetric bottoms ($d < 0.30\text{ m}$; @sec-ch18).
+
+To avoid $\mathcal{O}(N)$ scans across $10^9\text{–}10^{11}$ points, cleaning tools index clouds with **$kd$-trees** ($\mathcal{O}(\log N)$ neighbor lookups), **octrees** (`COPC 1.0` [@hobuinc2021cloud] and `EPT` HTTP streaming), or **Morton/Hilbert curves** (@sec-ch40; @sec-ch42).
+
+### Outlier Detection and Non-Destructive Flagging
+
+Four complementary detectors address distinct noise regimes:
+
+1. **Statistical Outlier Removal (SOR):** Flags points whose mean $k$-NN distance $\bar{d}_i$ exceeds $\mu_d + m\,\sigma_d$ (typically $k = 8\text{–}12$, $m = 2.0\text{–}3.0$; `PDAL filters.outlier` [@butler2021pdal]).
+2. **Radius Outlier Filter:** Flags points with fewer than $n_{\min}$ neighbors inside radius $r$, avoiding SOR's sensitivity to bimodal density jumps across swath overlaps.
+3. **Extended Local Minimum (ELM):** Grids the cloud into cells of width $c_{\text{ELM}}$ ($5\text{–}10\text{ m}$) and flags the lowest point if it lies $> \Delta z_{\text{ELM}}$ ($\sim 1.0\text{ m}$) below the second-lowest point (`PDAL filters.elm`).
+4. **Vertical Density Clustering (DBSCAN / `DRAGANN`):** Daylight SPL, $\text{GmAPD}$, and **ICESat-2 `ATLAS`** photon clouds carry uniform solar noise; projecting into stretched along-track–height space $(s, z)$ isolates coherent surfaces (`ATL08`; @neuenschwander2019atl08).
+
+Two rules govern practice: **detect low noise before ground filtering** so multipath returns never anchor pits, and **flag, never delete** (`Class 7`/`18` + `Withheld`). Over dense forest, verify `Class 7` counts by land cover so aggressive SOR does not prune sparse sub-canopy ground returns.
+
+```json
+{
+  "pipeline": [
+    "input_tile.copc.laz",
+    {"type": "filters.elm", "cell": 10.0, "threshold": 1.0, "class": 7},
+    {"type": "filters.outlier", "method": "statistical", "mean_k": 10, "multiplier": 3.0, "class": 7},
+    {"type": "filters.smrf", "ignore": "Classification[7:7]", "slope": 0.15, "window": 18.0, "threshold": 0.50},
+    {"type": "filters.hag_nn"},
+    {"type": "filters.assign", "value": ["Classification = 18 WHERE Classification == 7 && HeightAboveGround > 2.0"]},
+    {"type": "writers.copc", "filename": "cleaned_tile.copc.laz"}
+  ]
+}
+```
+
+## Classification Schemas, Flags, and Deliverable Semantics
+
+A class code is an ontological commitment governing what enters a DTM, DSM, or nautical chart (@sec-ch04).
+
+### ASPRS LAS 1.4 R15 Codes and Bit Flags
+
+**ASPRS LAS 1.4 – R15** [@asprs2019las] (`PDRF 6–10`) separates a dedicated flag byte from an $8\text{-bit}$ class field (`0–63` standard, `64–255` user-defined), replacing legacy `PDRF 0–5` whose shared $5\text{-bit}$ byte caused `Class 8` and `Class 12` collisions. **R14** (March 2019) added classes `19–22` (@tbl-ch30-las-classes).
+
+| Code | ASPRS LAS 1.4 R15 / Topo-Bathy Class | DEM / DTM / DBM Role |
+| :---: | :--- | :--- |
+| `0` | Created, never classified | Prohibited in deliverables (**USGS LBS**: $0\%$ non-withheld) |
+| `1` | Unclassified | Valid unrequested features (cars, shrubs, fences, walls) |
+| `2` | Ground | Bare-earth DTM source; exact scope defined by project policy |
+| `3, 4, 5` | Low, medium, high vegetation | Height-above-ground tiers (commonly $0\text{–}0.5$, $0.5\text{–}2$, $>2\text{ m}$) |
+| `6` | Building | Roofs/walls; DSM source, DTM exclusion |
+| `7` | Low point (noise) | Multipath/timing blunders; excluded (set `Withheld`) |
+| `9` | Water | Water surface returns; replaced by hydro-flattening (@sec-ch33) |
+| `10, 11` | Rail; Road surface | Track ballast (`10`); paved roads (`11`, often kept in `2`) |
+| `13–16` | Wire guard, conductor, tower, connector | Utility corridors (@sec-ch32); excluded from DTM |
+| `17` | Bridge deck | Overpasses; excluded from DTM, kept in DSM (@sec-ch32) |
+| `18` | High noise | Birds, clouds, solar background (R14/R15); excluded |
+| `19–22` | Overhead structure (`19`), ignored ground (`20`), snow (`21`), temporal exclusion (`22`) | `R14` additions; **LBS 2025 rev. A** specifies `20` near breaklines & `21` perennial snow |
+| `40–45` | Bathymetric (`40`), water surface (`41`), derived water (`42`), submerged (`43`), S-57 (`44`), no-bottom (`45`) | Topo-Bathy Domain Profile [@asprs2013las] for subaqueous DBMs & shoals |
+
+: ASPRS LAS 1.4 R15 [@asprs2019las] and Topo-Bathy Domain Profile [@asprs2013las] classes for DEM production. {#tbl-ch30-las-classes}
+
+Four orthogonal **bit flags** refine class semantics: **`Synthetic`** (generated points, e.g., breakline vertices), **`Key-point`** (thinning retention, replacing legacy `Class 8`), **`Withheld`** (ignore in all products but retain in file), and **`Overlap`** (swath-margin hint replacing legacy `Class 12`). **Never treat `Overlap` as `Withheld`**: dropping `Overlap` silently removes $25\%\text{–}40\%$ of valid ground along swath seams.
+
+### Hydrographic Accepted/Rejected and Topo-Bathy Bridging
+
+Because nautical charts are **shoal-biased**, rejecting a real boulder or wreck creates an unbounded grounding hazard whereas retaining a deep spike is conservative. Formats such as **`GSF`** and **`.kmall`** record every sounding as **accepted** or **rejected** with explicit reason codes while keeping rejected points archived [@noaa2025hssd]. Airborne bathymetric LiDAR bridges domains via classes `40–45` [@asprs2013las].
+
+### Deliverable Semantics: Defining "Ground" in Project Policy
+
+Projects differ on whether `Class 2` includes paved roads (**USGS LBS 2025 rev. A**: yes [@usgs2025lbs]), dams/levees (yes), culverts (road embankment yes unless hydro-enforced; @sec-ch33), active quarry stockpiles (typically yes at acquisition unless polygon-excluded to `1` or `22`), bridge decks (no, `Class 17`), piers (no), bedrock outcrops (yes), perennial snow (no, `Class 21`), marshes (yes, often biased $+0.10\text{–}0.50\text{ m}$), and water (no, `Class 9`). State every policy choice explicitly in project metadata.
+
+::: {.callout-warning title="Definitions That Bite: Class 1 Unclassified, Overlap Flags, and Ground Policy"}
+`Class 1` (**Unclassified**) does *not* mean "unprocessed"—it holds vehicles, low brush, fences, and construction not assigned to specialized classes. A DSM built from "all non-noise points" includes cars on every street, whereas one built from `Classes 2, 6, 9` omits them. Likewise, document policy deviations unambiguously: e.g., *"Ground follows USGS LBS 2025 rev. A except active quarry stockpiles (polygon supplied) are assigned Class 22 and paved highways Class 11."*
+:::
+
+## Ground Filtering and Bare-Earth Classification
+
+Every bare-earth filter solves an ill-posed inverse problem using geometric, physical, or learned priors (@fig-ch30-taxonomy; @sithole2004experimental; @meng2010ground).
+
+```{mermaid}
+%%| label: fig-ch30-taxonomy
+%%| fig-cap: "Unified point-cloud cleaning, ground classification, hydrographic hypothesis selection, and stratified QA workflow."
+flowchart TD
+    Raw["Georeferenced Point Cloud (LAS 1.4 / GSF)"] --> Pre["Pre-Screening: ELM, SOR, Radius, or Density Clustering"]
+    Pre -->|"Flag Class 7/18 + Withheld"| Mode{"Domain and Data Type"}
+    Mode -->|"Topographic / Topo-Bathy Cloud"| Classic["Classical Filters: Slope, PMF, SMRF, PTD, Robust, MCC, CSF"]
+    Mode -->|"Labeled Benchmark Available"| Deep["3D Deep Networks: PointNet++, RandLA-Net, KPConv"]
+    Mode -->|"Multibeam Hydrography"| CUBE["CUBE / CHRT: Propagated TPU + Nodal Kalman Hypotheses"]
+    Classic & Deep --> Edit["Manual Review and Declarative Edit Log (Class 17, 9, Levees)"]
+    CUBE --> Hyp["Operator Disambiguation of Multi-Hypothesis Nodes"]
+    Edit & Hyp --> QA["Stratified Confusion QA, Crest Profiles, and Density Masks"]
+```
+
+### Slope-Based and Morphological Filters (`Vosselman`, `PMF`, `SMRF`)
+
+@vosselman2000slope modeled bare-earth extraction as grayscale erosion with a conical slope element: point $\mathbf{p}$ is ground only if no neighbor $\mathbf{q}$ lies lower by more than $\Delta h_{\max}(d) = s\,d(\mathbf{p},\mathbf{q})$. Any cliff or levee steeper than $\arctan(s)$ is eroded as an object.
+
+@zhang2003progressive introduced the **Progressive Morphological Filter (`PMF`)**, applying iterative grayscale openings $\gamma_{B_k}(z)$ to a minimum-binned grid across geometrically growing windows $w_k = 2b^k + 1$ cells ($w_{\max} \approx 50\text{–}100\text{ m}$ to strip warehouses) with slope-scaled threshold $dh_k$. One global slope parameter $s$, however, forces painful compromises between rugged hills and wide flat roofs.
+
+@pingel2013improved streamlined PMF into the **Simple Morphological Filter (`SMRF`)**: window radius grows linearly by $1\text{ pixel/step}$, object cells are thin-plate-spline inpainted at each step, and raw points are classified against the provisional DTM with slope-scaled threshold $\tau_{\text{SMRF}} = t_0 + s\,\|\nabla z_{\text{prov}}\|_2$. Using four parameters (`cell`, `slope`, `window`, `threshold`), `SMRF` (`PDAL filters.smrf` [@butler2021pdal]) sharply reduces ridge clipping.
+
+### Progressive TIN Densification and Robust Interpolation (`PTD`, `Kraus & Pfeifer`)
+
+@axelsson2000generation's **Progressive TIN Densification (`PTD`)**—the core of `TerraScan` and `LAStools lasground_new`—avoids rasterization. It seeds a coarse Delaunay TIN $\mathcal{T}_0$ from the lowest noise-free point in blocks of width $L_{\text{seed}}$ ($50\text{–}120\text{ m}$, wider than the largest building) and iteratively inserts points satisfying both facet distance $d_\perp \le d_{\max}$ ($0.3\text{–}1.5\text{ m}$) and vertex elevation angle $\theta_{\max} \le \theta_{\text{thresh}}$ ($6^\circ\text{–}12^\circ$). Tilted triangles track steep valley walls well, failing mainly on "roof seeds" when $L_{\text{seed}}$ is smaller than a roof or along sharp scarps without edge mirroring.
+
+@kraus1998determinatio and @pfeifer2001derivation formulated **hierarchical robust linear prediction**: coarse-to-fine surface fitting iteratively downweights large positive residuals (canopy/roofs) while keeping full weight on low residuals, yielding both a DTM and local fit residuals provided ground hits exist inside every coarse cell.
+
+### Curvature, Skewness Balancing, and Cloth Simulation (`MCC`, `Bartels–Wei`, `CSF`)
+
+Designed for closed forests, **Multiscale Curvature Classification (`MCC`; @evans2007multiscale)** iteratively fits thin-plate splines across three scales ($\lambda, 1.5\lambda, 2\lambda$) and prunes points exceeding upward curvature tolerance $t$ ($\sim 0.3\text{ m}$), though curvature limits clip sharp dune and levee crests. **Skewness Balancing** [@bartels2010threshold] iteratively discards the highest detrended point until residual skewness drops to $\gamma_1 \le 0$—parameter-free on moderate terrain or sonar swaths, but unstable when $> 50\%$ of returns are non-ground.
+
+@zhang2016easy inverted the cloud ($z_{\text{inv}} = -z$) in the **Cloth Simulation Filter (`CSF`)**, draping a virtual mass-spring lattice under gravity onto the inverted lower envelope. Controlled by cloth spacing ($0.5\text{–}2.0\text{ m}$), **rigidness** (`1` steep, `2` hills, `3` flat), and threshold $h_{\text{cc}}$ ($\sim 0.5\text{ m}$), `CSF` runs fast in `CloudCompare`, `PDAL`, and `lidR` [@roussel2020lidr], but anchors pits onto unscreened low noise and bridges onto understory where canopy blocks ground.
+
+### Learned 3D Point-Cloud Segmentation (`PointNet++`, `RandLA-Net`, `KPConv`)
+
+3D deep networks learn geometric and radiometric cues $(x, y, z, I, n, N)$ directly (@sec-ch37): **`PointNet++`** [@qi2017pointneta] via nested farthest-point sampling ($\mathcal{O}(N^2)$), **`RandLA-Net`** [@hu2020randla] via $\mathcal{O}(N)$ random sampling and attentive local aggregation, and **`KPConv`** [@thomas2019kpconv] via continuous Euclidean kernel points that cleanly separate `Class 17` bridges and retaining walls. Trained on **OpenGF** ($\sim 47\text{ km}^2$; @qin2021opengf), **DALES** [@varney2020dales], and **Hessigheim 3D** [@kolle2021hessigheim], they surpass $97\%$ overall accuracy in-distribution. Still, practitioners must guard against **domain shift** (validate on spatial block folds; @roberts2017cross) and **policy lock-in** (networks reproduce OpenGF's bridge/levee definitions). Where sub-canopy points are absent (satellite DSMs), bare-earth translation relies on raster bias modeling with **GEDI/ICESat-2** [@hawker2022global], covered in @sec-ch32.
+
+### Terrain Sensitivity and the Type I / Type II Trade-Off
+
+Per @sithole2004experimental, **Type I errors** reject true ground (creating gaps that bias convex crests low upon interpolation), whereas **Type II errors** accept objects as ground (biasing the DTM upward). Every parameter knob trades Type I against Type II (@fig-ch30-filters-tradeoff; @tbl-ch30-terrain-failures). Because density alters noise-to-spacing ratios, scale vertical tolerances to $3\text{–}5\sigma_z$, windows to multiples of $\Delta s$, and stratify parameters by land cover and slope whenever density or biome changes by $2\times$.
+
+| Terrain / Land-Cover Regime | Dominant Failure Mode | Governing Parameter | Direction of DTM Bias |
+| :--- | :--- | :--- | :--- |
+| Steep natural slopes ($> 30^\circ$) | Type I ground loss on convexities | Slope $s$, TIN $\theta_{\text{thresh}}$, CSF rigidness | Low on ridges; high in gullies |
+| Dense urban roofs ($> 50\text{ m}$) | Type II roof retention | Max window $w_{\max}$ / seed block $L_{\text{seed}}$ | High ($+5\text{–}30\text{ m}$) under roofs |
+| Closed canopy / salt marsh | Type II understory/marsh merging | Threshold $h_{\text{thr}}$; pulse width $\tau_p$ | High ($+0.10\text{ to }>1.0\text{ m}$) |
+| Dunes, levees, sharp crests | Type I crest shaving | Curvature $t$ / slope–window coupling | Low ($-0.10\text{ to }-0.50\text{ m}$) on crest |
+| Terraces and retaining walls | Type I upper-edge truncation | Edge-mirroring / discontinuity rule | Low along upper terrace lip |
+| Flat with unscreened multipath | Lower-envelope pit anchoring | Pre-filter `ELM` / `SOR` | Localized deep pits |
+
+: Terrain-specific ground-filter failures, governing parameters, and DTM bias direction. {#tbl-ch30-terrain-failures}
+
+```{python}
+#| label: fig-ch30-filters-tradeoff
+#| fig-cap: "Filter geometry and stratum-dependent error trade-offs (seed 42): (a) cross-section across forest, levee, and building showing how unscreened morphological opening clips the levee crest and unscreened CSF anchors onto a low multipath outlier while pre-cleaned PTD preserves the crest; (b) Type I and Type II error rates vs. elevation threshold across three terrain strata."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.ndimage import grey_opening
+from scipy.stats import norm
+
+rng = np.random.default_rng(42)
+x = np.linspace(0.0, 120.0, 241)
+z_true = 1.0 + 0.015 * x + 0.35 * np.sin(0.09 * x) + 3.0 * np.exp(-0.5 * ((x - 54.0) / 4.2) ** 2)
+
+forest_mask = x < 35.0
+car_mask = (x >= 52.5) & (x <= 55.5)
+bldg_mask = (x >= 76.0) & (x <= 98.0)
+
+z_dsm = z_true.copy()
+z_dsm[forest_mask] += 10.5 + 2.8 * np.sin(0.45 * x[forest_mask])
+z_dsm[car_mask] += 1.55
+z_dsm[bldg_mask] = z_true[bldg_mask].mean() + 7.2
+
+z_min_obs = z_true.copy()
+z_min_obs[forest_mask] += rng.uniform(0.05, 0.35, size=forest_mask.sum())
+z_min_obs[bldg_mask] = z_dsm[bldg_mask]
+z_min_obs[car_mask] += 0.25
+idx_out = int(np.argmin(np.abs(x - 18.0)))
+z_min_obs[idx_out] = z_true[idx_out] - 2.1
+
+z_pmf = grey_opening(z_min_obs, size=53)
+keep = np.ones_like(x, dtype=bool)
+keep[idx_out] = False
+keep[bldg_mask] = False
+keep[car_mask] = False
+z_ptd = np.interp(x, x[keep], z_min_obs[keep])
+
+anchor = np.interp(x, [0.0, 14.0, 18.0, 22.0, 120.0],
+                   [z_ptd[0], z_ptd[28], z_min_obs[idx_out] + 0.25, z_ptd[44], z_ptd[-1]])
+z_csf_raw = np.minimum(z_ptd, anchor)
+z_csf = 0.72 * z_csf_raw + 0.28 * grey_opening(z_csf_raw, size=11)
+
+h_thr = np.linspace(0.05, 1.15, 220)
+strata = [
+    ("Open Farmland", 0.08, 0.35, 0.14, "#0072B2"),
+    ("Hedgerows / Shrubs", 0.14, 0.65, 0.28, "#009E73"),
+    ("Closed-Canopy Forest", 0.22, 1.10, 0.45, "#D55E00"),
+]
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.2))
+ax1.fill_between(x, 0.0, z_dsm, color="#D9E2EC", alpha=0.55, label="First-Return DSM")
+ax1.plot(x, z_true, color="#111111", lw=2.2, label="True Bare Earth")
+ax1.plot(x, z_ptd, color="#009E73", lw=1.8, ls="--", label="Pre-Cleaned PTD")
+ax1.plot(x, z_pmf, color="#0072B2", lw=1.7, ls="-.", label="Morphological Opening (26 m)")
+ax1.plot(x, z_csf, color="#D55E00", lw=1.7, ls=":", label="Uncleaned CSF (Pit Anchored)")
+ax1.scatter([x[idx_out]], [z_min_obs[idx_out]], color="#D55E00", marker="v", s=55, zorder=6, label="Low Outlier (-2.1 m)")
+ax1.annotate("Crest Shaved", xy=(54.0, z_pmf[108]), xytext=(36.5, 9.2),
+             arrowprops=dict(arrowstyle="->", color="#0072B2", lw=1.0), fontsize=7.8, color="#0072B2")
+ax1.annotate("Building Bridged", xy=(87.0, z_ptd[174]), xytext=(76.5, 11.4),
+             arrowprops=dict(arrowstyle="->", color="#009E73", lw=1.0), fontsize=7.8, color="#009E73")
+ax1.set(xlabel="Along-Profile Distance x (m)", ylabel="Elevation z (m)",
+        title="(a) Filter Behavior on Complex Relief", xlim=(0, 120), ylim=(0.0, 15.8))
+ax1.grid(True, alpha=0.25)
+ax1.legend(loc="upper left", fontsize=7.1, frameon=True)
+
+for name, sig_g, mu_obj, sig_obj, col in strata:
+    type_I = 200.0 * (1.0 - norm.cdf(h_thr, loc=0.0, scale=sig_g))
+    type_II = 100.0 * norm.cdf(h_thr, loc=mu_obj, scale=sig_obj)
+    idx_opt = int(np.argmin(type_I + type_II))
+    ax2.plot(h_thr, type_I, color=col, lw=1.9, ls="-", label=f"{name} (Type I)")
+    ax2.plot(h_thr, type_II, color=col, lw=1.9, ls="--", label=f"{name} (Type II)")
+    ax2.axvline(h_thr[idx_opt], color=col, lw=0.9, ls=":", alpha=0.75)
+    ax2.scatter([h_thr[idx_opt]], [0.5 * (type_I[idx_opt] + type_II[idx_opt])], color=col, s=26, zorder=5)
+
+ax2.set(xlabel="Elevation Threshold $h_{\\mathrm{thr}}$ (m)", ylabel="Error Rate (%)",
+        title="(b) Stratum-Dependent Error Trade-Off", xlim=(0.05, 1.15), ylim=(0.0, 48.0))
+ax2.grid(True, alpha=0.25)
+ax2.legend(loc="upper right", fontsize=7.0, frameon=True)
+plt.tight_layout()
+plt.show()
+```
+
+## Hydrographic Point-Cloud Cleaning: CUBE and CHRT
+
+Manual ping-by-ping swath editing is slow, subjective, and prone to **over-cleaning**—erasing real boulders, wreck masts, or pipeline spans. **CUBE (Combined Uncertainty and Bathymetry Estimator; @calder2003automatic; @calder2007cube)** replaced manual deletion with uncertainty-weighted surface hypothesis estimation. Each sounding propagates $\text{THU}/\text{TVU}$ from the **Hare–Godin–Mayer** budget [@hare1995accuracy] into nearby grid nodes, where Kalman-like estimators track competing depth **hypotheses**: consistent soundings refine the active hypothesis, while discordant soundings (a wreck mast or fish school) spawn a new hypothesis instead of corrupting the seabed estimate.
+
+Disambiguation rules (supporting count, neighborhood consistency, or hybrid) select the primary surface while outputting **hypothesis count** and **hypothesis strength** layers that steer operators strictly to ambiguous nodes—where real hazards can be promoted without deleting data. **CHRT (CUBE with Hierarchical Resolution Techniques; @calder2017computationa)** adapts nodal resolution to local sounding density (@sec-ch31). Topographic LiDAR pipelines that flag noise, map ground-point density, and route high-residual $\mathrm{nDSM}$ pockets to analysts adopt the same philosophy.
+
+## Human Factors, Manual Editing Cost, and Audit Trails
+
+Manual QA and editing routinely consume **$25\%\text{–}50\%$ of processing labor** on **USGS QL1/QL2** urban, forested, or levee projects (@sec-ch28). Operators resolve structured failures—`Class 17` bridge decks, shaved levee crests, persistent hedgerows, `Class 9` water edges, and breaklines (@sec-ch33)—but suffer predictable cognitive biases:
+
+- **Illumination and scale illusions:** Fixed-azimuth hillshades mask cross-slope steps or invert relief; analysts must rotate illumination, inspect openness, and cut 3D profile slices.
+- **Vigilance fatigue and policy drift:** Hours of canopy review dull Type II detection, while two operators given identical talus slopes, terraced vineyards, or salt marshes produce systematically different `Class 2` surfaces.
+
+Production teams mitigate drift through an **illustrated classification manual**, shared **calibration tiles**, **double-blind audits** on $5\%\text{–}10\%$ of tiles, and per-analyst error tracking. Crucially, every manual change must enter a **replayable audit trail** (@sec-ch29)—logged operations (`polygon_id`, `tool`, `source_class`, `target_class`, `analyst_id`, `timestamp`, `reason_code`) in commercial suites or declarative `PDAL filters.assign`/`filters.overlay` polygon stages under version control—so trajectory updates never wipe out weeks of editing.
+
+## Mathematical Foundations
+
+**SOR and ELM Outlier Criteria.** Using $k$ nearest 3D neighbors $\mathcal{N}_k(\mathbf{p}_i)$, SOR computes mean neighbor distance $\bar{d}_i$ and flags outliers beyond $m \in [2.0, 3.0]$ global standard deviations $\sigma_d$; ELM flags cell minimum $z_{\min}$ as `Class 7` when separated from the cell's second-lowest point $z_{(2)}$ by $\Delta z_{\text{ELM}}$:
+
+$$
+\bar{d}_i = \frac{1}{k}\sum_{\mathbf{q}\in\mathcal{N}_k(\mathbf{p}_i)} \|\mathbf{p}_i - \mathbf{q}\|_2 > \mu_d + m\,\sigma_d, \qquad z_{(2)} - z_{\min} > \Delta z_{\text{ELM}}
+$$ {#eq-ch30-sor}
+
+**Grayscale Morphology, Slope Filter, and PMF.** For minimum-binned surface $Z(\mathbf{x})$ and flat symmetric window $B_k$ of width $w_k = 2b^k + 1$ cells (half-width $b^k$, spacing $c$), opening $\gamma_{B_k}(Z) = (Z \ominus B_k) \oplus B_k$ removes bright features narrower than $B_k$ [@zhang2003progressive]:
+
+$$
+(Z \ominus B_k)(\mathbf{x}) = \min_{\mathbf{u}\in B_k} Z(\mathbf{x}+\mathbf{u}), \qquad (Z \oplus B_k)(\mathbf{x}) = \max_{\mathbf{u}\in B_k} Z(\mathbf{x}+\mathbf{u}), \qquad Z_{k-1}(\mathbf{x}) - \gamma_{B_k}(Z_{k-1})(\mathbf{x}) > dh_k
+$$ {#eq-ch30-pmf}
+
+with $dh_k = \min\!\big(dh_{\max},\; s\,(w_k - w_{k-1})\,c + dh_0\big)$ for $k > 1$, $dh_1 = dh_0$, and maximum slope $s = \tan\alpha_{\max}$. @vosselman2000slope replaces $B_k$ with a cone $s\,\|\mathbf{u}\|_2$: $\mathbf{p}$ is ground iff $z_{\mathbf{p}} \le \min_{\mathbf{q}}[z_{\mathbf{q}} + s\,\|\mathbf{x}_{\mathbf{p}}-\mathbf{x}_{\mathbf{q}}\|_2]$.
+
+**Progressive TIN Densification (`PTD`).** For candidate $\mathbf{p}$ inside triangle $T = (\mathbf{v}_1,\mathbf{v}_2,\mathbf{v}_3)$ with unit normal $\hat{\mathbf{n}}_T$, @axelsson2000generation accepts $\mathbf{p}$ iff $d_\perp \le d_{\max}$ and $\theta_{\max}(\mathbf{p}) \le \theta_{\text{thresh}}$:
+
+$$
+d_\perp = |\hat{\mathbf{n}}_T \cdot (\mathbf{p} - \mathbf{v}_1)|, \qquad \theta_{\max}(\mathbf{p}) = \max_{m\in\{1,2,3\}} \arcsin\!\left(\frac{d_\perp}{\|\mathbf{p} - \mathbf{v}_m\|_2}\right)
+$$ {#eq-ch30-ptd}
+
+As triangles shrink, $\theta_{\max}$ tightens geometrically against low vegetation while $d_{\max}$ blocks coarse triangles from climbing roofs.
+
+**Cloth Simulation Filter (`CSF`).** On inverted elevations $z_{\text{inv}} = -z$, cloth nodes advance via Verlet integration and spring constraints [@zhang2016easy], assigning `Class 2` where upright separation satisfies $|z_i + z_{\text{cloth},i}^{\text{final}}| \le h_{\text{cc}}$:
+
+$$
+z_{\text{cloth},i}^{t+1} = 2 z_{\text{cloth},i}^t - z_{\text{cloth},i}^{t-1} - g_{\text{virt}}\,\Delta t^2, \qquad \Delta z_i = b_{\text{rigid}}\,\big(z_{\text{cloth},j} - z_{\text{cloth},i}\big)
+$$ {#eq-ch30-csf}
+
+where $b_{\text{rigid}} = \frac{1}{2}$ for two unpinned neighbors (iterated `rigidness` $\in \{1,2,3\}$ times) and $1$ when $j$ is pinned.
+
+**Confusion Metrics and Area-Weighted DTM Bias.** With $TP, FN, FP, TN$ ($N = TP+FN+FP+TN$):
+
+$$
+\mathrm{Type\;I} = \frac{FN}{TP + FN}, \qquad \mathrm{Type\;II} = \frac{FP}{FP + TN}, \qquad \mathrm{IoU}_{\mathrm{ground}} = \frac{TP}{TP + FP + FN}, \qquad \kappa = \frac{p_o - p_e}{1 - p_e}
+$$ {#eq-ch30-metrics}
+
+where $p_o = (TP+TN)/N$ and $p_e = [(TP+FP)(TP+FN)+(FN+TN)(FP+TN)]/N^2$. Type II errors of mean height $\bar{h}_{\mathrm{II}}$ over area fraction $a_{\mathrm{II}}$ and Type I gap bias $\Delta z_{\mathrm{I,interp}}$ shift the DTM mean by $\Delta\bar{z}_{\mathrm{DTM}} \approx a_{\mathrm{II}}\,\bar{h}_{\mathrm{II}} + \Delta z_{\mathrm{I,interp}}$.
+
+**Wilson $95\%$ Binomial Confidence Interval.** For $e$ errors in $n$ stratified QA points ($\hat{p} = e/n$, $z_{0.975} = 1.9600$):
+
+$$
+p_{95\%} = \frac{\hat{p} + \frac{z_{0.975}^2}{2n} \pm z_{0.975}\sqrt{\frac{\hat{p}(1-\hat{p})}{n} + \frac{z_{0.975}^2}{4n^2}}}{1 + \frac{z_{0.975}^2}{n}}
+$$ {#eq-ch30-wilson}
+
+## Validation, Error Budgets, and Uncertainty
+
+Classification error is non-Gaussian, spatially structured, and invisible to open-ground **NVA** checkpoints (@sec-ch05; @sec-ch46). **VVA** checkpoints test vegetated misclassification: **ASPRS Edition 1** [@asprs2015asprs] used the $95\text{th}$ percentile of $|e_i|$ to capture heavy-tailed positive skew, whereas **ASPRS Edition 2** [@asprs2024pas; @abdullah2023asprs] and **USGS LBS 2025 rev. A** [@usgs2025lbs] report $\text{RMSE}_V$ directly across NVA/VVA strata (checkpoint variance folded in quadrature), making supplemental percentile and mean-bias reporting vital. **USGS LBS 2025 rev. A** requires $0\%$ non-withheld `Class 0` and caps demonstrable classification errors per $1\text{ km}^2$ tile at **$\le 2\%$ (QL3)**, **$\le 1\%$ (QL2)**, and **$\le 0.5\%$ (QL1/QL0)**.
+
+Defensible QA pairs five checks: (1) **stratified label QA** with Wilson intervals (@eq-ch30-wilson); (2) **reference-DTM differencing** ($\mu_e, \sigma_e, \mathrm{NMAD}, \text{RMSE}_V, 95\text{th}$ percentile) per stratum; (3) **feature audits** (RTK levee-crest profiles, `Class 17` bridge and `Class 9` water inventories); (4) **internal consistency** ($\mathrm{nDSM} \approx 0$ on ground, low-noise pit checks, delivered ground-density and interpolated-cell masks); and (5) **deterministic rerun** of pinned parameters or ML weights.
+
+::: {.callout-important title="Uncertainty Budget: Classification-Induced DTM Error by Terrain Stratum"}
+Representative classification contributions for an $8\text{ pts}\cdot\text{m}^{-2}$ leaf-off airborne LiDAR survey filtered with `SMRF`/`PTD` and manual review (literature and USGS 3DEP QA norms, not contractual guarantees):
+
+| Terrain Stratum | Dominant Failure | Typical Bias $\mu_e$ | Typical Dispersion $\sigma_e$ | Detection Method |
+| :--- | :--- | :---: | :---: | :--- |
+| Open hard ground | Negligible | $\approx 0.00\text{ m}$ | $0.02\text{–}0.05\text{ m}$ | NVA checkpoints |
+| Short grass / crops ($< 0.3\text{ m}$) | Pulse merging | $+0.03\text{ to }+0.15\text{ m}$ | $0.05\text{–}0.10\text{ m}$ | VVA; seasonal comparison |
+| Shrubs and hedgerows | Type II inclusion | $+0.20\text{ to }+1.00\text{ m}$ | Skewed / heavy-tailed | Stratified QA; nDSM |
+| Closed canopy (leaf-off) | Sparse ground + Type II | $+0.05\text{ to }+0.30\text{ m}$ | $0.10\text{–}0.30\text{ m}$ | VVA; TLS plots |
+| Closed canopy (leaf-on conifer) | Severe occlusion | $+0.30\text{ to }> 1.0\text{ m}$ | Heavy-tailed | Field RTK transects |
+| Levee, berm, dune crests | Type I crest shaving | $-0.10\text{ to }-0.50\text{ m}$ | Structured on crest | Surveyed crest profiles |
+| Terraces and retaining walls | Type I edge truncation | $-0.10\text{ to }-0.30\text{ m}$ | Localized at break | 3D profile transects |
+| Dense urban courtyards | Roof seeding | Variable ($> 1\text{ m}$) | Spatial block | Building footprints; nDSM |
+| Tidal salt marsh | *Spartina* pulse merging | $+0.10\text{ to }+0.50\text{ m}$ | $0.10\text{–}0.20\text{ m}$ | RTK transects; waveform |
+:::
+
+::: {.callout-note title="Worked Example: Type I/II Trade-Off, Area-Weighted Bias, and Stratified QA Sizing"}
+An $8\text{ pts}\cdot\text{m}^{-2}$, $1\text{ km}^2$ mixed farmland/woodland tile filtered with `SMRF` ($h_{\text{thr}} = 0.50\text{ m}$) undergoes stratified QA on $n = 2{,}000$ points ($1{,}400$ true ground, $600$ true object), finding $FN = 60$ and $FP = 45$ ($TP = 1{,}340, TN = 555$).
+
+1. **Metrics (@eq-ch30-metrics):** $\mathrm{OA} = 94.75\%$, precision $= 96.75\%$, $F_1 = 96.23\%$, $\mathrm{IoU}_{\mathrm{ground}} = 92.73\%$, and $\kappa = 0.8759$, yet $\mathrm{Type\;I} = \mathbf{4.29\%}$ ($95\%$ Wilson CI $[3.34\%, 5.48\%]$) and $\mathrm{Type\;II} = \mathbf{7.50\%}$ ($95\%$ Wilson CI $[5.65\%, 9.89\%]$).
+2. **Geometric impact:** Because all $FP$ errors lie in $0.42\text{ m}$-tall hedgerows covering $a_{\mathrm{II}} = 3\%$ of the tile, tile-mean bias looks harmless ($+0.013\text{ m}$) while hedgerows actually stand **$+0.42\text{ m}$ high**, damming field drainage (@sec-ch52). Lowering $h_{\text{thr}}$ to $0.30\text{ m}$ removes hedges but pushes ploughed-field Type I error to $12\%$, flattening $0.10\text{ m}$ furrows—requiring stratum-specific thresholds.
+3. **Sample sizing (@eq-ch30-wilson):** At a $5\%$ rate, $n = 200$ ($e = 10$) gives a wide $95\%$ Wilson CI of $[2.74\%, 8.96\%]$; $n = 1{,}000$ ($e = 50$) narrows it to $[3.81\%, 6.53\%]$; auditing $0.5\%$ QL1 compliance demands thousands of points per stratum plus full hillshade sweeps.
+:::
+
+::: {.callout-caution title="Case File: The Overlap Flag Disaster and the Over-Cleaned Reef"}
+Two operational failures underscore why flags and rejections must stay auditable: (1) exporting `LAS 1.4` tiles with `Overlap` set across $35\%$ swath margins into a TIN builder configured to skip both `Withheld` and `Overlap` starved seam ground density and lowered modeled levee crests by $0.18\text{–}0.35\text{ m}$ without failing NVA checks; (2) an automated sonar median filter rejected isolated shoal soundings over a harbor reef before CUBE review, erasing a $1.4\text{ m}$ boulder later recovered only from the rejected archive and side-scan shadows (@sec-ch49).
+:::
+
+## Historical Evolution
+
+Point-cloud filtering evolved alongside pulse density from sparse profilers to learned 3D segmentation (`⟨H⟩` marks milestones from @schwehr2024gis; full timeline in @sec-app-c):
+
+- **1998–2000:** At $0.1\text{–}1\text{ pt}\cdot\text{m}^{-2}$, @kraus1998determinatio introduced robust linear prediction, @vosselman2000slope formalized slope-based erosion, and @axelsson2000generation published adaptive `PTD` (`TerraScan`).
+- **2003–2004:** @zhang2003progressive launched `PMF`; @sithole2004experimental's ISPRS test codified Type I/II metrics; @calder2003automatic introduced **CUBE** for multibeam sonar; and ASPRS released **`LAS 1.0`** (`2003 ⟨H⟩`; @schwehr2024gis).
+- **2007–2013:** @evans2007multiscale added `MCC`; @bartels2010threshold introduced skewness balancing; **`LAS 1.4`** (2011), **`PDAL`** (`2011 ⟨H⟩`; @butler2021pdal), and **`LASzip`** [@isenburg2013laszip] modernized formats; and @pingel2013improved published `SMRF`.
+- **2016–2021:** @zhang2016easy released `CSF`; @calder2017computationa added variable-resolution **CHRT**; LAS 1.4 R14/R15 (2019) added classes `19–22`; `COPC 1.0` (`2021 ⟨H⟩`; @hobuinc2021cloud) enabled HTTP streaming; and `PointNet++` [@qi2017pointneta], `KPConv` [@thomas2019kpconv], `RandLA-Net` [@hu2020randla], `DALES` [@varney2020dales], and `OpenGF` [@qin2021opengf] scaled 3D deep learning.
+
+## Software Ecosystem
+
+Practitioners pair open pipelines with licensed production suites (full catalog in @sec-app-f):
+
+- **Open-source LiDAR:** **`PDAL`** [@butler2021pdal] (`filters.elm`, `filters.outlier`, `filters.pmf`, `filters.smrf`, `filters.csf`, `filters.hag_nn`, `filters.assign`, `filters.overlay`; *caveat:* defaults changed across releases—pin versions and parameters). **`lidR`** [@roussel2020lidr] (`pmf()`, `csf()`, `mcc()`; *caveat:* lacks breakline enforcement). **`CloudCompare`** (`CSF` plugin; *caveat:* GUI edits are unlogged). **`WhiteboxTools`** [@lindsay2016whitebox] (*caveat:* limited multi-class editing). **`Open3D-ML`** / `PyTorch-Points3D` (`KPConv`, `RandLA-Net`; *caveat:* requires local fine-tuning). **`QGIS`** for `COPC` visual QA.
+- **Open-source hydrography:** **`MB-System`** (`mbclean`, `mbedit`, `mbgrid`; @caress1996improved) and **`Kluster`** (*caveat:* automated swath filters require manual wreck/boulder review).
+- **Commercial / licensed:** **`LAStools`** (`lasground_new`; *caveat:* `LASzip` is LGPL while classification tools require commercial licenses). **`TerraScan`**, **`ArcGIS Pro`**, and **RIEGL/Leica/Trimble** suites (*caveat:* presets hide exact heuristics unless macro parameters are exported). **`CARIS HIPS & SIPS`** and **`QPS Qimera`** (**CUBE/CHRT**; *caveat:* export open `GSF`/`BAG`/`S-102` for archival).
+
+## Standards and Guides
+
+Key specifications governing schemas and classification accuracy (master registry in @sec-app-d):
+
+- **ASPRS *LAS 1.4 – R15*** [@asprs2019las] and **Topo-Bathy Profile** [@asprs2013las]: `PDRF 6–10`, classes `0–22` and `40–45`, and bit flags.
+- **USGS *Lidar Base Specification* 2025 rev. A** [@usgs2025lbs] (succeeding 2024 rev. A [@usgs2024lidar]): $0\%$ non-withheld `Class 0`, $1\text{ km}^2$ error caps ($\le 2\%$ QL3, $1\%$ QL2, $0.5\%$ QL1/QL0), `Class 20` and `Class 21` rules.
+- **ASPRS *Positional Accuracy Standards*, Edition 2 (v2, June 2024)** [@asprs2024pas; @abdullah2023asprs]: NVA/VVA $\text{RMSE}_V$ with quadrature checkpoint uncertainty, superseding Edition 1 [@asprs2015asprs].
+- **IHO *S-44* Edition 6.2.0 (Oct 2024)** [@iho2024s44], ***S-102* Ed. 3.0.0** [@iho2024s102], **NOAA *HSSD*** [@noaa2025hssd], and ***FPM*** [@noaa2020fpm]: Feature-detection bounds, CUBE/CHRT review, and non-destructive rejection logs.
+- **Benchmarks:** ISPRS Commission III Filter Test [@sithole2004experimental] and **OpenGF** [@qin2021opengf] labeling policies.
+
+## Common Pitfalls
+
+- **One preset for an entire county** $\to$ flat-suburb parameters shave hills and keep rural sheds $\to$ stratify tiles by slope/land cover and tune per stratum.
+- **Ground filtering before low-outlier screening** $\to$ single multipath points anchor pits in `PTD`, `CSF`, and `PMF` $\to$ run `ELM` and conservative `SOR` first.
+- **Deleting noise or misreading `Overlap` as `Withheld`** $\to$ loses audit evidence and thins seams by a third $\to$ flag `Class 7/18` + `Withheld` and preserve `Overlap`.
+- **Over-cleaning sonar shoals or levee crests** $\to$ aggressive filters erase navigation hazards and flood-wall tops $\to$ inspect CUBE hypothesis counts and survey crests directly.
+- **Retaining low vegetation as `Class 2`** $\to$ excess tolerances bias DTMs $+0.1\text{–}1.0\text{ m}$ high $\to$ check $\mathrm{nDSM}$ over bare ground and fly leaf-off.
+- **Trusting global OA or open-ground NVA** $\to$ $97\%$ OA can hide $15\%$ steep-slope Type I loss $\to$ report Type I/II with Wilson CIs per stratum.
+- **Applying deep networks out of distribution** $\to$ `OpenGF` models fail on unseen biomes and lock in foreign policies $\to$ validate on spatial blocks [@roberts2017cross] and fine-tune.
+- **Roof seeds in `PTD` or small `PMF` windows** $\to$ wide industrial roofs become ground plateaus $\to$ size $L_{\text{seed}}$ and $w_{\max}$ beyond the widest building.
+- **Legacy `PDRF 0–5` class collisions** $\to$ `Class 8` and `12` carry conflicting meanings $\to$ upgrade to `LAS 1.4 PDRF 6–10` and audit classification reports.
+- **Unlogged GUI edits** $\to$ manual clicks vanish upon trajectory reprocessing $\to$ deliver declarative `PDAL` polygon rules or commercial edit logs.
+
+## Key Takeaways
+
+- `Class 2` ground and `Class 40` seabed are **policy decisions**, not raw observations; document roads, levees, bridges, stockpiles, and snow in project metadata.
+- **Flag, never delete**: use `Class 7/18` + `Withheld` (or hydrographic `rejected` codes) and always screen low outliers before ground filtering.
+- Every ground filter encodes terrain assumptions (`PMF`/`SMRF` opening scale, `PTD` facet angle, `MCC` curvature, `CSF` rigidness, ML training domain) and fails predictably when terrain violates them.
+- **Type I** errors clip convex crests low while **Type II** errors bias DTMs high; set trade-offs per application and report both rates per stratum with $95\%$ Wilson intervals.
+- **CUBE/CHRT** routes TPU-weighted multi-hypothesis anomalies to targeted operator review rather than deleting points—a paradigm directly transferable to topographic QA.
+- Manual review absorbs $25\%\text{–}50\%$ of complex processing labor; control drift via illustrated guides, calibration tiles, double-blind audits, and replayable edit logs.
+- Validate via stratified label QA, per-stratum reference DTMs, crest/bridge/water checks, $\mathrm{nDSM}$ and ground-density masks, and deterministic reruns against **USGS LBS 2025 rev. A** and **ASPRS Edition 2**.

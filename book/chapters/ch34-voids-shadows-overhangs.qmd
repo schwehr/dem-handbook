@@ -1,3 +1,352 @@
 # Data Gaps, Shadows, Occlusions, and Overhanging Geometry {#sec-ch34}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 7) -->
+*Part VII concludes the workflow from raw sensor data to products (@sec-ch29 through @sec-ch34) by examining where observations do not exist, where 2.5D grids break down geometrically, and how provenance masks keep interpolated terrain honest.*
+
+**In this chapter.** Every elevation dataset contains unmeasured regions, and every published grid hides geometric compromises over overhangs. You will diagnose the physical void mechanisms of optical stereo, synthetic aperture radar (SAR), topographic and bathymetric LiDAR, and multibeam sonar, and predict shadow, layover, and extinction limits directly from survey geometry. You will distinguish **voids**, **NoData**, **holidays**, and **filled cells**, and recognize when a void carries diagnostic signal rather than survey failure. Where sea caves, arches, undercut riverbanks, or bridges violate $z = f(x, y)$, you will evaluate collapse-rule biases and transition to 3D **Screened Poisson** meshes and **Truncated Signed Distance Fields (TSDFs)**. Finally, you will apply **kriging variance inflation**, **delta surface fill**, multi-class provenance masks, **ISO 19157** completeness metrics, and overlap-retention protocols.
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is **positive upward ($\uparrow$)**, **depth** ($d = -z$) is **positive downward ($\downarrow$)**, incidence angles $\theta_i$ are measured from the surface normal or nadir while grazing angles $\theta_g = \pi/2 - \theta_i$ are measured from the horizontal, terrestrial local frames use **ENU**, and marine/aerospace kinematics use **NED** and **FRD**.
+
+## Void Mechanisms Across Sensor Modalities
+
+A **void** is a location inside a survey's intended footprint where the sensor failed to capture a usable measurement. Predicting void locations from wave physics and viewing geometry lets practitioners separate unobservable terrain from operational omissions (@sec-ch17 through @sec-ch21).
+
+### Line-of-Sight Shadows, Extinction, and Radiometric Dropouts
+
+Elevation sensors lose coverage through **geometric occlusion** (radiation cannot travel unobstructed to and from the surface) and **radiometric or phase extinction** (signal-to-noise ratio or coherence drops below detection threshold):
+
+- **Optical stereo and SfM.** Clouds and haze block sightlines outright. Cast shadows starve stereo matchers of contrast wherever terrain slopes along the solar azimuth exceed the solar elevation complement ($\tan\alpha_{\text{az}} > \cot\theta_z$ for solar zenith $\theta_z$; @sec-ch20). Steep slopes occluded from one view ($\tan\alpha > H_{\text{agl}}/B$ for an oblique camera offset $B$ from nadir, or $2H_{\text{agl}}/B$ for a symmetric $\pm B/2$ stereo pair) and textureless fresh snow, calm water, or uniform roofs defeat correspondence matching [@hirschmuller2008stereo], yielding voids (low confidence) or dangerous blunders. Global DSMs (**ASTER GDEM**, @tachikawa2011aster; @abrams2020aster; **AW3D30**, @takaku2020updates) stack multi-date scenes to bypass clouds, yet persistently cloudy regions still drop to single-scene or zero coverage.
+- **Side-looking SAR and InSAR.** Terrain facing the radar steeper than the incidence angle ($\alpha_{\text{toward}} > \theta_i$) folds into **radar layover**, summing echoes from base, slope, and summit into one slant-range bin. Far slopes steeper than the incidence complement ($\alpha_{\text{away}} > \frac{\pi}{2} - \theta_i$) fall into **radar shadow** (@sec-ch21). Temporal motion, water, wet snow, and smooth sand cause interferometric **decorrelation** ($\gamma_{\text{coh}} < 0.25$), blocking phase unwrapping. Even single-pass **SRTM** left extensive voids across the Himalaya and Andes from layover, shadow, and unwrapping failures [@farr2007shuttle; @reuter2007evaluation]; combining ascending and descending passes—as in SRTM and **TanDEM-X** [@rizzoli2017generation]—eliminates most single-look geometric holes outside narrow canyons.
+- **Topographic LiDAR.** An obstacle of height $h_{\text{obj}}$ viewed at scan angle $\theta_{\text{scan}}$ casts a shadow of width $h_{\text{obj}}\tan\theta_{\text{scan}}$ ($7.3\text{ m}$ behind a $20\text{ m}$ building at $\pm 20^\circ$), mitigated by $20\%\text{–}30\%$ opposing sidelap (@sec-ch17). At $1064\text{ nm}$, strong pure-water absorption ($a_w \approx 14.4\text{ m}^{-1}$) and specular reflection off calm water, glass, wet asphalt, and tar roofs cause dropouts, while mirror turnarounds and range gates leave periodic scan-edge stripes.
+- **Bathymetric LiDAR.** Green ($532\text{ nm}$) airborne LiDAR bathymetry (ALB) decays exponentially with depth and turbidity, extinguishing around $d_{\max} \approx (2.5\text{–}3.0)/K_d(532\text{ nm})$ ($2\text{–}3$ Secchi depths; @sec-ch18) [@guenther2000meeting; @parrish2019validation]. Breaking surf entrains bubbles and foam, creating the persistent coastal "white ribbon" void linking land and marine surveys (@sec-ch33).
+- **Multibeam and sidescan sonar.** Swath width shrinks with depth ($W = 2d\tan\theta_{\max}$), so lines planned for deep basins leave inter-line **holidays** over unexpected shoals (@sec-ch19). Soft mud can saturate specular nadir bottom detection, whereas outer beams beyond $\pm 60^\circ\text{–}65^\circ$ suffer wide footprints and refraction error and are routinely rejected [@hughesclarke2018impact]. Wrecks, boulders, and pinnacles cast **acoustic shadows**, while vessel-wake aeration, bubble sweepdown, and fish schools cause dropouts and false bottoms.
+
+| Sensor modality | Primary void mechanisms | Geometric or physical predictor | Acquisition remedy |
+| :--- | :--- | :--- | :--- |
+| **Optical stereo / SfM** | Cloud, cast shadow, low texture, stereo occlusion | $\tan\alpha_{\text{az}} > \cot\theta_z$; $\tan\alpha > H_{\text{agl}}/B$ (nadir–oblique $B$) | Multi-date stacks; tri-stereo; higher $H_{\text{agl}}/B$ |
+| **InSAR (X/C/L-band)** | Layover, radar shadow, decorrelation ($\gamma_{\text{coh}} < 0.25$) | $\alpha_{\text{toward}} > \theta_i$; $\alpha_{\text{away}} > \frac{\pi}{2} - \theta_i$ | Ascending + descending; single-pass bistatic |
+| **Topographic LiDAR** | Building/cliff occlusion, $1064\text{ nm}$ absorption, specular loss | $W_{\text{void}} = h_{\text{obj}}\tan\theta_{\text{scan}}$ | $20\%\text{–}30\%$ opposing sidelap; narrower FOV |
+| **Bathymetric LiDAR** | Turbidity extinction, deep-water attenuation, surf bubbles | $d_{\max} \approx (2.5\text{–}3.0)/K_d(532\text{ nm})$ | Clear/calm windows; overlapping cross-flights |
+| **Multibeam / sidescan** | Holidays, nadir saturation, outer-beam rejection, shadows | $L_{\text{shadow}} = \frac{x_s h_p}{H_s - h_p}$; $W = 2d\tan\theta_{\max}$ | Line spacing from shoalest depth; crosslines |
+
+: Void mechanisms, geometric predictors, and acquisition mitigations across elevation modalities. {#tbl-ch34-void-physics}
+
+### Voids as Information Versus Voids as Failure
+
+Not every void is a defect. Flat-bounded LiDAR dropouts flanked by shoreline points at uniform elevation provide a highly reliable automated water detector for hydro-flattening (@sec-ch33). Repeat-pass InSAR coherence voids trace active glacier accumulation zones or wind-blown forest canopies. Acoustic shadow geometry behind a wreck constrains target height and indicates the un-ensonified azimuth requiring a second pass, while optical matching holes mark moving ships or vehicles (@sec-ch27). Filling diagnostic voids blindly destroys geophysical evidence, whereas leaving missing flight lines, cloud gaps, or sonar holidays unflagged compromises downstream models. Reason-coded void masks (water, shadow, cloud, dropout, out-of-swath, edited) preserve this distinction.
+
+::: {.callout-warning title="Definitions That Bite: Void vs. NoData vs. Holiday vs. Gap vs. Filled Cell"}
+1. **Void:** A location inside the survey domain where the sensor recorded zero usable measurements.
+2. **NoData:** A raster sentinel (`-9999`, `NaN`) marking sensor voids, *or* masked water, *or* project-boundary padding, *or* edited cells. Never equate `NoData` with unobservable terrain.
+3. **Holiday:** A hydrographic void violating a specified swath coverage requirement (e.g., IHO S-44 $100\%$ ensonification).
+4. **Gap:** A point-cloud spacing deficit representing either a true void or locally sparse point density.
+5. **Filled cell:** A former void overwritten by interpolation, auxiliary fusion, or AI inpainting—indistinguishable from measured terrain without a **provenance mask**.
+:::
+
+## Overhangs, Multi-Valued Surfaces, and 3D Representations
+
+Even with dense returns, any 2.5D heightfield $z = f(x, y)$ suffers a mathematical singularity wherever surfaces turn vertical ($\|\nabla z\|_2 \to \infty$) or fold past $90^\circ$. Coastal sea caves, undercut riverbanks, natural arches, overhanging calving ice fronts, bridges, piers, and balconies all exhibit multiple elevations ($z_1 < z_2 < z_3$) along one vertical plumb line at $(x_0, y_0)$.
+
+### The 2.5D Collapse Problem on Cliffs, Caves, and Structures
+
+Rasterizing multi-valued 3D point clouds requires a **collapse rule**, and every choice distorts specific applications:
+
+- **Maximum-Z (DSM convention).** Keeps the top surface ($z_3$). Essential for aviation clearance, line-of-sight, and true orthophotos (@sec-ch53, @sec-ch54), but on an overhanging sea cliff (cave floor $z_1 = +1.2\text{ m}$, ceiling $z_2 = +9.5\text{ m}$, cliff top $z_3 = +42.0\text{ m}$), storing $+42.0\text{ m}$ fills an $8.3\text{ m}$ sea cave with solid rock and hides undermining hazards.
+- **Minimum-Z (DTM / ground convention).** Keeps the lowest surface ($z_1$, or bare earth without bridges; @sec-ch32). Required for open-channel hydraulics, yet on overhanging cliffs it deletes $40.8\text{ m}$ of rock mass and invents a fictitious ramp from shore platform to cliff crest.
+- **Mean / IDW bin gridding.** Averaging returns across floor, ceiling, and cliff top fabricates an unphysical mid-air surface ($+21.8\text{ m}$), corrupting slope, normals, and sediment budgets.
+- **Specification-defined rules.** The **USGS Lidar Base Specification (LBS)** excludes bridge decks from bare-earth DTMs while retaining culverted embankments and dams [@usgs2025lbs], whereas **OGC CityGML 3.0** separates buildings from terrain via terrain intersection curves [@ogccitygml302021ogc].
+
+In multi-temporal **DEM of Difference (DoD)** erosion studies (@sec-ch36), 2.5D collapse rules fail catastrophically: basal wave notching of $5\text{ m}$ beneath an intact $40\text{ m}$ overhang yields $\Delta z_{\text{DSM}} \equiv 0.00\text{ m}$ until sudden collapse, while a minimum-Z DTM records cliff collapse onto the beach as net accretion. Overhangs and vertical faces therefore require direct 3D point-cloud differencing such as **M3C2** [@lague2013accurate; @winiwarter2021m3c2; @zahs2022corresponden].
+
+### True 3D Manifold and Volumetric Alternatives
+
+True 3D mapping replaces heightfields $z = f(x, y)$ with implicit volumetric fields $\{\mathbf{x} \in \mathbb{R}^3 : F(\mathbf{x}) = 0\}$, folded 2-manifold meshes $\mathcal{M} = (\mathcal{V}, \mathcal{F})$, or multi-layer models (@sec-ch40; @fig-ch34-void-overhang-pipeline):
+
+```{mermaid}
+%%| label: fig-ch34-void-overhang-pipeline
+%%| fig-cap: "Decision pipeline routing raw sensor observations through overhang detection, true 3D manifold reconstruction, collapse rules, and provenance-tracked void filling."
+flowchart TD
+    RAW["Raw Sensor Points or Stereo Stack"] --> CHECK{"Multi-Valued Overhang or Cave Present?"}
+    CHECK -->|"Yes: Overhangs or Caves"| MODE3D["True 3D Representation"]
+    MODE3D --> POISSON["Screened Poisson Mesh (alpha_screen > 0 and SurfaceTrimmer)"]
+    MODE3D --> TSDF["Sparse TSDF Voxel Grid (Free-Space Carving and Weight W)"]
+    MODE3D --> M3C2["Direct 3D Point Differencing (M3C2 / Classified Cloud)"]
+
+    CHECK -->|"No: 2.5D Surface Valid"| COLLAPSE["Apply Documented Collapse Rule (DSM Max-Z vs. DTM Ground)"]
+    COLLAPSE --> VOIDCHK{"Void Classification"}
+    VOIDCHK -->|"Domain Boundary (Water / Out-of-Swath)"| KEEP["Retain NoData + Reason Code in Void Mask"]
+    VOIDCHK -->|"Small Void (r_void < r_var)"| KRIG["Kriging / Spline Fill + Inflated sigma_K Map"]
+    VOIDCHK -->|"Large Void (r_void >= r_var)"| DELTA["Delta Surface Fill from Auxiliary DEM + Source Mask"]
+```
+
+1. **Screened Poisson Surface Reconstruction.** Using oriented points $\mathcal{S} = \{(\mathbf{p}_i, \hat{\mathbf{n}}_i)\}_{i=1}^N$ whose normals point toward sensor origins $\mathbf{p}_{\text{sensor}}(t_i) - \mathbf{p}_i$ (cave ceilings downward, floors upward), **Kazhdan and Hoppe** [-@kazhdan2013screened] solve for a solid indicator field $\chi(\mathbf{x})$ over an adaptive B-spline octree and extract the zero isosurface via Marching Cubes [@lorensen1987marching]. Screening ($\alpha_{\text{screen}} > 0$, typically `--pointWeight 4.0`) pins the mesh through surveyed points, preventing the edge rounding of unscreened Poisson reconstruction ($\alpha_{\text{screen}} = 0$, @kazhdan2006poisson). Because Poisson guarantees a closed watertight solid, workflows must export octree sampling density (`--density`) and prune extrapolated "soap-bubble" caps over tile rims or unmapped cave backs using `SurfaceTrimmer`.
+2. **Truncated Signed Distance Fields (TSDFs).** Introduced by **Curless and Levoy** [-@curless1996volumetric] and implemented in sparse hashed voxel grids (`OpenVDB`, `Voxblox`) alongside octree occupancy grids (`OctoMap`, @hornung2013octomap), TSDF fusion averages truncated ray distances $D^{(K)}(\mathbf{x})$ weighted by inverse range variance $W^{(K)}(\mathbf{x})$. TSDFs carve **free space** ($D > 0$) along unobstructed rays entering caves or underpasses, fuse multi-platform scans incrementally, and leave unilluminated shadows explicitly marked at $W(\mathbf{x}) = 0$.
+3. **Multi-layer rasters and semantic 3D models.** Storing a DTM, DSM, and bridge-deck or canopy-base raster captures two-valued infrastructure cheaply, while **CityGML 3.0** [@ogccitygml302021ogc], **3D Tiles 1.1** [@ogc2023tiles], and `val3dity` [@ledoux2018val3dity] encode full volumetric solids (@sec-ch54).
+
+## Void Filling, Kriging Variance Inflation, and Provenance Masks
+
+Most deliverables fill voids because hydraulic solvers and slope kernels propagate `NoData` halos. Engineering rigor requires matching fill method to void scale, quantifying uncertainty inflation, and shipping a per-cell **provenance mask**.
+
+### Rim Interpolation and Kriging Variance Inflation
+
+Across narrow gaps ($R_{\text{void}} \ll r_{\text{var}}$, where $r_{\text{var}}$ is the variogram correlation range), rim interpolators—IDW, regularized splines with tension [@mitasova1993interpolatio; @smith1990gridding], constrained TINs, or **kriging** [@matheron1963principles; @cressie1993statistics]—bridge smoothly between valid edges. Once void width exceeds $r_{\text{var}}$, deterministic interpolators collapse toward smooth planes or bowls, incurring errors reaching hundreds of metres in mountain SRTM voids [@reuter2007evaluation].
+
+**Universal** and **Ordinary Kriging** make this loss of constraint explicit via **kriging variance inflation** (@chiles2012geostatistic; @fig-ch34-kriging-void-inflation). Near measured rim points, observations pin the filtered prediction standard deviation $\sigma_K(\mathbf{x}_0)$ near the measurement noise floor. Moving inward across a void, rim covariance decays ($C(\mathbf{h}) \to 0$), causing $\sigma_K(\mathbf{x}_0)$ (which excludes the measurement nugget $c_0^{\text{nug}}$ when predicting the noise-free terrain surface, @eq-ch34-kriging-var) to inflate monotonically up to (and slightly above, from drift estimation) the terrain partial sill $\sqrt{c_s}$ (whereas predicting a noisy observation adds $c_0^{\text{nug}}$ inside the radical). Publishing $\sigma_K(\mathbf{x}_0)$ prevents smooth interpolated interiors from masquerading as direct survey measurements.
+
+```{python}
+#| label: fig-ch34-kriging-void-inflation
+#| fig-cap: "Universal Kriging void filling versus Delta Surface Fill across a 36 m gap (x in [42, 78] m, r_var = 10 m). Top: Kriging reverts toward the linear trend inside the void (RMSE = 1.26 m) while its 95% confidence envelope widens; Delta Surface Fill absorbs the +1.4 m auxiliary DEM bias at the rim and cuts interior RMSE to 0.73 m. Bottom: 1-sigma kriging std dev sigma_K(x) inflating from ~0.08 m at the rim to 1.14 m at the void center, paired with provenance mask classes."
+import numpy as np
+from scipy.linalg import solve
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+x = np.linspace(0.0, 120.0, 241)
+z_true = 18.0 + 0.06 * x + 1.4 * np.sin(x / 7.5) + 0.65 * np.cos(x / 3.8)
+
+measured_mask = (x < 42.0) | (x > 78.0)
+obs_idx = np.where(measured_mask & (np.arange(len(x)) % 2 == 0))[0]
+x_obs = x[obs_idx]
+sigma_meas = 0.08
+z_obs = z_true[obs_idx] + rng.normal(0.0, sigma_meas, size=len(obs_idx))
+
+c0, cs, r_var = sigma_meas**2, 1.25, 10.0
+n = len(x_obs)
+D_obs = np.abs(x_obs[:, None] - x_obs[None, :])
+F_obs = np.column_stack([np.ones(n), (x_obs - 60.0) / 60.0])
+K_mat = np.zeros((n + 2, n + 2))
+K_mat[:n, :n] = np.where(D_obs == 0.0, c0 + cs, cs * np.exp(-D_obs / r_var))
+K_mat[:n, n:], K_mat[n:, :n] = F_obs, F_obs.T
+
+z_uk, sigma_uk = np.empty_like(x), np.empty_like(x)
+for j, x0 in enumerate(x):
+    c0_vec = cs * np.exp(-np.abs(x_obs - x0) / r_var)
+    f0 = np.array([1.0, (x0 - 60.0) / 60.0])
+    sol = solve(K_mat, np.concatenate([c0_vec, f0]), assume_a="sym")
+    lam, mu = sol[:n], sol[n:]
+    z_uk[j] = lam @ z_obs
+    sigma_uk[j] = np.sqrt(max(cs - (lam @ c0_vec) - (mu @ f0), 0.0))
+
+z_aux = 18.0 + 0.06 * x + 1.1 * np.sin(x / 7.5) + 1.4
+z_delta = z_aux + np.interp(x, x_obs, z_obs - z_aux[obs_idx])
+
+fig, (ax1, ax2) = plt.subplots(
+    2, 1, figsize=(8.2, 5.2), sharex=True, gridspec_kw={"height_ratios": [2.2, 1.0]}
+)
+ax1.axvspan(42.0, 78.0, color="#f3e5ab", alpha=0.45, label="Sensor void (36 m wide)")
+ax1.fill_between(x, z_uk - 1.96 * sigma_uk, z_uk + 1.96 * sigma_uk,
+                 color="#4c72b0", alpha=0.22, label="UK 95% envelope (1.96 sigma_K)")
+ax1.plot(x, z_true, color="#222222", lw=1.6, label="True terrain")
+ax1.plot(x, z_aux, color="#999999", ls=":", lw=1.3, label="Auxiliary DEM (+1.4 m bias)")
+ax1.plot(x, z_uk, color="#1f5a99", lw=1.8, label="Universal Kriging fill")
+ax1.plot(x, z_delta, color="#c44e52", ls="--", lw=1.8, label="Delta Surface Fill")
+ax1.scatter(x_obs, z_obs, color="#2b8cbe", s=14, zorder=4, label="Measured rim points")
+ax1.set_ylabel("Elevation z (m, +up)")
+ax1.legend(loc="upper left", ncol=2, fontsize=8, frameon=True)
+ax1.grid(alpha=0.25)
+
+ax2.axvspan(42.0, 78.0, color="#f3e5ab", alpha=0.45)
+ax2.plot(x, sigma_uk, color="#1f5a99", lw=1.8, label="1-sigma kriging std dev sigma_K(x)")
+ax2.axhline(np.sqrt(cs), color="#666666", ls="--", lw=1.0, label="Terrain sill sqrt(c_s) = 1.12 m")
+ax2.axhline(sigma_meas, color="#2ca02c", ls=":", lw=1.1, label="Rim measurement noise (0.08 m)")
+ax2.text(21.0, 0.90, "Mask = 0 (Measured)", ha="center", fontsize=8.5, fontweight="bold")
+ax2.text(60.0, 0.22, "Mask = 1 (Interpolated)\nor 3 (Delta Fill)", ha="center", fontsize=8.5, fontweight="bold")
+ax2.text(99.0, 0.90, "Mask = 0 (Measured)", ha="center", fontsize=8.5, fontweight="bold")
+ax2.set_xlabel("Profile distance x (m)")
+ax2.set_ylabel("sigma_K (m)")
+ax2.set_ylim(0.0, 1.32)
+ax2.legend(loc="center left", fontsize=7.8, frameon=True)
+ax2.grid(alpha=0.25)
+plt.tight_layout()
+plt.show()
+```
+
+### Auxiliary-DEM Fill, Delta Surface Fill, and Learned Inpainting
+
+For large voids, elevation must be fused from registered auxiliary sources without creating datum steps or stale patches:
+
+1. **Direct auxiliary fill.** Pasting secondary values directly into primary voids leaves vertical seams from datum or canopy-penetration offsets and visibly mixes resolutions or epochs.
+2. **Delta surface fill.** Formalized by **Grohman, Kroenung, and Strebeck** [-@grohman2006filling] for NGA SRTM finishing [@dowding2004void; @slater2006srtm], delta surface fill interpolates the collar difference $\Delta z = z_{\text{pri}} - z_{\text{aux}}$ across the void and adds it to $z_{\text{aux}}$ (@eq-ch34-delta-fill). This removes rim seams and vertical bias while retaining auxiliary terrain shape, leaving only the auxiliary DEM's *relative* error across the void. Extensions replace uniform collars with TIN-based delta interpolation [@luedeling2007filling] and ICESat-constrained multi-source blending [@yue2017high].
+3. **Learned inpainting.** Neural networks predict visually plausible ridges and gullies (@sec-ch38), but can **hallucinate** realistic landforms in incorrect positions without analytical error bounds; validate with held-out artificial voids and flag identically in the provenance mask.
+
+### Provenance Masks and Operational Filling
+
+A filled DEM without a **provenance mask** invalidates its accuracy report over an unknown area. Exemplary products—**NASADEM** source/looks bands [@buckley2020nasadem] and **Copernicus DEM** `FLM`, `EDM`, `HEM`, and `WBM` masks [@ads2024copernicus]—make fill status explicit. Encode integer classes (`0` = measured, `1` = rim interpolation, `2` = unresolved void/water, `3` = delta surface fill, `4` = collapsed overhang) and always cap default gridding search radii, as shown in this GDAL workflow [@warmerdam2008geospatial]:
+
+```bash
+gdal_calc.py -A dtm.tif --outfile=void_raw.tif --hideNoData --calc="A==-9999" --NoDataValue=255 --type=Byte
+gdal_fillnodata.py -md 10 -si 0 dtm.tif dtm_filled.tif
+gdal_calc.py -A void_raw.tif -B dtm_filled.tif --outfile=fill_mask.tif --type=Byte \
+  --hideNoData --calc="(A==1)*((B!=-9999)*1 + (B==-9999)*2)"
+```
+
+Cells still coded `2` after bounded (`-md 10`) interpolation proceed to delta surface fill (`3`) or remain documented `NoData`.
+
+::: {.callout-tip title="Rule of Thumb: Report Completeness Three Ways"}
+Never accept `"100% coverage"` without three companion metrics: (1) **pre-fill void fraction** stratified by land cover and slope; (2) **fill-method fraction** per provenance class; and (3) **per-cell measurement count** (points, soundings, or stereo scenes per cell) separating single-look cells from redundant observations.
+:::
+
+## Completeness Metrics and Overlap Handling
+
+### ISO 19157 Completeness, USGS LBS, and IHO S-44 Coverage
+
+**ISO 19157-1:2023** (revising ISO 19157:2013) defines completeness via **omission** (missing required data) and **commission** (spurious or unflagged filled data, or untrimmed Poisson caps) [@iso2013iso; @iso2023iso]. Operational specifications set strict thresholds (@sec-app-d):
+
+- **USGS Lidar Base Specification (2025 rev. A).** Prohibits non-allowable voids exceeding $(4 \times \text{NPS})^2$, requires point-distribution coverage across $2 \times \text{NPS}$ cells, mandates density rasters and void-cause documentation, and aligns MSHR `NoData` extents with the bare-earth DEM [@usgs2025lbs].
+- **IHO S-44 Edition 6.2.0 (October 2024).** Enforces **bathymetric coverage** ($100\%$ or $200\%$), **feature detection** cubes ($0.5\text{ m}$ Exclusive, $1.0\text{ m}$ Special, $2.0\text{ m}$ Order 1a to $40\text{ m}$ depth or $10\%$ beyond), and **feature search** percentages [@iho2024s44]. Holidays larger than the target cube require formal justification under NOAA HSSD protocols [@noaa2025hssd].
+- **Redundancy layers.** ASTER `NUM` [@abrams2020aster], AW3D30 stack counts [@takaku2020updates], **OGC BAG** uncertainty/tracking lists [@onswg2022bathymetric], and **IHO S-102 Edition 3.0.0** uncertainty layers [@iho2024s102; @iho2025s158] expose single-look versus multi-pass support per cell.
+
+### Overlap Retention, Crosslines, and QC Before Thinning
+
+Overlapping flight lines, ascending/descending SAR passes, and perpendicular multibeam **crosslines** cure shadows while diagnosing systematic calibration errors (@sec-ch25). **ASPRS LAS 1.4 R15** dedicates an **overlap bit flag** (replacing legacy class 12) so full overlap stays intact for inter-swath RMSD checks before optional distribution thinning [@asprs2019las]. In hydrography, crossline comparisons validate S-44 $\text{TVU}$ and catch sound-speed or motion latency errors [@noaa2020fpm], while **CUBE** weights all accepted soundings by propagated uncertainty so adjacent near-nadir beams naturally down-weight outer-beam noise [@calder2003automatic]. For optical and SAR mosaics, `HEM`-guided weighted means paired with date/count masks avoid blurring changing glaciers or construction sites (@sec-ch43).
+
+## Mathematical Foundations
+
+### Geometric Shadow, Layover, and Extinction Inequalities
+
+For terrain slope $\alpha \ge 0$, slope along solar azimuth $\alpha_{\text{az}}$ at solar zenith $\theta_z$, off-nadir incidence angle $\theta_i$, scan angle $\theta_{\text{scan}}$, and stereo ratio $B/H_{\text{agl}}$, sensor dropouts occur under:
+
+$$
+\begin{aligned}
+\text{Optical cast shadow:} & \quad \tan\alpha_{\text{az}} > \cot\theta_z, &
+\text{Stereo occlusion:} & \quad \tan\alpha > \frac{H_{\text{agl}}}{B} \\
+\text{SAR layover:} & \quad \alpha_{\text{toward}} > \theta_i, &
+\text{SAR shadow:} & \quad \alpha_{\text{away}} > \frac{\pi}{2} - \theta_i \\
+\text{LiDAR building shadow:} & \quad W_{\text{void}} = h_{\text{obj}}\tan\theta_{\text{scan}}, &
+\text{Sonar obstacle shadow:} & \quad L_{\text{shadow}} = \frac{x_s h_p}{H_s - h_p} \\
+\text{ALB depth extinction:} & \quad d_{\max} \approx \frac{2.5\text{–}3.0}{K_d(532\text{ nm})}
+\end{aligned}
+$$ {#eq-ch34-shadow-geom}
+
+where $h_{\text{obj}}$ is obstacle height, $h_p$ is proud seabed obstacle height at across-track range $x_s$ from a sonar at altitude $H_s > h_p$, $K_d(532\text{ nm})$ is water diffuse attenuation, and the stereo occlusion limit $\tan\alpha > H_{\text{agl}}/B$ applies when $B$ is the horizontal offset of an oblique camera from nadir (becoming $\tan\alpha > 2H_{\text{agl}}/B$ for a symmetric $\pm B/2$ forward/aft stereo pair).
+
+### Universal Kriging Predictor and Void Variance Inflation
+
+Given $n$ rim observations $z(\mathbf{x}_i)$ with drift basis $\mathbf{f}(\mathbf{x}) = [f_0(\mathbf{x}), \dots, f_p(\mathbf{x})]^\top$, terrain covariance $C(\mathbf{h}) = c_s\rho(\mathbf{h})$, and uncorrelated measurement nugget $c_0^{\text{nug}}$, the filtered **Universal Kriging** estimate $\hat{z}_{\text{UK}}(\mathbf{x}_0)$ and variance $\sigma_K^2(\mathbf{x}_0)$ solve [@matheron1963principles; @chiles2012geostatistic]:
+
+$$
+\begin{bmatrix} \mathbf{C} + c_0^{\text{nug}}\mathbf{I}_n & \mathbf{F} \\ \mathbf{F}^\top & \mathbf{0} \end{bmatrix} \begin{bmatrix} \boldsymbol{\lambda}(\mathbf{x}_0) \\ \boldsymbol{\mu}(\mathbf{x}_0) \end{bmatrix} = \begin{bmatrix} \mathbf{c}_0 \\ \mathbf{f}(\mathbf{x}_0) \end{bmatrix}, \qquad \hat{z}_{\text{UK}}(\mathbf{x}_0) = \sum_{i=1}^n \lambda_i(\mathbf{x}_0)\,z(\mathbf{x}_i)
+$$ {#eq-ch34-kriging-sys}
+
+$$
+\sigma_K^2(\mathbf{x}_0) = c_s - \boldsymbol{\lambda}(\mathbf{x}_0)^\top \mathbf{c}_0 - \boldsymbol{\mu}(\mathbf{x}_0)^\top \mathbf{f}(\mathbf{x}_0)
+$$ {#eq-ch34-kriging-var}
+
+where $C_{ij} = c_s\rho(\|\mathbf{x}_i - \mathbf{x}_j\|_2)$ and $c_{0,i} = c_s\rho(\|\mathbf{x}_i - \mathbf{x}_0\|_2)$. As void radius $R_{\text{void}} \gg r_{\text{var}}$, $\mathbf{c}_0 \to \mathbf{0}$ inside the hole and $-\boldsymbol{\mu}^\top\mathbf{f}(\mathbf{x}_0) \ge 0$, inflating $\sigma_K^2(\mathbf{x}_0)$ toward (and slightly beyond) the terrain partial sill $c_s$.
+
+### Delta Surface Fill Formulation
+
+On void $\Omega_{\text{void}}$ ringed by valid collar $\Omega_{\text{collar}}$ where primary $z_{\text{pri}}$ and registered auxiliary $z_{\text{aux}}$ overlap, **delta surface fill** [@grohman2006filling] interpolates $\Delta z(\mathbf{x}) = z_{\text{pri}}(\mathbf{x}) - z_{\text{aux}}(\mathbf{x})$ from $\Omega_{\text{collar}}$ across $\Omega_{\text{void}}$ as $\widehat{\Delta z}(\mathbf{x})$:
+
+$$
+\hat{z}_{\text{DSF}}(\mathbf{x}_0) = z_{\text{aux}}(\mathbf{x}_0) + \widehat{\Delta z}(\mathbf{x}_0), \qquad \sigma_{\text{DSF}}^2(\mathbf{x}_0) \approx \sigma_{\text{aux,rel}}^2(\mathbf{x}_0) + \sigma_{\Delta z}^2(\mathbf{x}_0) + \|\nabla z_{\text{aux}}(\mathbf{x}_0)\|_2^2\,\sigma_{H,\text{reg}}^2
+$$ {#eq-ch34-delta-fill}
+
+absorbing vertical datum bias while inheriting auxiliary relative error $\sigma_{\text{aux,rel}}$, collar-interpolation variance $\sigma_{\Delta z}^2$, and slope-coupled misregistration $\sigma_{H,\text{reg}}$.
+
+### Screened Poisson Indicator Energy and TSDF Volumetric Fusion
+
+For oriented cloud $\mathcal{S} = \{(\mathbf{p}_i, \hat{\mathbf{n}}_i)\}_{i=1}^N$ and smoothed inward normal field $\mathbf{V}(\mathbf{x})$, **Screened Poisson** reconstruction [@kazhdan2013screened] recovers solid indicator $\chi(\mathbf{x})$ minimizing:
+
+$$
+E_{\text{Poisson}}(\chi) = \iiint_{\Omega_3} \big\|\nabla\chi(\mathbf{x}) - \mathbf{V}(\mathbf{x})\big\|_2^2 \, d\mathbf{x} + \frac{\alpha_{\text{screen}}\,\text{Area}(\mathcal{S})}{\sum_{i=1}^N w_i} \sum_{i=1}^N w_i \big|\chi(\mathbf{p}_i)\big|^2
+$$ {#eq-ch34-poisson}
+
+Incrementally, a **TSDF** [@curless1996volumetric] updates signed ray distance $D^{(K)}(\mathbf{x})$ and cumulative weight $W^{(K)}(\mathbf{x}) = W^{(K-1)}(\mathbf{x}) + w_k(\mathbf{x})$ from sensor center $\mathbf{c}_k$ to hit $\mathbf{p}_k$ with truncation half-width $\tau_{\text{trunc}}$:
+
+$$
+D_k(\mathbf{x}) = \operatorname{clip}\!\big(\|\mathbf{p}_k - \mathbf{c}_k\|_2 - \|\mathbf{x} - \mathbf{c}_k\|_2,\; -\tau_{\text{trunc}},\; +\tau_{\text{trunc}}\big), \qquad D^{(K)}(\mathbf{x}) = \frac{W^{(K-1)}(\mathbf{x}) D^{(K-1)}(\mathbf{x}) + w_k(\mathbf{x}) D_k(\mathbf{x})}{W^{(K-1)}(\mathbf{x}) + w_k(\mathbf{x})}
+$$ {#eq-ch34-tsdf}
+
+with $W(\mathbf{x}) = 0$ preserving unilluminated shadows.
+
+### ISO 19157 Omission Fraction and Void-Stratified Variance Propagation
+
+Over $N_{\text{tot}}$ in-domain cells with $N_{\text{void}}$ pre-fill voids, **ISO 19157 omission** is $f_{\text{omit}} = N_{\text{void}}/N_{\text{tot}}$ [@iso2023iso]. For a volume integral $V$ spanning measured area $A_{\text{meas}}$ and filled area $A_{\text{fill}}$ with effective sample counts $N_{\text{eff}}$ ([Notation Reference](../front-matter/notation.qmd)), volumetric variance obeys:
+
+$$
+\sigma_V^2 = A_{\text{meas}}^2 \frac{\sigma_{\text{meas}}^2}{N_{\text{eff,meas}}} + A_{\text{fill}}^2 \frac{\sigma_{\text{fill}}^2}{N_{\text{eff,fill}}} + 2 A_{\text{meas}} A_{\text{fill}} \bar{C}_{\text{meas,fill}}
+$$ {#eq-ch34-completeness}
+
+Because fill errors correlate across entire voids ($N_{\text{eff,fill}} \approx 1\text{–}3$), even small fill areas often dominate volumetric error budgets.
+
+## Validation, Error Budgets, and Uncertainty
+
+Headline accuracy reports rarely see void or collapse-rule errors because checkpoints lie on flat, open ground (@sec-ch46). **ASPRS Positional Accuracy Standards Edition 2** reports $\text{RMSE}_V$ and $\text{RMSE}_H$ directly across NVA/VVA strata with checkpoint uncertainty folded in quadrature (retiring Edition 1's $1.96\times$ NVA multiplier and 95th-percentile VVA rule) [@asprs2024pas; @abdullah2023asprs], still excluding voids. Complete validation requires five checks:
+
+1. **Stratified pre-fill void audit.** Stratify void fraction by land cover, slope, and scan angle/swath offset, verifying alignment with @eq-ch34-shadow-geom.
+2. **Artificial voiding.** Mask measured terrain matching actual void shapes, run the production filler, and report bias, $\text{RMSE}_z$, and $\text{NMAD}$ versus withheld truth [@reuter2007evaluation; @hugonnet2022uncertainty], plus rim-collar registration residuals ($1\text{ m}$ horizontal error on $20^\circ$ slope adds $0.36\text{ m}$ vertical bias).
+3. **Collapse-rule and overhang checks.** Profile bridge crossings in DTMs for deck remnants or artificial ramps, and verify overhanging cliffs against terrestrial scans or 3D meshes.
+4. **Mask integrity verification.** Confirm raw point/image support inside `Mask = 0` cells and zero raw returns inside filled (`1`, `3`) cells.
+5. **Downstream propagation.** Perturb fills by $\pm\text{RMSE}_{\text{fill}}$ (or conditional realizations, @sec-ch39) in flood and volume models; a $10\text{ ha}$ fill with $0.30\text{ m}$ mean bias shifts earthwork volumes by $30{,}000\text{ m}^3$.
+
+::: {.callout-note title="Worked Example: Acoustic Shadow Length and Canopy Void Error Budget"}
+**Part A — Multibeam Acoustic Shadow.** An AUV flies at altitude $H_s = 15.0\text{ m}$ above a flat $d = 80.0\text{ m}$ seabed with a $400\text{ kHz}$ multibeam sonar ($\pm 65^\circ$). At across-track distance $x_s = 22.0\text{ m}$ ($\theta_i = 55.7^\circ$), a $h_p = 4.5\text{ m}$-tall rocky reef pinnacle casts an across-track shadow (@eq-ch34-shadow-geom):
+$$L_{\text{shadow}} = \frac{x_s \, h_p}{H_s - h_p} = \frac{22.0\text{ m} \times 4.5\text{ m}}{15.0\text{ m} - 4.5\text{ m}} = 9.43\text{ m}$$
+Any $2.0\text{ m}$ IHO S-44 Order 1a target inside that $9.43\text{ m}$ shadow requires an opposing or orthogonal pass.
+
+**Part B — Canopy Void Fill Budget.** A $1\text{ m}$ LiDAR DTM has a $60\text{ m} \times 40\text{ m}$ ($2{,}400$-cell) evergreen void on a $15^\circ$ slope (roughness $\sigma_{\text{rough}} = 0.40\text{ m}$, $r_{\text{var}} = 15\text{ m}$). Because void half-width ($20\text{ m}$) exceeds $r_{\text{var}}$, rim spline/kriging interpolation yields $\text{RMSE}_z \approx 0.5\text{–}0.8\text{ m}$. Delta surface fill from a $10\text{ m}$ photogrammetric DTM ($1.2\text{ m}$ absolute $\text{RMSE}_z$, $+0.9\text{ m}$ bias) absorbs the bias at the rim and leaves $\approx 0.6\text{–}0.8\text{ m}$ relative error—still $6\text{–}8\times$ the $0.10\text{ m}$ open-ground $\text{RMSE}_V$.
+:::
+
+::: {.callout-important title="Uncertainty Budget: 1 m Topographic LiDAR DTM Stratified by Provenance Class"}
+Representative $1\sigma$ vertical error contributions across provenance classes:
+
+| Provenance class | Dominant error source | Representative $1\sigma$ vertical error |
+| :--- | :--- | :--- |
+| **Measured, open ground** (`Mask = 0`) | Sensor ranging, trajectory, boresight | $0.05\text{–}0.10\text{ m}$ |
+| **Measured, dense canopy** (`Mask = 0`) | Sparse ground hits, classification error | $0.15\text{–}0.40\text{ m}$ |
+| **Rim interpolation, void $< 10\text{ m}$** (`Mask = 1`) | Unsampled micro-terrain roughness | $0.10\text{–}0.30\text{ m}$ |
+| **Rim interpolation, void $30\text{–}100\text{ m}$** (`Mask = 1`) | Curvature + kriging sill inflation | $0.30\text{–}1.50\text{ m}$ (slope-dependent) |
+| **Delta surface fill from $10\text{ m}$ auxiliary** (`Mask = 3`) | Auxiliary relative error + registration | $0.50\text{–}1.50\text{ m}$ |
+| **Collapsed overhang / cliff** (`Mask = 4`) | Overhang width $\times \tan\alpha$ | Metres (unbounded by 2.5D spec) |
+| **Hydro-flattened water** (`NoData`) | Stage/epoch convention | Datum-dependent |
+
+Headline NVA reflects only row 1; the provenance mask lets users apply the correct row everywhere else.
+:::
+
+::: {.callout-caution title="Case File: Hidden Epoch Mixing in Filled SRTM Glacier Change Studies"}
+When February 2000 C-band **SRTM** released global elevations, steep Himalayan and Andean peaks contained extensive layover, shadow, and decorrelation voids [@farr2007shuttle]. Users relied heavily on hole-filled **CGIAR-CSI SRTM v4** [@jarvis2008hole], which patched large mountain gaps using auxiliary DEMs digitized from decades-old topographic maps. Glacier mass-balance studies differencing 2010s DEMs against unmasked SRTM v4 inadvertently compared modern surfaces against 1960s–1990s cartographic contours inside the voids [@frey2012suitability]. **SRTM v3** and **NASADEM** [@buckley2020nasadem] fixed this trap by shipping per-pixel fill-source masks so analysts can exclude non-2000 cells cleanly.
+:::
+
+## Historical Evolution
+
+Early contour-digitized DEMs such as DTED and USGS 7.5-minute grids carried no explicit voids because cartographers interpolated obscured terrain before compilation. That illusion ended in February 2000 when **SRTM** ⟨H⟩ exposed single-pass radar layover, shadow, and phase-unwrapping voids across high mountain belts [@farr2007shuttle], catalyzing systematic fill benchmarks [@reuter2007evaluation], **delta surface fill** [@dowding2004void; @grohman2006filling; @luedeling2007filling], and provenance-masked **SRTM v3** and **NASADEM** releases [@buckley2020nasadem].
+
+Optical **ASTER GDEM** (2009) introduced per-pixel scene-count (`NUM`) bands [@tachikawa2011aster], while **TanDEM-X** (2010 onward) and **Copernicus DEM** (2019 onward) standardized **FLM**, **EDM**, and **HEM** layers [@rizzoli2017generation; @ads2024copernicus]. In hydrography, **IHO S-44** formalized swath coverage and feature-detection cubes from 1998 onward, feeding uncertainty-weighted estimators like **CUBE** [@calder2003automatic] and **BAG** [@onswg2022bathymetric]. Airborne LiDAR shifted terrestrial gaps to meter-scale shadows and water dropouts, driving **USGS LBS** void and density rules [@heidemann2018lidar; @usgs2025lbs], while **Screened Poisson** meshes [@kazhdan2006poisson; @kazhdan2013screened] and **TSDF** volumetric carving [@curless1996volumetric] enabled true 3D modeling of cliffs and caves (@sec-app-c).
+
+## Software Ecosystem
+
+- **Open-source raster and point-cloud tools:** **GDAL** (`gdal_fillnodata.py`, `gdal_calc.py`, `gdalwarp`) [@warmerdam2008geospatial], **PDAL** (`writers.gdal`, `filters.overlay`) [@butler2021pdal], **GRASS GIS** (`r.fillnulls`) [@neteler2012grass], **WhiteboxTools** (`FillMissingData`, `LidarPointDensity`) [@lindsay2016whitebox], **GMT** (`surface`, `grdmask`) [@wessel2019generic; @smith1990gridding], **lidR** [@roussel2020lidr], and **xdem** (artificial-voiding benchmarks) [@glaciohack2024xdem]. *Caveat:* gridding utilities interpolate across gaps by default—always set an explicit search-distance cap and emit a mask.
+- **Open-source 3D and hydrographic tools:** **CloudCompare** (`PoissonRecon`, `M3C2`), **Open3D**, **OpenVDB**, **MB-System** (`mbgrid -C`), and **val3dity** [@lague2013accurate; @ledoux2018val3dity]. *Caveat:* Screened Poisson without `--density` and `SurfaceTrimmer` balloons false watertight caps over open rims.
+- **Commercial suites:** **Terrasolid TerraScan/TerraModeler**, **CARIS HIPS**, **QPS Qimera**, **ArcGIS**, and **Global Mapper**. *Caveat:* interactive hole-fill buttons rarely write a companion provenance mask automatically. See @sec-app-f.
+
+## Standards and Guides
+
+- **ISO 19157:2013 / ISO 19157-1:2023** [@iso2013iso; @iso2023iso]: omission and commission completeness metrics.
+- **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs]: $(4 \times \text{NPS})^2$ void limits, $2 \times \text{NPS}$ density checks, void-cause reporting, overlap flags, and MSHR `NoData` alignment.
+- **IHO S-44 Edition 6.2.0** (October 2024) [@iho2024s44] and **NOAA HSSD (v2025.0.00 / 2026)** [@noaa2025hssd]: $100\%$/$200\%$ coverage, feature-detection cubes ($0.5\text{–}2.0\text{ m}$), crossline QC, and holiday justification.
+- **IHO S-102 Ed. 3.0.0 / S-158:102 Ed. 1.0.0** [@iho2024s102; @iho2025s158] and **OGC BAG v2.0.1** [@onswg2022bathymetric]: bathymetric grids with uncertainty and tracking layers.
+- **ASPRS LAS 1.4 R15** [@asprs2019las] and **ASPRS Positional Accuracy Standards Ed. 2 (v2, 2024)** [@asprs2024pas]: overlap bit flags and NVA/VVA $\text{RMSE}_V$ reporting.
+- **Copernicus DEM Product Handbook** [@ads2024copernicus], **NASADEM User Guide** [@buckley2020nasadem], **OGC CityGML 3.0** [@ogccitygml302021ogc], and **3D Tiles 1.1** [@ogc2023tiles]. See @sec-app-d.
+
+## Common Pitfalls
+
+- **Unmasked interpolated voids:** Default gridding bridges gaps silently $\to$ diff DEM valid mask against raw point-density rasters and cap search radius.
+- **Bridges left in bare-earth DTMs:** Collapse rule keeps decks over rivers $\to$ inspect cross-sections at road/rail crossings and enforce ground-class rules (@sec-ch32).
+- **Epoch mixing in optical mosaics:** Cloud-patch fills borrow older or newer scenes $\to$ inspect per-pixel date/count bands and mask multi-date cells out of change detection.
+- **Unstratified `"100% coverage"` claims:** Excludes surf zones, cliff feet, or evergreen stands $\to$ require pre-fill void maps stratified by cover, slope, and depth.
+- **Rim-interpolating large mountain holes:** Splines flatten terrain beyond $r_{\text{var}}$ $\to$ apply delta surface fill and publish inflated $\sigma_K(\mathbf{x})$ layers.
+- **2.5D DoD across overhanging cliffs:** Max-Z hides basal erosion; min-Z turns cliff collapse into beach uplift $\to$ use Screened Poisson, TSDF, or M3C2 3D differencing.
+- **Pre-QC overlap thinning:** Deletes inter-swath and crossline error evidence $\to$ retain overlap through boresight/TVU QC and thin only distribution grids.
+- **Equating `NoData` with unobservable terrain:** Overloads voids, water, borders, and edits $\to$ assign explicit reason codes in a void mask.
+- **Differencing filled cells across epochs:** Compares two auxiliary fill sources $\to$ intersect measured-only provenance masks from both epochs (@sec-ch36).
+- **Planning sonar lines from nominal swath:** Outer-beam rejection and shoals create inter-line holidays $\to$ plan spacing from processed swath width at shoalest depth.
+- **Trusting AI inpainting by appearance:** Hallucinates realistic landforms without error bounds $\to$ benchmark on artificial voids and flag every AI-filled cell.
+
+## Key Takeaways
+
+- Predict optical shadows ($\tan\alpha_{\text{az}} > \cot\theta_z$), SAR layover/shadow, LiDAR occlusions ($h_{\text{obj}}\tan\theta_{\text{scan}}$), ALB extinction ($d_{\max} \approx (2.5\text{–}3.0)/K_d$), and sonar shadows ($L_{\text{shadow}} = x_s h_p/(H_s - h_p)$) directly from acquisition geometry.
+- Separate diagnostic voids (water, transients, shadows, glacier decorrelation) from survey failures using reason-coded void masks rather than overloaded `NoData` sentinels.
+- Route multi-valued caves, arches, and undercut cliffs to **Screened Poisson** meshes (trimmed via `--density` and `SurfaceTrimmer`), sparse **TSDF** voxels, or **M3C2** point differencing instead of destructive 2.5D collapse rules.
+- Restrict rim interpolation to voids smaller than correlation range $r_{\text{var}}$; across larger holes, kriging variance inflates toward the terrain sill, making **delta surface fill** from a registered auxiliary DEM the standard.
+- Deliver per-cell provenance masks (`FLM`/`EDM`/`NUM` pattern) alongside filled DEMs so users never apply open-ground checkpoint accuracy to interpolated or borrowed cells.
+- Report **ISO 19157** omission/commission stratified by cover and slope, enforce **USGS LBS 2025 rev. A** $(4 \times \text{NPS})^2$ and **IHO S-44 Ed. 6.2.0** coverage rules, validate fill error via artificial voiding, and retain swath/strip overlap through QC.

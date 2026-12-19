@@ -1,3 +1,376 @@
 # Bare-Earth Extraction, Bridges, Pipes, Wires, and Thin Structures {#sec-ch32}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 7) -->
+*Part VII turns from point-cloud cleaning (@sec-ch30) and gridding (@sec-ch31) to the semantic separation of terrain from built and vegetative cover, before hydro-conditioning (@sec-ch33) and void handling (@sec-ch34) complete surface preparation.*
+
+**In this chapter.** You will treat bare-earth extraction as an explicit specification and an ill-posed inverse problem rather than a black-box filter. You will resolve ambiguous infrastructure—buildings, bridges, culverts, causeways, retaining walls, stockpiles, and solar arrays—across the USGS Lidar Base Specification, Copernicus DEM, national DTMs, and CityGML 3.0, and recognize when stacked geometry breaks 2.5D grids. You will connect point-cloud ground classification (@sec-ch30) to raster bias subtraction (`FABDEM`, `DeltaDTM`, `GEDTM30`), quantifying object-scale error modes and hidden interpolation voids (`DNGP`). You will extract overhead conductors into ASPRS LAS Classes 13–16, model catenary sag and wind blowout under IEEE Std 738 and NERC FAC-003, protect guy-wires, solar trackers, and marine beacons from outlier culling, and audit deliverables with stratified uncertainty budgets.
+
+## Surface Ontology, Ambiguous Infrastructure, and the 2.5D Limit
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): subaerial **elevation** ($z$, ellipsoidal height $h$, orthometric height $H$) is **positive upward ($\uparrow$)**, **bathymetric depth** ($d$) is **positive downward ($\downarrow$)** ($z = -d$ on a shared zero), and platform trajectories use the Forward–Right–Down ($\text{FRD}$) body frame and North–East–Down ($\text{NED}$) local tangent plane rather than terrestrial $\text{ENU}$.
+
+@sec-ch04 established that *DEM*, *DSM*, and *DTM* carry conflicting institutional definitions [@guth2021terminology]. Even when an agency settles on "bare earth," turning a reflective **Digital Surface Model (DSM)** or raw point cloud into a **Digital Terrain Model (DTM)**—or its submerged counterpart, a bare-seabed **Digital Bathymetric Model (DBM)** stripped of kelp, seagrass, and shipwrecks—requires an object-by-object decision on what constitutes terrain and what replaces removed objects.
+
+### The Object-by-Object Ambiguity Inventory
+
+- **Buildings, pads, and ruins.** Roofed structures are excluded from bare earth, yet edges resist universal rules. Sheds, carports, and greenhouses satisfy planar roof predicates but often fall below minimum mapping footprints; tents are transient (@sec-ch27); green roofs carry vegetation atop slabs; structures on *pilotis* or over water conceal ground or seabed beneath. Construction sites shift from excavated pits to raised slabs to shells, while retaining walls separate two valid terrain levels with a vertical face: removing a wall as a "building" and interpolating smears a step into a false ramp.
+- **Roads, bridges, culverts, and causeways.** Roads on grade, cuts, and embankments are kept as engineered terrain. Where crossings span air or water, specifications diverge: **bridges** are removed (`ASPRS Class 17`) under the USGS *Lidar Base Specification* [@usgs2025lbs] so terrain or water flows beneath, whereas **culverts** sit inside embankments that bare-earth rules keep—forming artificial dams across streams until **hydro-enforcement** breaches them (@sec-ch33). **Causeways** on fill are terrain by embankment rules and barriers by hydrologic ones.
+- **Dams, piers, pipes, and earthworks.** Dams, levees, and dikes stay as terrain, whereas weirs, lock gates, and flood walls sit atop them. **Piers and wharves** are stripped over water when pile-supported (exposing unmeasured seabed) and kept when solid-filled. Tanks, silos, elevated pipelines, and conveyors (`ASPRS Class 19`) are removed, while buried-pipeline berms remain. **Stockpiles and landfills** are retained as dated terrain in most specs—correct for mine volumetrics (@sec-ch55) but misleading for floodplains. **Perennial snowpack and ice** (`ASPRS Class 21`) act as terrain in cryospheric products (@sec-ch57) and seasonal contaminants in bare-earth surveys (@sec-ch35).
+- **Solar arrays and thin structures.** Utility photovoltaic fields span square kilometers at $1.5\text{–}3.5\text{ m}$ above graded soil, while overhead wires, guy-wires, masts, and turbines break 2.5D continuity altogether.
+
+::: {.callout-warning title="Definitions That Bite: Bare-Earth Predicates, Bridges, and Wire Codes"}
+A DTM is a **project-specific predicate**, not a universal physical horizon. Two compliant DTMs of one city—one following USGS bridge removal (`Class 17`) and one retaining overpasses for clearance routing—disagree by full deck height at every crossing. Worse, confusing **ASPRS LAS 1.4 – R15** [@asprs2019las] **`Class 13` (Wire – Guard)** with **`Class 17` (Bridge Deck)** causes automated bare-earth scripts to leave bridge decks blocking rivers or delete static wires before clearance checks.
+:::
+
+### Four Specification Families and Public Surface Definitions
+
+Authorities resolve these ambiguities through four distinct rule sets (@tbl-ch32-public-products; full registry in @sec-ch48, @sec-app-e):
+
+1. **USGS 3DEP Lidar Base Specification (2025 rev. A):** [@usgs2025lbs] Removes buildings, bridges (`Class 17`), tanks, and overhead structures (`Class 19`) and interpolates beneath them; keeps dams, levees, embankments, and stockpiles in `Class 2`; leaves culverts unbreached unless hydro-enforcement is contracted; hydro-flattens water bodies; and tracks ignored ground (`Class 20`) and snowpack (`Class 21`). No per-cell interpolated-footprint mask is mandated.
+2. **Copernicus DEM Product Handbook:** [@ads2024copernicus] Derived from TanDEM-X X-band InSAR [@rizzoli2017generation], Copernicus GLO-30/90 is explicitly an edited **DSM** (keeping buildings and canopy) accompanied by four provenance masks: **Editing (EDM)**, **Filling (FLM)**, **Height Error (HEM)**, and **Water Body (WBM)**.
+3. **National LiDAR DTMs:** Products such as the Netherlands' AHN leave `nodata` holes beneath removed buildings and water instead of interpolating unmeasured ground, whereas Switzerland's `swissALTI3D` and UK Environment Agency DTMs interpolate footprints with per-tile accuracy/lineage layers.
+4. **CityGML 3.0 and Modelled Global DTMs:** **CityGML 3.0** [@ogccitygml302021ogc; @kutzner2020citygml] models `Relief`, `Building` (`LoD0–LoD3`, refined into 16 sub-levels by @biljecki2016improved), `Bridge`, and `Tunnel` objects with explicit `TerrainIntersectionCurve` contacts (@sec-ch54). Conversely, **MERIT DEM** [@yamazaki2017high], **FABDEM** [@hawker2022global], **DeltaDTM** [@pronk2024deltadtm], and **GEDTM30** [@ho2025gedtm30] strip canopy and building biases statistically from radar/optical DSMs; they are modelled bare-earth hypotheses whose errors follow training-domain coverage.
+
+| Product | Horizon / lineage | Buildings | Vegetation | Bridges | Provenance / mask |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **SRTM v3 / ASTER / AW3D30** | C-band InSAR / optical DSM | Kept | Mid-canopy to top | Kept | Void-fill / stack count [@farr2007shuttle; @slater2006srtm; @abrams2020aster; @takaku2020updates] |
+| **Copernicus DEM GLO-30/90** | TanDEM-X X-band edited DSM | Kept | Upper canopy | Kept | `EDM`, `FLM`, `HEM`, `WBM` [@ads2024copernicus] |
+| **MERIT / FABDEM / DeltaDTM / GEDTM30** | Modelled bare earth (ML / bias removal) | Mostly or ML removed | ML / bias removed | Kept (`MERIT`/`FABDEM`) or eroded | Per-product error / coastal mask [@yamazaki2017high; @hawker2022global; @pronk2024deltadtm; @ho2025gedtm30] |
+| **3DEP / AHN / EA DTMs** | Airborne LiDAR bare earth | Interpolated (3DEP) or `nodata` (AHN) | Penetrated; marsh bias | Removed | Breaklines / classification report [@usgs2025lbs] |
+| **GEDI L2A / ICESat-2 ATL08** | Spaceborne LiDAR footprints | Filtered | Ground mode where seen | n/a | Quality flags [@dubayah2020global; @neuenschwander2019atl08] |
+
+: Surface definitions across representative public elevation products (@sec-ch48, @sec-app-e). {#tbl-ch32-public-products}
+
+### The 2.5D Limit at Stacked Infrastructure
+
+A 2.5D grid stores one height per $(x, y)$ cell. At highway interchanges, walkways under bridges, arcades, tunnels, or overhanging cliffs, the grid discards all but one horizon (@sec-ch34). USGS bridge rules erase an overpass to preserve the lower road; at a four-level interchange, intermediate decks fall into `Class 1` or `17` while only ground-level lanes enter `Class 2`. Where routing or clearance needs what lies *under* a deck, leave 2.5D grids for **multi-layer rasters**, **3D meshes**, **voxels**, or **CityGML** (@sec-ch40, @sec-ch54).
+
+## Bare-Earth Extraction: From Point Filters to Raster Models and Voids
+
+Converting raw observations into a bare-earth surface follows three architectural families (@fig-ch32-bare-earth-pipeline), dictated by whether sub-canopy point returns exist.
+
+```{mermaid}
+%%| label: fig-ch32-bare-earth-pipeline
+%%| fig-cap: "Decision architecture for bare-earth extraction across 3D point clouds, raster DSMs without sub-canopy hits, and stacked 3D infrastructure, terminating in explicit interpolation-void masks."
+flowchart LR
+    Input["Input Elevation Data"] --> CheckPoints{"Sub-canopy 3D returns available?"}
+    CheckPoints -->|"Yes: LiDAR / Sonar"| PointFilters["3D Point-Cloud Ground Filtering"]
+    CheckPoints -->|"No: Satellite InSAR / Stereo DSM"| RasterML["Bias Subtraction (GEDI/ICESat-2 + ML) and Footprint Inpainting"]
+    PointFilters --> StackCheck{"Stacked decks or overhangs?"}
+    StackCheck -->|"No: 2.5D terrain valid"| GridInterp["Interpolate Class 2 to DTM Grid"]
+    StackCheck -->|"Yes: Interchanges or tunnels"| Multi3D["Multi-Layer Raster, 3D Mesh, or CityGML"]
+    RasterML --> VoidMask["Generate DNGP and Interpolation Mask"]
+    GridInterp --> VoidMask
+```
+
+### Point-Cloud Ground Filters and Object-Scale Limits
+
+Point-cloud noise screening (`ELM`, `SOR`) and ground-filtering algorithms—morphological (`PMF`, `SMRF`), adaptive TIN (`PTD`), cloth simulation (`CSF`), curvature/statistical (`MCC`, skewness balancing), and 3D deep networks (`PointNet++`, `RandLA-Net`, `KPConv`)—are derived and benchmarked in @sec-ch30 (@eq-ch30-pmf, @eq-ch30-ptd, @eq-ch30-csf). At the DSM-to-DTM interface, filter choice turns on **object-scale geometry** rather than bare-terrain smoothing: morphological windows $w_k$ and `PTD` seed blocks $L_{\text{seed}}$ must exceed the widest warehouse or parking deck ($> 100\text{–}200\text{ m}$) to prevent roof seeding without shaving narrow levees or retaining walls, while dense urban and bridge corridors increasingly rely on learned 3D segmentation trained on explicit infrastructure policies (@sec-ch30, @sec-ch37).
+
+### Raster DSM-to-DTM Translation
+
+Where only spaceborne InSAR or optical DSMs exist—so zero sub-canopy returns are available—bare-earth extraction becomes **external bias regression plus footprint inpainting**. **FABDEM** [@hawker2022global] trained Random Forests on forest and urban predictors (canopy height, Sentinel-2 indices, settlement footprints, nightlights) against spaceborne **GEDI** (`elev_lowestmode`) and **ICESat-2** (`ATL08`) terrain returns, followed by morphological smoothing and directional interpolation. **DeltaDTM** [@pronk2024deltadtm], **GEDTM30** [@ho2025gedtm30], and 2D U-Nets [@gevaert2018deep] extend this approach globally and across coastal floodplains. Because these products predict canopy and building offsets statistically from ancillary covariates rather than direct ground hits, they are modelled bare-earth hypotheses whose residual errors track training-domain coverage (@sec-ch37).
+
+### Large-Structure Error Modes and Hidden Interpolation Voids
+
+Under the @sithole2004experimental confusion framework (@sec-ch30, @eq-ch30-metrics), bare-earth errors split into **Type I omission** (stripping narrow ridges, levee crests, flood walls, and rocky seabed pinnacles by $0.3\text{–}4.0\text{ m}$) and **Type II commission** (retaining impenetrable shrubs such as *chaparral*, *Spartina*, mangroves, and *Posidonia* seagrass, mega-warehouses $> 200\text{ m}$, or hillside-flush parking decks wider than the structuring window).
+
+Even at $0\%$ classification error, stripping a $100\text{ m} \times 80\text{ m}$ warehouse or $1\text{ ha}$ closed canopy leaves a **hidden interpolation void** containing zero ground returns. Gridding fills these pixels smoothly, indistinguishable from $12\text{ pt}\cdot\text{m}^{-2}$ open pavement while masking variance growth and unmodeled basements or sub-canopy channels. Delivering a **Distance-to-Nearest-Ground-Point (`DNGP`)** or binary `interp_mask.tif` raster exposes every unmeasured cell ($40\%\text{–}70\%$ of valid DTM cells in dense urban tiles):
+
+```bash
+# Build a 1 m bare-earth DTM, strict per-cell Class 2 count, and interpolation-void mask
+pdal pipeline - <<'EOF'
+{"pipeline": [
+  "tile_classified.laz",
+  {"type": "filters.range", "limits": "Classification[2:2]"},
+  {"type": "writers.gdal", "filename": "dtm.tif", "resolution": 1.0,
+   "output_type": "idw", "radius": 1.5, "window_size": 6, "nodata": -9999, "data_type": "float32"},
+  {"type": "writers.gdal", "filename": "ground_count.tif", "resolution": 1.0,
+   "binmode": true, "output_type": "count", "nodata": 0, "data_type": "uint16"}
+]}
+EOF
+gdal_calc.py -A dtm.tif -B ground_count.tif --outfile=interp_mask.tif --type=Byte \
+  --hideNoData --calc="logical_and(A!=-9999, B==0)" --NoDataValue=255
+```
+
+In open rural tiles, `interp_mask.tif` flags only a few percent of pixels; in dense urban cores, $40\%\text{–}70\%$ contain zero local ground hits.
+
+## Wires, Powerlines, and Vegetation Clearance
+
+Overhead conductors, shield wires, and cableways violate DEM sampling assumptions yet represent critical aviation and grid-reliability targets [@matikainen2016remote].
+
+### Why Wires Drop Out of General-Purpose DEMs
+
+1. **Beam footprint dilution.** At $H_{\text{agl}} = 1000\text{ m}$ with $0.30\text{ mrad}$ divergence ($D_{\text{fp}} = 0.30\text{ m}$, $706.9\text{ cm}^2$), a $2.5\text{ cm}$ aluminum-conductor steel-reinforced (ACSR) cable intercepts at most $\sim 10.6\%$ of a top-hat beam ($13.2\%$ dead-center in Gaussian $\text{TEM}_{00}$, $< 1\%$ at $17.5\text{ cm}$ offset). Roughly $90\%$ of pulse energy hits the ground, causing discrete receivers to suppress weak first returns. Capturing $10\text{–}14\text{ mm}$ optical ground wires (OPGW) requires low-altitude helicopter/UAS passes ($H_{\text{agl}} = 50\text{–}150\text{ m}$), $> 500\text{ kHz}$ pulse rates, and short dead-time multi-return or full-waveform receivers.
+2. **Cylindrical specularity.** Stranded cables return peak backscatter when scan lines cross nearly perpendicular ($\pm 30^\circ$) to the span; orthogonal county flight grids often capture spans on one swath and miss them on the next.
+3. **Optical stereo and SAR failure.** A $1\text{–}4\text{ cm}$ cable spans $< 0.3$ pixels in aerial imagery, lacks along-wire texture (aperture ambiguity), and shifts parallax against ground—so dense matching reconstructs the ground and erases the wire (@sec-ch20). In SAR/InSAR (@sec-ch21), radar cross-section depends strongly on polarization and orientation, while $10\text{–}30\text{ m}$ cells absorb the wire's phase into terrain below.
+
+::: {.callout-tip title="Rule of Thumb: LiDAR Wire Capture and Strip-Adjustment Isolation"}
+Expect usable returns on $\ge 2\text{ cm}$ conductors at $\ge 10\text{ pts}\cdot\text{m}^{-2}$ when scans cross within $\pm 30^\circ$ of perpendicular and retain weak first returns; distribution lines and guy-wires fragment below $\sim 20\text{ pts}\cdot\text{m}^{-2}$. **Never** include `Class 13/14` wire points in inter-swath boresight or strip adjustment—time-varying sag and wind sway mimic IMU roll or vertical drift.
+:::
+
+### Corridor Extraction Pipeline and ASPRS LAS Wire Classes
+
+Corridor pipelines chain four stages [@melzer2004extraction; @mclaughlin2006extracting; @jwa2009automatic; @jwa2012piecewise; @sohn2012automatic; @kim2013point; @zhu2014fully; @guo2016improved]: (1) filter above ground ($H_{\text{agl}} > 6\text{ m}$); (2) isolate high $k$-NN covariance **linearity** $L = (\lambda_1 - \lambda_2)/\lambda_1 \to 1$; (3) group segments via 2D Hough transforms or 3D RANSAC [@fischler1981random]; and (4) fit piecewise **catenaries** between towers for export to PLS-CADD. Outputs use **ASPRS LAS 1.4 – R15** Formats 6–10 [@asprs2019las]: `Class 13` (Wire – Guard/Shield), `Class 14` (Wire – Conductor/Phase), `Class 15` (Transmission Tower), and `Class 16` (Wire-structure Connector).
+
+```json
+{
+  "pipeline": [
+    "corridor_tile.laz",
+    {"type": "filters.hag_nn", "count": 8},
+    {"type": "filters.range", "limits": "HeightAboveGround[6:]"},
+    {"type": "filters.covariancefeatures", "knn": 16,
+     "feature_set": "Linearity,Planarity,Verticality"},
+    {"type": "filters.assign",
+     "value": ["Classification = 14 WHERE Linearity > 0.9 && Planarity < 0.2"]},
+    {"type": "writers.las", "filename": "corridor_wires.laz",
+     "minor_version": 4, "dataformat_id": 6, "extra_dims": "all"}
+  ]
+}
+```
+
+### Conductor Dynamics, "Double Wires," and NERC FAC-003
+
+A wire carries a **thermo-mechanical state**, not a static position:
+
+- **Joule and solar heating (minutes):** Under **IEEE Std 738-2023** [@ieee2023ieee], ohmic heating $I^2 R(T_c)$ plus solar gain $q_s$ balances convective and radiative cooling ($q_c + q_r$) with thermal time constant $\tau_{\text{th}} \approx 5\text{–}15\text{ min}$. Load surges heat conductors from $15^\circ\text{C}$ to $75\text{–}100^\circ\text{C}$, increasing sag by $1\text{–}3.5\text{ m}$. Overlapping swaths flown $20\text{–}45\text{ min}$ apart therefore produce a crisp **"double wire" artifact**—two parallel catenaries offset $0.3\text{–}1.5\text{ m}$.
+- **Wind, ice, and creep (seconds to decades):** Cross-winds cause lateral **blowout** ($\Delta y \approx D\sin\phi$), while radial ice ($10\text{–}25\text{ mm}$) triggers meter-scale aeroelastic galloping and multi-meter sag; decades of aluminum creep lower spans by decimeters until re-tensioning.
+
+Under **NERC FAC-003-5** [@naerc2024reliability] (effective April 2024), transmission owners ($\ge 200\text{ kV}$ and critical corridors) enforce minimum clearances at **maximum operating temperature and design blowout**, auditing both *grow-in* beneath spans and *fall-in* hazard trees outside rights-of-way. Every survey must log SCADA current, air temperature, wind, and derived $T_c$ per flight line to **re-sag** catenaries to design limits.
+
+::: {.callout-caution title="Case File: Salt-Marsh Sea-Level Bias and the 2003 Blackout Sag Chain"}
+Two failures show why semantics and physical state outweigh raw LiDAR precision. During the **14 August 2003 Northeast Blackout** [@upsotf2004final], three $345\text{ kV}$ Ohio lines sagged under high load and heat into trees beneath their thermal envelope, cascading across $50\text{ million}$ people and driving mandatory **NERC FAC-003** corridor re-sagging. Conversely, in Georgia and Pacific salt marshes [@hladik2012accuracy; @buffington2016statistical; @rogers2018improving], ground filters accepted lower *Spartina* and *Juncus* stems as bare earth, baking $+0.10\text{ to }+0.25\text{ m}$ bias into NVA-compliant DTMs—shifting platforms falsely above high water and biasing sea-level-rise habitat loss as strongly as emission scenarios.
+:::
+
+### Wires in DSMs: Use-Case Matrix and Artifacts
+
+Include wires (in a separable obstacle layer) for aviation and UAV routing; exclude them for hydrology, orthorectification, and $\text{nDSM}$ canopy models so spans never create hydraulic dams, image streaks, or $15\text{ m}$ phantom trees. Unrecognized wires yield **false-ground ridges** near towers, **floating DSM spikes**, or **SfM ghost tubes**; flag `Classes 13–16` (or `7/18`) non-destructively rather than deleting points.
+
+## Solar Panels, Antennas, Guy-Wires, Turbines, and Thin Infrastructure
+
+### Solar Photovoltaic (PV) Arrays: Three Pathologies
+
+Utility-scale solar farms trigger three elevation pathologies:
+
+1. **Bimodal specular radiometry:** AR-coated glass absorbs $> 95\%$ of $400\text{–}1100\text{ nm}$ light while reflecting $\sim 4\%$ specularly—producing **zero-return voids** at oblique angles and $10\text{–}40\text{ cm}$ APD blooming along normal-incidence scan lines ($\hat{\mathbf{r}}_{\text{beam}} \approx -\hat{\mathbf{n}}_{\text{panel}}$).
+2. **Subterranean multipath "ghost sinks":** Multiple bounces between soil, torque tubes, and panel undersides ($\Delta L_{\text{multi}} = 6\text{–}18\text{ m}$) inject phantom returns $3\text{–}9\text{ m}$ underground, pulling TINs into conical sinkholes unless stripped as `Class 7`.
+3. **Terraced ground misclassification:** Single-axis trackers rotate $\pm 60^\circ$ at $1.5\text{–}3.5\text{ m}$ height across $200\text{ m}$ rows; because lower lips sit only $\sim 0.6\text{ m}$ above grade, `PMF` and `CSF` climb onto panels and misclassify entire farms as terraced `Class 2` terrain.
+
+### Guy-Wires, Masts, Turbines, Flood Walls, and Obstacle Databases
+
+Unconstrained $k$-NN **Statistical Outlier Removal (`SOR`)** poses a safety paradox: on a $350\text{ m}$ guyed mast, sparse returns along tapering spires or $12\text{ mm}$ guy-wires sit $3\text{–}15\text{ m}$ apart in air, so `SOR` deletes lethal aviation obstacles as `Class 18` noise. Identically, automated hydrographic CUBE pruning deletes single-pile marine daybeacons and wreck masts as bubbles, violating **IHO S-44 Ed. 6.2.0** [@iho2024s44] feature detection (@sec-ch19).
+
+Wind turbines ($150\text{–}280\text{ m}$ tall, $220\text{ m}$ rotors) reach $v_{\text{tip}} \approx 115\text{ m}\cdot\text{s}^{-1}$ at $10\text{ rpm}$, smearing blades across LiDAR passes or vanishing in stereo; model hubs as vertical clearance cylinders reaching $z_{\text{base}} + H_{\text{hub}} + R_{\text{blade}}$. Thin flood walls ($0.3\text{–}0.5\text{ m}$) vanish into $1\text{ m}$ grids without breaklines (@sec-ch52). Aviation therefore pairs DSMs with feature-level **obstacle databases** (@tbl-ch32-obstacle-sources): the **FAA Digital Obstacle File (DOF)** (56-day cycle) and **AGIS** (AC 150/5300-18B) [@ufaa2009general], **NGA DVOF**, and **ICAO Annex 15 / PANS-AIM eTOD** Areas 1–4 (**RTCA DO-276C**) [@icao2018annex; @icao2018procedures; @rtca2015276c] (@sec-ch53).
+
+| Source | Model | Thin vertical objects | Wires & guys | Accuracy & currency |
+| :--- | :--- | :--- | :--- | :--- |
+| **General LiDAR DSM** | Raster field | Towers yes; tips under-height | Fragmentary or missing | Single epoch; dataset NVA/VVA |
+| **Photogrammetric / InSAR DSM** | Raster field | Monopoles & turbines missed | Absent | Single epoch or multi-year |
+| **Corridor LiDAR (`Classes 13–16`)** | Points + catenaries | Towers & attachments modelled | Conductors & guards modelled | Flight epoch + IEEE 738 state |
+| **FAA DOF / NGA DVOF** | Feature records | Verified (typically $\ge 61\text{ m}$ AGL) | Selected spans | 56-day / continuous; per-record code |
+| **ICAO eTOD (Areas 2–4)** | Terrain + obstacles | Penetrating limitation surfaces | Where penetrating | Survey cycle; $90\%$ confidence |
+
+: Comparison of surface fields, corridor models, and aviation obstacle databases. {#tbl-ch32-obstacle-sources}
+
+## Normalised DSMs (nDSM) and Vegetation Bias
+
+Subtracting a bare-earth DTM from a DSM yields the **normalised DSM ($\text{nDSM}$)** [@weidner1995towards]—the **Canopy Height Model (CHM)** over vegetation or **Digital Height Model (DHM)** in cities. Both surface definitions propagate directly into the difference: when DSM and DTM share one point cloud, trajectory and datum errors cancel largely in the difference; when differenced across independent sensors or epochs (e.g., an optical DSM minus `FABDEM`), registration shifts, datum mismatches (@sec-ch09), and epoch gaps enter in full (@sec-ch36).
+
+In **tall grass, cereal crops, and coastal marshes**, laser pulses scatter inside the $0.3\text{–}1.5\text{ m}$ vegetative mat and produce zero mineral-soil returns. Because ground filters retain the lowest available points, the resulting DTM carries a systematic positive bias of $+0.05\text{ to }+0.50\text{ m}$ (and up to $+1.8\text{ m}$ in dense *chaparral* or mangrove prop roots). This bias propagates inversely into the $\text{nDSM}$ (underestimating canopy height) and elevates tidal marsh platforms artificially against sea-level-rise datums [@hladik2012accuracy; @medeiros2015adjusting]. Where RTK transects calibrate the offset against multispectral greenness (**LEAN**, Lidar Elevation Adjustment with NDVI [@buffington2016statistical]) or full-waveform metrics [@rogers2018improving], deliver the calibrated adjustment as an explicit companion layer rather than silently overwriting measured returns.
+
+## Mathematical Foundations
+
+Point-cloud ground-filter formulations (`PMF`, `PTD`, `CSF`) and Sithole–Vosselman classification metrics ($\mathrm{Type\;I}$, $\mathrm{Type\;II}$, $\mathrm{IoU}_{\mathrm{ground}}$, and Cohen's $\kappa$) are derived in @sec-ch30 (@eq-ch30-pmf, @eq-ch30-ptd, @eq-ch30-csf, @eq-ch30-metrics). The relations below govern post-removal interpolation voids, overhead conductor mechanics, solar multipath, and $\text{nDSM}$ propagation.
+
+### Hidden Void Interpolation Bias and Geostatistical Uncertainty
+
+Across an occluded footprint of width $w$ with ground at $s=0$ and $s=w$, a Taylor expansion of true terrain $t(s)$ having curvature $\kappa \approx t''$ bounds linear chord interpolation error $e_{\text{interp}}(s)$ at mid-span:
+
+$$
+e_{\text{interp}}(s) \approx -\frac{1}{2}\,t''\,s\,(w - s) \implies |e_{\max}| \approx \frac{1}{8}\,|\kappa|\,w^2.
+$$ {#eq-ch32-taylor-void}
+
+More generally, inside any void of area $A_v$ with distance-to-nearest-ground-point $d_{\min}(\mathbf{x}) = \min_{\mathbf{p}_j \in \mathcal{P}_{\text{Class 2}}} \|\mathbf{x} - \mathbf{p}_{j,xy}\|_2$, total vertical variance combines sensor Total Vertical Uncertainty ($\sigma_{z,0}$), geostatistical interpolation variance with sill $c_s$ and correlation range $r_{\text{var}}$, and deterministic sub-structure grading/pit bias $b_{\text{unmodeled}}$ (yielding correlated volumetric uncertainty over $N_{\text{eff}}$ effective cells per @sec-ch05, @sec-ch39):
+
+$$
+\hat{\sigma}_{z,\text{DTM}}(\mathbf{x}) = \sqrt{\sigma_{z,0}^2 + c_s\!\left[1 - \exp\!\left(-\frac{3\,d_{\min}(\mathbf{x})}{r_{\text{var}}}\right)\right]}, \qquad \sigma_{V,\text{void}} = \frac{A_v\,\bar{\sigma}_{\text{interp}}}{\sqrt{N_{\text{eff}}}}, \qquad N_{\text{eff}} \approx \frac{A_v}{\pi\,(r_{\text{var}}/2)^2}.
+$$ {#eq-ch32-dngp-vol}
+
+### Catenary Sag, Thermal-Elastic Coupling, Wind Blowout, and IEEE 738
+
+A uniform flexible cable of weight per unit length $w$ ($\text{N}\cdot\text{m}^{-1}$) under horizontal tension $H$ hangs as a **catenary** with parameter $a = H/w$, yielding exact and parabolic ($D/S < 0.05$, $< 0.5\%$ sag error) relations for span $S$, mid-span sag $D$, and arc length $L$:
+
+$$
+y(x) = a\cosh\!\left(\frac{x}{a}\right), \qquad D = a\left[\cosh\!\left(\frac{S}{2a}\right) - 1\right] \approx \frac{w S^2}{8 H}, \qquad L = 2a\sinh\!\left(\frac{S}{2a}\right) \approx S + \frac{8 D^2}{3 S}.
+$$ {#eq-ch32-catenary}
+
+Inverting $L(D)$ reveals high geometric sensitivity $dD/dL = 3S/(16D)$ ($\approx 6.5\text{ cm}$ extra sag per $1\text{ cm}$ elongation on a $320\text{ m}$ span with $D = 9.2\text{ m}$). Heating from $T_0$ to $T_c$ ($\Delta T = T_c - T_0$) elongates the conductor by $\Delta L_t = \alpha L_0 \Delta T$ ($\alpha \approx 19.3 \times 10^{-6}\text{ K}^{-1}$ for ACSR), lowering tension by $\Delta H$ and partially offsetting thermal growth via elastic contraction $\Delta L_e = \Delta H \cdot L_0 / (EA)$ ($EA$ axial stiffness), solved self-consistently alongside **IEEE Std 738** steady-state heat balance and aerodynamic wind blowout (air density $\rho_a \approx 1.2\text{ kg}\cdot\text{m}^{-3}$, drag $C_d \approx 1.0$, diameter $d$, cross-wind $v$):
+
+$$
+q_c(T_c) + q_r(T_c) = I^2 R(T_c) + q_s, \qquad f_{\text{wind}} = \frac{1}{2}\rho_a C_d d v^2, \qquad \phi_{\text{wind}} = \arctan\!\left(\frac{f_{\text{wind}}}{w}\right), \qquad \Delta y_{\text{wind}} \approx D\sin\phi_{\text{wind}}.
+$$ {#eq-ch32-ieee738-wind}
+
+### Beam Dilution, Solar Multipath Ghosting, and nDSM/LEAN Propagation
+
+For a cable of diameter $d_{\text{wire}}$ centered in a $\text{TEM}_{00}$ Gaussian footprint of diameter $D_{\text{fp}}$ (where $A_{\text{int}}/A_{\text{fp}}$ scales as $4 d_{\text{wire}}/(\pi D_{\text{fp}})$ for a top-hat beam), solar multipath extra path $\Delta L_{\text{multi}}$, nDSM variance with inter-surface correlation $\rho$, and LEAN vegetation-bias correction obey:
+
+$$
+\eta_{\text{Gauss}} = \operatorname{erf}\!\left(\frac{\sqrt{2}\,d_{\text{wire}}}{D_{\text{fp}}}\right), \qquad z_{\text{ghost}} \approx z_{\text{ground}} - \frac{\Delta L_{\text{multi}}}{2}\cos\theta_{\text{scan}},
+$$ {#eq-ch32-beam-solar}
+
+$$
+\sigma_{\text{nDSM}}^2 = \sigma_{\text{DSM}}^2 + \sigma_{\text{DTM}}^2 - 2\rho\,\sigma_{\text{DSM}}\sigma_{\text{DTM}}, \qquad z_{\text{corr}} = z_{\text{lidar DTM}} - \big(\hat{\beta}_0 + \hat{\beta}_1\,\text{NDVI}\big).
+$$ {#eq-ch32-ndsm-lean}
+
+```{python}
+#| label: fig-ch32-void-and-catenary
+#| fig-cap: "Quantifying hidden DTM voids and conductor thermal-mechanical drift (seed 42): (a) distance-to-nearest-ground-point (DNGP) uncertainty growth inside an occluded building footprint versus open-ground NVA and Taylor curvature bias; (b) coupled thermal-elastic catenary re-sagging and 15 m/s cross-wind lateral blowout for a 320 m 345 kV ACSR span contrasted against sensor vertical error."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.optimize import brentq
+
+rng = np.random.default_rng(42)
+
+# Panel (a): DNGP geostatistical uncertainty & Taylor curvature bias
+d_min = np.linspace(0.0, 60.0, 300)
+sigma_0, r_var, c_s = 0.08, 35.0, 1.50**2
+sigma_dtm = np.sqrt(sigma_0**2 + c_s * (1.0 - np.exp(-3.0 * d_min / r_var)))
+sig_40 = float(np.sqrt(sigma_0**2 + c_s * (1.0 - np.exp(-3.0 * 40.0 / r_var))))
+e_curv = 0.125 * 5e-4 * (2.0 * d_min)**2
+
+# Panel (b): Coupled thermal-elastic sag for S = 320 m ACSR span
+S, w, alpha, EA = 320.0, 15.0, 19.3e-6, 36e6
+T0, D0 = 14.0, 9.20
+L0 = S + 8.0 * D0**2 / (3.0 * S)
+H0 = w * S**2 / (8.0 * D0)
+L_unstressed_0 = L0 / (1.0 + H0 / EA)
+
+temps = np.linspace(0.0, 110.0, 120)
+sags = np.empty_like(temps)
+f_wind = 0.5 * 1.2 * 1.0 * 0.028 * 15.0**2
+phi_wind = np.arctan(f_wind / w)
+
+for i, T in enumerate(temps):
+    def resid(D):
+        H = w * S**2 / (8.0 * D)
+        return (S + 8.0 * D**2 / (3.0 * S)) - L_unstressed_0 * (1.0 + alpha * (T - T0)) * (1.0 + H / EA)
+    sags[i] = brentq(resid, 2.0, 25.0)
+blowouts = sags * np.sin(phi_wind)
+
+idx_100 = int(np.argmin(np.abs(temps - 100.0)))
+D_100 = float(sags[idx_100])
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.3), constrained_layout=True)
+
+ax1.plot(d_min, sigma_dtm, color="#0072B2", lw=2.2, label=r"Geostatistical $\hat{\sigma}_{z,\mathrm{DTM}}(d_{\min})$")
+ax1.plot(d_min, e_curv, color="#D55E00", lw=1.8, ls="--", label=r"Curvature bias $\frac{1}{8}|\kappa|(2d_{\min})^2$")
+ax1.axhline(sigma_0, color="#009E73", lw=1.6, ls=":", label=r"Open-ground NVA ($\sigma_{z,0}=0.08\,\mathrm{m}$)")
+ax1.fill_between(d_min, sigma_0, sigma_dtm, color="#56B4E9", alpha=0.18, label="Unreported void uncertainty")
+ax1.scatter([40.0], [sig_40], color="#0072B2", zorder=5, s=45)
+ax1.annotate(f"100x80 m warehouse center\n$d_{{min}}=40\\,\\mathrm{{m}} \\rightarrow \\sigma={sig_40:.2f}\\,\\mathrm{{m}}$",
+             xy=(40.0, sig_40), xytext=(4.0, 1.72),
+             fontsize=7.8, arrowprops=dict(arrowstyle="->", color="#0072B2", lw=0.9))
+ax1.set_xlim(0.0, 60.0); ax1.set_ylim(0.0, 2.35)
+ax1.set_xlabel(r"Distance to nearest Class 2 ground return $d_{\min}$ ($\mathrm{m}$)")
+ax1.set_ylabel(r"Vertical uncertainty / bias ($\mathrm{m}$, $1\sigma$)")
+ax1.set_title("(a) Hidden Void Uncertainty Under Removed Objects")
+ax1.legend(fontsize=7.3, loc="upper right"); ax1.grid(True, alpha=0.25)
+
+ax2.plot(temps, sags, color="#D55E00", lw=2.2, label=r"Mid-span sag $D(T_c)$ (still air)")
+ax2.plot(temps, blowouts, color="#0072B2", lw=1.9, ls="-.", label=r"Lateral wind blowout ($15\,\mathrm{m\cdot s^{-1}}$)")
+ax2.scatter([14.0, 100.0], [D0, D_100], color="#D55E00", zorder=5, s=45)
+ax2.errorbar([14.0], [D0], yerr=[0.15], fmt="none", ecolor="black", elinewidth=1.5, capsize=4, zorder=6,
+             label=r"LiDAR sensor error ($\pm 0.15\,\mathrm{m}$)")
+ax2.annotate(f"Cold survey ($14^\\circ$C)\n$D_0={D0:.2f}\\,\\mathrm{{m}}$", xy=(14.0, D0), xytext=(4.0, 12.6),
+             fontsize=7.8, arrowprops=dict(arrowstyle="->", color="#D55E00", lw=0.9))
+ax2.annotate(f"Design limit ($100^\\circ$C)\n$D={D_100:.2f}\\,\\mathrm{{m}}$ (+{D_100-D0:.2f} m)",
+             xy=(100.0, D_100), xytext=(48.0, 13.5),
+             fontsize=7.8, arrowprops=dict(arrowstyle="->", color="#D55E00", lw=0.9))
+ax2.annotate(f"Blowout = {blowouts[idx_100]:.2f} m\n($\\phi={np.rad2deg(phi_wind):.1f}^\\circ$)",
+             xy=(100.0, blowouts[idx_100]), xytext=(56.0, 4.3),
+             fontsize=7.8, arrowprops=dict(arrowstyle="->", color="#0072B2", lw=0.9))
+ax2.set_xlim(0.0, 110.0); ax2.set_ylim(0.0, 15.2)
+ax2.set_xlabel(r"Conductor temperature $T_c$ ($^\circ\mathrm{C}$)")
+ax2.set_ylabel(r"Displacement ($\mathrm{m}$)")
+ax2.set_title("(b) Thermal Sag & Blowout (320 m Span)")
+ax2.legend(fontsize=7.3, loc="center left"); ax2.grid(True, alpha=0.25)
+plt.show()
+```
+
+## Validation, Error Budgets, and Uncertainty
+
+Open-ground NVA checkpoints deliberately avoid buildings, marshes, bridges, and corridors; a DTM can pass NVA at $5\text{ cm}$ $\text{RMSE}_V$ while hiding $2\text{ m}$ errors beneath warehouses, $+0.2\text{ m}$ marsh biases, and missing guy-wires (@sec-ch46). Under **ASPRS Positional Accuracy Standards Edition 2 v2** [@asprs2024pas; @abdullah2023asprs], report $\text{RMSE}_V$ and $\text{RMSE}_H$ across NVA and VVA strata with checkpoint error in quadrature (noting Edition 1's legacy $1.96\times$ / 95th-percentile rules), and verify removal decisions via six audits:
+
+1. **Policy & confusion matrix:** Overlay bridge, building, dam, and culvert inventories; measure Type I/II rates and $\kappa_{\text{Cohen}}$ on audited profiles.
+2. **Interpolation-void (`DNGP`) audit:** Ship `interp_mask.tif` and `DNGP`, report interpolated fractions per land cover, and measure synthetic-hole $\text{NMAD}$ [@hohle2009accuracy].
+3. **Stratified marsh/VVA transects:** Measure *mean signed bias* from RTK soil rods beneath tall grass and marshes, plus LEAN cross-validation.
+4. **$\text{nDSM}$ sanity:** Verify $\text{nDSM} \approx 0$ on open `Class 2` cells, strictly positive over buildings, and consistent with bridge policy.
+5. **Wire completeness & state:** Reconcile modelled spans against utility asset registers (guard vs. phase), check calm catenary RMS ($2\text{–}5\text{ cm}$), and verify SCADA/weather logs.
+6. **Obstacle reconciliation:** Flag FAA DOF / NGA DVOF / ICAO eTOD records absent from the DSM.
+
+::: {.callout-note title="Worked Example: Hidden Warehouse Void Volume and 345 kV Thermal Re-Sagging"}
+1. **Warehouse void ($100\text{ m} \times 80\text{ m}$, $A_v = 8{,}000\text{ m}^2$):** Stripping `Class 6` at $\sigma_{z,0} = 0.08\text{ m}$ predicts a naive uncorrelated volume uncertainty $\sigma_{V,\text{naive}} = 1.0\sqrt{8000}\times 0.08 = \mathbf{7.16\text{ m}^3}$. Accounting for $r_{\text{var}} = 35\text{ m}$ correlation ($N_{\text{eff}} = 8.32$) and interior mean error $\bar{\sigma}_{\text{interp}} = 1.15\text{ m}$ (@eq-ch32-dngp-vol) yields $\sigma_{V,\text{void}} = 8000 \times 1.15 / \sqrt{8.32} = \mathbf{3{,}189\text{ m}^3}$ ($\pm 6{,}250\text{ m}^3$ at $95\%$), plus **$6{,}000\text{ m}^3$** deterministic bias if an unbackfilled $2.5\text{ m}$ pit underlies $30\%$ of the slab.
+2. **Marsh LEAN calibration:** Across $42\text{ km}^2$ of salt marsh passing NVA at $6.8\text{ cm}$ $\text{RMSE}_z$ ($n=120$), $85$ RTK shots expose $+0.18\text{ m}$ bias ($\sigma = 0.09\text{ m}$), lifting the median platform ($1.00\text{ m}$) falsely above MHHW ($1.05\text{ m}$). LEAN ($\hat{\beta}_0 = 0.02\text{ m}, \hat{\beta}_1 = 0.32\text{ m}$ per NDVI) cuts withheld bias to $+0.01\text{ m}$ ($\sigma = 0.07\text{ m}$).
+3. **345 kV re-sagging ($S = 320\text{ m}$, $w = 15\text{ N}\cdot\text{m}^{-1}$, $\alpha = 19.3\times 10^{-6}\text{ K}^{-1}$, $EA = 36\text{ MN}$):** Surveyed at $14^\circ\text{C}$ ($D_0 = 9.20\text{ m}$, $L_0 = 320.705\text{ m}$, $H_0 = 20{,}870\text{ N}$). At $100^\circ\text{C}$ ($\Delta T = 86\text{ K}$), thermal growth ($+0.532\text{ m}$) offset by elastic shortening ($-0.043\text{ m}$, as $H$ drops from $20{,}870\text{ N}$ to $16{,}037\text{ N}$) yields **$D = 11.97\text{ m}$ ($\Delta D = +2.77\text{ m}$)** (@fig-ch32-void-and-catenary), shrinking an $11.4\text{ m}$ gap to $8.6\text{ m}$, while $15\text{ m}\cdot\text{s}^{-1}$ cross-wind adds **$2.92\text{ m}$** lateral blowout ($\phi = 14.1^\circ$).
+:::
+
+::: {.callout-important title="Uncertainty Budget: Post-Removal DTM Voids and Mid-Span Wire Clearance"}
+Indicative $1\sigma$ magnitudes and systematic biases for a $1\text{ m}$ LiDAR DTM ($8\text{ pts}\cdot\text{m}^{-2}$) and a $320\text{ m}$ corridor span:
+
+| Component / Situation | Typical bias | Typical $1\sigma$ | Dominant driver / mitigation |
+| :--- | :--- | :--- | :--- |
+| Open ground, unoccluded | $0$ | $0.02\text{–}0.05\text{ m}$ | Sensor TPU (@sec-ch05, @sec-ch17) |
+| Under building ($< 20\text{ m}$, flat) | $\pm 0.05\text{ m}$ | $0.05\text{–}0.10\text{ m}$ | Edge interpolation (`interp_mask`) |
+| Under warehouse ($> 100\text{ m}$, sloped) | $0.5\text{–}2.5\text{ m}$ | $0.3\text{–}1.5\text{ m}$ | Grading/pits; flag via `DNGP` |
+| Closed canopy (leaf-off / conifer) | $+0.05\text{ to }>1.0\text{ m}$ | $0.1\text{–}1.0\text{ m}$ | Understorey false ground |
+| Salt marsh / tall grass | $+0.10\text{ to }+0.50\text{ m}$ | $0.10\text{–}0.20\text{ m}$ | LEAN NDVI calibration |
+| LiDAR wire point & catenary fit | $0$ | $0.05\text{–}0.15\text{ m}$ | Range/trajectory + $2\text{–}5\text{ cm}$ residual |
+| Wire temperature & re-sag transport | $\pm 5\text{–}10\text{ K}$ | $0.15\text{–}0.50\text{ m}$ | IEEE 738 inputs & creep state |
+| Design wind blowout (lateral) | $2\text{–}4\text{ m}$ swing | $\pm 0.50\text{ m}$ | Enters 3D FAC-003 clearance envelope |
+:::
+
+## Historical Evolution
+
+Automated image matching in the 1990s shifted photogrammetric outputs from terrain profiles to dense DSMs, prompting morphological ground filters and Weidner and Förstner's [-@weidner1995towards] $\text{nDSM}$ formulation (full chronology in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis). As airborne LiDAR scaled around 2000, @axelsson2000generation introduced Progressive TIN Densification (`PTD`), @zhang2003progressive formalized Progressive Morphological Filtering (`PMF`), and @sithole2004experimental established the ISPRS Type I/II benchmark. Simultaneously, **SRTM** (2000) `⟨H⟩` delivered a global radar DSM whose "finishing" rules [@slater2006srtm]—flat water, monotonic rivers, void fills—forced hydrologists to distinguish DSMs from DTMs. Following the 2003 Northeast Blackout [@upsotf2004final], mandatory **NERC FAC-003** rules drove helicopter corridor LiDAR, covariance wire extraction [@mclaughlin2006extracting], and catenary growing [@jwa2012piecewise], standardized in **ASPRS LAS 1.4** (2011; R14/R15 2019 [@asprs2019las]) with Classes 13–16 and 19–22. Over the past decade, `SMRF` [@pingel2013improved] and `CSF` [@zhang2016easy] simplified point filtering, **Copernicus DEM** (2019 onward) shipped cell-wise editing/filling masks (`EDM`/`FLM`/`HEM`), **CityGML 3.0** [@ogccitygml302021ogc] unified 3D terrain-structure semantics, and **MERIT** [@yamazaki2017high], **FABDEM** [@hawker2022global], **DeltaDTM** [@pronk2024deltadtm], and **GEDTM30** [@ho2025gedtm30] extended ML-modelled bare earth globally.
+
+## Software Ecosystem
+
+Bare-earth and corridor pipelines combine specialized packages (full catalog in @sec-app-f):
+
+- **PDAL & `lidR`:** [@butler2021pdal; @roussel2020lidr] `filters.smrf`, `filters.pmf`, `filters.csf`, `filters.hag_nn`, `filters.covariancefeatures`, and `classify_ground()` / `normalize_height()`. *Caveat:* Neither emits a `DNGP` or `interp_mask` band automatically; generate it via per-cell counts.
+- **CloudCompare, WhiteboxTools, & SAGA GIS:** [@lindsay2016whitebox] Interactive CSF, RANSAC fitting, `RemoveOffTerrainObjects`, and grid morphology. *Caveat:* Grid morphology strips narrow ridges alongside buildings unless constrained.
+- **`3dfier` & `xdem`:** [@ledoux20213dfier; @glaciohack2024xdem] Explicit LoD1 extrusion against DTMs (`3dfier`) and co-registered DSM/DTM differencing (`xdem`). *Caveat:* `3dfier` requires epoch-matched building polygons.
+- **PLS-CADD & `TerraScan`:** Transmission re-sagging (`IEEE 738` / FAC-003) and macro-driven building, bridge, and catenary classification. *Caveat:* Re-sagging trusts user-supplied survey temperatures without flagging stale weather logs.
+- **LAStools & ArcGIS Pro:** Production TIN filtering (`lasground`) and LAS gridding. *Caveat:* Commercial `LAStools` licenses apply, and default `SOR` must be gated around guyed masts.
+
+## Standards and Guides
+
+Core specifications for object removal, wire classes, and obstacle reporting (master registry in @sec-app-d):
+
+- **USGS Lidar Base Specification 2025 rev. A (Jun 2025):** [@usgs2025lbs] Bare-earth rules (`Class 2`, `Class 17` bridge removal, `Class 20` ignored ground, `Class 21` snowpack, hydro-flattening, wire classification).
+- **ASPRS LAS 1.4 – R15 (2019) & Positional Accuracy Standards Ed. 2 v2 (2024):** [@asprs2019las; @asprs2024pas; @abdullah2023asprs] Classes `6`, `7`/`18`, `13–16`, `17`, `19–22`; $\text{RMSE}_V / \text{RMSE}_H$ reporting across NVA/VVA strata.
+- **IEEE Std 738-2023 & NERC FAC-003-5 (2024):** [@ieee2023ieee; @naerc2024reliability] Conductor heat balance and mandatory clearances at design sag/blowout.
+- **FAA AC 150/5300-18B, ICAO Annex 15 / PANS-AIM, & RTCA DO-276C:** [@ufaa2009general; @icao2018annex; @icao2018procedures; @rtca2015276c] Aviation obstacle requirements (DOF, AGIS, eTOD Areas 1–4).
+- **Copernicus DEM Handbook (2024), CityGML 3.0 (2021), INSPIRE Elevation v3.0 (2013), & IHO S-44 Ed. 6.2.0 (2024):** [@ads2024copernicus; @ogccitygml302021ogc; @ecitwge2013specificatio; @iho2024s44] Editing/filling masks, 3D terrain-structure separation, metadata semantics, and hydrographic feature detection.
+
+## Common Pitfalls
+
+- **Treating `FABDEM`-class modelled surfaces as measured DTMs** $\to$ ML subtraction hides training-region bias $\to$ check lineage and validate locally by land cover.
+- **Mixing DSMs and DTMs from conflicting bridge rules** $\to$ bridges appear in one layer only, corrupting $\text{nDSM}$s and hydraulics $\to$ derive both from one point cloud and policy.
+- **Trusting interpolated DTMs under large warehouses** $\to$ perimeter splines ignore graded pads and pits, inflating volume variance $\to$ deliver `interp_mask` / `DNGP` rasters.
+- **Ramping retaining walls and flood walls** $\to$ missing breaklines smear vertical steps into slopes $\to$ enforce 3D breaklines along both levels.
+- **Using uncalibrated marsh DTMs for sea-level-rise models** $\to$ $+10\text{–}25\text{ cm}$ vegetation bias understates inundation $\to$ calibrate with RTK transects and LEAN.
+- **Judging summer sag from cold-morning LiDAR** $\to$ ignoring IEEE 738 elongation understates sag by $2\text{–}3\text{ m}$ $\to$ log current/weather and re-sag to design temperature.
+- **Using `Class 13/14` wire points in strip adjustment** $\to$ thermal/wind motion mimics boresight drift $\to$ exclude wire and dynamic classes before tie matching.
+- **Running unconstrained `SOR` on masts and beacons** $\to$ sparse guy-wires, spire tips, and channel markers get deleted as `Class 18` $\to$ gate `SOR` by corridor buffers or obstacle lists.
+- **Accepting solar-array tables as terraced `Class 2` ground** $\to$ $0.6\text{ m}$ panel lips defeat filters while glass causes multipath pits $\to$ screen `Class 7` low points and mask tracker footprints.
+- **Leaving wires in CHMs or hydraulic DTMs** $\to$ spans masquerade as $15\text{ m}$ trees or flow dams $\to$ isolate `Classes 13–16` prior to gridding.
+
+## Key Takeaways
+
+- Bare earth is a specification-dependent predicate, not a physical horizon; always publish object-removal policies (bridges, culverts, pads, stockpiles, solar arrays) with every DTM.
+- Ground beneath opaque buildings and closed canopies is unmeasured from airborne sensors; deliver `interp_mask` and `DNGP` rasters to expose interpolated cells.
+- Validate removal decisions beyond open NVA pavement using Sithole–Vosselman Type I/II audits, synthetic-hole $\text{NMAD}$, $\text{nDSM}$ checks, and marsh RTK transects.
+- Overhead wires fail general DEM sampling via beam dilution, specularity, and stereo ambiguity; corridor LiDAR recovers them via linearity, Hough/RANSAC grouping, and catenary fitting into LAS Classes 13–16.
+- A conductor position is a coupled thermo-mechanical state under IEEE Std 738 and wind blowout; NERC FAC-003 compliance depends on re-sagging, where state uncertainty ($0.3\text{–}0.6\text{ m}$) dominates LiDAR error ($0.05\text{–}0.15\text{ m}$).
+- Protect sparse thin obstacles—guy-wires, mast tips, turbine blades, flood walls, and marine beacons—from blind `SOR` culling and reconcile DSMs against FAA DOF, NGA DVOF, or ICAO eTOD registries.
+- When infrastructure stacks vertically (multi-level interchanges, tunnels, arcades), move from 2.5D rasters to multi-layer grids, 3D meshes, voxels, or CityGML 3.0 models.
