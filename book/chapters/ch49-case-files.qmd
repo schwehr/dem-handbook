@@ -1,3 +1,430 @@
 # Case Files: Failures, Surprises, and Lessons {#sec-ch49}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 10) -->
+*Closing Part IX after accuracy assessment (@sec-ch46), forensic auditing (@sec-ch47), and public product evaluation (@sec-ch48), this chapter grounds validation statistics in documented failures and verified catches across oceans, coasts, deltas, mines, and engineering corridors.*
+
+**In this chapter.** You will diagnose twenty-five sourced elevation, bathymetry, and positioning incidents spanning every populated continent, Pacific Small Island Developing States, and the deep ocean. Rather than attributing mishaps to isolated carelessness, you will trace each failure to its systemic mechanism: unassessed chart confidence, stale epochs on subsiding or seismically active crust, unit and grid-registration mismatches, digital surface models (`DSM`) masquerading as bare-earth terrain (`DTM`), unrecorded transient surface states, `GNSS` spoofing, derived-data disclosure, and compromised or road-clustered quality-control checkpoints. You will apply a four-stage forensic triage sequence, propagate multi-term under-keel clearance and coastal-datum error budgets mathematically, and pair verification tests—overlap differences, perpendicular crosslines, derivative audits, and independent checkpoints—to the geometry of each hazard.
+
+---
+
+Standards, error ellipses, and metadata schemas seem abstract until a submarine strikes an uncharted seamount, a floodwall sits half a metre low because benchmarks sank with the city, or a delta's flood exposure triples once canopy and datum biases are removed. Throughout this chapter, frames and vertical signs follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is **positive upward ($\uparrow$)**, whereas **bathymetric depth** ($d = -z$) is **positive downward ($\downarrow$)**. Each case states what happened, the physical root cause, and the check that exposes it (@fig-ch49-triage-workflow).
+
+```{mermaid}
+%%| label: fig-ch49-triage-workflow
+%%| fig-cap: "Four-stage forensic triage sequence when an elevation model, chart, or difference map exhibits an unexpected anomaly. Physical terrain change is tested last unless corroborated by an independent event."
+flowchart LR
+    Anom["Unexpected DEM, Chart, or dDEM Anomaly"] --> S1["1. CRS, Units, and Registration (Datum, Geoid, Foot/Metre, AREA_OR_POINT)"]
+    S1 -->|"Clear"| S2["2. Epoch, State, and Surface Semantics (Earthquakes, Subsidence, DSM vs. DTM, Snow/Leaves)"]
+    S2 -->|"Clear"| S3["3. Sensor Physics and ML Artefacts (Refraction Smile, Boresight Step, Terraces)"]
+    S3 -->|"Clear"| S4["4. Verified Physical Change (Co-Seismic, Landslide, Erosion Above MDC)"]
+```
+
+---
+
+## Navigation, Charting, and the Unmapped Seafloor
+
+Marine groundings rarely stem from one broken sensor; they arise when sparse surveys, hidden confidence metadata, and optimistic vessel-state assumptions align.
+
+### USS *San Francisco* (2005) and USS *Guardian* (2013): Hidden Chart Hazards
+
+On 8 January 2005, the nuclear attack submarine USS *San Francisco* (SSN-711), steaming at flank speed at $160\text{ m}$ ($525\text{ ft}$) depth $360\text{ nmi}$ southeast of Guam, struck an uncharted seamount, killing one sailor and injuring 98 of 137 crew [@usnavy2005command] `⟨H⟩`. Eight years later, on 17 January 2013, the minesweeper USS *Guardian* (MCM-5) grounded on Tubbataha Reef in the Philippines, becoming a total loss [@usnavy2013command].
+
+**Root cause.** Correct hazard data existed inside the hydrographic enterprise but was absent from the active chart. For USS *San Francisco*, the Defense Mapping Agency chart showed deep ocean compiled from sparse soundings and satellite-gravity predictions (@sec-ch22, @sec-ch48), whereas another chart in the boat's inventory showed a hazard symbol and "discoloured water" within $2.5\text{–}2.8\text{ nmi}$—matching 1999 Landsat imagery [@usnavy2005command]. For USS *Guardian*, the coastal Digital Nautical Chart (`DNC`) misplaced Tubbataha Reef by $7.8\text{–}8\text{ nmi}$ ($\approx 14.4\text{ km}$) due to unpatched Landsat-era positioning corrected on other chart scales by 2011, compounded by ignoring visual cues and park-ranger warnings [@usnavy2013command].
+
+**Exposing check.** Displaying **Category of Zone of Confidence (`CATZOC`)** or **IHO S-102 Edition 3.0.0** `QualityOfBathymetryCoverage` overlays [@iho2024s102; @sec-ch44; @sec-ch53], cross-checking every chart scale and recent satellite imagery, and tying speed–depth policies to survey confidence (@sec-ch19, @sec-ch60).
+
+### *Queen Elizabeth 2* (1992): Squat, Tide, and Unsampled Shoals
+
+On 7 August 1992, outbound through Vineyard Sound at $24\text{–}25\text{ kn}$, the liner *Queen Elizabeth 2* tore her hull over uncharted rocks, incurring tens of millions of dollars in repairs [@ntsb1993grounding].
+
+**Root cause.** Three vertical margins failed simultaneously on the optimistic side [@ntsb1993grounding]: the chart showed $11.9\text{ m}$ ($39\text{ ft}$) at Mean Low Water (`MLW`), whereas rocks between widely spaced legacy lines reached $10.4\text{–}10.7\text{ m}$ ($34\text{–}35\text{ ft}$); the bridge assumed $+0.61\text{ m}$ ($+2.0\text{ ft}$) tide against $+0.15\text{ m}$ ($+0.5\text{ ft}$) actual; and hydrodynamic **squat** (bow sinkage) was estimated at $0.3\text{–}0.46\text{ m}$ ($1.0\text{–}1.5\text{ ft}$), whereas the NTSB found bow sinkage $\ge 0.82\text{ m}$ ($2.7\text{ ft}$) and total squat plausibly $1.37\text{–}2.44\text{ m}$ ($4.5\text{–}8.0\text{ ft}$). Nominal $+2.19\text{ m}$ ($+7.2\text{ ft}$) clearance turned negative.
+
+**Exposing check.** A propagated under-keel clearance (`UKC`) budget (@sec-ch05, @sec-ch53) paired with **IHO S-44 Edition 6.2.0** full-seafloor-search multibeam surveys in critical channels [@iho2024s44].
+
+### MH370 (2014–2016) and *Sandy Island* (2012): Unmapped Oceans
+
+When Malaysia Airlines Flight 370 vanished on 8 March 2014 in $1{,}500\text{–}6{,}000\text{ m}$ water across the southern Indian Ocean, existing grids were kilometre-scale gravity inversions too coarse for towed sonar or `AUV` safety. Phase 1 shipboard multibeam mapped $279{,}000\text{ km}^2$ before $120{,}000\text{ km}^2$ of wreckage search could run, sharpening local resolution $> 15\times$ and revealing unknown scarps and canyons [@picard2017geological; @picard2018malaysia]. Conversely, in November 2012 a Coral Sea voyage proved *Sandy Island*—a $24\text{ km}$ feature carried on charts since 1876—did not exist over $1{,}400\text{ m}$ of water [@seton2013obituary].
+
+**Root cause.** Deep-ocean grids remain mostly inferred: $6\%$ measured to Seabed 2030 standards in 2017, reaching $26.1\%$ at `GEBCO_2024`, $27.3\%$ at `GEBCO_2025`, and **$28.7\%$ at `GEBCO_2026`** [@mayer2018nippon; @gbcg2026gebco; @sec-ch48]. Unmeasured cells carry $100\text{–}200\text{ m}$ depth errors, while unverified historical vigias propagated indefinitely.
+
+**Exposing check.** Auditing `GEBCO` Type Identifier (`TID`) layers (@sec-ch44), cross-checking islands against optical/SAR imagery, and budgeting transit/crowdsourced bathymetry (**IHO B-12 Edition 3.0.0**; @iho2023b12) and pre-search multibeam mapping.
+
+### The Sonar "Smile": Refraction Blind Spots in Stratified Estuaries
+
+In a composite drawn from hydrographic QC [@hare1995accuracy; @sec-ch19], a harbour-approach multibeam survey relied on one morning sound-speed profile (`SVP`) cast in a tidally stratified estuary. As freshwater outflow shifted over saline bottom water, outer beams ($55^\circ\text{–}65^\circ$) refracted upward into concave **"smiles."** Overlapping swaths averaged into a $0.2\text{–}0.4\text{ m}$ ripple, and a centreline checkline comparing nadir against nadir passed. A denser-cast resurvey later found channel edges $0.3\text{ m}$ shoaler over hundreds of metres.
+
+**Root cause.** Refraction error grows as $\tan^2\theta$ (@sec-ch19), vanishing at $\theta = 0^\circ$ where centreline crosslines measure.
+
+**Exposing check.** Continuous surface sound-speed alarms, moving-vessel `SVP` casts, perpendicular crosslines intersecting outer beams, per-angle residual ("wobble") diagnostics, and `TVU`-aware estimators (`CUBE` / `S-102`; @noaa2025hssd; @sec-ch26).
+
+---
+
+## Datums, Units, Coordinates, and Moving Crust
+
+Accurate instruments still misplace infrastructure when coordinates cross unpatched frames, deprecated length units, or stale epochs on deforming crust.
+
+### Hurricane Katrina (2005): Benchmarks That Sank With the City
+
+When Hurricane Katrina struck New Orleans on 29 August 2005, roughly $80\%$ of the city flooded and $> 1{,}000$ people died; investigations found floodwalls and levees $0.3\text{–}0.6\text{ m}$ ($1\text{–}2\text{ ft}$) below design crest height [@ipet2007performance; @seed2006investigatio].
+
+**Root cause.** Structures were built to legacy `NGVD 29` and early `NAVD 88` datasheets decades older than construction in a Mississippi Delta subsiding $1\text{–}2\text{ cm}\cdot\text{yr}^{-1}$ and faster locally [@dixon2006subsidence]. Re-adjustment to `NAVD 88 (2004.65)` showed benchmarks had sunk by decimetres, compounded by mixing `NGVD 29`, `NAVD 88`, and local "mean sea level."
+
+**Exposing check.** Time-dependent control (@sec-ch09, @sec-ch10, @sec-ch25): pre-design `GNSS`/`CORS` re-observation, `InSAR` subsidence tracking [@dixon2006subsidence], and geopotential dynamic frames—such as the modernized U.S. **NSRS** (**NAPGD2022 / GEOID2022** with **NATRF2022**, final public beta released 15 September 2026, legacy submission deadline 13 January 2027, official release targeted 2027 [@ngs2021blueprint]).
+
+### Tōhoku (2011), Kaikōura (2016), and El Mayor–Cucapah (2010): Moving Datums
+
+Three Pacific-rim earthquakes proved how instantaneously rupture falsifies static `DEM`s and charts:
+
+- **Tōhoku-oki, Japan (11 March 2011, $M_w\,9.0$):** `GEONET` stations shifted up to $5.3\text{ m}$ east-southeast and dropped $1.2\text{ m}$ on the Oshika Peninsula [@geospatialinfo2011revision; @sato2011displacement; @fujiwara20112011], invalidating `JGD2000` flood `DEM`s and port depths overnight.
+- **Kaikōura, New Zealand (14 November 2016, $M_w\,7.8$):** Multi-fault rupture uplifted coasts $0.5\text{–}6\text{ m}$ (locally $\approx 8\text{ m}$ on the Papatea fault), lifting Kaikōura harbour seabed and forcing `LINZ` to withdraw charts $1\text{–}2\text{ m}$ too deep pending resurvey [@hamling2017complex; @clark2017highly].
+- **El Mayor–Cucapah, Mexico (4 April 2010, $M_w\,7.2$):** Pre- and post-event airborne LiDAR differencing quantified metre-scale fault rupture and distributed off-fault strain across Baja California [@oskin2012near].
+
+**Root cause.** The crust moved under static coordinates; comparing pre-event `DEM`s to post-event `GNSS` conflates terrain change with datum obsolescence (@sec-ch10, @sec-ch36).
+
+**Exposing check.** Coordinate epoch tags (@sec-ch06), pre-event baselines, and semi-dynamic **patches**—Japan's `JGD2011` revision, New Zealand's `NZGD2000` deformation models (`20171201`/`20180701`), and **OGC GGXF 1.0** grids [@ogc2024ggxf].
+
+### *Mars Climate Orbiter* (1999) and the U.S. Survey Foot: Interface Unit Failures
+
+On 23 September 1999, *Mars Climate Orbiter* entered Mars's atmosphere at $\approx 57\text{ km}$ instead of $150\text{–}226\text{ km}$ and was lost because ground software passed thruster impulse in `lbf·s` where flight software expected `N·s` ($4.45\times$ factor), and drifting residuals were ignored [@stephenson1999mars]. On Earth, the **U.S. Survey Foot** ($1200/3937\text{ m}$) and **International Foot** ($0.3048\text{ m}$) differ by $2\text{ ppm}$—shifting a $2{,}000{,}000\text{ ft}$ State Plane coordinate by **$4.0\text{ ft}$ ($1.22\text{ m}$)**. Despite NIST/NOAA retiring the U.S. Survey Foot effective **31 December 2022** [@nist2019deprecation], legacy `LAS`, `GeoTIFF`, and `CAD` defaults still mix both alongside $3.2808\times$ foot-versus-metre vertical errors.
+
+**Exposing check.** Enforcing `OGC WKT2:2019` unit parsing on ingest (@sec-ch42, @sec-ch44), running sea-level sanity checks ($z \approx 0\text{ m}$; @sec-ch47), and investigating unclosed residuals.
+
+### One Engineering Project, Three Invisible Shifts
+
+In a composite civil audit (@sec-ch08, @sec-ch31, @sec-ch42), a highway project merged a county `DTM` (`SPCS` U.S. survey feet, `NAVD 88`, `PixelIsPoint`), a drone `DSM` (`UTM` metres, WGS 84 ellipsoid, `PixelIsArea`), and `CAD` ground coordinates scaled by $1.00012$. Four silent omissions stacked: ignoring `AREA_OR_POINT=Point` shifted the $1\text{ m}$ `DTM` by $0.50\text{ m}$ per axis; applying `GEOID12A` instead of `GEOID18` shifted heights $3\text{–}6\text{ cm}$; reading grid coordinates as ground at $15\text{ km}$ from origin injected $1.80\text{ m}$ ($120\text{ ppm}$); and substituting international for U.S. survey feet moved northings $0.40\text{ m}$. A culvert invert was staked $0.30\text{ m}$ high before field checks caught the accumulation.
+
+**Exposing check.** A binding project control statement (`WKT2`, geoid, scale policy, `AREA_OR_POINT`), three shared physical monuments verified across all layers, and planar-trend difference audits (@sec-ch47).
+
+### Mobile Alpine Borders: The Matterhorn Ridge
+
+Under treaty, the Italy–Switzerland border follows the watershed divide. As the Theodul Glacier below the Matterhorn thinned by tens of metres since 1920s–1940s surveys, the ice crest migrated by tens of metres, leaving the Rifugio Guide del Cervino straddling the shifting divide and prompting a **mobile border** agreement (Italian Law 72/2009) and 2024 boundary redraw. Any geomorphic boundary (watersheds, ridgelines, `MHW`) inherits the epoch and noise of its source `DEM` (@sec-ch35, @sec-ch57, @sec-ch59), requiring source epoch and minimum detectable change (`MDC`; @sec-ch36) documentation.
+
+---
+
+## Coastal Deltas, Pacific Atolls, and the Global LiDAR Divide
+
+In low-relief deltas and coral atolls, $0.5\text{–}2.5\text{ m}$ vertical biases determine whether millions live safely above tide or inside chronic flood zones.
+
+### South and Southeast Asian Deltas: Mekong, Ganges–Brahmaputra, and Jakarta
+
+Global `SRTM` ($30\text{ m}$) placed the Vietnamese Mekong Delta at a mean elevation of $\approx +2.6\text{ m}$. When @minderhoud2019mekong compiled $\approx 20{,}000$ national levelling benchmarks tied to Vietnam's **Hon Dau** tidal datum, true mean elevation fell to **$+0.8\text{ m}$**—a $\approx 1.8\text{ m}$ overestimation. Across South and Southeast Asia (Bangladesh, Vietnam, India, Indonesia), @kulp2019triple showed that removing `SRTM` canopy and building bias via `CoastalDEM` raised global population below 2100 high-tide lines from $\approx 80\text{ million}$ to $190\text{ million}$ ($110\text{–}340\text{ million}$ under high emissions). Concurrently, `InSAR` detected rapid aquifer-compaction subsidence: $10\text{–}25\text{ cm}\cdot\text{yr}^{-1}$ locally in **Jakarta** [@chaussard2013sinking; @tay2022sea], and delta-wide sinking across Asian megadeltas exceeding sea-level rise by up to an order of magnitude [@ohenhen2026global; @shirzaei2021measuring].
+
+**Root cause.** Three positive height biases compounded: C-band `DSM` canopy/roof scattering (@sec-ch04, @sec-ch21), uncalibrated `EGM96`-to-local-tidal offsets (@sec-ch09), and two decades of unmodeled compaction.
+
+**Exposing check.** Local tide-gauge ties, land-cover-stratified **ICESat-2** calibration (`DeltaDTM`; @pronk2024deltadtm), and pairing `DTM`s with `InSAR` vertical velocities (@sec-ch47, @sec-ch56).
+
+### Pacific Small Island Developing States: Atoll Overwash and Hunga Tonga
+
+Coral atolls in **Tuvalu**, **Kiribati**, and the **Marshall Islands** sit $< 2\text{ m}$ above `MSL`, where $30\text{ m}$ `SRTM` grids suffer canopy bias, mixed reef pixels, and $1\text{ m}$ integer quantization. Under the Tuvalu Coastal Adaptation Project, airborne LiDAR tied to local tide gauges showed **$46\%$** of central built-up Fongafale (Funafuti) lies below peak spring high tides, while coupled hydrodynamic modeling by @storlazzi2018most proved wave-driven overwash salinizes freshwater lenses decades before passive sea-level submergence—demanding decimetre-accurate reef and berm `DEM`s. Offshore, the January 2022 **Hunga Tonga–Hunga Haʻapai** eruption launched submarine volcaniclastic density currents at up to **$122\text{ km}\cdot\text{h}^{-1}$** across $> 100\text{ km}$ of seafloor, scouring canyons and severing Tonga's telecommunications cables [@clare2023fast].
+
+**Exposing check.** Island topo-bathymetric LiDAR referenced to local tidal datums (@sec-ch18, @sec-ch56), wave-runup modeling rather than bathtub intersections, and repeat multibeam along volcanic cable corridors.
+
+### African Coasts and Deltas: Lagos, the Nile Delta, and Beira
+
+African coastal hubs face the sharpest collision between coarse global `DEM`s and rapid coastal change:
+
+- **Lagos (Nigeria) and the Nile Delta (Egypt):** Uncalibrated `SRTM` and `ASTER GDEM` suffer multi-metre urban, mangrove, and stripe errors across $0\text{–}3\text{ m}$ coastal plains, while `InSAR` reveals median subsidence near $5\text{ mm}\cdot\text{yr}^{-1}$ in Lagos and $6\text{ mm}\cdot\text{yr}^{-1}$ around Alexandria (with hotspots $> 10\text{–}30\text{ mm}\cdot\text{yr}^{-1}$), doubling or tripling relative sea-level rise [@shirzaei2021measuring; @tay2022sea; @ohenhen2026global].
+- **Beira (Mozambique):** Hit by Cyclone Idai in 2019, Beira's compound pluvial-surge flooding is governed by drainage canals and micro-levees invisible at $30\text{ m}$, requiring dedicated $2\text{ m}$ municipal LiDAR.
+
+**Exposing check.** Local `GNSS`-tide benchmarks, ICESat-2–anchored coastal `DTM`s (`DeltaDTM`; @pronk2024deltadtm), `InSAR` velocity projections, and targeted urban LiDAR.
+
+### The Global LiDAR Divide: Why Flood Uncertainty Tracks National Income
+
+While the United States (`3DEP`; @stoker2022accuracy), the Netherlands, England, Denmark, Finland, Switzerland, and Spain hold national metre-scale `DTM`s, most of Africa, South and Southeast Asia, and Latin America still rely on $30\text{ m}$ `DSM`s from 2000 or 2011–2015 [@schumann2018need; @hawker2018perspectives; @sec-ch48]. Even landmark Latin American campaigns—sub-canopy Maya LiDAR at Caracol, Belize [@chase2011airborne], or ICESat calibration on Bolivia's Salar de Uyuni [@fricker2005assessment]—remain localized exceptions. Because ML terrain corrections (`CoastalDEM`, `FABDEM`, `DeltaDTM`) train primarily on North American and European LiDAR, extrapolation errors peak where hazard exposure is highest.
+
+**Exposing check.** Publishing terrain provenance and land-cover-stratified uncertainty with every flood estimate while funding open national LiDAR (@sec-ch28, @sec-ch59, @sec-ch62).
+
+---
+
+## Surface Semantics, Transient State, and Machine-Learning Artefacts
+
+Geometrically tight surveys still fail when surface definitions or acquisition states diverge from model physics.
+
+### `CoastalDEM` and `FABDEM`: Subtracted Trees and Derivative Terraces
+
+**FABDEM** [@hawker2022global] stripped forests and buildings from `Copernicus GLO-30` using random forests and rapidly became a global flood-modeling standard. Users soon uncovered $1\text{–}2\text{ m}$ **terraces** along land-cover class edges, cliff trenches, and residual building mounds. `DEMIX` benchmarks [@bielski2024demix; @guth2021lidar] confirmed that while learned `DTM`s lower point-elevation `RMSE`, their slope and curvature distributions depart sharply from LiDAR and deflect drainage routing around non-existent steps (partially reduced in `v1-2`).
+
+**Exposing check.** Inspecting multi-directional hillshades, slope histograms, and curvature (`DEMIX`; @bielski2024demix), plus bracketing flood runs against the parent `DSM` (@sec-ch37, @sec-ch47).
+
+### Bridges That Dam Rivers and Invisible Culverts
+
+Leaving bridge decks (`ASPRS Class 17`) inside a `DTM` dams rivers in 2-D flood simulations; stripping decks without shaping abutments creates artificial bottlenecks; and sub-surface culverts remain invisible to airborne sensors, ponding artificial lakes behind every road embankment [@poppenga2016hydrologic; @lindsay2016practice].
+
+**Exposing check.** Verifying bridge removal specs (`USGS LBS 2025 rev. A`; @usgs2025lbs), auditing road–stream intersections, and storing **hydro-enforced** culvert cuts as separate versioned layers (@sec-ch32, @sec-ch33, @sec-ch52).
+
+### Power-Line Clearance Flown Cold
+
+After the 2003 Northeast blackout and a 2010 `NERC` alert [@nerc2010recommendati], utilities flying corridor LiDAR found spans passing on cool, low-load mornings that sagged $\ge 1\text{ m}$ into vegetation violations at maximum rated conductor temperature (@sec-ch27, @sec-ch32). Conductor catenary geometry depends on load, ambient temperature, wind, and sun [@ieee2023ieee].
+
+**Exposing check.** Synchronizing load and weather logs (`PLS-CADD`), fitting thermal catenaries, and enforcing clearances at rated maximum temperature (@sec-ch06).
+
+### Snow as Bare Earth and Phenological Drift
+
+Spring `ArcticDEM` strips and winter LiDAR flown over $0.5\text{–}3.0\text{ m}$ of snow report snowpack as "bare earth," creating phantom summer erosion [@deems2013lidar], while leaf-on versus leaf-off `DSM` differencing simulates metres of forest growth or decimetre marsh drift (@sec-ch35).
+
+**Exposing check.** Checking `MODIS`/`Sentinel-2` snow and `NDVI` masks, testing ploughed roads versus adjacent fields, and treating spatially coherent vegetated offsets as seasonal state until disproven (@sec-ch36).
+
+---
+
+## Geohazards, Signal Integrity, Security, and Checkpoint Fraud
+
+The final five files address institutional, security, and validation breakdowns outside sensor accuracy.
+
+### Oso (2014) and Chamoli (2021): When the Terrain Shows the Hazard
+
+On 22 March 2014, a saturated glacial-sediment slope above the North Fork Stillaguamish River near Oso, Washington, mobilized $\approx 8 \times 10^6\text{ m}^3$ of debris, burying Steelhead Haven and killing 43 people [@iverson2015landslide; @keaton2014march]. Public 2003 and 2013 bare-earth LiDAR had displayed prehistoric landslide runout lobes across the valley floor for a decade, yet permitting and zoning ignored the `DTM` [@haugerud2014preliminary]. Similarly, on 7 February 2021 at **Chamoli**, Indian Himalaya, $\approx 27 \times 10^6\text{ m}^3$ of rock and ice detached from Ronti Peak, killing $> 200$ people; archival satellite stereo `DEM`s showed precursory headwall crevasse opening before collapse [@shugar2021massive].
+
+**Exposing check.** Routine multi-directional hillshade screening in land-use planning (@sec-ch01, @sec-ch50, @sec-ch52) and automated stereo/`InSAR` monitoring above mountain infrastructure.
+
+### Brumadinho (2019) and Fundão (2015): Detection Versus Decision
+
+On 25 January 2019, Córrego do Feijão Dam I near Brumadinho, Brazil, liquefied and killed 270 people [@robertson2019report], three years after the Fundão collapse [@morgenstern2016funda]. Retrospective `InSAR` studies reported accelerating millimetre-per-month crest/face motion [@gama2020deformations; @grebby2021advanced], whereas the expert panel noted $\approx 30\text{ mm}\cdot\text{yr}^{-1}$ background settlement and questioned unambiguous short-term liquefaction precursors [@robertson2019report; @holden2020brumadinho]. The lesson separates **detection** (signal above `MDC`) from **decision** (pre-authorized alarm thresholds).
+
+**Exposing check.** Binding each sensor's `MDC` and line-of-sight geometry to explicit Trigger Action Response Plans (`TARP`) under the Global Industry Standard on Tailings Management [@icmm2020global; @sec-ch55].
+
+### GNSS Jamming and Spoofing in Survey Operations
+
+From 2016 onward, `GNSS` interference surged across the Black Sea, eastern Mediterranean, and Baltic: nearly $10{,}000$ spoofing events displaced $> 1{,}300$ vessels onto inland airports [@c4ads2019above], and 2022–2024 Baltic interference suspended airport approaches at Tartu and disrupted survey `RTK`/`PPP` fixes [@humphreys2008assessing; @sec-ch11]. Unlike **jamming** (signal loss triggering alarms), **spoofing** feeds plausible counterfeit observables so `PDOP` and fix flags stay green while positions drift (@sec-ch13).
+
+**Exposing check.** Cross-constellation consistency, Galileo `OSNMA`, `AGC` power monitoring, pure `INS` drift bounds or terrain-aided navigation (`TAN`; @sec-ch13, @sec-ch14), and raw `RINEX` logging.
+
+### The Strava Heatmap (2018): Derived Data Disclosure
+
+In January 2018, a global fitness heatmap of $\approx 10^9$ GPS traces exposed patrol routes and base layouts in **Niger**, **Syria**, and **Afghanistan** at finer detail than restricted satellite imagery [@hern2018fitness]. High-resolution `DTM`s pose the identical risk: $1\text{ m}$ bare-earth grids expose berms, bunkers, and construction timelines even where optical imagery is censored (@sec-ch59).
+
+**Exposing check.** Disclosure-risk audits on derived aggregates combined with public layers, private-by-default traces, and aligned release rules across imagery and LiDAR.
+
+### Checkpoint Clustering, Fabrication, and Independent QA Catches
+
+Validation fails whenever checkpoint integrity is compromised—by suppression, poor spatial design, or fabrication:
+
+- **Suppressed control discrepancy (1792–1799) `⟨H⟩`:** During the Dunkirk–Barcelona meridian survey defining the metre, Pierre Méchain concealed a $3''$ Barcelona latitude anomaly, embedding a $0.2\text{ mm}$ bias into the original prototype [@alder2002measure].
+- **Unverified flood-map accuracy:** GAO and DHS OIG audits of U.S. Flood Insurance Rate Maps (`FIRM`s) documented outdated terrain, missing accuracy records, and weak quality tracking [@ugao2010fema; @usdepartmentof2017fema].
+- **Road-clustered and fabricated checkpoints vs. independent QA:** Under `USGS LBS 2025 rev. A` [@usgs2025lbs] and **ASPRS Edition 2** [@asprs2024pas], deliverables must pass stratified `NVA`/`VVA` $\text{RMSE}_V$ tests. Yet `3DEP` audits [@stoker2022accuracy] and state QA reviews repeatedly catch two flaws: (1) **road clustering**, where vendor checkpoints along paved eastern corridors gave $6.8\text{ cm}$ `RMSE_V` in a $1{,}200\text{ km}^2$ `QL2` block while masking an $11\text{–}14\text{ cm}$ western roll-boresight step and $+9\text{ cm}$ bias; and (2) **checkpoint fabrication ("desk-jumping")** or silent outlier pruning to satisfy $\le 10\text{ cm}$ thresholds.
+
+**Exposing check.** Independent third-party checkpoints funded outside the producer's budget; raw `RINEX` files and time-stamped photos of the surrounding $3\text{ m}$ ($10\text{ ft}$) patch; mandatory disclosure when $N < 30$ [@asprs2024pas]; swath-overlap `RMSD_z` rasters (`<= 8 cm` for `QL2`); and flat-surface runway checks. Re-running strip adjustment on the $1{,}200\text{ km}^2$ catch cut final `NVA` $\text{RMSE}_V$ from $13\text{ cm}$ (west) to $5.9\text{ cm}$ and overlap `RMSD_z` to $4\text{ cm}$.
+
+::: {.callout-warning title="Definitions That Bite: 'Tested to Meet,' 'No Data,' and 'Zero Elevation'"}
+1. **"Produced to meet" vs. "Tested to meet" (@asprs2024pas):** "Produced to meet" means *untested*; whenever fewer than $N = 30$ checkpoints are surveyed, Edition 2 mandates stating the exact count alongside the accuracy claim.
+2. **Unmeasured water is not safe water:** `GEBCO` `TID = 40/41` and `CATZOC U` cells represent *absent observations*, never hazard-free depth.
+3. **Zero in a global `DEM` is not local sea level:** `SRTM` (`EGM96`) and `TanDEM-X` (`WGS 84` ellipsoid) zeros can diverge from local tidal datums by metres to tens of metres.
+:::
+
+---
+
+## Mathematical Foundations
+
+Four compact relations govern how minor omissions compound into failures and why mismatched QC geometries miss them.
+
+**1. Propagated Under-Keel Clearance (UKC).** With depth $d > 0$ positive downward ($\downarrow$), instantaneous clearance $C_{\text{UKC}}$ and its $1\sigma$ uncertainty $\sigma_{\text{UKC}}$ combine charted depth $d_{\text{chart}}$, unsampled shoal allowance $\Delta d_{\text{shoal}}$, tide $h_{\text{tide}}$, static draft $D_{\text{static}}$, squat $S_{\text{squat}}$, and wave heave $Z_{\text{wave}}$:
+$$
+C_{\text{UKC}} = \big(d_{\text{chart}} - \Delta d_{\text{shoal}}\big) + h_{\text{tide}} - D_{\text{static}} - S_{\text{squat}} - Z_{\text{wave}},
+$$
+$$
+\sigma_{\text{UKC}} = \sqrt{\sigma_{d,\text{chart}}^2 + \sigma_{\text{shoal}}^2 + \sigma_{\text{tide}}^2 + \sigma_{\text{draft}}^2 + \sigma_{\text{squat}}^2 + \sigma_{\text{wave}}^2}.
+$$ {#eq-ch49-ukc}
+
+**2. Compound Coordinate and Coastal Bias.** Across projected plans and vertical coastal terrain ($+z \uparrow$), metadata omissions add linearly:
+$$
+\Delta \mathbf{x}_{\text{tot}} = \underbrace{(s_{\text{grid}} - 1)\mathbf{x}}_{\text{grid-to-ground}} + \underbrace{\left(\frac{1200}{3937} - 0.3048\right)\mathbf{x}_{\text{ft}}}_{\text{U.S. vs. Intl. foot (2 ppm)}} + \underbrace{\frac{1}{2}\Delta s\,\mathbf{e}_{\text{reg}}}_{\text{PixelIsPoint shift}},
+$$
+$$
+\Delta z_{\text{bias}} = \Delta N_{\text{datum/tide}} + \Delta z_{\text{canopy/urban}} - \dot{v}_z (t_{\text{use}} - t_{\text{DEM}}) + \frac{\sqrt{2}}{2}\Delta s \tan\alpha,
+$$ {#eq-ch49-shift}
+where $\Delta N_{\text{datum/tide}}$ is geoid-to-tidal offset, $\Delta z_{\text{canopy/urban}} > 0$ is `DSM` cover bias, $\dot{v}_z < 0$ is unmodeled subsidence velocity ($\text{m}\cdot\text{yr}^{-1}$, so $-\dot{v}_z(t_{\text{use}} - t_{\text{DEM}}) > 0$ overestimates present elevation for $t_{\text{use}} > t_{\text{DEM}}$), and $\tfrac{\sqrt{2}}{2}\Delta s\tan\alpha$ is worst-case diagonal half-pixel shift on slope $\alpha$ (@sec-ch31).
+
+**3. Outer-Beam Acoustic Refraction Sensitivity.** For water depth $d$, beam angle $\theta$, and surface-versus-profile sound-speed mismatch $\Delta c = \delta c_0 - \delta\bar{c}$ about mean sound speed $\bar{c} \approx c_0 \approx c$ [@hare1995accuracy; @sec-ch19]:
+$$
+\Delta d(\theta) \approx d\,\frac{\delta\bar{c}}{\bar{c}} + d\,\frac{\Delta c}{c}\,\tan^2\theta \quad \Longrightarrow \quad \left.\Delta d(\theta)\right|_{\theta = 0^\circ} = d\,\frac{\delta\bar{c}}{\bar{c}},
+$$ {#eq-ch49-refraction}
+so pure surface sound-speed error ($\delta c_0 \neq 0$, $\delta\bar{c} = 0$) produces zero depth error at nadir ($\theta = 0^\circ$), whereas a uniform profile bias $\delta\bar{c}$ shifts nadir linearly by $d\,\delta\bar{c}/\bar{c}$ (@eq-ch19-refrac-sens in @sec-ch19). Consequently, nadir-to-nadir crosslines ($\theta \approx 0^\circ$) are blind to surface-driven refraction smiles, whereas perpendicular crosslines intersecting $\theta = 60^\circ$ ($\tan^2 60^\circ = 3$) expose swath-edge errors.
+
+**4. Minimum Detectable Change and Checkpoint Sampling Precision.** Over $N$ independent checkpoints, $95\%$ `MDC` and the $(1-\alpha)$ sampling confidence interval for true vertical standard deviation $\sigma_V$ are [@hohle2009accuracy; @sec-ch05; @sec-ch46]:
+$$
+\text{MDC}_{95} = 1.96\sqrt{\sigma_{z,1}^2 + \sigma_{z,2}^2 + \sigma_{\text{coreg}}^2}, \qquad \widehat{\text{RMSE}}_V \sqrt{\frac{N}{\chi^2_{N,\,1-\alpha/2}}} \le \sigma_V \le \widehat{\text{RMSE}}_V \sqrt{\frac{N}{\chi^2_{N,\,\alpha/2}}}.
+$$ {#eq-ch49-mdc}
+At $N = 30$ and $\widehat{\text{RMSE}}_V = 10.0\text{ cm}$, the $95\%$ interval spans $7.9\text{–}13.4\text{ cm}$, explaining why small clustered samples cannot reliably certify borderline compliance.
+
+---
+
+## Validation, Error Budgets, and Uncertainty
+
+Each case file translates directly into a low-cost diagnostic check (@tbl-ch49-diagnostics).
+
+| Case File(s) | Dominant Failure Mode | Exposing Validation Test | Primary Chapters |
+|---|---|---|---|
+| USS *San Francisco*, *Guardian* | Unassessed or stale chart trusted as truth | `CATZOC` / `S-102` layer; cross-check all scales & imagery | @sec-ch22, @sec-ch44, @sec-ch53 |
+| *Queen Elizabeth 2* | Optimistic single-point terms; unsampled rocks | Monte Carlo `UKC` (@eq-ch49-ukc); S-44 full seafloor search | @sec-ch05, @sec-ch19, @sec-ch53 |
+| MH370, *Sandy Island* | Gravity inversion vs. survey; phantom vigia | `GEBCO` `TID` audit; optical check; transit multibeam | @sec-ch02, @sec-ch22, @sec-ch48 |
+| Sonar "smile" | Checkline blind to outer-beam refraction | Perpendicular crosslines; wobble plot; `CUBE` `TVU` | @sec-ch19, @sec-ch26, @sec-ch46 |
+| Katrina benchmarks | Static control on subsiding delta; mixed datums | `GNSS`/`CORS` re-observation; `InSAR`; `NAPGD2022` | @sec-ch09, @sec-ch10, @sec-ch25 |
+| Tōhoku, Kaikōura, El Mayor | Crust displaced under static coordinates | Coordinate epochs; `GGXF` deformation patches | @sec-ch06, @sec-ch10, @sec-ch36 |
+| *Mars Orbiter*, Survey Foot, Three Shifts | Unchecked units, scale, geoid, `AREA_OR_POINT` | `WKT2` unit guard; 3-monument check; planar-trend audit | @sec-ch08, @sec-ch31, @sec-ch42 |
+| Matterhorn border | Boundary on melting cryosphere | `DEM` epoch vs. melt rate relative to $\text{MDC}_{95}$ | @sec-ch36, @sec-ch57, @sec-ch59 |
+| Mekong, Jakarta, Lagos, Nile, Beira, Tuvalu | `DSM` bias + tidal offset + compaction | Tide-gauge tie; `ICESat-2` audit; `InSAR` `VLM` | @sec-ch09, @sec-ch47, @sec-ch56 |
+| Hunga Tonga (2022) | Submarine volcaniclastic canyon scour | Repeat multibeam differencing on cable corridors | @sec-ch02, @sec-ch36, @sec-ch56 |
+| `CoastalDEM`, `FABDEM` | ML covariate edge terraces in derivatives | Slope/curvature `DEMIX`; parent `DSM` sensitivity run | @sec-ch37, @sec-ch47, @sec-ch48 |
+| Bridges, culverts, wires, snow | Surface semantics or transient state | Road–stream audit; thermal catenary; `NDVI`/snow mask | @sec-ch27, @sec-ch32, @sec-ch35 |
+| Oso, Chamoli, Brumadinho | Unread `DTM`; detection without `TARP` | Multi-azimuth hillshade; `MDC`-bound alarm rules | @sec-ch50, @sec-ch52, @sec-ch55 |
+| GNSS spoofing, Strava | Corrupted `RF` signal; aggregate disclosure | `OSNMA` + `INS`/`TAN`; derived-product disclosure review | @sec-ch11, @sec-ch13, @sec-ch59 |
+| Checkpoint fraud & QC catch | Clustered or fabricated QA control | Independent checkpoints; raw `RINEX` + photos; `RMSD_z` | @sec-ch46, @sec-ch47, @sec-ch60 |
+
+: Forensic crosswalk mapping case files to failure mechanisms, exposing tests, and primary chapters. {#tbl-ch49-diagnostics}
+
+::: {.callout-tip title="Rule of Thumb: Four-Stage Forensic Triage Order"}
+Test unexpected `DEM`, chart, or `dDEM` anomalies strictly in order (@fig-ch49-triage-workflow): **(1)** `CRS`, units, geoid, and `PixelIsArea`/`PixelIsPoint`; **(2)** epoch, subsidence, `DSM`-vs.-`DTM`, and snow/foliage/thermal state; **(3)** sensor refraction, boresight step, or `ML` terraces; and **(4)** real physical change. Even after an earthquake or landslide, clear stages (1) and (2) before trusting magnitudes.
+:::
+
+@fig-ch49-failure-budget executes two reproducible decompositions (`np.random.default_rng(42)`): Panel (a) propagates the NTSB *Queen Elizabeth 2* uncertainty bounds (@eq-ch49-ukc), turning nominal $+2.19\text{ m}$ ($+7.20\text{ ft}$) clearance into mean **$-0.77\text{ m}$** ($\sigma = 0.43\text{ m}$, $5\text{th–}95\text{th}$ percentile $[-1.46, -0.06]\text{ m}$) with **$96.35\%$ grounding probability**; Panel (b) stacks a $+0.60\text{ m}$ geoid/tidal offset, $+1.20\text{ m}$ `SRTM` cover bias, and $+0.30\text{ m}$ of $20$-year unmodeled subsidence (`1.5 cm/yr`) onto a $+0.80\text{ m}$ coastal delta, inflating apparent height to $+2.90\text{ m}$ ($+2.10\text{ m}$ total bias; @eq-ch49-shift).
+
+```{python}
+#| label: fig-ch49-failure-budget
+#| fig-cap: "Quantitative uncertainty and bias decompositions for two recurring failure modes. (a) Monte Carlo propagation (N = 50,000, seed 42) of the 1992 Queen Elizabeth 2 under-keel clearance budget: optimistic assumptions give +2.19 m (+7.20 ft), whereas NTSB-bounded uncertainties yield mean -0.77 m (5th–95th percentile [-1.46, -0.06] m) and 96.35% grounding probability. (b) Additive vertical bias (+2.10 m total) on a representative +0.80 m coastal delta combining geoid/tidal mismatch, SRTM canopy/urban DSM bias, and 20 years of unmodeled subsidence."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+N = 50_000
+FT_TO_M = 0.3048
+
+ukc_bridge = (39.0 + 2.0 - 32.3 - 1.5) * FT_TO_M
+d_rock = rng.normal(34.5, 0.8, N) * FT_TO_M
+h_tide = rng.normal(0.5, 0.25, N) * FT_TO_M
+d_static = rng.normal(32.3, 0.15, N) * FT_TO_M
+s_squat = rng.normal(5.2, 1.1, N) * FT_TO_M
+ukc_actual = d_rock + h_tide - d_static - s_squat
+
+terms = [
+    "True\nBare-Earth",
+    "Geoid / Tide\nOffset",
+    "SRTM DSM\nCover Bias",
+    "20 yr Missed\nSubsidence",
+    "Apparent\nDEM Height",
+]
+deltas = np.array([0.80, 0.60, 1.20, 0.30])
+cum_end = float(np.sum(deltas))
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.0, 4.3), dpi=150)
+
+ax1.hist(
+    ukc_actual,
+    bins=60,
+    density=True,
+    color="#2166ac",
+    alpha=0.72,
+    edgecolor="white",
+    linewidth=0.4,
+    label="Propagated UKC (NTSB bounds)",
+)
+ax1.axvline(0.0, color="#b2182b", lw=2.0, label="Grounding threshold (UKC = 0 m)")
+ax1.axvline(
+    ukc_bridge,
+    color="#1b7837",
+    lw=2.0,
+    ls="--",
+    label=f"Bridge nominal (+{ukc_bridge:.2f} m)",
+)
+ax1.axvspan(-2.5, 0.0, color="#b2182b", alpha=0.10)
+ax1.set_xlim(-2.2, 2.8)
+ax1.set_xlabel("Under-Keel Clearance (m)")
+ax1.set_ylabel(r"Probability density ($\mathrm{m}^{-1}$)")
+ax1.set_title("(a) QE2 (1992): Nominal vs. Propagated UKC")
+ax1.legend(loc="upper right", fontsize=8.0)
+ax1.grid(alpha=0.25)
+
+bottoms = [0.0, deltas[0], deltas[0] + deltas[1], deltas[0] + deltas[1] + deltas[2], 0.0]
+heights = [deltas[0], deltas[1], deltas[2], deltas[3], cum_end]
+colors = ["#1b7837", "#ef8a62", "#d6604d", "#b2182b", "#4393c3"]
+x = np.arange(len(terms))
+ax2.bar(x, heights, bottom=bottoms, color=colors, edgecolor="black", linewidth=0.6, width=0.58)
+for xi, b, h in zip(x, bottoms, heights):
+    lbl = f"{h:.2f} m" if xi in (0, 4) else f"+{h:.2f} m"
+    ax2.text(xi, b + h + 0.06, lbl, ha="center", va="bottom", fontsize=8.2, fontweight="bold")
+ax2.axhline(deltas[0], color="#1b7837", ls=":", lw=1.2, alpha=0.8)
+ax2.set_xticks(x)
+ax2.set_xticklabels(terms, fontsize=8.0)
+ax2.set_ylim(0, 3.45)
+ax2.set_ylabel("Elevation above local tidal datum +z (m)")
+ax2.set_title("(b) Delta / Atoll Flood Bias Decomposition")
+ax2.grid(axis="y", alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+::: {.callout-important title="Uncertainty Budget: *QE2* Clearance and Delta Datum Bias"}
+1. **Navigational `UKC` (@eq-ch49-ukc):** Combining $\sigma_{\text{rock}} = 0.24\text{ m}$, $\sigma_{\text{tide}} = 0.08\text{ m}$, $\sigma_{\text{draft}} = 0.05\text{ m}$, and $\sigma_{\text{squat}} = 0.34\text{ m}$ gives $\sigma_{\text{UKC}} = 0.43\text{ m}$ ($1\sigma$) around mean $-0.77\text{ m}$, explaining the $96.35\%$ grounding likelihood despite a nominal $7.2\text{ ft}$ margin.
+2. **Coastal flood baseline (@eq-ch49-shift):** On $+0.80\text{ m}$ delta terrain, $+0.60\text{ m}$ datum offset, $+1.20\text{ m}$ `DSM` cover bias, and $+0.30\text{ m}$ missed subsidence accumulate $+2.10\text{ m}$ of phantom height.
+:::
+
+::: {.callout-note title="Worked Example: Reproducing the Oso Bare-Earth Screening"}
+Reproduce the visual screening behind @haugerud2014preliminary on any projected metric LiDAR `DTM` using `GDAL` (never rely on a single $315^\circ$ sun azimuth):
+
+```bash
+gdalinfo dtm_1m.tif | grep -E "UNIT|AREA_OR_POINT|Origin"
+gdaldem hillshade -multidirectional -z 1.0 dtm_1m.tif hs_multi.tif
+gdaldem hillshade -az 315 -alt 45 dtm_1m.tif hs_315.tif
+gdaldem slope -p dtm_1m.tif slope_pct.tif
+```
+Arcuate scarps and hummocky landslide runouts appear clearly in `hs_multi.tif` and `slope_pct.tif`, whereas `hs_315.tif` obscures ridges aligned parallel to the illumination beam (@sec-ch50).
+:::
+
+---
+
+## Historical Evolution
+
+Across three centuries, dominant elevation failures shifted from physical-model limits to reference-frame, semantic, and institutional gaps (full timeline in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis).
+
+In the 1730s, French Academy expeditions to Lapland and Peru proved that the Cassinis' elongated Earth arc was an artefact of accumulated errors over a short baseline; during the 1792–1799 `⟨H⟩` Dunkirk–Barcelona survey, Méchain's concealed $3''$ Barcelona discrepancy left a $0.2\text{ mm}$ bias in the metre prototype [@alder2002measure]. In 1852, Radhanath Sikdar's Peak XV (Everest) reduction ($8{,}840\text{ m}$ / $29{,}002\text{ ft}$) diverged by $\approx 9\text{ m}$ from the modern $8{,}848.86\text{ m}$ figure mainly through long-path atmospheric refraction and local geoid separation [@keay2000great].
+
+Twentieth-century surprises centered on moving Earth and unchecked interfaces: the 1929 Grand Banks earthquake ($M\,7.2$) snapped twelve transatlantic cables over $13\text{ h}$ `⟨H⟩`, establishing $60\text{–}100\text{ km}\cdot\text{h}^{-1}$ turbidity currents [@heezen1952turbidity; @piper19881929], while *Queen Elizabeth 2* (1992), *Mars Climate Orbiter* (1999), and USS *San Francisco* (2005 `⟨H⟩`) drove `CATZOC`, full-seafloor multibeam standards, and `SI` interface verification. Since 2010, dynamic datums (`JGD2011`, `NZGD2000`, `NAPGD2022`), `InSAR` delta-subsidence monitoring [@ohenhen2026global], and independent LiDAR QA under `USGS LBS` and `ASPRS Edition 2` formalized defenses against errors whose raw sensors were already accurate.
+
+---
+
+## Software Ecosystem
+
+Forensic detection pairs standard open-source and commercial tools with disciplined input verification (@sec-app-f):
+
+- **`GDAL` and `PROJ`:** Inspect `AREA_OR_POINT`, linear units, and `WKT2` compound datums (`gdalinfo`, `gdaldem`, `gdalwarp`). *Caveat:* Legacy `+proj=` strings silently drop geoid grids.
+- **`PDAL` and `lidR`:** Compute swath-overlap differences and class densities. *Caveat:* Automated ground filters misclassify dense marsh or steep scarps without visual checks.
+- **`xdem` and `demcoreg`:** Co-register `DEM`s and flag planar tilts on stable terrain [@nuth2011registration; @glaciohack2024xdem]. *Caveat:* Snow or canopy changes corrupt naive stable-terrain masks.
+- **`MB-System`, `NOAA QC Tools`, `CARIS HIPS`, and `QPS Qimera`:** Run multibeam refraction ("wobble"), flier, crossline, and `CUBE` checks. *Caveat:* Gridding hides smiles unless residuals are binned by beam angle.
+- **`SlideRule` / `icepyx`:** Audit global `DEM`s against `ICESat-2` photons across land-cover strata. *Caveat:* High-slope and dense-canopy photons require quality filtering before bias calculation.
+- **`TerraSolid TerraMatch`, `PLS-CADD`, and `OPUS`/`NCAT`/`VDatum`:** Perform strip adjustment, thermal catenary modeling, and `NSRS` transforms. *Caveat:* Strip adjustment warps surveys into bad control unless checkpoints are withheld independently.
+
+---
+
+## Standards and Guides
+
+Normative safeguards in the master registry (@sec-app-d) directly address these failure modes:
+
+- **IHO S-44 Ed. 6.2.0 [@iho2024s44], S-102 Ed. 3.0.0 [@iho2024s102], & S-158:102 Ed. 1.0.0 [@iho2025s158]:** Define `TVU`/`THU` limits, full-seafloor-search orders, positive-up bathymetric grids, `QualityOfBathymetryCoverage`, and automated validation checks.
+- **NOAA HSSD (2024/2025+) [@noaa2025hssd], IHO B-12 Ed. 3.0.0 [@iho2023b12], & B-13 Ed. 1.0.0:** Govern `SVP` cadence, crossline geometry, Descriptive Reports, crowdsourced bathymetry, and satellite-derived bathymetry provenance.
+- **USGS LBS 2025 rev. A [@usgs2025lbs] & ASPRS PAS Ed. 2 v2 [@asprs2024pas]:** Enforce swath `RMSD_z`, `NVA`/`VVA` $\text{RMSE}_V$ reporting, Class 17 bridge removal, and disclosure when $N < 30$.
+- **NIST/NOAA Survey Foot Deprecation [@nist2019deprecation] & NGS Modernized NSRS [@ngs2021blueprint]:** Retire the U.S. survey foot (2022) and establish `NATRF2022`/`NAPGD2022`/`GEOID2022`.
+- **IEEE Std 738-2023 [@ieee2023ieee], ICMM GISTM [@icmm2020global], ISO 19115/19157 [@iso2014iso; @iso2023iso], & OGC GGXF 1.0 [@ogc2024ggxf]:** Govern conductor thermal sag, tailings `TARP` rules, quality metadata, and deformation grids.
+
+---
+
+## Common Pitfalls
+
+- **Treating case files as personal carelessness** $\to$ hindsight makes missed signals obvious $\to$ fix the system gap so assumptions are audited automatically.
+- **Validating only a global headline `RMSE_V`** $\to$ vendor `NVA` passes while half the block hides an $11\text{–}14\text{ cm}$ boresight step $\to$ inspect overlap `RMSD_z` and spatial residual maps.
+- **Running QC tests blind to error geometry** $\to$ centreline crosslines compare nadir to nadir $\to$ run perpendicular crosslines and bin residuals by beam angle.
+- **Trusting vendor checkpoints without provenance** $\to$ road clustering or desk fabrication hides canopy and slope bias $\to$ mandate independent checkpoints, raw `RINEX`, and $3\text{ m}$ site photos.
+- **Treating static benchmarks, charts, or borders as timeless** $\to$ subsidence, earthquakes, and melt shift surfaces by decimetres to metres $\to$ attach epochs and deformation models.
+- **Leaving unit, scale, and `AREA_OR_POINT` headers unchecked** $\to$ foot definitions, ground factors, and half-pixel shifts stack into metre errors $\to$ enforce `WKT2` and registration assertions at ingest.
+- **Using global `DSM`s as coastal `DTM`s** $\to$ canopy and `EGM96` offsets erase metres of flood risk across Asian deltas, African hubs, and Pacific atolls $\to$ tie to tide gauges and `ICESat-2`.
+- **Judging ML-corrected `DTM`s by point `RMSE` alone** $\to$ random-forest class edges carve slope terraces $\to$ inspect derivative histograms (`DEMIX`) and bracket against parent `DSM`s.
+- **Confusing calendar date with surface state** $\to$ snowpack, leaves, and cold power lines mimic terrain change or safe clearance $\to$ check snow/`NDVI` masks and model rated conductor temperatures.
+- **Equating `GNSS` green flags or unmapped cells with safety** $\to$ spoofing holds `PDOP` steady and `CATZOC U` hides seamounts $\to$ pair `OSNMA`/`INS`/`TAN` and inspect source-confidence layers.
+
+---
+
+## Key Takeaways
+
+- Almost every failure in this chapter paired a **datum, epoch, surface-definition, or metadata gap** with an untested assumption; systemic verification beats blaming operators.
+- **Surface semantics and transient state** (`DSM` vs. `DTM`, bridges, snow, conductor temperature) govern fitness for use more often than nominal spacing.
+- **Epoch belongs in every coordinate:** coastal deltas sink centimetres per year, megathrusts shift national datums in minutes, and melting ice relocates alpine boundaries.
+- **Test geometry must match error geometry:** global `RMSE` misses swath steps, nadir crosslines miss refraction smiles, and point metrics miss derivative terraces.
+- **Regional elevation inequity** drives global flood uncertainty across South/Southeast Asian deltas, African coasts, and Pacific SIDS, making local tide ties and open `DTM`s critical priorities.
+- **Independent QC is inexpensive insurance:** an hour of sea-level, flat-surface, and `AREA_OR_POINT` checks—plus independent, spatially dispersed checkpoints with raw `RINEX` provenance—prevents billion-dollar failures.

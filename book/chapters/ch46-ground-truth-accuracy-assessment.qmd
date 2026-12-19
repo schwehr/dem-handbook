@@ -1,3 +1,372 @@
 # Ground Truth and Accuracy Assessment in Practice {#sec-ch46}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 10) -->
+*Part IX opens its evaluation sequence by turning the statistical toolkit of @sec-ch05 into field-ready procedures for acquiring reference data, auditing products, and converting error budgets into engineering decisions.*
+
+**In this chapter.** You will establish a metrological hierarchy of reference measurements and derive the $3\times$ accuracy rule alongside the checkpoint-quadrature convention of ASPRS Positional Accuracy Standards Edition 2 (Version 2, June 2024). You will design stratified, independent checkpoint campaigns across non-vegetated (NVA), vegetated (VVA), and benthic regimes; budget the uncertainty of the reference survey itself; and resolve ambiguous surfaces under canopy, coastal marsh, and fluid mud. You will evaluate global quasi-truth (ICESat-2, GEDI, open lidar, and DEMIX), separate algorithm benchmarks from product validation, and prevent spatial data leakage in machine learning pipelines. Finally, you will execute point-to-surface interpolation, swath/crossline diagnostics, Total Propagated Uncertainty (TPU) and spatial-correlation audits, and decision-oriented exceedance calculations for under-keel clearance and levee freeboard.
+
+## Hierarchy of Truth and the $3\times$ Accuracy Rule
+
+There is no absolute ground truth—only reference measurements whose uncertainty is smaller, independent, and explicitly budgeted. Per the [Notation Reference](../front-matter/notation.qmd), **elevation** $z$ (and $h, H$) is **positive upward ($\uparrow$)**, whereas **water depth** $d$ is **positive downward ($\downarrow$)** below chart or water-surface datum ($z = -d$ on a shared datum). Residuals follow $e_i = \hat{z}_i - z_{\text{ref},i}$ (product minus reference), so $e_i > 0$ places the DEM above truth.
+
+::: {.callout-warning title="Definitions That Bite: Control Points, Checkpoints, and Tested vs. Compiled"}
+*Control point*, *checkpoint*, and *validation point* are not synonyms. A **control point** constrains or adjusts the product (aerotriangulation tie, LiDAR boresight target, tide-staff benchmark). A **checkpoint** is strictly withheld from all adjustment, calibration, and classification tuning; touching processing destroys independence. Similarly, FGDC NSSDA [@fgdc1998geospatial] and ASPRS [@asprs2024pas] distinguish **"Tested to meet"** (independent checkpoint audit performed) from **"Compiled to meet"** or **"Produced to meet"** (procedural intent without testing). Only the first is empirical evidence.
+:::
+
+A reference is fit for validation when its uncertainty is small relative to the error under test, it samples the same physical surface at a compatible footprint and epoch, and it shares no common-mode blunder with the product (@tbl-ch46-hierarchy).
+
+| Reference Source | Typical $1\sigma_z$ | Footprint / Support | Target Products |
+| :--- | :--- | :--- | :--- |
+| First-order levelled benchmark | $1\text{–}5\text{ mm}$ rel. | Monument top ($H$) | GNSS heights, geoids, LiDAR bias |
+| CORS / multi-day static GNSS | $2\text{–}5\text{ mm}$ (daily) | Antenna point ($h$) | Land motion, frame ties |
+| Static GNSS checkpoint (NGS-58) | $1\text{–}2\text{ cm}$ ($h$) | Point on hard ground | LiDAR NVA, photogrammetry, UAS |
+| Redundant RTN checkpoint ($180\text{ s}$) | $2\text{–}5\text{ cm}$ ($h$) | Bipod-mounted pole | Airborne LiDAR, mobile, UAS |
+| Total station / level profile | $2\text{–}10\text{ mm}$ rel. | Line or local grid | TLS, UAS SfM, sub-canopy VVA |
+| Control-registered TLS | $5\text{–}20\text{ mm}$ | Surface ($\text{mm–cm}$) | Airborne LiDAR, SfM, change |
+| Dense airborne LiDAR (QL1) | $5\text{–}10\text{ cm}$ NVA | Surface ($\text{dm}$ grid) | $1''\text{–}3''$ global DEMs, stereo, SDB |
+| ICESat-2 (`ATL03`/`06`/`08`) | $0.1\text{–}0.3\text{ m}$ open | $\sim 11\text{–}17\text{ m}$ footprint | Regional/global DEMs (flat open) |
+| GEDI L2A ground elevation | $1\text{–}3\text{ m}$ | $25\text{ m}$ sparse tracks | $30\text{ m}$ DEMs, canopy structure |
+| MBES reference (Special Order) | $0.1\text{–}0.3\text{ m}$ TVU | Gridded ($\text{km}^2$) | Crosslines, MBES, ALB, SDB |
+| Lead line, pole, diver gauge | $0.05\text{–}0.3\text{ m}$ | Point | Shallow water, kelp/mud checks |
+
+: Hierarchy of reference measurements under nominal conditions. Datum realization and bottom definition often exceed instrument noise. {#tbl-ch46-hierarchy}
+
+At the top of @tbl-ch46-hierarchy, **datum realization** outweighs instrument precision: a monument levelled in the 1991 NAVD 88 adjustment and LiDAR reduced via GNSS and GEOID18 often disagree by centimetres due to levelling–geoid offsets and vertical land motion (@sec-ch09, @sec-ch10). **Footprint** also matters: comparing a $100\text{ m}$ `ATL08` segment to a $1\text{ m}$ grid mixes micro-relief into the residual.
+
+FGDC NSSDA [@fgdc1998geospatial] and ASPRS Edition 1 [@asprs2015asprs] codified the **$3\times$ accuracy rule**, requiring $\sigma_{\text{ref}} \le \sigma_{\text{DEM}}/3$. Because independent variances add (@eq-ch46-three-x), a $3\times$ reference inflates observed $\sigma_{\Delta z}$ by only $\sqrt{1 + 1/9} = 1.054$ ($+5.4\%$). Evaluating a $10\text{ cm}$ DEM with $10\text{ cm}$ RTK points ($\sigma_{\text{ref}} = \sigma_{\text{DEM}}$) inflates observed error by $\sqrt{2} = 1.414$ ($+41.4\%$), causing false rejections. **ASPRS Edition 2 (Version 2, June 2024)** [@asprs2024pas; @abdullah2023asprs] retires the rigid $3\times$ cutoff as QL0 LiDAR and UAS surveys approach RTN noise floors; instead, $\text{RMSE}_{\text{check}}$ must be budgeted and **folded in quadrature** into reported accuracy (@eq-ch46-ed2-quadrature).
+
+## Designing and Executing a Checkpoint Campaign
+
+A checkpoint campaign is an independent survey with its own plan, field protocol, processing log, and error budget.
+
+### Sample Size and Chi-Square Power
+
+ASPRS Edition 1 [@asprs2015asprs] started at $20$ NVA plus $5$ VVA points ($\le 500\text{ km}^2$). ASPRS Edition 2 [@asprs2024pas]—adopted by **USGS Lidar Base Specification (LBS) 2025 rev. A** [@usgs2025lbs]—raises the minimum to **$M \ge 30$ checkpoints per stratum**, scaling to $120$. Under independent zero-mean Gaussian residuals, $M\,\widehat{\text{RMSE}}_V^2 / \sigma_z^2 \sim \chi^2_M$ (@eq-ch46-chi2-ci), giving $95\%$ confidence multipliers of $[0.675,\,1.916]$ at $M = 8$, $[0.765,\,1.444]$ at $M = 20$, and $[0.799,\,1.337]$ at $M = 30$. Proving a nominal $10\text{ cm}$ product lies below $13\text{ cm}$ requires $M \approx 60\text{–}100$ points per reported stratum.
+
+### Stratification Across Land Cover, Slope, and Benthic Regimes
+
+Because error physics depends on cover and gradient, random sampling across a map sheet obscures failures:
+
+1. **Non-Vegetated Vertical Accuracy (NVA):** Confined to flat or low-slope ($<10\%$) hard, open ground—asphalt, concrete, packed gravel, bare soil, short turf ($<5\text{ cm}$)—where errors remain roughly Gaussian. Site points $3\text{–}5\text{ m}$ clear of curbs, ditches, and treelines so vertical tests do not measure horizontal edge shifts.
+2. **Vegetated Vertical Accuracy (VVA):** Samples tall grass, crops, brush ($0.5\text{–}3\text{ m}$), and deciduous/coniferous forest with the rod on mineral soil, not litter. **ASPRS Edition 1** tested VVA via empirical 95th percentile $Q_{0.95}(|e_i|) \le 3\,\text{RMSE}_z$; **ASPRS Edition 2 (v2 June 2024)** reports VVA as $\text{RMSE}_V$ **"as found"** without pass/fail [@asprs2024pas; @abdullah2023asprs]. Always report $m_e$, $\text{NMAD}$, and $Q_{0.95}(|e_i|)$ alongside $\text{RMSE}_V$.
+3. **Slope Coupling:** Horizontal error $\sigma_H$ projects vertically as $\sigma_H\tan\alpha$ (@sec-ch05; [Notation Reference](../front-matter/notation.qmd)): a $0.30\text{ m}$ horizontal offset on a $20^\circ$ slope adds $0.109\text{ m}$ vertical discrepancy. Keep NVA flat and stratify steeper slopes separately.
+4. **Benthic Stratification:** Marine surveys must separate flat sand/mud ($<1^\circ$), cobble/boulder fields, steep scarps ($>15^\circ\text{–}30^\circ$), kelp/seagrass meadows (false shoals $1\text{–}10\text{ m}$ above seabed), and tidal mudflats (@sec-ch19, @sec-ch24).
+
+Spread points across flight lines, swath edges, and tiles; under Neyman allocation ($n_k \propto w_k\sigma_k$), denser sampling belongs in noisier strata rather than convenient roads.
+
+### Independence, Field Protocols, and Open Deliverables
+
+Checkpoints must be independent in crew, GNSS base, antenna logs, and processing. Sharing a local base station with the survey aircraft hides any base-height blunder identically in both trajectories and checkpoints.
+
+For static GNSS, NOAA TM NOS NGS-58 [@zilkoski1997guidelines] and NGS-59 [@zilkoski2008guidelines] specify dual-frequency receivers, fixed-height tripods, $\ge 30\text{ min}$ sessions, repeat occupations on separate days ($\text{VDOP} < 6$), and benchmark ties; **NOAA TM NOS NGS 92 (2024)** [@zenk2024classifications] supersedes NGS-58/59 for OPUS Projects control surveys, though their field logic remains the practical guide. For RTN/RTK, NGS single-base guidelines [@henning2011user] prescribe $\sim 180\text{ s}$ fixed solutions on a bipod-stabilized pole, short baselines ($<10\text{–}15\text{ km}$), and repeat occupations hours apart; two setups agreeing within $2\text{ cm}$ outweigh five single shots.
+
+Verify datum, epoch, units, and geoid alignment beforehand: mixing GEOID18 and GEOID12B embeds centimetre regional tilts, so comparing ellipsoidal heights $h$ directly isolates transformation error. Note that the **U.S. Survey Foot** was retired **December 31, 2022** [@nist2019deprecation], and North American campaigns migrating to **NGS Modernized NSRS** (`NATRF2022`/`PATRF2022`/`CATRF2022`/`MATRF2022`, `NAPGD2022`, `GEOID2022`, `SPCS2022`—final public beta **September 15, 2026**, legacy submission deadline **January 13, 2027**, projected official release **2027**) must document exact realizations (@sec-ch08, @sec-ch09). Deliver checkpoints as open-licensed (CC0/CC BY) CSV or GeoPackage files (@sec-ch44) with coordinates, $h, H$, CRS/geoid/epoch, stratum, slope, timestamp, equipment, base source, repeatability, residual $e_i$, and photos.
+
+## Validating the Validators and Ambiguous Surfaces
+
+Every reference dataset carries a five-part budget: (1) **GNSS height** (controller precision readouts are typically optimistic by $\ge 2\times$; static NGS-58 achieves $1\text{–}2\text{ cm}$, redundant RTN $1.5\text{–}2.5\text{ cm}$, while base error adds shared bias), (2) **geoid model** ($1\text{–}2\text{ cm}$ hybrid, $5\text{–}10\text{ cm}$ gravimetric/mountainous, canceling only when matched), (3) **antenna/rod setup** (blunder source; hand-held poles wander $1\text{–}2\text{ cm}$ off plumb and sink $2\text{–}5\text{ cm}$ in soft soil), (4) **epoch/surface change** (grading, tillage, $1\text{ cm}\cdot\text{yr}^{-1}$ subsidence), and (5) **datum realization** (1991-adjusted levelling vs. GNSS/GEOID18).
+
+::: {.callout-important title="Uncertainty Budget: Validating an RTN Checkpoint Survey"}
+An NVA survey using two $180\text{ s}$ network RTN occupations ($4\text{ h}$ apart) on dry pavement, bipod pole, and matched GEOID18:
+
+| Component | $1\sigma$ ($\text{cm}$) | Notes |
+| :--- | :---: | :--- |
+| RTN ellipsoidal height (per occupation) | $2.5$ | Two setups averaged $\to 2.5/\sqrt{2} \approx 1.8$ |
+| Network realization relative to NSRS | $1.0$ | Common regional bias |
+| Antenna height / rod plumb (bipod) | $0.7$ | Fixed-height pole with photo |
+| Rod tip / pavement micro-roughness | $0.5$ | Hard flat asphalt/concrete |
+| Geoid model ($h \to H$) | $0.0$ | Cancels (same GEOID18) |
+| Surface change ($3\text{ months}$) | $0.0$ | Stable pavement |
+| **Combined RSS ($\sigma_{\text{check,NVA}}$)** | **$\mathbf{2.2}$** | Random $\approx 2.0\text{ cm}$; bias $\approx 1.0\text{ cm}$ |
+
+Against QL2 LiDAR ($10\text{ cm}$), checkpoints contribute $(2.2/10)^2 \approx 4.8\%$ of observed variance ($3\times$ compliant). Against QL0 ($5\text{ cm}$), they contribute $\sim 19\%$; against a $2\text{ cm}$ UAS SfM claim, RTN dominates and cannot test the specification.
+:::
+
+**When truth is worse than the product.** Auditing modern LiDAR against pre-LiDAR $1''$ NED ($\text{RMSE} \sim 1.5\text{–}2.5\text{ m}$ [@gesch2014accuracy]) or SRTM evaluates the reference, not the product. Call such comparisons **consistency checks** and never quote product uncertainty below $\sigma_{\text{ref}}$.
+
+### Ambiguous Surfaces and Temporal Mismatch
+
+In four settings, different sensors see different horizons:
+
+- **Forest canopy:** Rods reach mineral soil only if $2\text{–}10\text{ cm}$ of litter is cleared; GNSS suffers multipath under canopy [@hodgson2004accuracy]; LiDAR last returns hit logs and understory [@reutebuch2003accuracy]; `ATL08` drifts upward. Survey VVA via total station from clearings, state the soil-versus-litter convention, and treat VVA as a filter diagnostic.
+- **Coastal salt marsh:** Dense *Spartina* or *Juncus* biases LiDAR high by $+0.07\text{ m}$ to $>+0.50\text{ m}$ [@schmid2011vertical; @medeiros2015adjusting], while unfooted rods sink into peat. For flood modeling [@gesch2018best], fit a wide foot plate of stated area on the rod, measure at low tide, log species height, and apply biomass corrections (@sec-ch55, @sec-ch56).
+- **Soft seafloor and fluid mud:** High-frequency ($200\text{–}400\text{ kHz}$) multibeam reflects off upper flocculent suspensions while $12\text{–}38\text{ kHz}$ penetrates metres deeper, causing $0.3\text{–}1.0\text{ m}$ offsets (@sec-ch24). Reference soundings or $1\,200\text{ kg}\cdot\text{m}^{-3}$ density probes must match product frequency and detection rules.
+- **Temporal mismatch:** Snow, growing crops ($1\text{–}2\text{ m}$/season), storm beach erosion, and intertidal shifts require reference epochs inside the surface's stability window (@sec-ch35).
+
+## Reference Surfaces, Quasi-Truth, Benchmarks, and ML Data Integrity
+
+### Calibration Ranges and Hydrographic Reference Surfaces
+
+Point tests check height; **reference surfaces** test geometry and noise. **Runways and aprons** (grades $\le 1\text{–}2\%$) expose roll tilts, pitch offsets, and smooth-surface precision across crossing LiDAR swaths. Purpose-built **calibration ranges** add orthogonal gabled roofs to decouple roll, pitch, heading, and range (@sec-ch25), while ISPRS test fields (Vaihingen/Enz, Zurich) pair signalized targets with DTM intercomparisons [@honkavaara2008permanent; @hohle2009accuracy; @rottensteiner2014results]. At sea, NOAA's *Field Procedures Manual* [@noaa2020fpm] pairs sloped/targeted **patch tests** with flat, repeatable **reference surfaces** to verify multibeam calibration and refraction (@sec-ch19, @sec-ch26).
+
+### Global Quasi-Truth and the DEMIX Framework
+
+Regional and global audits rely on four quasi-truth sources, each needing strict screening:
+
+1. **Spaceborne laser altimetry:** **ICESat GLAS** ($2003\text{–}2009$, $\sim 65\text{ m}$ footprint) anchored early SRTM audits [@carabajal2006srtm]. **ICESat-2** (`ATLAS`, $532\text{ nm}$, $\sim 11\text{–}17\text{ m}$ footprints [@markus2017ice; @neumann2019ice]) delivers `ATL03` photons, `ATL06` ice/flat-surface heights ($20\text{ m}$ posting; $\sim 9\text{ cm}$ Antarctic precision [@brunt2019assessment]), and `ATL08` $100\text{ m}$ land segments [@neuenschwander2020validation]. Filter strictly to **strong beams, night-time, clear cloud flags, high terrain-photon counts, low slope, and low canopy cover** [@liu2021performance]; convert ITRF2014 ellipsoidal heights with the target geoid; and interpolate the DEM along the segment rather than its centroid. **GEDI** (`L2A` $25\text{ m}$ waveform, $\pm 51.6^\circ$ [@dubayah2020global]) achieves $1\text{–}3\text{ m}$ terrain RMSE in gentle temperate forest [@adam2020accuracy; @liu2021performance], fitting $30\text{ m}$ DEMs only.
+2. **National benchmark archives:** NGS Integrated Database and OPUS Shared Solutions [@soler2006accuracy] validated NED and 3DEP [@gesch2014accuracy; @stoker2022accuracy]; filter to recent GNSS occupations, stable flush marks, and account for road-corridor sampling bias.
+3. **Open airborne LiDAR and DEMIX:** Dense open LiDAR ($5\text{–}15\text{ cm}$ NVA) tests forests and cities that spaceborne lasers miss. The **DEMIX** initiative [@guth2021terminology; @bielski2024demix; @guth2024ranking] evaluates $1''$ global DEMs across $10\text{ km} \times 10\text{ km}$ reference LiDAR tiles using non-parametric Wilcoxon ranking. Two rules are mandatory: match **surface representation** (Copernicus GLO-30 and AW3D30 are DSMs and belong against LiDAR DSMs) and **pixel-is-area vs. pixel-is-point** registration (@sec-ch31, @sec-ch38), since a $15\text{ m}$ half-cell shift on a $10^\circ$ slope invents $2.6\text{ m}$ of error. Relying solely on flat `ICESat-2` segments biases global rankings optimistically [@guth2021lidar; @bielski2024demix].
+4. **Bathymetric references:** Validate single-beam archives, ALB, and SDB against IHO Special/Exclusive Order MBES with documented TPU [@hare2011modelling] from the same season (@sec-ch22), and test GEBCO only against withheld surveys flagged by Type Identifier (TID) (@sec-ch43).
+
+### Algorithm Benchmarks vs. Product Validation and ML Spatial Leakage
+
+**Algorithm benchmarks**—ISPRS filter tests [@sithole2004experimental], **DALES** [@varney2020dales], **OpenGF** [@qin2021opengf], and **Shallow Survey** datasets—compare methods on fixed inputs; they do not certify delivered products (@sec-app-h).
+
+In machine learning DEM pipelines (super-resolution, monocular depth, ground filtering), random pixel or tile splits (`train_test_split`) cause severe **spatial data leakage**: spatial autocorrelation ($\operatorname{Cov}(z(\mathbf{x}), z(\mathbf{x}+\mathbf{h})) = C(\|\mathbf{h}\|)$) lets models memorize adjacent valley heights instead of generalizing [@roberts2017cross; @ploton2020spatial]. Enforce: (1) **spatial block cross-validation** across distinct watersheds/tiles (`blockCV` [@valavi2019blockcv]); (2) **exclusion buffers** $W_{\text{buffer}} \ge L_c$ exceeding the empirical variogram correlation length $L_c$; and (3) **geomorphic stratification** paired with Area of Applicability checks [@meyer2021predicting; @mila2022nearest; @wadoux2021spatial].
+
+## Accuracy Assessment Procedures, TPU, Spatial Structure, and Reporting
+
+Standards encode distinct statistics, sample rules, and compliance tests (@tbl-ch46-standards).
+
+| Standard & Edition | Vertical Statistic | Threshold Logic | Sample / Compliance Rule |
+| :--- | :--- | :--- | :--- |
+| NMAS [@ubb1947united] | Fraction $> \frac{1}{2}$ contour interval | $\le 10\%$ may exceed | Unspecified; well-defined points |
+| FGDC NSSDA [@fgdc1998geospatial] | $\text{Accuracy}_z = 1.9600\,\text{RMSE}_z$ | Report "Tested/Compiled" | $\ge 20$ pts ($\ge 20\%$/quadrant); $3\times$ rule |
+| ASPRS Ed. 1 [@asprs2015asprs] | $\text{NVA}=1.96\,\text{RMSE}_z$; $\text{VVA}=Q_{0.95}$ | Class by $\text{RMSE}_z$; VVA $\le 3\,\text{RMSE}_z$ | $20$ NVA + $5$ VVA ($\le 500\text{ km}^2$)+ |
+| ASPRS Ed. 2 v2 [@asprs2024pas] | Direct $\text{RMSE}_V$ (NVA & VVA); $\text{RMSE}_{3D}$ | Class by $\text{RMSE}_V$; VVA report-only | $30\text{–}120$ pts; checkpoint quadrature |
+| USGS LBS 2025 rev. A [@usgs2025lbs] | $\text{RMSE}_V$ NVA; VVA report-only | QL0 $5$; QL1/2 $10$; QL3 $20\text{ cm}$ | Adopts Ed. 2; ground-point TIN |
+| IHO S-44 Ed. 6.2.0 [@iho2024s44] | $\text{TVU}_{\max}(d)=\sqrt{a^2+(bd)^2}$ ($95\%$) | Excl. $0.15/0.0075$; Spec. $0.25/0.0075$; 1a/b $0.50/0.013$; 2 $1.00/0.023$ | $\text{THU}_{\max}(d)$ + feature detection + matrix |
+| ICAO Annex 15 [@icao2018annex] | Vertical accuracy ($90\%$) | Area 1 ($30\text{ m}$), 2 ($3\text{ m}$), 3 ($0.5\text{ m}$), 4 ($1\text{ m}$) | Integrity level by area |
+| INSPIRE / ISO 19157-1 [@iso2023iso] | Full ISO quality elements | Report all; no fixed cutoff | Positional, temporal, logical metadata |
+
+: Principal elevation and bathymetric accuracy standards (master registry in @sec-app-d). {#tbl-ch46-standards}
+
+### Point-to-Surface Extraction, Relative Checks, and Outlier Screening
+
+Execute empirical audits in five steps (@fig-ch46-validation-pipeline):
+
+1. **Native-grid interpolation:** Never use nearest-cell lookup, which adds up to $\frac{1}{2}\Delta x\tan\alpha$ ($9\text{ cm}$ on a $1\text{ m}$ grid at $10^\circ$). Extract grids bilinearly in native CRS before reprojection, and extract LiDAR clouds on a ground-point TIN (`PDAL`, `lidR`) [@butler2021pdal; @roussel2020lidr; @usgs2025lbs] outside voids, buildings, and hydro-flattened water.
+2. **Relative accuracy:** Evaluate **intra-swath** precision on flat pavement and **inter-swath** RMS differences on overlaps [@latypov2002estimating] to expose roll (cross-track tilt), pitch (along-track double edges), heading, and range bow. At sea, NOAA HSSD [@noaa2025hssd] mandates $\ge 4\%$ perpendicular **crosslines**, binned by beam angle (refraction smiles/frowns), time (tide/zoning), and motion (latency) (@sec-ch19).
+3. **Systematic error diagnostics:** Test residuals by strip, day, scan/beam angle, cover, and aspect; strip biases exceeding $2\sigma/\sqrt{n_{\text{strip}}}$ signal calibration defects, while Nuth–Kääb regression [@nuth2011registration] separates horizontal shifts from vertical bias.
+4. **Pre-declared outlier policy:** Flag $|e_i - m_e| > 3\,\text{NMAD}$ [@hohle2009accuracy], inspect imagery/point clouds/photos to classify *checkpoint blunder*, *surface change*, or *product error*, and report statistics **both before and after** documented exclusions.
+5. **Stratified summary:** Report $M$, $\mu_e$, $\sigma_e$, $\text{RMSE}_V$, $m_e$, $\text{NMAD}$, $\text{MAE}$, $Q_{0.95}(|e_i|)$, and $\chi^2$/bootstrap CIs per stratum.
+
+```{mermaid}
+%%| label: fig-ch46-validation-pipeline
+%%| fig-cap: "Operational validation workflow linking reference qualification, stratified extraction, spatial correlation modeling, and decision-oriented UQ."
+flowchart LR
+    Ref["1. Qualify Reference (Checkpoints / Lidar / MBES)"] --> Align["2. Align CRS, Epoch, Geoid, and Surface Type"]
+    Align --> Interp["3. Native-Grid Bilinear or Ground-TIN Extraction"]
+    Interp --> Diag["4. Diagnostics: Strips, Crosslines, Nuth-Kaab, 3*NMAD"]
+    Diag --> Strat["5. Stratified Stats + Ed. 2 Quadrature + Chi-Square CI"]
+    Strat --> Spatial["6. Variogram Modeling (N_eff) & TPU Calibration"]
+    Spatial --> Decision["7. Exceedance Probability P(z < T) & Expected Loss"]
+```
+
+### Component TPU, Derivative Amplification, and Spatial Structure
+
+**Total Propagated Uncertainty (TPU)** predicts error across unmeasured terrain via $\boldsymbol{\Sigma}_{xyz} = \mathbf{J}\,\boldsymbol{\Sigma}_l\,\mathbf{J}^\top$ (@eq-ch46-tpu-jacobian) [@jcgm2008jcgm] (@sec-ch05, @sec-ch12). In airborne LiDAR at $1\,500\text{ m}$ AGL over flat pavement [@baltsavias1999airborne; @hodgson2004accuracy; @glennie2007rigorous], kinematic GNSS ($3\text{–}5\text{ cm}$), IMU roll/pitch at $20^\circ$ off-nadir ($2\text{–}5\text{ cm}$), boresight ($1\text{–}3\text{ cm}$), range ($1\text{–}2\text{ cm}$), and filtering ($1\text{–}2\text{ cm}$) combine by RSS to $5\text{–}8\text{ cm}$ (consistent with QL1/QL2). In multibeam sonar [@hare1995depth; @hare1995accuracy], sounder, sound-speed, motion, draft/squat, and tidal/SEP uncertainties feed CUBE [@calder2003automatic] to populate BAG and IHO S-102 Edition 3.0.0 uncertainty layers [@onswg2022bathymetric; @iho2024s102; @iho2025s158]. SfM **precision maps** [@james2017uncertainty] and TanDEM-X **Height Error Maps** [@rizzoli2017generation] serve identically.
+
+Differentiation acts as a **high-pass filter** ($\mathcal{F}\{\partial z/\partial x\} = ik_x\mathcal{F}\{z\}$): on spacing $\Delta x$, slope variance scales as $\sigma_{\|\nabla z\|}^2 \propto \sigma_z^2(1 - \rho(2\Delta x))/\Delta x^2$ (@eq-ch46-deriv-amp) [@hunter1997modeling; @oksanen2005error], so oversampling noisy grids inflates slope noise quadratically. Conversely, areal volumes depend on **spatial autocorrelation** across swath and regional scales [@holmes2000error; @shortridge2011spatial]: fitting nested variograms $\gamma(h)$ on stable terrain [@rolstad2009spatially; @hugonnet2022uncertainty] yields $N_{\text{eff}} \approx A/(\pi L^2)$ independent patches—over $1\text{ km}^2$ with $\sigma_z = 0.5\text{ m}$ and $L = 200\text{ m}$, $N_{\text{eff}} \approx 8$ makes the mean uncertain by $\sim 0.18\text{ m}$ rather than $0.0005\text{ m}$. Propagate uncertainty into nonlinear derivatives via **variogram-conditioned Monte Carlo** [@jcgm2008jcgma; @heuvelink1998error; @temme2009geostatistic], never white noise.
+
+### Reproducible Reporting and Beyond-Vertical Quality
+
+An ISO 19157-1 [@iso2023iso] and ASPRS Edition 2 [@asprs2024pas] accuracy report specifies ten items: (1) product identity, surface type, CRS/geoid/epoch, and spacing; (2) reference source, control tie, and $\sigma_{\text{check}}$ budget; (3) interpolation, stratification, and outlier rules; (4) per-stratum $\text{RMSE}_{\text{test}}$, $\text{RMSE}_{\text{check}}$, Edition 2 combined $\text{RMSE}_V$, and $\chi^2$ CIs; (5) verbatim standard statement; (6) swath/crossline metrics; (7) residual maps, Q–Q plots, and variograms; (8) uncertainty-layer metadata; (9) excluded points with causes; and (10) failure remediation. Beyond vertical error, ISO 19157-1 requires **horizontal accuracy** (intensity targets, breaklines, or Nuth–Kääb), **temporal accuracy**, **thematic classification** confusion matrices, **completeness** (void/water masks), and **logical consistency** (hydro-flattened lakes, monotonic drainage, tile seams).
+
+## Decision-Oriented Uncertainty Quantification
+
+Uncertainty informs decisions when expressed as a threshold exceedance probability. For estimated elevation or margin $\hat{m}$ with normal standard uncertainty $\sigma_m$, the violation probability is (@eq-ch46-threshold-prob):
+
+$$P(m < 0) = \Phi\!\left(-\frac{\hat{m}}{\sigma_m}\right)$$
+
+where $\Phi$ is the standard normal CDF (@fig-ch46-uq-audit). Multiplying exceedance probability by failure cost yields expected loss; the **Value of Information (VoI)** of better data is the expected loss reduction minus survey cost. In floodplain mapping [@fema2022guidelines; @wechsler2007uncertaintie], mapping $P(\text{inundated}) = \Phi((B - \hat{z})/\sigma)$ against base flood elevation $B$ replaces a brittle binary boundary with an honest risk surface.
+
+```{python}
+#| label: fig-ch46-uq-audit
+#| fig-cap: "Sample-size and decision-oriented uncertainty scaling: (a) 95% chi-square confidence multipliers on sample RMSE_V versus checkpoint count M; (b) under-keel clearance violation probability P(margin < 0) at 12 m charted depth comparing IHO S-44 Ed. 6.2.0 Order 1a and Order 2 surveys (combined with 0.15 m tide and 0.10 m squat 1-sigma uncertainties)."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import stats
+
+rng = np.random.default_rng(42)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.2), dpi=150)
+
+M_vals = np.arange(5, 121)
+ci_lo = np.sqrt(M_vals / stats.chi2.ppf(0.975, M_vals))
+ci_hi = np.sqrt(M_vals / stats.chi2.ppf(0.025, M_vals))
+ax1.fill_between(M_vals, ci_lo, ci_hi, alpha=0.22, color="#1f77b4", label="95% CI band")
+ax1.plot(M_vals, ci_lo, color="#1f77b4", lw=1.5)
+ax1.plot(M_vals, ci_hi, color="#1f77b4", lw=1.5)
+ax1.axhline(1.0, color="0.3", ls="--", lw=1.0)
+for m_mark, lbl in [(8, "M=8"), (20, "Ed.1 (20)"), (30, "Ed.2 (30)")]:
+    lo_m = np.sqrt(m_mark / stats.chi2.ppf(0.975, m_mark))
+    hi_m = np.sqrt(m_mark / stats.chi2.ppf(0.025, m_mark))
+    ax1.plot([m_mark, m_mark], [lo_m, hi_m], color="#d62728", lw=2.0)
+    ax1.scatter([m_mark, m_mark], [lo_m, hi_m], color="#d62728", s=22, zorder=5)
+    ax1.text(m_mark + 1.5, hi_m + 0.03, f"{lbl}\n[{lo_m:.2f}, {hi_m:.2f}]", fontsize=7.5, color="#900")
+ax1.set_xlabel("Independent checkpoints M")
+ax1.set_ylabel("True sigma_z / Sample RMSE_V")
+ax1.set_title("(a) Sample-size uncertainty of RMSE_V (95% CI)")
+ax1.set_xlim(4, 122)
+ax1.set_ylim(0.55, 2.25)
+ax1.grid(True, alpha=0.3)
+
+margins = np.linspace(0.0, 1.8, 300)
+sigma_1a = np.sqrt((np.sqrt(0.50**2 + (0.013 * 12.0)**2) / 1.9600)**2 + 0.15**2 + 0.10**2)
+sigma_2 = np.sqrt((np.sqrt(1.00**2 + (0.023 * 12.0)**2) / 1.9600)**2 + 0.15**2 + 0.10**2)
+p_1a = stats.norm.cdf(-margins / sigma_1a) * 100.0
+p_2 = stats.norm.cdf(-margins / sigma_2) * 100.0
+ax2.plot(margins, p_1a, color="#2ca02c", lw=2.0, label=f"S-44 Order 1a (sigma_m={sigma_1a:.2f} m)")
+ax2.plot(margins, p_2, color="#ff7f0e", lw=2.0, label=f"S-44 Order 2 (sigma_m={sigma_2:.2f} m)")
+ax2.axvline(1.10, color="0.3", ls=":", lw=1.2)
+p1a_11 = stats.norm.cdf(-1.10 / sigma_1a) * 100.0
+p2_11 = stats.norm.cdf(-1.10 / sigma_2) * 100.0
+ax2.scatter([1.10, 1.10], [p1a_11, p2_11], color=["#2ca02c", "#ff7f0e"], zorder=5)
+ax2.annotate(
+    f"m_hat = 1.10 m\nOrder 1a: {p1a_11:.3f}%\nOrder 2: {p2_11:.2f}%",
+    xy=(1.10, p2_11),
+    xytext=(1.16, p2_11 + 4.0),
+    fontsize=8,
+    arrowprops=dict(arrowstyle="->", color="0.3"),
+)
+ax2.set_xlabel("Nominal net UKC margin m_hat (m)")
+ax2.set_ylabel("Exceedance probability P(margin < 0) (%)")
+ax2.set_title("(b) Decision risk: UKC violation at 12 m depth")
+ax2.set_xlim(0.0, 1.8)
+ax2.set_ylim(0.0, 52.0)
+ax2.legend(loc="upper right", fontsize=8)
+ax2.grid(True, alpha=0.3)
+
+plt.tight_layout()
+plt.show()
+```
+
+## Mathematical Foundations
+
+Key equations for operational audits (see @sec-app-b and @sec-ch05):
+
+**Variance inflation and the $3\times$ rule.** For independent product and reference errors ($\sigma_{\text{ref}} = r\,\sigma_{\text{DEM}}$):
+
+$$\sigma_{\Delta z} = \sqrt{\sigma_{\text{DEM}}^2 + \sigma_{\text{ref}}^2} = \sigma_{\text{DEM}}\sqrt{1 + r^2} \implies \left.\sigma_{\Delta z}\right|_{r = 1/3} = 1.0541\,\sigma_{\text{DEM}}, \qquad \left.\sigma_{\Delta z}\right|_{r = 1} = 1.4142\,\sigma_{\text{DEM}}.$$ {#eq-ch46-three-x}
+
+**ASPRS Edition 2 quadrature vs. intrinsic product recovery.** Subtract $\text{RMSE}_{\text{check}}$ to estimate intrinsic DEM scatter; add in quadrature to report Edition 2 compliance [@asprs2024pas]:
+
+$$\hat{\sigma}_{\text{product}} = \sqrt{\text{RMSE}_{\text{test}}^2 - \text{RMSE}_{\text{check}}^2}, \qquad \text{RMSE}_{\text{reported}} = \sqrt{\text{RMSE}_{\text{test}}^2 + \text{RMSE}_{\text{check}}^2}.$$ {#eq-ch46-ed2-quadrature}
+
+**Chi-square confidence interval and threshold test on RMSE.** For $M$ independent zero-mean Gaussian residuals:
+
+$$\widehat{\text{RMSE}}_V\sqrt{\frac{M}{\chi^2_{M,\,1-\alpha/2}}} \le \sigma_z \le \widehat{\text{RMSE}}_V\sqrt{\frac{M}{\chi^2_{M,\,\alpha/2}}}, \qquad \text{reject } \sigma_z \le \sigma_0 \text{ if } \widehat{\text{RMSE}}_V > \sigma_0\sqrt{\frac{\chi^2_{M,\,1-\alpha}}{M}}.$$ {#eq-ch46-chi2-ci}
+
+**TPU Jacobian propagation and slope coupling.** With direct-georeferencing Jacobian $\mathbf{J} = \partial\mathbf{f}/\partial\mathbf{l}$ and terrain slope $\alpha$:
+
+$$\boldsymbol{\Sigma}_{xyz} = \mathbf{J}\,\boldsymbol{\Sigma}_l\,\mathbf{J}^\top, \qquad \sigma_{z,\text{total}}^2 = \sigma_{z,0}^2 + \tan^2\alpha\,\sigma_H^2.$$ {#eq-ch46-tpu-jacobian}
+
+**Derivative high-pass noise amplification.** On grid spacing $\Delta x$ with elevation variance $\sigma_z^2$ and lag correlation $\rho(2\Delta x)$:
+
+$$\mathcal{F}\!\left\{\frac{\partial z}{\partial x}\right\} = i k_x\,\mathcal{F}\{z\}, \qquad \sigma_{\|\nabla z\|}^2 = \frac{\sigma_z^2}{\Delta x^2}\big(1 - \rho(2\Delta x)\big).$$ {#eq-ch46-deriv-amp}
+
+**IHO S-44 Edition 6.2.0 TVU tolerance.** At positive-down depth $d > 0$ [@iho2024s44], compliance requires $1.9600\,\sigma_{\text{TPU},z} \le \text{TVU}_{\max}(d)$:
+
+$$\text{TVU}_{\max}(d) = \sqrt{a_{\text{IHO}}^2 + (b_{\text{IHO}}\,d)^2}.$$ {#eq-ch46-s44-tvu}
+
+**Order-statistic confidence interval for empirical $p$-th quantile.** Order statistics $x_{(l)}, x_{(u)}$ bracket the $p$-th absolute-error quantile at confidence $1 - \alpha$:
+
+$$l, u \approx M p \mp z_{1-\alpha/2}\sqrt{M p(1 - p)}.$$ {#eq-ch46-quantile-ci}
+
+**Threshold exceedance probability.** For estimated margin $\hat{m}$ and combined standard uncertainty $\sigma_m$:
+
+$$P(m < 0) = \Phi\!\left(-\frac{\hat{m}}{\sigma_m}\right).$$ {#eq-ch46-threshold-prob}
+
+## Validation, Error Budgets, and Uncertainty
+
+Qualify every checkpoint set with seven steps: (1) recompute coordinates from raw GNSS/level observations; (2) audit OPUS/network ties for control independence; (3) enforce identical CRS, epoch, and geoid/SEP models; (4) check occupation repeatability (RMS difference $1.5\text{ cm}$ supports $\approx 1.06\text{ cm}$ per setup); (5) inspect site photos for slope, edges, and stability; (6) verify $M \ge 30$ per stratum; and (7) compile the $\sigma_{\text{check}}$ budget. When bottom-up TPU and checkpoint tests diverge, trust the test for magnitude and search systematic terms (boresight, geoid, sound speed, canopy filter) for the cause.
+
+::: {.callout-note title="Worked Example: County QL2 LiDAR Audit and Decision-Oriented UQ"}
+**Part A — ASPRS Edition 2 County LiDAR Audit.** A QL2 survey ($\text{RMSE}_V \le 10.0\text{ cm}$ NVA) is audited with $M_{\text{NVA}} = 42$ pavement points (two $180\text{ s}$ RTN setups each) and $M_{\text{VVA}} = 31$ forested points (total station from clearing GNSS). RTN repeatability RMS difference is $2.4\text{ cm}$ ($1.7\text{ cm}$/setup, $1.2\text{ cm}$ two-setup mean); folding $1.0\text{ cm}$ network bias and $0.8\text{ cm}$ pole error gives $\sigma_{\text{check,NVA}} = 1.8\text{ cm}$. Under canopy, clearing GNSS ($2.5\text{ cm}$), traverse ($1.0\text{ cm}$), and litter convention ($3.0\text{ cm}$) yield $\sigma_{\text{check,VVA}} \approx 4.0\text{ cm}$.
+
+Observed residuals ($z_{\text{DEM}} - z_{\text{ref}}$) give NVA mean $+1.3\text{ cm}$, $\text{RMSE}_{\text{test}} = 7.9\text{ cm}$; VVA median $+6.0\text{ cm}$, $\text{NMAD} = 14.0\text{ cm}$, $\text{RMSE}_V = 16.0\text{ cm}$, $Q_{0.95} = 31.0\text{ cm}$. By @eq-ch46-ed2-quadrature, intrinsic DEM error is $\sqrt{7.9^2 - 1.8^2} = 7.69\text{ cm}$, while Edition 2 reports $\text{RMSE}_{\text{reported}} = \sqrt{7.9^2 + 1.8^2} = \mathbf{8.10\text{ cm}}$. For $M = 42$ (@eq-ch46-chi2-ci, multipliers $[0.825,\,1.271]$), the $95\%$ CI spans **$[6.68,\,10.30]\text{ cm}$**: consistent with, though not proven below, $10.0\text{ cm}$ ($M \approx 60$ would close the bound). VVA is reported as found ($\text{RMSE}_V = 16.0\text{ cm}$, $Q_{0.95} = 31.0\text{ cm}$).
+
+**Part B — Decision-Oriented UQ.**
+- *Under-keel clearance:* A $10.5\text{ m}$ draught ship crosses a $12.0\text{ m}$ shoal at $+0.6\text{ m}$ predicted tide ($\sigma_{\text{tide}} = 0.15\text{ m}$), $0.5\text{ m}$ squat ($\sigma_{\text{squat}} = 0.10\text{ m}$), and $0.5\text{ m}$ required UKC, leaving $\hat{m} = 1.10\text{ m}$. Under IHO S-44 Order 1a ($\text{TVU}_{\max} = 0.524\text{ m}$, $\sigma_z = 0.267\text{ m}$), $\sigma_m = 0.322\text{ m}$ and $P(m < 0) = 0.032\%$ ($3.2\times 10^{-4}$). Under Order 2 ($\sigma_z = 0.529\text{ m}$), $\sigma_m = 0.559\text{ m}$ and $P(m < 0) = \mathbf{2.46\%}$ ($\sim 1$ in $41$ transits).
+- *Levee freeboard:* A crest at $7.40\text{ m}$ NAVD 88 ($\sigma = 0.08\text{ m}$) vs. $6.80\text{ m}$ flood stage ($\sigma_{\text{hyd}} = 0.25\text{ m}$) gives $\hat{f} = 0.60\text{ m}$, $\sigma_f = 0.262\text{ m}$, and $P(f < 0) = 1.11\%$. Hydrology drives $90.7\%$ of variance versus $9.3\%$ from LiDAR, so VoI favors hydraulic modeling over denser LiDAR.
+:::
+
+::: {.callout-tip title="Try It: Reproducible Checkpoint Audit Script"}
+Compute stratified metrics, $\chi^2$ and bootstrap intervals, Edition 2 quadrature, and $3\,\text{NMAD}$ flags from `checkpoints.csv` (`id,x,y,z_ref,z_dem,stratum`):
+
+```python
+import csv
+import numpy as np
+from scipy import stats
+
+rows_by_stratum = {}
+with open("checkpoints.csv", newline="") as f:
+    for row in csv.DictReader(f):
+        s = row["stratum"]
+        rows_by_stratum.setdefault(s, []).append(float(row["z_dem"]) - float(row["z_ref"]))
+
+rng = np.random.default_rng(42)
+
+def audit_stratum(eps, sigma_check=0.0, alpha=0.05, nboot=5000):
+    e = np.asarray(eps, dtype=float); n = e.size
+    rmse = float(np.sqrt(np.mean(e**2)))
+    lo = rmse * np.sqrt(n / stats.chi2.ppf(1.0 - alpha / 2.0, n))
+    hi = rmse * np.sqrt(n / stats.chi2.ppf(alpha / 2.0, n))
+    med = float(np.median(e)); nmad = 1.4826 * float(np.median(np.abs(e - med)))
+    p95 = float(np.percentile(np.abs(e), 95))
+    boot = [np.percentile(np.abs(rng.choice(e, n, replace=True)), 95) for _ in range(nboot)]
+    flags = np.flatnonzero(np.abs(e - med) > 3.0 * nmad)
+    return dict(n=n, mean=e.mean(), sd=e.std(ddof=1), rmse_test=rmse,
+                rmse_ed2=float(np.sqrt(rmse**2 + sigma_check**2)),
+                ci95_lo=lo, ci95_hi=hi, median=med, nmad=nmad, p95=p95,
+                p95_ci90_lo=np.percentile(boot, 5), p95_ci90_hi=np.percentile(boot, 95),
+                n_flagged=int(flags.size))
+
+for s, eps in sorted(rows_by_stratum.items()):
+    res = audit_stratum(eps, sigma_check=0.018 if s == "NVA" else 0.040)
+    print(s, {k: round(v, 4) if isinstance(v, float) else v for k, v in res.items()})
+```
+:::
+
+## Historical Evolution
+
+Validation evolved from trusting monuments to budgeting checkpoints and propagating spatial correlation (full chronology in @sec-app-c; ⟨H⟩ marks milestones from @schwehr2024gis). From Britain's 1791 Principal Triangulation [@owen1992ordnance] and U.S. marks like the 1833 Buttermilk station ⟨H⟩ [@noaangs2007buttermilk], truth meant brass discs levelled into national adjustments. The 1947 U.S. National Map Accuracy Standards [@ubb1947united] required $90\%$ of contour-interpolated points within half a contour interval without specifying sample size.
+
+Static GPS in the 1990s (NGS-58 [@zilkoski1997guidelines]; NGS-59 [@zilkoski2008guidelines]) elevated geoid accuracy, while FGDC NSSDA [@fgdc1998geospatial] introduced $\text{RMSE}_z$, the $1.9600$ multiplier, the $3\times$ rule, and *"Tested/Compiled"* claims. At sea, @hare1995depth enabled IHO S-44 (4th ed., 1998 through Ed. 6.2.0, 2024 [@iho2024s44]) TVU/THU budgets and CUBE gridding [@calder2003automatic].
+
+CORS and NGS OPUS (2001) [@soler2006accuracy] made centimetre checkpoints routine, while @zandbergen2008positional and @hohle2009accuracy prompted ASPRS Edition 1 [@asprs2015asprs] to split NVA ($1.96\,\text{RMSE}_z$) from VVA ($95$th percentile). Spaceborne altimetry—ICESat (2003) ⟨H⟩ [@zwally2002icesat; @schutz2005overview], ICESat-2 (2018) ⟨H⟩ [@markus2017ice], and GEDI (December 2018 ⟨H⟩ [@dubayah2020global])—plus open LiDAR and DEMIX [@bielski2024demix] democratized global auditing. ASPRS Edition 2 [@asprs2024pas; @abdullah2023asprs] retired $1.96\times$ classes, made VVA report-only, folded checkpoint error into quadrature, and set $M \ge 30$, while @rolstad2009spatially and @hugonnet2022uncertainty formalized variogram-based $N_{\text{eff}}$ scaling.
+
+## Software Ecosystem
+
+Practitioners execute reference processing and error propagation across these tools (full catalog in @sec-app-f):
+
+- **NGS OPUS / CSRS-PPP / AUSPOS (Free services):** Static GNSS ties to CORS/IGS. *Caveat:* OPUS peak-to-peak spreads are ranges, not $1\sigma$ uncertainties.
+- **`RTKLIB` (Open source):** PPK/PPP trajectory and checkpoint processing [@takasu2009development]. *Caveat:* Requires calibrated ANTEX phase-center files and strict ambiguity-ratio checks.
+- **`PDAL` and `lidR` (Open source):** Ground-TIN checkpoint extraction and swath-overlap QC [@butler2021pdal; @roussel2020lidr]. *Caveat:* Unmasked TIN facets across voids or bridges bias interpolated heights.
+- **`xdem` and `gstat` (Open source):** Nuth–Kääb co-registration, stable-terrain variograms, $N_{\text{eff}}$, and SGS [@glaciohack2024xdem; @pebesma2004multivariabl]. *Caveat:* Snow or unstable terrain in the mask corrupts variogram sills.
+- **`icepyx` / `SlideRule` / `GMT` (Open source):** ICESat-2 subsetting and `grdtrack` sampling [@wessel2019generic]. *Caveat:* Unfiltered `ATL08` under canopy biases audits optimistically.
+- **NOAA HydrOffice QC Tools (Free, closed):** BAG/S-102 grid QA and S-44/HSSD checks. *Caveat:* Relies on properly calibrated input TPU layers.
+- **Commercial (`CARIS HIPS`, `QPS Qimera`, `TerraMatch`, `LP360`, `Trimble Business Center`):** TPU/CUBE, strip adjustment, and Edition 2 reporting. *Caveat:* Checkpoints entered into adjustment tables lose independence.
+
+## Standards and Guides
+
+Active standards governing reference data, reporting, and compliance (master registry in @sec-app-d):
+
+- **ASPRS Positional Accuracy Standards, Edition 2, Version 2 (June 2024)** [@asprs2024pas; @abdullah2023asprs] — $\text{RMSE}_V/\text{RMSE}_H/\text{RMSE}_{3D}$, $30\text{–}120$ points, checkpoint quadrature, report-only VVA (supersedes Ed. 1 [@asprs2015asprs]).
+- **USGS Lidar Base Specification 2025 rev. A (June 2025)** [@usgs2025lbs] — QL0–QL3 NVA, ground-TIN testing, relative precision; **ASPRS LAS 1.4 R15** [@asprs2019las].
+- **FGDC NSSDA (1998)** [@fgdc1998geospatial] and **NMAS (1947)** [@ubb1947united] — legacy $1.9600\times$ / $1.7308\times$ bounds and *"Tested/Compiled"* phrasing.
+- **NGS GNSS Guidelines:** NOS NGS-58 [@zilkoski1997guidelines], NOS NGS-59 [@zilkoski2008guidelines], **NOAA TM NOS NGS 92 (2024)** [@zenk2024classifications] (superseding NGS-58/59 for OPUS Projects control surveys), and Single-Base Real-Time Guidelines [@henning2011user].
+- **IHO Hydrographic Standards:** **S-44 Ed. 6.2.0 (October 2024)** [@iho2024s44], **S-102 Ed. 3.0.0 (December 2024)** [@iho2024s102], **S-158:102 Ed. 1.0.0 (December 2025)** [@iho2025s158], **S-67 Ed. 1.0.0** [@iho2020mariners], **NOAA FPM** [@noaa2020fpm], **NOAA HSSD** [@noaa2025hssd].
+- **Aviation & Quality:** **ICAO Annex 15 / PANS-AIM Doc 10066** [@icao2018annex; @icao2018procedures], **FEMA Elevation Guidance** [@fema2022guidelines], **ISO 19157-1:2023** [@iso2023iso], **INSPIRE Elevation** [@itwge2013specificatio], **JCGM 100/101:2008** [@jcgm2008jcgm; @jcgm2008jcgma].
+
+## Common Pitfalls
+
+- **Sharing the survey's GNSS base or crew for checkpoints** $\to$ shared antenna, base, or geoid blunders cancel identically $\to$ mandate independent OPUS/CORS ties and field verification.
+- **Claiming compliance from $8\text{–}15$ checkpoints** $\to$ $\chi^2$ confidence intervals span a factor of $2\text{–}3$ $\to$ collect $M \ge 30$ per stratum and publish the $95\%$ $\chi^2$ interval.
+- **Treating VVA as pass/fail or using $1.96\times$ multipliers under Edition 2** $\to$ legacy Edition 1 habits misstate contracts $\to$ report NVA/VVA as $\text{RMSE}_V$ (VVA as found) plus median, $\text{NMAD}$, and $Q_{0.95}$.
+- **Nearest-cell checkpoint sampling** $\to$ injects up to $\frac{1}{2}\Delta x\tan\alpha$ slope artifact $\to$ interpolate bilinearly on native grids or linearly on ground-point TINs.
+- **Mixing geoid models, realizations, or U.S. Survey Feet** $\to$ GEOID18 vs. GEOID12B or ellipsoidal swaps create decimetre-to-$40\text{ m}$ biases $\to$ compare in $h$ and verify CRS/epoch metadata first.
+- **Using unfiltered ICESat-2 `ATL08` or GEDI under canopy and slopes** $\to$ canopy drift and $100\text{ m}$ smoothing skew global audits $\to$ filter by beam, night-time, cloud flag, slope, and cover.
+- **Mismatching DSM/DTM semantics or grid registration in DEMIX audits** $\to$ DSM-vs.-DTM comparisons or half-cell shifts invent metre-scale errors $\to$ match surface type and pixel-is-point/area conventions.
+- **Random pixel/patch splits in ML DEM workflows** $\to$ spatial autocorrelation leaks local elevation into test sets $\to$ use spatial block CV with buffer $W_{\text{buffer}} \ge L_c$.
+- **Deleting $3\sigma$ outliers silently** $\to$ masks genuine product failures and circularly deflates $\hat{\sigma}$ $\to$ apply pre-declared $3\,\text{NMAD}$ screening and report raw and cleaned tables.
+- **Propagating white noise into volumes or fine slopes** $\to$ ignores $N_{\text{eff}} \ll M$ and $1/\Delta x^2$ amplification $\to$ fit stable-terrain variograms and run correlated Monte Carlo simulations.
+
+## Key Takeaways
+
+- Ground truth does not exist—only independent references with budgeted uncertainty; follow the $3\times$ rule where feasible and fold checkpoint error in quadrature under ASPRS Edition 2 (v2 June 2024).
+- Stratify campaigns across NVA, VVA, slope, and benthic regimes with $M \ge 30$ checkpoints per stratum, redundant occupations, setup photos, and open machine-readable tables.
+- Under canopy, salt marsh, and fluid mud, sensors see different physical surfaces; declare soil-versus-litter, foot-plate, and acoustic-frequency conventions explicitly.
+- Global quasi-truth (`ICESat-2`, `GEDI`, open LiDAR, DEMIX) demands strict filtering, surface-type matching, and registration alignment; separate algorithm benchmarks (`DALES`, `OpenGF`) from product validation and block spatial leakage across ML folds.
+- Combine checkpoint audits with physics-based TPU, swath/crossline checks, Nuth–Kääb alignment, and variogram-based $N_{\text{eff}}$ scaling across all ISO 19157-1 quality dimensions.
+- Convert $\sigma$ into threshold exceedance probability $P(z < T) = \Phi((T - \hat{z})/\sigma)$ and expected loss so uncertainty drives survey procurement, keel clearance, and flood-risk decisions.

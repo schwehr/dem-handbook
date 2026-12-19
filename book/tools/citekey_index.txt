@@ -1488,3 +1488,9 @@ he2017mask | Mask R-CNN instance segmentation paper (He et al., ICCV 2017).
 ogc2023trainingdml | OGC TrainingDML-AI Part 1 Conceptual Model Standard (2023).
 hackel2017semantic3d | Hackel et al. (2017) Semantic3D.net large-scale terrestrial laser scanning point cloud classification benchmark (ISPRS Annals IV-1/W1, pp. 91-98).
 wu2020geemap | JOSS 2020 software paper for the geemap Python package integrating Google Earth Engine with interactive Jupyter mapping.
+minderhoud2019mekong | Minderhoud et al. (2019) Nature Communications paper demonstrating that SRTM overestimated Vietnamese Mekong Delta mean elevation (~2.6 m vs. ~0.8 m above the Hon Dau tidal datum).
+storlazzi2018most | Storlazzi et al. (2018) Science Advances study modeling wave-driven overwash and freshwater-lens salinization on Pacific coral atolls, underscoring the need for high-accuracy reef/berm DEMs.
+clare2023fast | Clare et al. (2023) Science study documenting submarine volcaniclastic turbidity currents (up to 122 km/h) from the 2022 Hunga Tonga-Hunga Ha'apai eruption that scoured canyons and severed Tonga's subsea cables.
+tay2022sea | Tay et al. (2022) Nature Sustainability InSAR analysis quantifying rapid land subsidence amplifying relative sea-level rise across major coastal cities including Jakarta and Lagos.
+ohenhen2026global | Ohenhen et al. (2026) Nature study mapping Sentinel-1 InSAR subsidence across 40 global river deltas, including the Nile Delta, Mekong, and Ganges-Brahmaputra-Meghna.
+zenk2024classifications | NOAA Technical Memorandum NOS NGS 92 (2024) on GNSS geodetic control surveys using OPUS Projects, superseding NOS NGS-58 and NOS NGS-59.

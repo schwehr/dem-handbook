@@ -1,3 +1,414 @@
 # Forensic Evaluation of Third-Party Elevation Datasets {#sec-ch47}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 10) -->
+*Continuing Part IX after the field and statistical protocols of @sec-ch46, this chapter addresses the everyday operational reality where you inherit a third-party elevation or bathymetric dataset with no raw telemetry, no checkpoint table, and thin or suspect metadata.*
+
+**In this chapter.** You will execute a five-stage forensic audit treating every delivered DEM, point cloud, or bathymetric grid as an unverified hypothesis. You will run header triage (`gdalinfo`, `pdal info`, GeoTIFF tags, LAS 1.4 R15 headers, BAG/NetCDF attributes) to catch CRS blunders, missing geoids, legacy U.S. Survey Foot units, vertical sign flips, integer quantization, and `PixelIsArea` versus `PixelIsPoint` half-cell shifts. You will sweep multi-azimuth hillshades, Laplacian high-pass residuals, and vertical exaggeration to expose boresight sawtooth, multibeam refraction frowns, contour "pencil" terracing, and ML smearing. You will diagnose fake oversampling via 2D FFT spectra, integer casting via $z \bmod 1\text{ m}$ histograms, and silent void fills via curvature roughness; solve sub-pixel shifts via @nuth2011registration; infer provenance from texture; audit claims under USGS LBS, NOAA HSSD, and IHO S-44; and deliver an uncertainty-inflated fitness-for-use memo.
+
+## Five-Stage Forensic Audit Pipeline and File Triage
+
+Most elevation datasets were built by someone else, for another use, under specifications that rarely accompany the file. While @sec-ch46 covers formal checkpoint campaigns, forensic evaluation reverses the problem: reconstructing acquisition history, processing artifacts, geometric shifts, and uncertainty bounds solely from the delivered bytes and independent global references (@fig-ch47-audit-pipeline).
+
+```{mermaid}
+%%| label: fig-ch47-audit-pipeline
+%%| fig-cap: "Five-stage forensic audit workflow for evaluating third-party DEMs, point clouds, and bathymetric surfaces without raw telemetry."
+flowchart TD
+    Stage1["1. File and Header Triage: CRS, vertical sign, units, nodata, pixel origin, software tags"]
+    Stage2["2. Visual and Morphological Sweeps: Multi-azimuth hillshade, Laplacian high-pass, vertical exaggeration"]
+    Stage3["3. Internal Consistency and Spectra: Flat-surface NMAD, z mod 1 m histogram, 2D FFT PSD, roughness mask"]
+    Stage4["4. External Cross-Checks: ICESat-2, GEDI, benchmarks, Nuth and Kaab co-registration, OSM, tide gauges"]
+    Stage5["5. Claims Audit and Verdict: Contractual acceptance check, uncertainty inflation, fitness-for-use memo"]
+    Stage1 --> Stage2 --> Stage3 --> Stage4 --> Stage5
+```
+
+Per the [Notation Reference](../front-matter/notation.qmd), terrestrial elevations $z$ ($h$, $H$) are strictly **positive upward ($\uparrow$)**, bathymetric depths $d$ are **positive downward ($\downarrow$)** with $z = -d$ on a shared datum, and residuals obey $\Delta h = z_{\text{test}} - z_{\text{ref}}$. Spend thirty minutes inspecting file headers before rendering a single map; most fatal errors live in metadata bytes.
+
+### Coordinate Reference Systems, Vertical Datums, and Units
+
+Verify the horizontal CRS against the bounding extent: UTM coordinates landing in open ocean indicate a wrong zone, flipped hemisphere, or swapped axes, while marine grids often wrap longitudes to $[0^\circ, 360^\circ)$ rather than $[-180^\circ, +180^\circ]$ (@sec-ch08). Vertical CRS tags are frequently omitted or reduced to `"WGS 84"` without distinguishing ellipsoidal ($h$) from orthometric ($H$) height (@sec-ch09, @sec-ch44). Where coastline appears, open sea sits near zero in orthometric or tidal datums; calm water hovering near $-30\text{ m}$ off the U.S. East Coast, $+45\text{ m}$ in the Alps, or $+65\text{ m}$ near New Guinea exposes unsubtracted geoid undulation $N$ ($h = H + N$). Inland spot checks separate mechanisms: smooth tens-of-metres offsets indicate a missing geoid; constant decimetre offsets indicate datum realization or tidal separation ($\text{SEP}$); terrain-correlated differences indicate horizontal shift or scale error.
+
+Unit and sign errors scale or invert relief directly. Feet masquerade as metric terrain scaled by $3.28084$; legacy U.S. county products frequently mix metric eastings/northings with vertical U.S. Survey Feet, officially retired December 31, 2022, in favor of the exact International Foot ($0.3048\text{ m}$) [@nist2019deprecation]. In bathymetry, IHO S-102 [@iho2024s102], `BAG` [@onswg2022bathymetric], and BlueTopo store elevation positive up ($z < 0$ underwater), whereas legacy soundings and IHO S-44 [@iho2024s44] equations use depth positive down ($d > 0$). A sign blunder turns basins into ridges.
+
+### Data Type, Nodata, Pixel Origin, Tiling, and Software Lineage
+
+Check four internal format signatures during triage (@sec-ch42, @sec-ch44):
+
+1. **Data type vs. precision:** `Int16` (SRTM, DTED) quantizes elevations to $1\text{ m}$. Converting legacy integers to `Float32` leaves values clustered at integers without restoring sub-metre precision.
+2. **Nodata sentinels:** Confirm the declared `nodata` value is active and collision-free (`0` destroys sea level; `3.4e38` signals unmasked `Float32` garbage; `-9999` still creates cliff artifacts if left unmasked before filtering).
+3. **Pixel origin:** Under OGC GeoTIFF 1.1 [@ogcgeotiff112019ogc], `GTRasterTypeGeoKey` separates `PixelIsPoint` (cell center, standard on $1''$ SRTM) from `PixelIsArea` (upper-left corner, typical on LiDAR DTMs). Stripping or ignoring `AREA_OR_POINT` shifts grids by half a cell ($\approx 15\text{ m}$ at $1''$, $0.5\text{ m}$ at $1\text{ m}$; @sec-ch31).
+4. **Tiling, compression, and timestamps:** `TIFFTAG_SOFTWARE`, `TIFFTAG_DATETIME`, LAS 1.4 R15 fields (`Generating Software`, PDRF `6–10`, Global Encoding GPS-time bit) [@asprslas142019las], BAG XML, and NetCDF `history` date the last processing step. A `2025` file date on GPS week-second LAS data signals old acquisition repackaged without re-surveying; $8\times 8$ or $16\times 16$ residual blocks expose lossy compression.
+
+Run this five-minute triage on any GeoTIFF or LAZ file before downstream work:
+
+```bash
+gdalinfo -stats -hist -mm dem.tif | sed -n '1,60p'
+gdalinfo -json dem.tif | python3 -c "import json,sys; j=json.load(sys.stdin); print(j['metadata'].get('',{}).get('AREA_OR_POINT'), j['bands'][0].get('noDataValue'), j['bands'][0]['type'])"
+pdal info --metadata survey.laz | sed -n '1,55p'
+```
+
+```python
+import numpy as np, rasterio
+with rasterio.open("dem.tif") as src:
+    a = src.read(1, masked=True).compressed()
+print("Integer fraction:", round(float(np.mean(np.isclose(a, np.round(a)))), 4))
+```
+
+An integer fraction near $1.0$ inside a `Float32` raster proves $1\text{ m}$ quantization regardless of metadata claims.
+
+## Visual and Morphological Derivative Sweeps
+
+Visual inspection beats global RMSE at finding localized defects when rendered correctly [@kokalj2017airborne; @sec-ch50]. A single $315^\circ$ northwest hillshade hides northwest-aligned flight seams completely. Inspect native-resolution tiles across flat plains, steep valleys, canopy, and urban blocks using four complementary views:
+
+1. **Multi-azimuth low-sun hillshades:** Sweep single-azimuth illumination at $0^\circ, 45^\circ, 90^\circ$, and $135^\circ$ with $15^\circ\text{–}25^\circ$ solar elevation, plus a multi-directional composite [@mark1992multidirecti]. Low sun angles reveal decimetre steps while avoiding directional averaging that hides faint line seams.
+2. **Maximum slope ($\|\nabla z\|_2$):** Converts small elevation steps into bright linear scarps [@hirt2018artefact].
+3. **Laplacian high-pass and local mean residuals:** Convolving with $\nabla^2 z$ (@eq-ch47-laplacian) or subtracting a $5\times 5$ mean strips macro-relief, isolating sensor micro-texture, block compression, and swath seams.
+4. **Flat-ground aspect and $20\times\text{–}50\times$ vertical exaggeration:** Aspect on calm water turns random noise into speckled color and systematic tilt into uniform hue; $30\times$ 3D exaggeration across flat shelves exposes vessel heave, dredge scars, and faint TIN facets.
+
+| Forensic Artifact | Physical or Processing Cause | Diagnostic Visual / Derivative Signature |
+| :--- | :--- | :--- |
+| **TIN facets** | Delaunay interpolation over sparse ground points (dense canopy, water) | Planar triangular facets with sharp slope creases in low-sun hillshade |
+| **IDW stars & spline bull's-eyes** | Inverse-distance weighting or unconstrained spline overshoot | Radial spokes or concentric rings around isolated spot heights |
+| **Contour "pencil" terraces** | Interpolated digitized contours or smoothed integer quantization | Flat treads and steep risers at fixed elevation steps [@wise2000assessing] |
+| **Swath & along-track stripes** | Uncalibrated roll/range bias, pushbroom jitter, InSAR crossing tracks | Parallel linear bands at strip spacing; ~$800\text{ m}$ mast ripple in early SRTM |
+| **Tile seams** | Independent per-tile filtering or adjustment without halo overlap | Straight elevation steps and slope lines on round-coordinate boundaries |
+| **ML over-smoothing & plateaus** | Neural canopy/building removal or aggressive morphological filtering | Rounded crests, empty high-pass residual, ghostly building footprints |
+| **Anisotropic blur & Moiré** | Single-axis interpolation or un-antialiased grid resampling | Directional smearing or diamond interference fringes in high-pass residual |
+| **LiDAR boresight sawtooth** | Residual roll/pitch/latency error in strip overlap (@sec-ch12, @sec-ch25) | Periodic overlap zipper; across-track error growing linearly off-nadir |
+| **MBES refraction smiles/frowns** | Stale sound-speed profile ($c(d)$) bending outer sonar beams [@dinn1995effect] | Across-track upward/downward curl creating ribbed striping at line spacing |
+| **Heave & trajectory sag** | Residual vessel heave [@hughesclarke2003dynamic] or airborne GNSS/INS drift | Along-track $5\text{–}12\text{ s}$ wave undulations or $100\text{–}500\text{ m}$ trajectory bowls |
+| **Water speckle & SDB shadows** | Specular LiDAR dropouts on water; cloud/sunglint leakage in SDB | Pitted lake DSMs; false shoals echoing surface cloud or glitter (@sec-ch22) |
+
+: Morphological and derivative signatures exposed by native-resolution visual sweeps. {#tbl-ch47-artifacts}
+
+## Internal Consistency, Histograms, and Spectral Forensics
+
+Quantitative internal diagnostics measure noise, tilt, quantization, effective resolution, and silent fills without external control.
+
+### Flat-Surface, Lake-Level, Road, and Shoreline Tests
+
+Select calm lakes, reservoirs, runways, parking aprons, or salt flats (via OpenStreetMap polygons buffered inward $20\text{–}30\text{ m}$ to exclude banks). Fitting a plane $z = ax + by + c$ separates local tilt $S_{\text{tilt}} = \sqrt{a^2 + b^2}$ ($\text{m}\cdot\text{km}^{-1}$) from random noise measured by residual $\sigma_r$ and outlier-resistant $\text{NMAD}$ (@eq-ch47-nmad; [@hohle2009accuracy]). Calibrated airborne LiDAR DTMs achieve $\text{NMAD}$ of a few centimetres on pavement and calm water, with lake tilts $< 0.1\text{ m}\cdot\text{km}^{-1}$; larger tilts flag trajectory drift or per-tile flattening. Global $1''$ DEMs show flat-lake $\sigma_r < 1\text{ m}$ for TanDEM-X/Copernicus GLO-30 [@ads2024copernicus] and $1\text{–}3\text{ m}$ for SRTM [@rodriguez2006global]. Across tile borders, standing lakes must match elevation on both sides; highway profiles should stay within design grades ($\le 6\%\text{–}8\%$) and reveal whether bridges are retained (DSM), cleanly removed with continuous channels (hydro-enforced DTM), or ramped downward (@sec-ch32, @sec-ch33); and coastline elevations must match tidal stage.
+
+::: {.callout-note title="Worked Example: Flat-Surface Reservoir Audit"}
+A $1\text{ m}$ DTM claiming hydro-flattening is clipped to a $2.1\text{ km} \times 0.8\text{ km}$ reservoir buffered $30\text{ m}$ inward ($n = 1.4 \times 10^6\text{ cells}$), yielding mean $312.44\text{ m}$, $\sigma_r = 0.09\text{ m}$, fitted tilt $1.8 \times 10^{-4}$ ($0.18\text{ m}\cdot\text{km}^{-1}$ NE), $\text{NMAD} = 0.04\text{ m}$ about the plane, and $0.3\%$ outliers $> +0.50\text{ m}$ along the eastern shore. *Reading:* $\text{NMAD} = 0.04\text{ m}$ reflects QL2 LiDAR specular noise, whereas $0.18\text{ m}\cdot\text{km}^{-1}$ tilt disproves hydro-flattening and matches a flight-line offset in the $45^\circ$ hillshade; eastern outliers are unmasked reeds.
+:::
+
+### Quantization Histograms ($z \bmod 1\text{ m}$) and 2D Spectral Forensics
+
+Fine elevation and slope histograms expose digitizing history directly. Over $> 5\text{ m}$ of natural relief, continuous `Float32` topography yields a uniform **fractional elevation** $r = z \bmod 1\text{ m} \in [0, 1)$ ($\approx 1\%$ per $1\text{ cm}$ bin). A sharp spike at $0.00\text{ m}$ (or peaks near $0$ and $1$ after resampling jitter) proves legacy integer casting; periodic spikes every $5\text{ m}$ or $20\text{ ft}$ paired with a $0^\circ$ slope spike expose digitized contour "pencil" terracing [@wise2000assessing]; hard outer-bin walls mark clipping.
+
+Nominal cell spacing $\Delta x$ does not equal spatial resolution (@sec-ch38). Transforming a detrended, Hann-windowed patch into 2D spatial frequencies $(f_x, f_y)$ via FFT (@eq-ch47-fft2d) reveals: (1) **conjugate off-axis spectral peaks** from periodic swath striping or heave at wavelength $\lambda_{\text{stripe}}$; (2) **diamond Moiré arcs** from aliased resampling across $f_{\text{Nyquist}} = 1/(2\Delta x)$; and (3) **synthetic oversampling**, where a coarse $30\text{ m}$ DEM bicubically upsampled to $1\text{ m}$ drops precipitously below natural fractal scaling $\text{PSD}_{\text{2D}}(f) \propto f^{-\beta_{\text{2D}}}$ ($\beta_{\text{2D}} \approx 3.0\text{–}3.5$; [@perron2008spectral]) well before $f_{\text{Nyquist}}$.
+
+::: {.callout-warning title="Definitions That Bite: Grid Posting vs. Effective Resolution"}
+**Grid posting** ($\Delta x$) is storage cell spacing. **Effective resolution** ($\lambda_{\text{eff}} = 1/f^*$) is the shortest wavelength where radially averaged 2D power still follows terrain scaling before smoothing roll-off or noise. A $2\text{ m}$ grid upsampled from $10\text{ m}$ data has $\lambda_{\text{eff}} \approx 10\text{–}15\text{ m}$ and systematically underestimates true steep slopes (@sec-ch38).
+:::
+
+### Undocumented Void Fills and AI Hallucinations
+
+Cloud masks, radar shadow, and acoustic dropouts are often patched using external DEMs, splines, or generative AI without updating fill polygons (@sec-ch34). Discrete Laplacian curvature $\nabla^2 z$ (@eq-ch47-laplacian) outlines sharp patch seams, while a $7\times 7$ moving standard deviation $\sigma_{\nabla^2 z}$ isolates unnaturally glassy spline or TIN fills where micro-roughness collapses below $5\%\text{–}10\%$ of surrounding terrain median. Conversely, generative AI inpainting can inject hydrologically disconnected ridges or anomalous high-frequency texture whose PSD diverges from adjacent terrain (@sec-ch38).
+
+## External Cross-Checks and Provenance Inference
+
+External references uncover datum offsets, scale trends, and epoch mismatches invisible to internal tests (@sec-ch46).
+
+- **ICESat-2 (`ATL06`/`ATL08`) and GEDI:** Query spaceborne laser photons [@markus2017ice; @neumann2019ice; @dubayah2020global], filtering `ATL08` to strong beams, night, high-confidence terrain, slopes $< 3^\circ\text{–}5^\circ$, and open cover [@neuenschwander2020validation]. Convert ellipsoidal heights using a named geoid; a few hundred segments across multiple tracks pin absolute bias to $\sim 0.1\text{–}0.2\text{ m}$ ($1\sigma$).
+- **Benchmarks and Nuth & Kääb co-registration:** Flush geodetic monuments verify datum realization to centimetres. Against independent DEMs over stable slopes, run iterative @nuth2011registration regression (@eq-ch47-nuth-kaab) via `xdem` [@glaciohack2024xdem] or `demcoreg` [@shean2016automated; @hugonnet2022uncertainty] to isolate horizontal shift $(\Delta x, \Delta y)$—catching half-cell `AREA_OR_POINT` mismatches—before diagnosing elevation-correlated atmospheric trends, land-cover penetration, or tile steps.
+- **OSM, imagery, and bathymetric archives:** Road centrelines test slope-crown alignment; historical imagery dates quarries or reservoirs (@sec-ch35). For bathymetry, compare pier/gauge depths against MLLW–MSL–NAVD 88 offsets, NCEI/EMODnet surveys, and `ENC` charts—recalling that charts are **shoal-biased**, so deeper modern grids can be physically accurate (@sec-ch51, @sec-ch53; @iho2020mariners).
+
+::: {.callout-caution title="Case File: Sandy Island (1876–2012)"}
+Charted as a $24\text{ km}$ Coral Sea landmass across nineteenth-century charts, GEBCO grids, and digital coastline databases, Sandy Island was proved nonexistent in November 2012 when RV *Southern Surveyor* sailed across its coordinates over $1{,}400\text{ m}$ of open water [@seton2013obituary]. Propagated unverified from an 1876 whaling report (likely pumice), it illustrates circular compilation inheritance: never accept an unexpected grid feature without one independent check.
+:::
+
+When metadata omits lineage, native-resolution texture identifies parent sensors (@tbl-ch47-provenance; details in @sec-ch48). In GEBCO ($28.7\%$ modern seafloor coverage at `GEBCO_2026` [@gbcg2026gebco]), cross-check Type Identifier (`TID`) masks against 2D spectra: a `"multibeam"` cell smooth at $15\text{ km}$ was downsampled or mislabeled.
+
+| Probable Source | Posting | Diagnostic Texture and Forensic Tell-Tales |
+| :--- | :--- | :--- |
+| **SRTM v3 / NASADEM** | $1'' / 3''$ | C-band DSM; $1\text{–}3\text{ m}$ flat speckle [@farr2007shuttle]; integer-metre legacy (`v3`); Feb 2000 snapshot; ~$800\text{ m}$ stripes; void patches [@buckley2020nasadem] |
+| **ASTER GDEM v2 / v3** | $1''$ | Optical stereo DSM; highest noise (several metres $\sigma$); pits, bumps, scene seams, cloud artifacts [@abrams2020aster] |
+| **ALOS AW3D30** | $1''$ | PRISM stereo DSM (2006–2011); crisper edges than SRTM; external fills in cloud masks [@tadono2016generation; @takaku2020updates] |
+| **TanDEM-X / Copernicus GLO-30/90** | $0.4''\text{–}3''$ | X-band InSAR DSM (2011–2015); $<1\text{ m}$ open noise; forest-edge decorrelation speckle; flattened water [@rizzoli2017generation; @ads2024copernicus] |
+| **Airborne LiDAR DTM** | $0.5\text{–}2\text{ m}$ | Centimetre pavement noise; structures stripped; canopy/water TIN facets; swath edges; variable bridges |
+| **Airborne LiDAR DSM** | $0.5\text{–}2\text{ m}$ | Crisp roofs and crowns; no optical occlusion smearing or shadow holes |
+| **UAS SfM** | $2\text{–}20\text{ cm}$ | Ultra-fine grain; bulbous canopy; radial block doming; moving-object ghosts (@sec-ch20) |
+| **Satellite optical stereo** | $0.5\text{–}2\text{ m}$ | Building lean and smoothly filled shadow matching holes (WorldView, Pléiades) |
+| **Contour-derived DEM** | Any | Stair-step terraces; periodic elevation histogram spikes; flat hilltops |
+| **Chart-derived bathymetry** | $50\text{ m–}1\text{ km}$ | Contour terraces; smooth fills between sparse soundings; shoal bias; survey steps |
+| **MBES grid** | $0.5\text{–}50\text{ m}$ | Across-track refraction ribbing; nadir stripe; depth-dependent footprint blur |
+| **Altimetry-predicted bathymetry** | $15''\text{–}1'$ | Smooth $10\text{–}15\text{ km}$ gravity texture (`SRTM15+`, GEBCO) laced with ship-track ribbons [@tozer2019global; @gbcg2026gebco] |
+| **SDB** | $2\text{–}30\text{ m}$ | Inherits sunglint, cloud shadows, and turbidity plumes; saturates near $1\text{–}2\times$ Secchi depth |
+| **ML-corrected global DEMs** | $1''\text{–}3''$ | Parent texture minus vegetation/buildings (`FABDEM`, `CoastalDEM`, `DeltaDTM`); over-smoothed cities [@hawker2022global; @kulp2018coastaldem; @pronk2024deltadtm] |
+
+: Texture-based provenance signatures across terrestrial and bathymetric elevation datasets. {#tbl-ch47-provenance}
+
+## Judging Claims, Contractual Acceptance, and the Fitness-for-Use Memo
+
+Decompose any accuracy claim into **statistic**, **reference**, **sample size**, **strata**, and **independence** [@polidori2020quality; @mesamingorance2020accuracy; @sec-ch46]. Bare `"10 cm accuracy"` is a target, not a test; verify whether a reported value is $1\sigma$ $\text{RMSE}_V$ (ASPRS Edition 2 [@asprs2024pas]) or legacy $1.96\times \text{RMSE}_V$ NVA (Edition 1 [@asprs2015asprsa]). Separate producer **QC** (using internal control and base stations) from independent **QA**, inspect small sample counts with chi-square bounds (@eq-ch47-chi2), and reject road NVA extrapolated to forest or marsh. Survey reports reveal weak spots in which lines were reflown, "adjusted to fit," waived on crosslines, or missing gauge verification. High-priority red flags include missing vertical datum (`"WGS 84"` alone), omitted sample size or reference, reused control checkpoints, file dates years newer than surface features, DSMs labeled bare-earth, failed flat-lake or terrace checks, boilerplate copy-paste errors, unvalidated ML "enhancements" (@sec-ch37), and bathymetry lacking sounding datum or $\text{TVU}$.
+
+Under procurement contracts, forensic checks drive formal **acceptance testing** (@sec-ch59, @sec-ch60) against **USGS LBS 2025 rev. A** [@usgs2025lbs], **NOAA HSSD** [@noaa2025hssd] / **FPM** [@noaa2020fpm], and **IHO S-44 Ed. 6.2.0** [@iho2024s44]. Map every deliverable and clause to an independent test, classify discrepancies as **non-conformance** (fails stated criterion), **deviation** (meets letter while missing intent or unstated criterion), or **observation**, issue written conditional or unconditional determinations following an **ISO/IEC 17025** impartiality mindset, and archive scripts with the record (@sec-ch44). Documented conditional acceptance with uncertainty inflation is usually more practical than wholesale rejection.
+
+Close every evaluation with a 2–4 page **Fitness-for-Use Memo** written for operational decisions:
+
+```markdown
+# Fitness-for-Use Memo — <Dataset / Version / Extent>
+**Prepared by / Date / For:** <Reviewer>, <YYYY-MM-DD>, <Client & Named Use>
+
+**1. What It Actually Is (As Tested)**
+- Surface semantics & provenance: <DSM/DTM/Bathy; bridge/water handling; inferred sensor/date>
+- Georeferencing & resolution: <CRS, vertical datum/geoid, posting vs. 2D PSD effective resolution>
+- Voids & fills: <nodata integrity, undocumented smooth patches>
+
+**2. What It Is Not**
+- <e.g., Not hydro-flattened across basin X; not bare earth under conifer canopy>
+
+**3. Forensic Tests Performed**
+| Test | Scope | Result | Interpretation |
+|---|---|---|---|
+| Header triage | Full | <CRS, units, type, AREA_OR_POINT> | <Finding> |
+| Derivative sweep | Native | <Striping, seams, facets, ramps> | <Mechanism> |
+| Flat surfaces | <Lakes/runways> | <Tilt, NMAD, residual σ> | <Noise floor, strip bias> |
+| External & Nuth–Kääb | <ICESat-2/DEM> | <(dx, dy, dz), median, NMAD> | <Datum offset, registration> |
+
+**4. Untested Regimes:** <e.g., Sub-canopy VVA; post-flood channel bathymetry>
+
+**5. Assessed Uncertainty:** Bias `<val ± 1σ; state UNAPPLIED in file>`; Random (1σ) `<open>` / `<inflated bound>`; Correlation `<length, strip steps>`
+
+**6. Verdict:** <Fit / Fit with Conditions / Not Fit> — <Required shifts, masked tiles, upgrade survey>
+```
+
+Two rules govern Section 5: **inflate whenever you cannot test** (apply $1.5\times\text{–}2\times$ safety bounds to unverified vegetated or steep strata, citing comparable sensor literature), and **separate bias from noise**, stating explicitly that any discovered datum offset remains *unapplied* in the delivered file (@sec-ch03).
+
+## Mathematical Foundations
+
+Four core equations formalize quantitative DEM forensics.
+
+**Flat-surface residuals and NMAD.** Fitting $z(x,y) = ax + by + c$ over $n$ flat-polygon cells gives plane tilt $S_{\text{tilt}} = \sqrt{a^2 + b^2}$ ($\times 1{,}000$ for $\text{m}\cdot\text{km}^{-1}$) and residuals $r_i = z_i - (ax_i + by_i + c)$, with robust spread [@hohle2009accuracy]:
+
+$$
+\text{NMAD} = 1.4826 \cdot \operatorname{median}_{i} \left| r_i - \operatorname{median}_{j}(r_j) \right|
+$$ {#eq-ch47-nmad}
+
+Because residuals correlate over length $L_{\text{corr}}$ (@sec-ch05, @sec-ch39), mean uncertainty scales with $N_{\text{eff}} \approx n (\Delta x / L_{\text{corr}})^2$, not $n$.
+
+**Laplacian curvature and roughness.** On grid spacing $\Delta x = \Delta y$, the discrete $3\times 3$ Laplacian isolates steps and patch borders:
+
+$$
+\nabla^2 z_{i,j} \approx \frac{z_{i-1,j} + z_{i+1,j} + z_{i,j-1} + z_{i,j+1} - 4 z_{i,j}}{\Delta x^2}
+$$ {#eq-ch47-laplacian}
+
+Its $7\times 7$ local standard deviation $\sigma_{\nabla^2 z}$ collapses toward zero inside silent smooth void fills.
+
+**2D Fourier spectrum and effective resolution.** On a planar-detrended, Hann-windowed $N_y \times N_x$ patch $\tilde{z}(x,y)$, the 2D FFT and Power Spectral Density ($\text{PSD}_{\text{2D}}$) at frequencies $(f_x, f_y)$ are:
+
+$$
+Z(f_x, f_y) = \sum_{y}\sum_{x} w(x,y)\,\tilde{z}(x,y)\,e^{-i 2\pi (f_x x + f_y y)}, \qquad \text{PSD}_{\text{2D}}(f_x, f_y) = |Z(f_x, f_y)|^2
+$$ {#eq-ch47-fft2d}
+
+A 2D self-affine terrain surface of Hurst exponent $H_{\text{Hurst}} \in (0, 1)$ and fractal dimension $D = 3 - H_{\text{Hurst}}$ obeys $\text{PSD}_{\text{2D}}(f) \propto f^{-\beta_{\text{2D}}}$ with $\beta_{\text{2D}} = 2H_{\text{Hurst}} + 2 = 8 - 2D \approx 3.0\text{–}3.5$ (whereas 1D transects decay with $\beta_{\text{1D}} = 2H_{\text{Hurst}} + 1 \approx 2.0\text{–}2.5$ [@perron2008spectral]). Effective resolution $\lambda_{\text{eff}} = 1/f^*$ is the wavelength where observed radial power drops $3\text{ dB}$ below the fitted fractal trend or hits a white-noise plateau.
+
+**Analytical 3D co-registration (@nuth2011registration).** On stable terrain of slope $\alpha$ and downslope aspect $\psi$ (clockwise from North), a horizontal shift $(\Delta x, \Delta y)$ of magnitude $a = \sqrt{\Delta x^2 + \Delta y^2}$ toward azimuth $\psi_0 = \operatorname{atan2}(\Delta x, \Delta y)$ plus vertical bias $\Delta z$ produces:
+
+$$
+\frac{\Delta h}{\tan\alpha} = a \cos(\psi_0 - \psi) + \frac{\Delta z}{\tan\alpha} \approx \Delta x \sin\psi + \Delta y \cos\psi + c_{\text{mean}}
+$$ {#eq-ch47-nuth-kaab}
+
+Fitting binned aspect medians over slopes $\alpha \ge 5^\circ$ recovers $(\hat{\Delta x}, \hat{\Delta y})$ and $\hat{\Delta z} \approx c_{\text{mean}}\operatorname{median}(\tan\alpha)$; iterating until $a < 0.1\,\Delta x$ isolates half-cell registration blunders cleanly.
+
+**Small-sample chi-square and failure-rate bounds.** For $M$ independent zero-mean Gaussian residuals with sample $\widehat{\text{RMSE}}_V = s$:
+
+$$
+s \sqrt{\frac{M}{\chi^2_{M,\,1-\alpha_{\text{sig}}/2}}} \le \sigma_z \le s \sqrt{\frac{M}{\chi^2_{M,\,\alpha_{\text{sig}}/2}}}
+$$ {#eq-ch47-chi2}
+
+At $95\%$ confidence, $M = 8, s = 0.10\text{ m}$ spans $0.068\text{–}0.192\text{ m}$, tightening to $0.080\text{–}0.134\text{ m}$ at $M = 30$; zero failures in $M$ independent trials bound gross-error rate only below $\approx 3/M$ ($15\%$ at $M = 20$).
+
+@fig-ch47-nuth-kaab-fft and @fig-ch47-quantization-voids execute all four forensic diagnostics on synthetic $2\text{ m}$ terrain.
+
+```{python}
+#| label: fig-ch47-nuth-kaab-fft
+#| fig-cap: "Executable forensic demonstration on synthetic 2 m terrain: (a) Nuth and Kaab (2011) binned-median cosine fit recovering a sub-pixel shift (+1.60 m E, -1.10 m N) and vertical bias (+0.33 m vs. true +0.35 m); (b) 2D Hann-windowed FFT log-power spectrum exposing conjugate peaks from 20 m swath striping at 35 deg azimuth."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.ndimage import gaussian_filter, map_coordinates
+
+rng = np.random.default_rng(42)
+dx, nx, ny = 2.0, 256, 256
+X, Y = np.meshgrid(np.arange(nx) * dx, np.arange(ny) * dx)
+
+z_ref = (
+    85.0 * gaussian_filter(rng.normal(0.0, 1.0, (ny, nx)), 18.0, mode="wrap")
+    + 22.0 * gaussian_filter(rng.normal(0.0, 1.0, (ny, nx)), 6.0, mode="wrap")
+    + 4.0 * gaussian_filter(rng.normal(0.0, 1.0, (ny, nx)), 2.0, mode="wrap")
+)
+z_ref = (z_ref - z_ref.min()) * (140.0 / (z_ref.max() - z_ref.min())) + 100.0
+
+dx_true, dy_true, dz_true = 1.60, -1.10, 0.35
+z_test = map_coordinates(z_ref, [(Y - dy_true) / dx, (X - dx_true) / dx], order=3, mode="wrap") + dz_true
+z_test += rng.normal(0.0, 0.08, (ny, nx))
+
+dz_dy, dz_dx = np.gradient(z_ref, dx, dx)
+tan_alpha = np.hypot(dz_dx, dz_dy)
+aspect_deg = np.degrees(np.mod(np.arctan2(-dz_dx, -dz_dy), 2.0 * np.pi))
+mask = np.degrees(np.arctan(tan_alpha)) >= 6.0
+mask[:10, :] = mask[-10:, :] = mask[:, :10] = mask[:, -10:] = False
+y_obs = (z_test - z_ref)[mask] / tan_alpha[mask]
+
+bins = np.linspace(0, 360, 37)
+bc_deg = 0.5 * (bins[:-1] + bins[1:])
+bc_rad = np.radians(bc_deg)
+stats = np.array([
+    np.percentile(y_obs[(aspect_deg[mask] >= bins[k]) & (aspect_deg[mask] < bins[k + 1])], [25, 50, 75])
+    for k in range(36)
+])
+G = np.column_stack([np.sin(bc_rad), np.cos(bc_rad), np.ones_like(bc_rad)])
+dx_hat, dy_hat, c_bar = np.linalg.lstsq(G, stats[:, 1], rcond=None)[0]
+dz_hat = c_bar * np.median(tan_alpha[mask])
+
+theta_s, lam_s = np.radians(35.0), 20.0
+z_striped = z_ref + 0.60 * np.sin(2.0 * np.pi / lam_s * (X * np.cos(theta_s) + Y * np.sin(theta_s))) + rng.normal(0.0, 0.05, (ny, nx))
+win = np.outer(np.hanning(ny), np.hanning(nx))
+psd_db = 10.0 * np.log10(np.abs(np.fft.fftshift(np.fft.fft2((z_striped - z_striped.mean()) * win))) ** 2 + 1e-12)
+fx = np.fft.fftshift(np.fft.fftfreq(nx, d=dx))
+fy = np.fft.fftshift(np.fft.fftfreq(ny, d=dx))
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.0, 4.3), dpi=150)
+ax1.errorbar(bc_deg, stats[:, 1], yerr=[stats[:, 1] - stats[:, 0], stats[:, 2] - stats[:, 1]],
+             fmt="o", ms=4, capsize=2, color="#1f77b4", ecolor="#7fb3d5", label="Binned median (IQR)")
+pg = np.linspace(0, 360, 361)
+ax1.plot(pg, dx_hat * np.sin(np.radians(pg)) + dy_hat * np.cos(np.radians(pg)) + c_bar,
+         color="#d62728", lw=2.0, label=rf"Cosine fit: $\hat{{\Delta x}}={dx_hat:+.2f}$ m, $\hat{{\Delta y}}={dy_hat:+.2f}$ m")
+ax1.axhline(c_bar, color="gray", ls="--", lw=1.0, label=rf"Vertical bias $\hat{{\Delta z}}={dz_hat:+.2f}$ m")
+ax1.set(xlim=(0, 360), xticks=[0, 90, 180, 270, 360],
+        xlabel=r"Terrain aspect $\psi$ (deg clockwise from North)",
+        ylabel=r"Normalized residual $\Delta h / \tan\alpha$ (m)",
+        title="(a) Nuth & Kaab (2011) Sub-Pixel Co-Registration Fit")
+ax1.grid(True, alpha=0.3)
+ax1.legend(loc="lower left", fontsize=8.5)
+
+im = ax2.imshow(psd_db, extent=[fx[0], fx[-1], fy[0], fy[-1]], origin="lower", cmap="magma",
+                vmin=np.percentile(psd_db, 5), vmax=np.percentile(psd_db, 99.8))
+kxs, kys = np.cos(theta_s) / lam_s, np.sin(theta_s) / lam_s
+ax2.plot([kxs, -kxs], [kys, -kys], "o", ms=11, mfc="none", mec="#00ffff", mew=1.8, label=rf"Swath peaks ($\lambda={lam_s:.0f}$ m)")
+ax2.set(xlim=(-0.15, 0.15), ylim=(-0.15, 0.15), xlabel=r"Spatial frequency $f_x$ (cycles m$^{-1}$)",
+        ylabel=r"Spatial frequency $f_y$ (cycles m$^{-1}$)", title="(b) 2D FFT Log-Power Spectrum Exposing Swath Striping")
+ax2.legend(loc="upper right", fontsize=8.5)
+fig.colorbar(im, ax=ax2, fraction=0.046, pad=0.04).set_label(r"$10\log_{10}|Z(f_x, f_y)|^2$ (dB)")
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+#| label: fig-ch47-quantization-voids
+#| fig-cap: "Executable quantization and void-fill diagnostics on the 2 m grid: (a) fractional elevation histogram (z mod 1 m) separating continuous Float32 LiDAR from legacy Int16 cast to Float32; (b) 7x7 local Laplacian micro-roughness isolating a silent smooth void fill and its sharp seam."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.ndimage import gaussian_filter, uniform_filter
+
+rng = np.random.default_rng(42)
+dx, nx, ny = 2.0, 256, 256
+z_base = (
+    85.0 * gaussian_filter(rng.normal(0.0, 1.0, (ny, nx)), 18.0, mode="wrap")
+    + 22.0 * gaussian_filter(rng.normal(0.0, 1.0, (ny, nx)), 6.0, mode="wrap")
+    + 4.0 * gaussian_filter(rng.normal(0.0, 1.0, (ny, nx)), 2.0, mode="wrap")
+)
+z_base = (z_base - z_base.min()) * (140.0 / (z_base.max() - z_base.min())) + 100.0
+z_lidar = z_base + rng.normal(0.0, 0.10, (ny, nx))
+z_int = np.round(z_base) + rng.normal(0.0, 0.04, (ny, nx))
+
+z_patched = z_lidar.copy()
+z_patched[80:145, 90:165] = gaussian_filter(z_lidar, 12.0)[80:145, 90:165]
+lap = (np.roll(z_patched, 1, 0) + np.roll(z_patched, -1, 0) + np.roll(z_patched, 1, 1) + np.roll(z_patched, -1, 1) - 4.0 * z_patched) / (dx ** 2)
+local_std = np.sqrt(np.maximum(0.0, uniform_filter(lap ** 2, 7) - uniform_filter(lap, 7) ** 2))
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.0, 4.1), dpi=150)
+bins_f = np.linspace(0.0, 1.0, 51)
+ax1.hist(np.mod(z_lidar.ravel(), 1.0), bins=bins_f, density=True, histtype="step", lw=1.8, color="#1f77b4", label="Continuous Float32 LiDAR")
+ax1.hist(np.mod(z_int.ravel(), 1.0), bins=bins_f, density=True, histtype="stepfilled", alpha=0.45, color="#ff7f0e", ec="#d95f02", lw=1.4, label="Legacy Int16 reprojected to Float32")
+ax1.axhline(1.0, color="gray", ls="--", lw=1.0, label="Uniform expectation (1.0)")
+ax1.set(xlim=(0.0, 1.0), xlabel="Fractional elevation z mod 1 m (m)", ylabel="Probability density",
+        title="(a) Fractional Elevation Histogram Exposing Integer Quantization")
+ax1.legend(loc="upper center", fontsize=8.5)
+ax1.grid(True, alpha=0.3)
+
+im2 = ax2.imshow(local_std, extent=[0, nx * dx, 0, ny * dx], origin="lower", cmap="viridis", vmin=0, vmax=np.percentile(local_std, 98))
+ax2.set(xlabel="Easting (m)", ylabel="Northing (m)", title=r"(b) Local Laplacian Roughness $\sigma_{\nabla^2 z}$ Exposing Silent Void Fill")
+fig.colorbar(im2, ax=ax2, fraction=0.046, pad=0.04).set_label(r"$\sigma_{\nabla^2 z}$ (m$^{-1}$)")
+plt.tight_layout()
+plt.show()
+```
+
+## Validation, Error Budgets, and Uncertainty
+
+Every forensic test is itself a measurement with an error budget. Quoting `"bias +0.31 m vs. ICESat-2"` without geoid, filtering, slope cutoff, and track count replicates the exact ambiguity you are auditing.
+
+::: {.callout-important title="Uncertainty Budget: Forensic Bias Estimate from ICESat-2 ATL08 Over a 1″ Land DEM"}
+Representative $1\sigma$ budget over open mid-latitude terrain ($N = 400$ `ATL08` segments across $6$ orbital tracks, slopes $\alpha < 3^\circ$):
+
+| Component | Typical $1\sigma$ | Mitigation |
+| :--- | :--- | :--- |
+| `ATL08` segment height (open) | $0.10\text{–}0.30\text{ m}$ | Strong beam, night, high confidence, low canopy [@neuenschwander2020validation] |
+| Geoid conversion ($h \to H$) | $0.02\text{–}0.10\text{ m}$ (regional); $\ge 0.30\text{ m}$ (sparse) | Name geoid (`GEOID18`, `EGM2008`, `GEOID2022`); verify on benchmark |
+| Footprint interpolation ($\frac{1}{2}\Delta x \tan\alpha$) | $0.8\text{ m}$ at $30\text{ m}, 3^\circ$ ($\approx 1.3\text{ m}$ at $5^\circ$) | Restrict to $\alpha < 3^\circ\text{–}5^\circ$; bilinear sampling |
+| Residual horizontal shift $d$ | $d\tan\alpha$ | Co-register via @nuth2011registration first |
+| Surface change (crops, snow) | $0\text{ m}$ (bedrock); decimetres elsewhere | Mask agricultural, snow, and water polygons |
+| Track-level sampling ($N_{\text{eff}} \approx 10$) | $1.25\,\sigma_{\text{seg}} / \sqrt{N_{\text{eff}}}$ | Count independent tracks, not adjacent segments |
+
+With $\sigma_{\text{seg}} \approx 0.20\text{ m}$ ($N_{\text{eff}} = 10$) and geoid $0.04\text{ m}$, $\sigma_{\text{bias}} = \sqrt{(1.25\times 0.20/\sqrt{10})^2 + 0.04^2} \approx 0.09\text{ m}$ ($1\sigma$). Report **"+0.31 ± 0.09 m (1σ)"**.
+:::
+
+Guard against six evaluator blunders (in decreasing frequency): introducing your own geoid mismatch, extrapolating road $\text{NMAD}$ into forest, reading seasonal crop or geoid slopes as sensor bias, treating coarse references (`GEDI`) as exact truth against fine LiDAR (@sec-ch46), computing $\sigma/\sqrt{n}$ from correlated grid pixels, and treating texture hypotheses as proof. Close the loop with two independent references (`ICESat-2` plus flush benchmarks), and validate diagnostic scripts on a known-good 3DEP QL1 DTM before trusting anomalies. Propagated downstream, spatial error structure often outweighs random noise [@oksanen2005error]: a $0.20\text{ m}\cdot\text{km}^{-1}$ strip tilt leaves floodplain area nearly unchanged while reversing flow directions across a $1\text{ m}\cdot\text{km}^{-1}$ plain (@sec-ch52).
+
+::: {.callout-note title="Worked Example: Synthesizing Multi-Test Evidence into Assessed Uncertainty"}
+A county $1\text{ m}$ DTM claims `"RMSEz 9.25 cm (NVA)"` with no checkpoint table or VVA. Tests return: (1) three flats give $\text{NMAD} \in \{0.04, 0.05, 0.11\}\text{ m}$, the third tilted $0.20\text{ m}\cdot\text{km}^{-1}$ along a flight seam; (2) $212$ open `ATL08` segments ($5$ tracks, `GEOID18`) give median $-0.02\text{ m}$, $\text{NMAD} = 0.18\text{ m}$; (3) $7$ NGS flush marks give mean $-0.01\text{ m}$, $\sigma = 0.06\text{ m}$; (4) bedrock co-registration vs. older state LiDAR gives $(0.3\text{ m E}, 0.1\text{ m N}, 0.00\text{ m})$; (5) forest differencing gives median $-0.12\text{ m}$, $\text{NMAD} = 0.35\text{ m}$. *Assessed:* Open-ground bias $0.00 \pm 0.04\text{ m}$ ($1\sigma$), random $0.05\text{ m}$ ($1\sigma$) rising to $0.10\text{ m}$ plus mapped $0.20\text{ m}\cdot\text{km}^{-1}$ tilt in the affected swath; forest bias $-0.12 \pm 0.10\text{ m}$ relative to older LiDAR, random $1\sigma$ inflated $\times 1.5$ to $0.45\text{ m}$. *Verdict:* Fit for 1D channel hydraulics excluding the tilted swath; not fit for forested slope stability without a sub-canopy checkpoint survey.
+:::
+
+## Historical Evolution
+
+For most of the twentieth century, map authority rested on publisher reputation (`⟨H⟩` marks milestones from @schwehr2024gis; full chronology in @sec-app-c). The 1947 NMAS [@ubb1947united] defined contour compliance bounds but relied on producer assertions. The 1998 FGDC **NSSDA** [@fgdc1998geospatial] replaced *"compiled to meet"* with ***"tested to meet"*** using independent checkpoints, enabled by rapid GNSS surveys. **ASPRS Positional Accuracy Standards** (Edition 1, 2014 [@asprs2015asprsa]; Edition 2, 2023/2024 [@asprs2024pas]) codified checkpoint independence and land-cover strata alongside USGS 3DEP's QC/QA split [@stoker2022accuracy].
+
+Field-free global forensics emerged after 2000 from two shifts: near-global radar elevation (**SRTM**, $2000$ `⟨H⟩` [@farr2007shuttle]) paired with open national LiDAR drove continent-scale audits [@guth2006geomorphomet; @hawker2018perspectives; @uuemaa2020vertical], while spaceborne laser altimetry—**ICESat** ($2003$ `⟨H⟩` [@zwally2002icesat]), **ICESat-2** ($2018$ `⟨H⟩` [@markus2017ice]), and **GEDI** ($2018$ `⟨H⟩` [@dubayah2020global])—placed decimetre-to-metre profiles worldwide. Since 2020, **DEMIX** [@bielski2024demix] has standardized multi-criteria DEM rankings, and hydrography has shifted from smoothed charts toward auditing **BAG** uncertainty layers [@onswg2022bathymetric] and `CATZOC` reliability [@iho2020mariners].
+
+## Software Ecosystem
+
+Practitioners combine open-source libraries, cloud altimetry tools, and commercial QA packages (@sec-app-f):
+
+- **`GDAL` (`gdalinfo`, `gdaldem`, `gdalwarp`):** [@warmerdam2008geospatial] Header triage, derivatives, and reprojection. *Caveat:* `-multidirectional` shading masks linear seams exposed by low-sun single-azimuth sweeps.
+- **`PDAL` & `lasinfo`/`lasvalidate`:** [@butler2021pdal; @isenburg2013laszip] LAS header, GPS-time, and classification inspection. *Caveat:* Valid LAS syntax does not imply correct CRS tags or ground classification.
+- **`xdem` & `demcoreg`:** [@glaciohack2024xdem; @shean2016automated] @nuth2011registration co-registration, variograms, and terrain uncertainty [@hugonnet2022uncertainty]. *Caveat:* Accuracy depends on the user-supplied stable-terrain mask.
+- **`GMT` (`grdfft`, `grdtrend`) & `Python` (`rasterio`, `numpy`, `scipy`):** [@wessel2019generic] Plane removal, 2D PSD spectra, and quantization scripts. *Caveat:* Omitting Hann tapering leaks boundary energy across FFT bins.
+- **`QGIS`, `WhiteboxTools`, & `CloudCompare`:** [@lindsay2016whitebox] Interactive sweeps, profiles, and cloud plane fits. *Caveat:* On-the-fly CRS transforms can conceal horizontal misregistration.
+- **`SlideRule`/`icepyx` & `earthaccess`:** Programmatic `ICESat-2` and `GEDI` subsetting. *Caveat:* Default queries include weak/daytime beams and dense canopy that bias checks.
+- **NOAA `HydrOffice QC Tools` & `MB-System`:** [@caress1996improved] `BAG`/`S-102` QA and crossline checks. *Caveat:* Sound-speed refraction repair requires raw beam angles rarely distributed in grids.
+- **Commercial (`Global Mapper`, `ArcGIS Pro`, `TerraMatch`, `CARIS`, `Qimera`, `LP360`):** Strip reports, CUBE [@calder2003automatic], and ASPRS/LBS audits. *Caveat:* Silent datum defaults can hide datum mismatches during overlays.
+
+## Standards and Guides
+
+Forensic verdicts map onto active edition standards and quality vocabularies (@sec-app-d):
+
+- **ASPRS PAS Edition 2, v2 (2024) [@asprs2024pas; @abdullah2023asprs]:** Requires $M \ge 30$ independent checkpoints per stratum, direct $\text{RMSE}_V$/$\text{RMSE}_H$, and checkpoint-uncertainty quadrature (replacing Edition 1's $1.96\times$ NVA and 95th-percentile VVA [@asprs2015asprsa]).
+- **USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs]:** Sets 3DEP deliverables, hydro-flattening rules, and QC/QA role separation.
+- **NOAA HSSD (2025/2026) [@noaa2025hssd] & FPM [@noaa2020fpm]:** Defines hydrographic TPU, crosslines, holiday justifications, and Descriptive Reports.
+- **IHO S-44 Ed. 6.2.0 (2024) [@iho2024s44], S-102 Ed. 3.0.0 [@iho2024s102], S-158:102 Ed. 1.0.0 [@iho2025s158], & S-67 [@iho2020mariners]:** Survey orders, positive-up gridded bathymetry/uncertainty, automated validation, and `CATZOC` chart reliability.
+- **ISO 19157-1:2023 [@iso2023iso] & ISO 5725-1:2023 [@iso2023isoa]:** Quality reporting elements, trueness/precision vocabulary, and ISO/IEC 17025 impartiality principles.
+- **OGC GeoTIFF 1.1 [@ogcgeotiff112019ogc], ASPRS LAS 1.4 R15 [@asprslas142019las], & BAG 2.0.1 [@onswg2022bathymetric]:** Registration, GPS-time, and uncertainty semantics.
+
+## Common Pitfalls
+
+- **Clearing a DEM from a full-extent $315^\circ$ hillshade** $\to$ screen downsampling and northwest sun hide sub-$50\text{ m}$ defects and northwest flight seams $\to$ inspect native tiles across four azimuths ($0^\circ, 45^\circ, 90^\circ, 135^\circ$) at $15^\circ\text{–}25^\circ$ sun plus a Laplacian residual.
+- **Auditing a DSM with DTM criteria, or the reverse** $\to$ filenames misstate surface semantics $\to$ verify buildings, canopy, and bridges visually before comparing against reference surfaces.
+- **Extrapolating road NVA into forest or marsh** $\to$ hard pavement misses attenuation and ground-filter blunders $\to$ restrict NVA stats to open ground and inflate unverified strata.
+- **Assuming newer datasets beat older surveys locally** $\to$ recent ML-corrected global grids often underperform older local LiDAR $\to$ test every candidate empirically.
+- **Discarding valid elevation bytes over boilerplate metadata** $\to$ copied county names or wrong sensor tags frequently accompany sound grids $\to$ let header flags guide geometric tests rather than automatic rejection.
+- **Creating self-inflicted datum bias** $\to$ converting `ICESat-2` with `EGM2008` against a national geoid (`GEOID18`, `GEOID2022`) fabricates decimetre-to-metre offsets $\to$ match geoid models and verify on one benchmark.
+- **Differencing grids before co-registration** $\to$ half-cell shifts generate aspect-dependent errors of $d\tan\alpha$ $\to$ run @nuth2011registration first and log $(\Delta x, \Delta y)$.
+- **Confusing seasonal change with sensor bias** $\to$ crops, snow, drawdown, or subsidence mimic vertical error $\to$ test stable bedrock, runways, and time-matched features.
+- **Accepting `"accuracy 10 cm"` without $M$ or independence** $\to$ $M=8$ or producer-internal checks conceal wide chi-square bounds $\to$ demand statistic, reference, sample count, strata, and independence.
+- **Treating omitted contract clauses as conformance** $\to$ missing VVA or crosslines are gaps, not passes $\to$ log deviations with inflated uncertainty and fix tender specs.
+- **Writing a flaw list without a verdict** $\to$ users need actionable guidance $\to$ close with *fit*, *fit with conditions*, or *not fit*, exact shifts, masked tiles, and upgrade paths.
+
+## Key Takeaways
+
+- Treat every third-party elevation file as an unverified hypothesis and seek the cheapest test capable of falsifying its datum, resolution, surface semantics, or accuracy.
+- Thirty minutes of header triage (`gdalinfo`, `pdal info`, `AREA_OR_POINT`, units, vertical sign, `nodata`, integer fraction) catches most fatal geodetic and quantization blunders.
+- Native-resolution multi-azimuth low-sun hillshades, Laplacian residuals, and vertical exaggeration expose seams, boresight sawtooth, refraction frowns, contour terracing, and ML smearing.
+- Internal diagnostics need zero field control: flat polygons measure noise ($\text{NMAD}$) and tilt, $z \bmod 1\text{ m}$ exposes integer casting, $\sigma_{\nabla^2 z}$ flags silent void fills, and 2D FFT spectra expose striping and fake upsampling.
+- Independent external references (`ICESat-2`, benchmarks, co-registered DEMs via @nuth2011registration) expose datum and scale errors; corroborating across two references prevents evaluator blunders.
+- Decompose accuracy claims into statistic, sample size, strata, and independence; enforce contractual QA under ASPRS Edition 2, USGS LBS, NOAA HSSD, or IHO S-44.
+- Close with a concise fitness-for-use memo separating bias from random noise, inflating unverified strata, and stating a clear operational verdict.

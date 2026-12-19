@@ -1,3 +1,459 @@
 # Visualization, Rendering, Tactile Models, AR, and Accessibility {#sec-ch50}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 10) -->
+*Opening Part X after the validation, forensics, public-product evaluation, and case-file sequence of Part IX (@sec-ch46–@sec-ch49), this chapter treats terrain rendering, physical fabrication, and augmented reality as parameterized engineering steps preceding formal map and chart production (@sec-ch51).*
+
+**In this chapter.** You will design elevation visualizations grounded in visual psychophysics so rendering clarifies terrain rather than fabricating artifacts. You will configure Lambertian, multidirectional, Sky-View Factor (SVF), openness, Local Relief Model (LRM), and Red Relief Image Map (RRIM) filters knowingly, isolate display smoothing from analysis grids, and prevent pseudoscopic relief inversion. You will replace rainbow/jet scales with perceptually uniform, color-vision-deficiency (CVD) safe palettes (`batlow`, `viridis`, `cividis`, `cmocean`), build bivariate uncertainty and multi-epoch renderings, and stream 2D/3D web terrain (`Terrain-RGB`, Quantized-Mesh, OGC 3D Tiles), Eye-Dome-Lit (EDL) point clouds, and non-metric versus surface-regularized Gaussian splats (3DGS/2DGS). Finally, you will verify WCAG 2.2 accessibility via Machado CVD simulation and sonification, extrude watertight 3D-printable tactile solids, and geodetically register field Augmented Reality (AR) overlays with dynamic occlusion.
+
+---
+
+## Visual Perception, Illumination, and Relief Shading
+
+A digital elevation model is an array of numbers; everything seen on screen or paper is the output of a rendering transform whose parameters determine which landforms appear or vanish. Treating visualization as cosmetic styling rather than a documented analytical operation invites misread faults, hidden survey stripes, and false terraces.
+
+### Visualization Purposes: Exploration, Analysis, and Communication
+
+Three operational jobs hide behind "visualization," and settings suited to one harm the others:
+
+1. **Exploration and quality control (QC)** exposes defects using deliberately harsh views: low-altitude ($10^\circ\text{–}15^\circ$) hillshades revealing $5\text{ cm}$ flight-line steps, slope maps saturated at $2^\circ\text{–}3^\circ$ exposing interpolation facets, and curvature rasters highlighting contour stair-stepping (@sec-ch47).
+2. **Domain analysis** reveals landform continuity, slope breaks, and drainage structure across scales without directional blind spots via multidirectional, hemispherical, and detrended blends.
+3. **Communication** conveys verified terrain to external audiences, prioritizing legibility, CVD safety, declared vertical exaggeration, datum labels, and visible uncertainty bounds.
+
+Reusing one default $315^\circ/45^\circ$ rainbow hillshade for all three jobs hides QC noise, blinds analysts to strike-parallel scarps, and misleads public readers.
+
+### Dual-Stream Perception, Simultaneous Contrast, and Mach Bands
+
+Terrain reading obeys visual neurobiology codified by Colin Ware [@ware2020information]. Retinal signals split into two streams:
+
+- **The magnocellular (luminance) pathway** carries achromatic lightness ($L^*$ in CIE $L^*a^*b^*$), resolves high spatial frequencies ($\sim 3\text{–}5$ peaking out to $\sim 50\text{ cycles}\cdot\text{deg}^{-1}$), and drives **shape-from-shading** depth perception.
+- **The parvocellular (chromatic) pathway** carries red–green ($a^*$) and yellow–blue ($b^*$) opponent channels, rolls off sharply above $\sim 10\text{ cycles}\cdot\text{deg}^{-1}$, and serves categorical grouping rather than 3D form.
+
+Luminance must carry continuous surface geometry, while hue and saturation encode elevation bands, categories, or uncertainty; isoluminant hue ramps blur fine relief into flatness. Under **simultaneous contrast**, a neutral mid-elevation patch shifts visually beside blue bathymetry versus green lowlands, defeating exact colorbar lookup. Under **lateral inhibition**, slope breaks in $L^*$ across discrete classes or piecewise colormaps trigger **Mach bands**—artificial bright and dark stripes mistaken for terraces or fault scarps [@crameri2020misuse]. Smooth, $C^1$-continuous lightness ramps eliminate Mach bands.
+
+### Lambertian Hillshading and the Relief Inversion Illusion
+
+An analytical **hillshade** [@yoeli1965analytical; @horn1981hill] models matte Lambertian reflectance $I = \max(0, \hat{\mathbf{n}} \cdot \hat{\mathbf{s}})$ from surface normal $\hat{\mathbf{n}}$ and light vector $\hat{\mathbf{s}}$. Most GIS tools estimate $p = \partial z/\partial x$ and $q = \partial z/\partial y$ via Horn's [-@horn1981hill] $3 \times 3$ Sobel-weighted difference, which damps single-cell noise, whereas Zevenbergen and Thorne's [-@zevenbergen1987quantitative] four-neighbor operator is sharper but $\sim 1.6\times$ noisier. Track both unit scaling (unscaled decimal degrees versus metres inflate gradients $\sim 111{,}120\cos\varphi\times$; @sec-ch08) and **vertical exaggeration ($z_f$)** ($2\text{–}5\times$ aids plains, but undeclared $z_f$ inflates perceived slope by $\sim z_f$).
+
+Because human vision assumes **light comes from above and slightly left** [@imhof1982cartographic; @bernabepoveda2015prevalence], North-up northwest illumination ($\phi_{\text{az}} = 315^\circ$, altitude $\alpha_{\text{alt}} = 45^\circ$) reads naturally; $15^\circ\text{–}25^\circ$ highlights micro-relief, while $60^\circ\text{–}70^\circ$ keeps steep cliffs out of shadow. Lighting from $135^\circ\text{–}180^\circ$ (matching midday Northern Hemisphere satellite sun) induces **relief inversion** (pseudoscopic vision), flipping valleys into dikes and craters into domes. When south lighting is unavoidable, declare it and anchor valleys with a lightness-ordered tint or blue drainage network.
+
+### Multidirectional, Hemispherical, and Local-Relief Shading
+
+Single-azimuth hillshading suffers **directional blindness**: ridges or faults striking parallel to $\phi_{\text{az}}$ receive equal irradiance on both flanks and vanish. Direction-independent methods solve this:
+
+- **Multidirectional (MDOW) hillshading:** Mark [-@mark1992multidirecti] weights four azimuths ($225^\circ, 270^\circ, 315^\circ, 360^\circ$) by $\sin^2(\psi_{\text{aspect}} - \phi_k)$ (`gdaldem hillshade -multidirectional`), keeping northwest depth orientation while illuminating all strikes.
+- **Sky-View Factor (SVF):** Zakšek, Oštir, and Kokalj [-@zaksek2011sky] measure visible sky within radius $R$: ridges approach $\text{SVF} \to 1$ and pits drop toward $0$, independent of azimuth. Report $R$ in cells and metres.
+- **Positive and Negative Openness:** Yokoyama, Shirasawa, and Pike [-@yokoyama2002visualizing] average zenith ($\Phi_R$) and nadir ($\Psi_R$) horizon angles without clamping below horizontal; Doneus [-@doneus2013openness] showed openness avoids flat-ground saturation better than SVF. Kennelly and Stewart [-@kennelly2014general] generalize sky illumination models.
+- **Local Relief Models (LRM) and TPI/BPI:** Hesse [-@hesse2010lidar] subtracts a zero-contour-refined low-pass trend surface, isolating metric local height $\Delta z_{\text{LRM}}$; multi-scale TPI and BPI [@lundblad2006benthic] compare elevations to concentric annuli.
+- **Red Relief Image Map (RRIM) and VAT:** Chiba, Kaneta, and Suzuki [-@chiba2008red] map slope to red saturation and differential openness $(\Phi_R - \Psi_R)/2$ to lightness for rotation-free hazard mapping. Kokalj and Somrak [-@kokalj2019why] formalized **VAT** blends of hillshade, slope, openness, and SVF [@kokalj2017airborne].
+- **Manual, adaptive, and neural shading:** Swiss relief [@imhof1982cartographic], landform-adaptive shading [@marston2015improving], and neural Swiss shading [@jenny2021cartographic] produce compelling communication plates but suppress micro-detail and can hallucinate ridges on flat terrain; never use neural shading for QC.
+
+```{mermaid}
+%%| label: fig-ch50-shading-pipeline
+%%| fig-cap: "Decision tree separating QC, directional/non-directional landform analysis, and communication rendering paths from a shared validated DEM."
+flowchart TD
+    DEM["Validated DEM or Point Cloud (+z up or +d down declared)"]
+    DEM --> Purpose{"Primary Rendering Purpose"}
+    Purpose -->|"QC and Defect Detection"| QC["Unfiltered Grid: Low-Alt Hillshade (15 deg), Steep Slope, Curvature, Point Slices"]
+    Purpose -->|"Quantitative Landform Analysis"| Anal{"Feature Orientation and Scale"}
+    Anal -->|"General Relief"| MDOW["Multidirectional Hillshade (MDOW) or Perceptual Slope"]
+    Anal -->|"Strike-Parallel or Canopy Micro-Relief"| Diff["SVF, Positive/Negative Openness, LRM, or RRIM (Report Radius R)"]
+    Purpose -->|"Public or Scientific Communication"| Comm["C1-Continuous Perceptual Tint + NW 315 deg or Multi-Hillshade + Declared VE and Uncertainty"]
+```
+
+### Display Filtering Versus Analysis Grids, and Contours
+
+Low-pass smoothing a **named display copy** reduces grain for presentation, whereas feeding a smoothed grid into slope, volume, or flood routing (@sec-ch29, @sec-ch52) silently fills ditches and lowers peaks. Bilateral filters sharpen flight-line seams into false steps, and Fourier de-striping removes real aligned drains.
+
+**Contours and isobaths** provide direct numeric reading. Interval $\text{CI}$ must respect vertical uncertainty ($\text{CI} \gtrsim 3\,\text{RMSE}_z$ under legacy NMAS) and spacing $s$ ($\approx 0.25\text{ mm}$ print, $\approx 2\text{ px}$ screen) at scale $1{:}M$, merging where $\tan\alpha_{\text{slope}} > \text{CI}/(sM)$. Trace contours on a gently smoothed display copy, add downslope hachures to **depression contours**, and enforce **shoal-biased generalization** on **isobaths**—shifting smoothed depth contours solely toward deeper water (@sec-ch51, @sec-ch53; [@iho2026s4]).
+
+::: {.callout-tip title="Rule of Thumb: The Five-Parameter Evidentiary Rendering Contract"}
+Report every evidentiary relief image with at least five rendering parameters alongside source, epoch, and vertical datum: **(1) technique**, **(2) azimuth(s)**, **(3) altitude**, **(4) vertical exaggeration ($z_f$)**, and **(5) search radius $R$ or kernel $\sigma$** (in cells and metres). Without these five, a terrain picture is irreproducible.
+:::
+
+---
+
+## Colormaps, Uncertainty, and Temporal Change
+
+A colormap maps scalar data to perceived color. Because human shape perception relies on luminance while color discrimination varies across viewers, colormap selection is a correctness requirement.
+
+### Perceptual Uniformity Versus Rainbow and Jet
+
+A colormap is **perceptually uniform** when equal data increments $\Delta v$ yield constant perceptual steps $\Delta E$ in CAM02-UCS / CAM16-UCS or CIEDE2000 [@sharma2005ciede2000] and **lightness-monotonic** when $dL^*/dv$ never reverses sign. Kovesi's [-@kovesi2015good] constant-amplitude sinusoidal test strip immediately exposes non-uniform ramps where ripples disappear or jump.
+
+Legacy `rainbow` and MATLAB `jet` fail every criterion [@borland2007rainbow; @crameri2020misuse]: lightness $L^*$ peaks sharply at cyan and yellow ($\sim 35\%$ and $\sim 65\%$ of range) before plunging toward blue and red, creating **Mach-band false terraces** on smooth slopes; wide green and red plateaus have $dL^*/dv \approx 0$, hiding micro-relief; and $\sim 8\%$ of males and $\sim 0.5\%$ of females with red–green CVD cannot distinguish green, yellow, and red hazard levels.
+
+### Scientific Palettes, Hypsometric Tints, and Shoreline Hinges
+
+Replace rainbow scales with verified perceptual suites:
+
+- **Sequential general palettes:** `viridis`, `cividis` [@nunez2018optimizing] (optimized in CAM02-UCS for red–green CVD), and Crameri's `batlow` [@crameri2020misuse], each maintaining strictly monotonic $L^*$ in color and greyscale.
+- **Marine & topographic suites (`cmocean`):** Thyng et al. [-@thyng2016true] provide `cmocean.deep` (monotonically darkening with depth), `cmocean.haline` (positive terrain derivatives like slope or point density), `cmocean.topo` (coastal land–sea hinge), `cmocean.balance` (zero-centered diverging), and `cmocean.phase` (cyclic aspect).
+- **Hypsometric and nautical conventions:** Patterson and Jenny's [-@patterson2011development] **cross-blended hypsometric tints** adapt lowland hues to climate zones so deserts do not appear lush green, while Haxby's pastel palette [@ryan2009global] suits marine bathymetry. Nautical charts follow **IHO S-4** [@iho2026s4] and ECDIS rules using flat, **shoal-biased** depth tints tied to safety contours.
+
+For **topo-bathymetric DEMs (TBDEMs)**, `cmocean.topo` and Crameri's `oleron` pivot sharply at $z = 0$; ensure the grid's vertical datum zero matches the target shoreline datum (MHW, LMSL, or MLLW; @sec-ch09) or the visual coastline shifts inland or offshore.
+
+### Diverging, Cyclic, and Bivariate Uncertainty Encodings
+
+Signed **DEMs of Difference (DoD)** ($\Delta z = z_{t_2} - z_{t_1}$, @sec-ch36) require a zero-centered **diverging** palette (`vik`, `cmocean.balance`, blue–brown) with **symmetric bounds** $[-M, +M]$ and grey/white masking where $|\Delta z| < \text{LoD}_{95\%}$; autoscaling asymmetric extrema exaggerates one sign. Downslope **aspect** $\psi_{\text{aspect}} \in [0^\circ, 360^\circ)$ requires a **cyclic** palette (`cmocean.phase`, `romaO`) matching at $0^\circ \equiv 360^\circ$. When **dual-encoding** color with a hillshade, scale the hillshade (e.g., $[0.4, 1.0]$) before multiplying so dark slopes do not crush hues, and never encode a second scalar in lightness where relief already modulates $L^*$.
+
+Crisp terrain renders hide interpolation voids (@sec-ch34) and high $\sigma_{\text{TPU}}$. Following MacEachren et al. [-@maceachren2005visualizing; -@maceachren2012visual], four uncertainty encodings serve DEMs: (1) **bivariate hue $\times$ saturation colormaps**, where elevation drives hue and $\sigma_{\text{TPU}}$ desaturates uncertain cells toward grey/white; (2) **transparency or fog** (use cautiously, as fading reduces shading contrast and makes uncertain slopes look flatter); (3) **confidence hatching or stippling** over sub-LoD DoD cells and **CATZOC C/D/U** zones (@sec-ch44), preserving shape in monochrome print; and (4) **conditional ensembles, $\pm 2\sigma$ contour envelopes, and hypothetical outcome plots** to convey spatially correlated boundary uncertainty (@sec-ch05, @sec-ch39).
+
+### Visualizing Time and Multi-Epoch Change
+
+Two static "before/after" panels obscure rate, seasonality, and misregistration. Interactive **swipe sliders** leverage motion sensitivity to locate change; rapid **flicker** exposes sub-pixel horizontal misregistration as a coherent shift (@sec-ch36); and **multi-epoch animations** or **4D point clouds** distinguish progressive erosion from seasonal snow or tide differences (@sec-ch35). Always print exact ISO 8601 acquisition timestamps on every frame.
+
+---
+
+## Web Terrain, 3D Meshes, Point Clouds, and Neural Splats
+
+Modern renderers deliver elevation via client-decoded RGB height tiles, LoD triangle meshes, point octrees, and differentiable radiance fields.
+
+### Client-Side RGB Elevation Tiles: Terrain-RGB and Terrarium
+
+WebGL/WebGPU engines (MapLibre GL JS, deck.gl `TerrainLayer`) perform client-side hillshading and flood slicing by packing elevation $z$ (in $\text{m}$) into lossless 24-bit RGB PNG/WebP tiles:
+
+- **Mapbox Terrain-RGB:** $z = -10{,}000 + 0.1\,(256^2 R + 256 G + B)$, giving $0.1\text{ m}$ steps from $-10{,}000\text{ m}$ (clipping abyssal trenches) to $+1{,}667{,}721.5\text{ m}$.
+- **Mapzen Terrarium:** $z = 256 R + G + B/256 - 32{,}768$, giving $1/256\text{ m} \approx 3.9\text{ mm}$ steps across $[-32{,}768.0, +32{,}767.996]\text{ m}$ without floodplain terracing.
+
+Two pitfalls dominate RGB tiles. First, GPU samplers **must** use `gl.NEAREST` (unpacking four texels before floating-point bilinear interpolation in shader code); hardware `gl.LINEAR` averages raw RGB bytes across $R/G/B$ carries, injecting $25.6\text{ m}$ or $6{,}553.6\text{ m}$ vertical spikes. Second, PNG tiles carry **no vertical datum or sign metadata**: viewers assume their globe datum (typically WGS 84 ellipsoidal height $h$), introducing $20\text{–}40\text{ m}$ coastal offsets unless grids are transformed pre-tiling and documented in service metadata (@sec-ch44).
+
+### Tiled 3D Meshes, OGC 3D Tiles, and Eliminating ECEF Jitter
+
+Oblique 3D scenes stream LoD meshes:
+
+- **Cesium Quantized-Mesh:** Compresses 16-bit quantized $(u, v, h)$ vertices with zig-zag delta encoding and adds vertical **tile skirts** to hide cracks across LoD seams.
+- **OGC 3D Tiles 1.1 [@ogc2023tiles] and RTIN (`MARTINI`):** Refine binary glTF 2.0 meshes or browser-built Right-Triangulated Irregular Networks via **Screen-Space Error (SSE)** thresholds. Permissive SSE budgets ($\text{SSE} > 16\text{ px}$) can flatten narrow rock pinnacles or levee crests into background triangles unless protected by feature-constraint masks (@sec-ch53).
+- **Eliminating `float32` ECEF jitter:** At Earth-surface ECEF magnitudes ($\sim 6.378 \times 10^6\text{ m} \in [2^{22}, 2^{23})$), IEEE 754 `float32` precision (23 fraction bits) has a Unit in the Last Place (ULP) of $2^{22-23} = 0.5\text{ m}$, causing violent vertex jitter. Virtual globes eliminate jitter via **Relative-to-Center (`RTC_CENTER`) local ENU rebasing** [@cozzi2011engine]: subtracting tile centers in CPU `float64` so GPU offsets stay within $\pm 500\text{ m}$ (`float32` ULP $\approx 0.03\text{ mm}$).
+
+### Massive Point Clouds and Eye-Dome Lighting
+
+For LiDAR and sonar QC, the point cloud is primary; gridding masks strip offsets and classification errors (@sec-ch30). **Cloud Optimized Point Cloud (COPC)** [@hobuinc2021cloud] packs ASPRS LAS/LAZ 1.4 [@asprs2019las] into a single-file octree streamed via HTTP range requests to **Potree** [@schutz2016potree] or **CloudCompare**.
+
+Because raw points lack normals, **Eye-Dome Lighting (EDL)** [@boucheny2009visualisatio] shades the GPU depth buffer directly by darkening pixels at depth discontinuities relative to screen neighbors, outlining 3D structure without normals. Toggle **fixed-pixel** (exposing swath-edge density drops) versus **adaptive** point sizes, color by `PointSourceId` (flight line), ASPRS class, or $\text{TVU}$, and inspect **$1\text{–}2\text{ m}$ vertical cross-sections** across overlaps, bridges, and shorelines as mandatory QC.
+
+### Neural Radiance Fields, 3D Gaussian Splatting, and 2DGS
+
+2.5D rasters ($z = f(x, y)$) fail on sea caves, overhanging cliffs, and multi-deck bridges (@sec-ch34, @sec-ch40). **NeRFs** [@mildenhall2020nerf] encode volumetric radiance implicitly via slow neural ray-marching, whereas **3D Gaussian Splatting (3DGS)** [@kerbl2023gaussian] optimizes millions of explicit anisotropic 3D Gaussian ellipsoids from SfM poses (@sec-ch20) and rasterizes them via tile-based alpha compositing at $>100\text{ fps}$.
+
+For surveying, **raw 3DGS and NeRFs are non-metric visualization products** [@remondino2023critical]: photometric loss creates floating "floaters" in air or underground, lacks per-splat uncertainty or ground returns, and defines no unique bare-earth $z(x, y)$. **2D Gaussian Splatting (2DGS)** [@huang2024gaussian] and surface-regularized variants (SuGaR) flatten ellipsoids onto oriented 2D surfels with normal-consistency and depth-distortion losses, enabling TSDF/Poisson mesh extraction. Deliver unregularized splats solely as visual context alongside validated clouds or DTMs.
+
+::: {.callout-warning title="Definitions That Bite: Display Filtering, Perceptual Channels, and Non-Metric Splats"}
+1. **Display-filtered DEM $\ne$ analysis DEM:** Gaussian smoothing for visual clarity erases narrow ditches and biases slopes; isolate display copies by filename.
+2. **Luminance $\ne$ hue:** Only the magnocellular luminance channel resolves fine 3D relief; isoluminant hue ramps blur terrain geometry.
+3. **3DGS $\ne$ metric surface:** Raw 3D Gaussian splats optimize view-dependent image appearance; never compute cut/fill volumes or checkpoint residuals on unregularized splats.
+:::
+
+---
+
+## Accessibility, Tactile Models, and Field Augmented Reality
+
+Elevation engineering extends off the 2D monitor to accessible web interfaces, touchable physical models, and centimeter-registered field AR.
+
+### Color Vision Deficiency, WCAG 2.2, and Non-Visual Access
+
+Red–green **deuteranopia/deuteranomaly** ($\sim 6\%$ of males, M-cone shift), **protanopia/protanomaly** ($\sim 2\%$ of males, L-cone shift), **tritanopia** ($\sim 0.01\%$, S-cone), and **achromatopsia** ($1\text{ in }30{,}000$) alter how palettes read. Under Machado, Oliveira, and Fernandes [-@machado2009physiologica], display sRGB values **must be linearized** before multiplying by the $3 \times 3$ cone-shift matrix; applying it to gamma-encoded sRGB corrupts luminance linearity. Automated visualization CI/CD checks verify monotonic $L^*$ across all three CVD types and enforce $\Delta E_{00} \ge 3.0$ [@sharma2005ciede2000] between discrete bands.
+
+Under **W3C WCAG 2.2** [@w3c2023web], Success Criterion **1.4.1 (Use of Color)** bans hue as the sole carrier of meaning: pair flood or shoal colors with labeled contours, hachures, or stippling/hatching. Criteria **1.4.11** and **1.4.3** require $\ge 3{:}1$ graphic contrast and $\ge 4.5{:}1$ text contrast (requiring halos on contour labels over dark hillshades). For screen readers (**1.1.1**), provide `aria-describedby` summaries listing extent, min/max elevation, dominant slope/aspect, and hazard area. For interactive exploration, **terrain audio sonification** [@bearman2010sound] maps elevation $z$ logarithmically to pitch, $x$ to stereo pan, $z < 0$ bathymetry to filtered wave timbre, and $\sigma_{\text{TPU}}$ to vibrato or noise shimmer.
+
+### Physical and Tactile Terrain Models: 3D Printing and CNC Milling
+
+3D-printed (FDM, SLA/PolyJet) and 5-axis CNC-milled models give blind readers tactile spatial independence and support command tables [@rase2011creating; @hasiuk2017touchterrain; @harding2021touchterrain]. Converting an open 2.5D raster to a solid requires: (1) **metric projection before extrusion** (unprojected `EPSG:4326` degrees spike relief $111{,}000\times$ and skew longitude by $\sec\varphi$); (2) **watertight 2-manifold enclosure** from baseplate $z_{\text{base}} = z_{\min} - \Delta z_{\text{margin}}$ ($2\text{–}5\text{ mm}$), four vertical skirt walls, and a bottom cap, verified by $\chi = V - E + F = 2$ ([Notation Reference](../front-matter/notation.qmd)) and Quadric Error Metric decimation to $1\text{–}3\text{ million}$ triangles [@garland1997surface]; and (3) **unit-safe `3MF` over legacy `.stl`**, embedding millimetre scale and multi-material boundaries (e.g., an opaque seabed beneath a clear water column up to $z = 0$ [@rase2011creating]).
+
+Under **BANA** guidelines [@bana2012guidelines], fingertips resolve $\sim 1.5\text{–}2.5\text{ mm}$ laterally and $\sim 0.2\text{ mm}$ vertically, requiring declared **vertical exaggeration** ($VE = 1.5\times\text{–}3\times$ alpine, $3\times\text{–}6\times$ rolling hills, $10\times\text{–}20\times$ floodplains). Choose smooth adaptive layers or **stepped contour terraces** for interval counting, engrave $1\text{ mm}$ concave thalwegs, and budget footprint for Grade 2 Braille ($\approx 0.48\text{ mm}$ dot height, $1.44\text{ mm}$ base, $6.2\text{ mm}$ cell pitch). **TouchTerrain** [@hasiuk2017touchterrain; @harding2021touchterrain] automates metric tiling, baseplates, and $VE$ scaling.
+
+### Field Augmented Reality, VPS, and Dynamic Occlusion
+
+Field AR overlays buried utility corridors, cut-and-fill DTMs, storm-surge planes, and IHO S-102 navigation contours onto live camera or ship-bridge views [@coltekin2020extended; @zollmann2021visualizatio], hinged on 6-DoF geodetic pose $\mathbf{T}_{\text{world}}^{\text{cam}} \in \text{SE}(3)$:
+
+- **Why standalone smartphones fail:** Consumer GNSS drifts $\pm 3\text{–}5\text{ m}$ horizontally ($\pm 10\text{ m}$ vertically), rebar/hulls bias MEMS compasses by $\pm 5^\circ\text{–}15^\circ$ ($30\tan 10^\circ = \mathbf{5.29\text{ m}}$ lateral error at $30\text{ m}$), and raw ellipsoidal height $h$ mismatches orthometric ($H$) or tidal (MLLW/MHW) datums by $20\text{–}40\text{ m}$ (@sec-ch09).
+- **RTK + VIO + Visual Positioning Systems (VPS):** Survey AR fuses dual-frequency RTK ($< 2\text{ cm}$) and embedded geoid/`VDatum` separation grids with $200\text{ Hz}$ **VIO**. In GNSS-denied canyons or tunnels, **VPS** matches keypoints such as SuperPoint [@detone2018superpoint] against pre-surveyed LiDAR/photogrammetric meshes via RANSAC PnP to lock $\mathbf{T}_{\text{world}}^{\text{cam}}$ to centimetre tolerances.
+- **Dynamic occlusion handling:** Device ToF/LiDAR depth or neural depth densification [@holynski2018fast; @macedo2023occlusion] supplies $z_{\text{physical}}(u, v)$ so shaders mask virtual layers whenever $z_{\text{physical}} \le z_{\text{virtual}}$—while selective **virtual excavation portals** cut away only the ground inside the inspection reticle to expose buried conduits.
+
+```{mermaid}
+%%| label: fig-ch50-ar-pipeline
+%%| fig-cap: "6-DoF geodetic registration, RTC_CENTER float64-to-float32 rebasing, and dynamic depth-buffer occlusion in field AR."
+flowchart LR
+    RTK["RTK GNSS and Datum Grid (h to H or MLLW)"] --> Pose["Unified 6-DoF Pose T_world^cam in SE(3)"]
+    VIO["VIO (Optical Flow and 200 Hz IMU)"] --> Pose
+    VPS["VPS (SuperPoint and LiDAR Mesh PnP)"] --> Pose
+    DEM["OGC 3D Tiles or Utility Mesh (float64 ECEF)"] --> Rebase["RTC_CENTER Local ENU Rebasing (float32 Safe)"]
+    Pose --> Render["Project Virtual Depth z_virtual(u,v)"]
+    Rebase --> Render
+    Depth["Device LiDAR Depth z_physical(u,v)"] --> Occ{"z_physical <= z_virtual?"}
+    Render --> Occ
+    Occ -->|"Yes (Worker or Tree)"| Real["Render Camera Pixel (Real Occludes Virtual)"]
+    Occ -->|"No (or Excavation Portal)"| Virt["Render Virtual Flood or Pipe Overlay"]
+```
+
+---
+
+## Mathematical Foundations
+
+### Horn Gradients, Lambertian Shading, and Noise Propagation
+
+For elevation $z(x, y)$ positive upward ($+z \uparrow$) on grid spacing $(\Delta x, \Delta y)$ in $\text{ENU}$ ($i$ east, $j$ north), Horn's [-@horn1981hill] $3 \times 3$ partial derivatives are:
+
+$$
+p = \frac{\partial z}{\partial x} \approx \frac{(z_{i+1,j+1} + 2z_{i+1,j} + z_{i+1,j-1}) - (z_{i-1,j+1} + 2z_{i-1,j} + z_{i-1,j-1})}{8\,\Delta x}, \qquad
+q = \frac{\partial z}{\partial y} \approx \frac{(z_{i+1,j+1} + 2z_{i,j+1} + z_{i-1,j+1}) - (z_{i+1,j-1} + 2z_{i,j-1} + z_{i-1,j-1})}{8\,\Delta y}
+$$ {#eq-ch50-horn-grad}
+
+With unit normal $\hat{\mathbf{n}} = [-p, -q, 1]^\top / \sqrt{1 + p^2 + q^2}$ (after multiplying $p, q$ by $z_f$), sun altitude $\alpha_{\text{alt}}$, azimuth $\phi_{\text{az}}$, terrain slope $\tan\alpha_{\text{slope}} = \sqrt{p^2+q^2}$, and downslope aspect $\psi_{\text{aspect}} = \operatorname{atan2}(-p, -q)$, Lambertian reflectance $I \in [0, 1]$ is:
+
+$$
+I = \max\!\left(0,\; \frac{\sin\alpha_{\text{alt}} - \cos\alpha_{\text{alt}}(p\sin\phi_{\text{az}} + q\cos\phi_{\text{az}})}{\sqrt{1 + p^2 + q^2}}\right) = \max\!\Big(0,\; \sin\alpha_{\text{alt}}\cos\alpha_{\text{slope}} + \cos\alpha_{\text{alt}}\sin\alpha_{\text{slope}}\cos(\phi_{\text{az}} - \psi_{\text{aspect}})\Big)
+$$ {#eq-ch50-hillshade}
+
+Propagating independent cell noise $\sigma_z$ through @eq-ch50-horn-grad versus Zevenbergen–Thorne's [-@zevenbergen1987quantitative] four-neighbor difference $p_{\text{ZT}} = (z_{i+1,j} - z_{i-1,j})/(2\Delta x)$ gives:
+
+$$
+\sigma_{p,\text{Horn}} = \frac{\sqrt{12}}{8}\frac{\sigma_z}{\Delta x} = \frac{\sqrt{3}}{4}\frac{\sigma_z}{\Delta x} \approx 0.433\,\frac{\sigma_z}{\Delta x}, \qquad \sigma_{p,\text{ZT}} = \frac{1}{\sqrt{2}}\frac{\sigma_z}{\Delta x} \approx 0.707\,\frac{\sigma_z}{\Delta x}
+$$ {#eq-ch50-grad-noise}
+
+In Mark's [-@mark1992multidirecti] MDOW shading over $\phi_k \in \{225^\circ, 270^\circ, 315^\circ, 360^\circ\}$, $\sum_{k=1}^4 \sin^2(\psi_{\text{aspect}} - \phi_k) = 2$, yielding $I_{\text{MDOW}} = \frac{1}{2}\sum_{k=1}^4 \sin^2(\psi_{\text{aspect}} - \phi_k)\,I_k$.
+
+### Sky-View Factor, Openness, and Local Relief Filters
+
+Along $N$ radial azimuths $\phi_k$ within radius $R$, let $\gamma_k = \max\big(0, \max_{0 < r \le R} \arctan[(z(r, \phi_k) - z(0))/r]\big)$. The solid-angle Sky-View Factor [@zaksek2011sky] and cosine-weighted diffuse irradiance form are:
+
+$$
+\text{SVF}_{\text{solid}} = 1 - \frac{1}{N}\sum_{k=1}^{N} \sin\gamma_k, \qquad \text{SVF}_{\text{irrad}} = 1 - \frac{1}{N}\sum_{k=1}^{N} \sin^2\gamma_k
+$$ {#eq-ch50-svf}
+
+Software implementations vary between these two definitions; never compare raw SVF values across packages without checking the exponent. Without below-horizontal clamping, Yokoyama et al.'s [-@yokoyama2002visualizing] positive openness $\Phi_R$, negative openness $\Psi_R$, and Chiba et al.'s [-@chiba2008red] RRIM differential openness $I_{\text{open}}$ are:
+
+$$
+\Phi_R = \frac{1}{N}\sum_{k=1}^{N}\left(90^\circ - \max_{0<r\le R}\arctan\frac{z(r,\phi_k)-z(0)}{r}\right), \qquad \Psi_R = \frac{1}{N}\sum_{k=1}^{N}\left(90^\circ - \max_{0<r\le R}\arctan\frac{z(0)-z(r,\phi_k)}{r}\right), \qquad I_{\text{open}} = \frac{\Phi_R - \Psi_R}{2}
+$$ {#eq-ch50-openness}
+
+An LRM [@hesse2010lidar] $\Delta z_{\text{LRM}} = z - \mathcal{L}_R\{z\}$ acts as a high-pass filter passing wavelengths $< 2\pi\sigma$; for a narrow trench of width $w$ and initial depth $D_0$ trended with a Gaussian kernel $\sigma$, the LRM retains peak relief $D_{\text{LRM}} \approx D_0\big[1 - \operatorname{erf}\!\big(w / (2\sqrt{2}\,\sigma\Delta x)\big)\big]$. Conversely, a low-pass display-smoothed DEM $\mathcal{L}_\sigma\{z\}$ retains only the complementary peak depth $D_{\text{filtered}} \approx D_0 \operatorname{erf}\!\big(w / (2\sqrt{2}\,\sigma\Delta x)\big)$, erasing narrow channels as $\sigma$ grows.
+
+### Eye-Dome Lighting and 3D Gaussian Splat Covariance Projection
+
+At screen pixel $(x, y)$ with depth-buffer value $z_0$ and $K$ neighbors $z_k$, Boucheny's [-@boucheny2009visualisatio] EDL attenuation is $S(x, y) = \exp\!\big(-s_{\text{EDL}}\sum_{k=1}^K \max(0, z_k - z_0)\big)$.
+
+For 3DGS [@kerbl2023gaussian], each Gaussian has world center $\boldsymbol{\mu} \in \mathbb{R}^3$ and positive semi-definite covariance $\boldsymbol{\Sigma} = \mathbf{R}\mathbf{S}\mathbf{S}^\top\mathbf{R}^\top$ ($\mathbf{S} = \operatorname{diag}(s_x, s_y, s_z)$, $\mathbf{R} \in \text{SO}(3)$). Mapping to camera coordinates $\mathbf{t} = \mathbf{W}\boldsymbol{\mu} + \mathbf{p}_{\text{cam}} = [t_x, t_y, t_z]^\top$ and linearizing pinhole projection $(u, v) = (f_x t_x/t_z + c_x,\, f_y t_y/t_z + c_y)$ via the $2 \times 3$ Jacobian $\mathbf{J}$ yields screen-space covariance $\boldsymbol{\Sigma}'$ and composited color $C(\mathbf{u})$:
+
+$$
+\mathbf{J} = \begin{bmatrix} f_x / t_z & 0 & -f_x t_x / t_z^2 \\ 0 & f_y / t_z & -f_y t_y / t_z^2 \end{bmatrix}, \qquad \boldsymbol{\Sigma}' = \mathbf{J}\mathbf{W}\boldsymbol{\Sigma}\mathbf{W}^\top\mathbf{J}^\top + 0.3\,\mathbf{I}_2, \qquad C(\mathbf{u}) = \sum_{i \in \mathcal{N}} c_i \alpha_i \prod_{j=1}^{i-1}(1 - \alpha_j)
+$$ {#eq-ch50-3dgs}
+
+where $\alpha_i = o_i \exp\!\big(-\frac{1}{2}(\mathbf{u} - \boldsymbol{\mu}'_i)^\top (\boldsymbol{\Sigma}'_i)^{-1}(\mathbf{u} - \boldsymbol{\mu}'_i)\big)$ for learned opacity $o_i \in [0, 1]$ and spherical-harmonic color $c_i$.
+
+### CVD Simulation, Solid Manifold Topology, and Sonification
+
+Linearized sRGB channels $\mathbf{C}_{\text{lin}}$ transform under Machado et al.'s [-@machado2009physiologica] $3 \times 3$ matrix $\mathbf{M}_{\text{CVD}}$ to relative luminance $Y = 0.2126 R_{\text{lin}} + 0.7152 G_{\text{lin}} + 0.0722 B_{\text{lin}}$, CIELAB $L^* = 116 f(Y) - 16$, and WCAG 2.2 contrast ratio $\text{CR}$:
+
+$$
+\mathbf{C}_{\text{CVD,lin}} = \operatorname{clip}_{[0,1]}\!\big(\mathbf{M}_{\text{CVD}}\,\mathbf{C}_{\text{lin}}\big), \qquad \text{CR} = \frac{Y_{\text{bright}} + 0.05}{Y_{\text{dark}} + 0.05} \ge \begin{cases} 3.0 & \text{(graphics)} \\ 4.5 & \text{(text)} \end{cases}
+$$ {#eq-ch50-cvd-wcag}
+
+Extruding a metric CRS $(x, y, z)$ at scale $1{:}S_H$ and vertical exaggeration $VE$ into a watertight genus-0 solid requires:
+
+$$
+x_{\text{mm}} = \frac{1000}{S_H}(x - x_0), \qquad z_{\text{mm}} = \Delta z_{\text{margin}} + VE\cdot\frac{1000}{S_H}(z - z_{\min}), \qquad \chi = V - E + F = 2, \qquad \oint_{\partial \mathcal{V}} \hat{\mathbf{n}}\,dA = \mathbf{0}
+$$ {#eq-ch50-3dprint}
+
+Logarithmic sonification across $[z_{\min}, z_{\max}]$ maps elevation to frequency as $f_{\text{audio}}(z) = f_0 \cdot 2^{k_{\text{oct}}(z - z_{\min})/(z_{\max} - z_{\min})}$.
+
+```{python}
+#| label: fig-ch50-perception-smoothing
+#| fig-cap: "Visualization trade-offs (seed 42): (a) CIELAB lightness L* for jet, viridis, and cividis under trichromatic vision and Machado (2009) deuteranopia; (b) Horn slope-noise suppression vs. Gaussian attenuation of a 0.6 m wide, 0.10 m deep linear trench (D_0 = 0.10 m) on a 1 m LiDAR DTM (sigma_z = 0.05 m)."
+import math
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+def srgb_to_lin(c):
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+def lab_L(rgb_lin):
+    Y = 0.2126 * rgb_lin[..., 0] + 0.7152 * rgb_lin[..., 1] + 0.0722 * rgb_lin[..., 2]
+    f = np.where(Y > (6.0 / 29.0) ** 3, np.cbrt(Y), (1.0 / 3.0) * (29.0 / 6.0) ** 2 * Y + 4.0 / 29.0)
+    return 116.0 * f - 16.0
+
+M_deut = np.array([
+    [0.367322, 0.860646, -0.227968],
+    [0.280085, 0.672501, 0.047414],
+    [-0.011820, 0.042940, 0.968880],
+])
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.4), dpi=150)
+
+t = np.linspace(0.0, 1.0, 256)
+for cmap_name, col, label in [("jet", "#c0392b", "jet (rainbow)"), ("viridis", "#1b9e77", "viridis"), ("cividis", "#1f4e78", "cividis")]:
+    lin = srgb_to_lin(plt.get_cmap(cmap_name)(t)[:, :3])
+    ax1.plot(t * 100.0, lab_L(lin), color=col, lw=2.0, ls="-", label=f"{label} (trichromatic)")
+    ax1.plot(t * 100.0, lab_L(np.clip(lin @ M_deut.T, 0.0, 1.0)), color=col, lw=1.5, ls="--", alpha=0.85, label=f"{label} (deuteranopia)")
+
+ax1.annotate(
+    "jet L* peak (95.9) at 64%\ncreates false terrace",
+    xy=(64.0, 95.9), xytext=(4.0, 86.0),
+    arrowprops=dict(arrowstyle="->", color="#7f0000", lw=1.1),
+    fontsize=7.5, color="#7f0000",
+    bbox=dict(facecolor="white", edgecolor="#c0392b", alpha=0.94, pad=2.5),
+)
+ax1.set_xlim(0.0, 100.0)
+ax1.set_ylim(0.0, 105.0)
+ax1.set_xlabel("Normalized Elevation Value (%)")
+ax1.set_ylabel("CIELAB Perceived Lightness L*")
+ax1.set_title("(a) Lightness Monotonicity & Deuteranopia Check")
+ax1.legend(fontsize=6.9, loc="lower right", frameon=True)
+ax1.grid(alpha=0.28)
+
+sigmas = np.linspace(0.0, 3.0, 151)
+dx, sigma_z, trench_w, trench_d0 = 1.0, 0.05, 0.6, 0.10
+horn_x = np.array([[-1.0, 0.0, 1.0], [-2.0, 0.0, 2.0], [-1.0, 0.0, 1.0]]) / (8.0 * dx)
+
+noise_deg, trench_pct = [], []
+for s in sigmas:
+    if s < 0.05:
+        k1 = np.array([1.0])
+    else:
+        r = int(math.ceil(4.0 * s))
+        x = np.arange(-r, r + 1, dtype=float)
+        k1 = np.exp(-0.5 * (x / s) ** 2)
+        k1 /= k1.sum()
+    k2 = np.outer(k1, k1)
+    eff = np.zeros((k2.shape[0] + 2, k2.shape[1] + 2))
+    for i in range(3):
+        for j in range(3):
+            eff[i : i + k2.shape[0], j : j + k2.shape[1]] += horn_x[i, j] * k2
+    sig_p = sigma_z * math.sqrt(float(np.sum(eff ** 2)))
+    noise_deg.append(math.degrees(math.atan(sig_p)))
+    trench_pct.append(100.0 if s < 1e-3 else 100.0 * math.erf((0.5 * trench_w) / (math.sqrt(2.0) * s * dx)))
+
+flat_noise = rng.normal(0.0, sigma_z, size=(256, 256))
+p_mc = ((flat_noise[2:, 2:] + 2.0 * flat_noise[1:-1, 2:] + flat_noise[:-2, 2:]) - (flat_noise[2:, :-2] + 2.0 * flat_noise[1:-1, :-2] + flat_noise[:-2, :-2])) / (8.0 * dx)
+mc_deg = math.degrees(math.atan(float(np.std(p_mc))))
+
+ax2_r = ax2.twinx()
+l1, = ax2.plot(sigmas, noise_deg, color="#1f4e78", lw=2.0, label="Horn slope noise (deg)")
+l2, = ax2_r.plot(sigmas, trench_pct, color="#d95f02", lw=2.0, ls="-.", label="Retained 0.6 m x 0.10 m trench (%)")
+sc = ax2.scatter([0.0], [mc_deg], color="#1f4e78", s=36, zorder=5, label=f"MC raw check ({mc_deg:.2f} deg)")
+ax2.axvline(1.5, color="#1b9e77", ls=":", lw=1.5)
+ax2.annotate(
+    f"At sigma = 1.5 cells (D_0 = {trench_d0:.2f} m):\nnoise 1.24 -> 0.22 deg,\ntrench fades to 16% ({0.1585 * trench_d0:.3f} m)",
+    xy=(1.5, 0.22), xytext=(1.55, 0.72),
+    arrowprops=dict(arrowstyle="->", color="#145a32", lw=1.1),
+    fontsize=7.4, color="#145a32",
+    bbox=dict(facecolor="white", edgecolor="#1b9e77", alpha=0.94, pad=2.5),
+)
+ax2.set_xlim(0.0, 3.0)
+ax2.set_ylim(0.0, 1.45)
+ax2_r.set_ylim(0.0, 108.0)
+ax2.set_xlabel("Display Gaussian Smoothing Sigma (cells, 1 m grid)")
+ax2.set_ylabel("Horn Slope Noise Sigma (deg)", color="#1f4e78")
+ax2_r.set_ylabel("Retained 0.6 m x 0.10 m Trench Depth (%)", color="#d95f02")
+ax2.set_title("(b) Noise Suppression vs. Micro-Feature Loss")
+ax2.legend([l1, l2, sc], [l1.get_label(), l2.get_label(), sc.get_label()], fontsize=7.2, loc="upper right", frameon=True)
+ax2.grid(alpha=0.28)
+
+plt.tight_layout()
+plt.show()
+```
+
+---
+
+## Validation, Error Budgets, and Uncertainty
+
+Verify rendering, accessibility, fabrication, and AR pipelines with four checks (@tbl-ch50-uncertainty-budget): (1) **computational calibration**—push a synthetic $30^\circ$ ramp or cone through hillshading to verify cosine scaling and edge flags, measure Gaussian/SVF ditch disappearance, and verify `gl.NEAREST` Terrain-RGB decoding; (2) **perceptual/accessibility linting**—run palettes through @eq-ch50-cvd-wcag to assert monotonic $L^*$ across all three CVD types, enforce $\Delta E_{00} \ge 3.0$ and $\text{CR} \ge 4.5$, inspect Kovesi strips, and check naïve-viewer drainage reading; (3) **topological and AR checks**—verify $\chi = V - E + F = 2$ (@eq-ch50-3dprint), edge degree $= 2$, metric print units, `RTC_CENTER` `float64` rebasing, and AR alignment over $2\text{–}3$ surveyed control marks; and (4) **omission checks**—require $1\text{–}2\text{ m}$ point-cloud cross-sections, because plan-view hillshades hide $0.10\text{ m}$ strip steps and bridge errors.
+
+::: {.callout-note title="Worked Example: Integrated Tactile Print, Sonification, and Field AR Audit"}
+A coastal briefing deploys a $1\text{ m}$ LiDAR DTM ($z \in [-12.0, +88.0]\text{ m}$ NAVD88, $\sigma_z = 0.05\text{ m}$):
+
+1. **Tactile print ($1{:}25{,}000$, $VE = 4\times$, $\Delta z_{\text{margin}} = 3.0\text{ mm}$):** By @eq-ch50-3dprint, true-scale $100\text{ m}$ relief is $4.0\text{ mm}$ ($1\text{ m}$ levees $= 0.04\text{ mm} < 0.2\text{ mm}$ tactile threshold). Setting $VE = 4\times$ yields $16.0\text{ mm}$ terrain relief ($19.0\text{ mm}$ total height), and $\chi = V - E + F = 2$ confirms manifold closure before `.3mf` export.
+2. **Sonification ($f_0 = 130.8\text{ Hz}$, $k_{\text{oct}} = 3.0$):** Shoreline $z = 0\text{ m}$ (normalized $0.12$) sounds at $130.8 \times 2^{0.36} = 167.9\text{ Hz}$ (E3), while $+88\text{ m}$ crests ring at $1046.4\text{ Hz}$ (C6), with wave timbre below $z = 0\text{ m}$.
+3. **Field AR at $30\text{ m}$ range:** Uncompensated phone GPS, ellipsoidal height ($N = -31.5\text{ m}$), and $10^\circ$ compass bias displace a buried pipe $5.29\text{ m}$ laterally and $31.5\text{ m}$ vertically; RTK ($< 0.02\text{ m}$), VIO, `GEOID18`, and `RTC_CENTER` rebasing cut error below $0.05\text{ m}$.
+:::
+
+::: {.callout-important title="Uncertainty Budget: Visual Misreading and Rendering Failures"}
+Visualization, encoding, and AR registration blunders commonly exceed survey $\text{RMSE}_z$ by one to three orders of magnitude (@tbl-ch50-uncertainty-budget). Log rendering parameters alongside physical survey uncertainty.
+:::
+
+| Error Source | Mechanism | Typical Magnitude | Mitigation |
+| :--- | :--- | :--- | :--- |
+| **Horn noise ($1\text{ m}$ grid, $\sigma_z = 0.05\text{ m}$)** | Derivative amplification $0.433\,\sigma_z/\Delta x$ | $\sigma_\alpha \approx 1.24^\circ$ grain | Use $45^\circ$ altitude; filter only display copy |
+| **Display Gaussian ($\sigma = 1.5\text{ cells}$) on $0.6\text{ m}$ wide, $0.10\text{ m}$ deep ditch ($D_0 = 0.10\text{ m}$)** | Low-pass attenuation of narrow features | $84\%$ depth loss ($0.016\text{ m}$ of $0.10\text{ m}$ left) | Use unfiltered grid + $15^\circ$ light for QC |
+| **Rainbow / `jet` colormap** | Non-monotonic $L^*$; red–green collapse | False terraces; $8\%$ male failure | Use `batlow`, `viridis`, `cividis`, or `cmocean` |
+| **South-east light ($135^\circ$)** | Violates overhead-left visual prior | Relief inversion in most viewers | Light $300^\circ\text{–}345^\circ$ or use SVF/RRIM |
+| **Undeclared vertical exaggeration $z_f$** | Over-steepened normals without cue | Slope misread by factor $\sim z_f$ | Declare $z_f$ in caption, frame, and base |
+| **Terrain-RGB `gl.LINEAR` / lost datum** | Byte-carry blur; missing $h$ vs. $H$ tag | $25.6\text{–}6{,}553.6\text{ m}$ spikes; $20\text{–}40\text{ m}$ bias | Force `gl.NEAREST`; convert datum pre-tiling |
+| **Unrebased `float32` ECEF vertices** | $23$-bit ULP at $6.38 \times 10^6\text{ m}$ | $0.5\text{ m}$ vertex jitter | Subtract `RTC_CENTER` in CPU `float64` |
+| **Unmasked sub-LoD DoD / 3DGS floaters** | Autoscaled noise; volumetric splats | All $|\Delta z| < \text{LoD}$ read as signal | Symmetric DoD + LoD hatch; use 2DGS |
+| **Uncompensated AR compass ($10^\circ$) / datum** | Magnetic bias; $h$ vs. $H$/MLLW offset | $5.29\text{ m}$ lateral; $20\text{–}40\text{ m}$ vertical | Fuse RTK + VIO/VPS + geoid/VDatum grid |
+
+: Error and misinterpretation budget across rendering, encoding, fabrication, and AR workflows. {#tbl-ch50-uncertainty-budget}
+
+---
+
+## Historical Evolution
+
+Relief depiction predates digital grids by two centuries: Lehmann's slope **hachures** (`1799` `⟨H⟩`) evolved into Imhof's manual **Swiss relief** (`1920s–1960s` `⟨H⟩` [@imhof1982cartographic]), which established locally adaptive illumination and aerial perspective. Digital terrain graphics began at Harvard with **SYMAP** (`1965` `⟨H⟩` [@shepard1968two]) and **SYMVU** (`1968` `⟨H⟩`), alongside Yoëli's [-@yoeli1965analytical] **analytical hillshading** (`1965` `⟨H⟩`), the **ECU** (`1967` `⟨H⟩`), and Horn's [-@horn1981hill] reflectance-map theory (`1981`).
+
+**Silicon Graphics (SGI)** workstations (`1981`), **GMT** (`1988` `⟨H⟩` [@wessel2019generic]), **OpenGL 1.0** (`1992` `⟨H⟩`), and Mark's [-@mark1992multidirecti] MDOW shading (`1992`) enabled scriptable and hardware-accelerated terrain. Virtual reality and globes followed via **VEVI** (`1993` `⟨H⟩`), **ROAM** [@duchaineau1997roaming], **Keyhole EarthViewer** (`2001` `⟨H⟩`), **GeoMapApp** (`2004` [@ryan2009global]), **Google Maps** (`2005` `⟨H⟩`), and **Google Ocean** (`2009` `⟨H⟩`), while **Colin Ware** (1st ed. `2000` `⟨H⟩`; 4th ed. [@ware2020information]) grounded cartography in visual neuroscience.
+
+Since 2010, **RVT** [@zaksek2011sky; @kokalj2017airborne] standardized SVF, openness, and LRM; **CesiumJS** (`2011` `⟨H⟩` [@cozzi2011engine]), **MapLibre**, and **Potree** [@schutz2016potree] brought Quantized-Mesh, Terrain-RGB, and EDL clouds to browsers; **Crameri** [@crameri2020misuse] and **cmocean** [@thyng2016true] replaced rainbow scales; **TouchTerrain** [@hasiuk2017touchterrain] streamlined 3D printing; and **NeRF** [@mildenhall2020nerf], **3DGS** [@kerbl2023gaussian], and **2DGS** [@huang2024gaussian] introduced real-time radiance fields (@sec-app-c).
+
+---
+
+## Software Ecosystem
+
+- **GDAL (`gdaldem`)** [@warmerdam2008geospatial]: Analytical hillshade, MDOW, slope, and color-relief rendering; *caveat:* lacks native SVF, openness, and LRM filters.
+- **RVT / `rvt-py`** [@kokalj2017airborne]: Reference SVF, positive/negative openness, LRM, and VAT blends; *caveat:* high RAM footprint on large grids at wide search radii $R$.
+- **GMT / PyGMT** [@wessel2019generic]: Scriptable relief shading and `cmocean` color tables; *caveat:* steep CLI syntax and non-interactive workflow.
+- **QGIS:** Desktop COPC Eye-Dome Lighting, blend modes, and map layouts; *caveat:* blend modes are not CIE color-managed and on-the-fly reprojection can hide shifts.
+- **GRASS GIS** [@neteler2012grass]: Relief shading and horizon-angle terrain modules; *caveat:* requires importing rasters into a persistent GRASS location/mapset database.
+- **WhiteboxTools** [@lindsay2016whitebox]: Fast multidirectional hillshading and horizon-based relief filters; *caveat:* lacks interactive layout composition and built-in CVD linting.
+- **SAGA GIS:** Computes sky-view factor, topographic openness, and analytical hillshading; *caveat:* uses an internal `.sgrd` format and differs across modules in SVF exponent conventions.
+- **Eduard** [@jenny2021cartographic]: Commercial neural Swiss-style relief shading; *caveat:* suppresses micro-detail and can smooth or hallucinate subtle terrain, making it unsuitable for QC.
+- **CesiumJS:** Streams Quantized-Mesh and OGC 3D Tiles 1.1 with `RTC_CENTER` rebasing; *caveat:* assumes WGS 84 ellipsoidal heights $h$ unless datums are converted pre-tiling.
+- **MapLibre GL JS & `deck.gl`** (`TerrainLayer`, `MARTINI`, `rio-rgbify`): Client-side Terrain-RGB/Terrarium shading and RTIN meshes; *caveat:* shaders must enforce `gl.NEAREST` unpacking to prevent RGB byte-carry spikes.
+- **Potree** [@schutz2016potree] **& CloudCompare:** Browser and desktop COPC/LAZ streaming with Eye-Dome Lighting and cross-sections; *caveat:* unindexed LAS files hit local RAM limits without octree conversion.
+- **QPS Fledermaus:** Commercial 4D hydrographic scene rendering; *caveat:* relies on proprietary `.sd` project objects for full scene state.
+- **Blender + BlenderGIS:** Ray-traced terrain flythroughs and relief renders; *caveat:* artistic camera/lighting models are non-metric and require projecting grids cleanly onto metric axes.
+- **`nerfstudio` / `gsplat` & 2DGS** [@huang2024gaussian]: Differentiable 3D/2D Gaussian splatting for overhangs and complex geometry; *caveat:* requires CUDA GPUs, and raw 3DGS produces non-metric floaters without 2DGS regularization.
+- **`cmcrameri` & `cmocean`** [@crameri2020misuse; @thyng2016true]: Verified lightness-monotonic palettes across sequential, diverging, and cyclic tasks; *caveat:* shoreline hinges (`topo`, `oleron`) still misplace coasts if datum zero is misaligned.
+- **ColorBrewer** [@harrower2003colorbrewer]: Web and library palettes for discrete hypsometric and thematic classes; *caveat:* designed for small discrete class counts ($\le 9\text{–}12$) rather than continuous shaded relief.
+- **Color Oracle:** Real-time deuteranopia, protanopia, and tritanopia screen simulator; *caveat:* models RGB monitors rather than CMYK print gamuts or quantitative $\Delta E_{00}$ thresholds.
+- **TouchTerrain** [@harding2021touchterrain]: Automated metric tiling, baseplate extrusion, and $VE$ scaling for 3D printing; *caveat:* verify metric CRS and manifold closure ($\chi = 2$) after downstream mesh edits.
+- **DEMto3D:** QGIS plugin for exporting DEM subsets to STL solids; *caveat:* legacy `.stl` exports carry no physical unit metadata (mm vs. m) and demand manual metric CRS projection.
+- **Trimble SiteVision & Leica Zeno Mobile:** Commercial RTK-coupled field AR systems for utility and cut/fill overlays; *caveat:* proprietary hardware lock-in and optical occlusion still requires active depth sensing or surveyed control marks. See @sec-app-f.
+
+---
+
+## Standards and Guides
+
+- **W3C WCAG 2.2** [@w3c2023web] — Criteria 1.1.1 (text alternatives), 1.4.1 (dual encoding), 1.4.3 ($4.5{:}1$ text), and 1.4.11 ($3{:}1$ graphics contrast).
+- **IHO S-4 Ed. 4.10.0** [@iho2026s4], **S-44 Ed. 6.2.0** [@iho2024s44], **S-100 Ed. 5.2.0** [@iho2024s100], and **S-102 Ed. 3.0.0** [@iho2024s102] — shoal-biased depth tints, isobath generalization, and gridded bathymetric uncertainty.
+- **OGC 3D Tiles 1.1** [@ogc2023tiles], **ASPRS LAS 1.4 R15** [@asprs2019las], and **COPC 1.0** [@hobuinc2021cloud] — LoD streaming and point-cloud attributes.
+- **USGS *US Topo Product Standard*** [@davis2019topo] and **BANA *Tactile Graphics*** [@bana2012guidelines] — contour conventions, Braille cells, and tactile spacing.
+- **ColorBrewer** [@brewer2015designing], **Scientific Colour Maps** [@crameri2020misuse], and **`cmocean`** [@thyng2016true] — perceptual palette design. See @sec-app-d.
+
+---
+
+## Common Pitfalls
+
+- **Reusing one $315^\circ/45^\circ$ rainbow image across tasks** $\to$ hides strike-parallel scarps and suppresses QC defects $\to$ branch per @fig-ch50-shading-pipeline and log five parameters.
+- **South/southeast lighting ($135^\circ\text{–}180^\circ$)** $\to$ violates overhead-left visual prior, inverting valleys into ridges $\to$ light $300^\circ\text{–}345^\circ$ or use SVF/RRIM.
+- **Using `rainbow` or `jet` on elevation or depth** $\to$ non-monotonic $L^*$ invents terraces and fails $\sim 8\%$ of males $\to$ enforce `batlow`, `viridis`, `cividis`, or `cmocean` via @eq-ch50-cvd-wcag.
+- **Analysing a display-smoothed grid** $\to$ low-pass kernels fill ditches and bias slopes $\to$ isolate display copies by filename.
+- **Plan-view-only point-cloud QC** $\to$ gridding hides strip offsets and bridge errors $\to$ inspect $1\text{–}2\text{ m}$ cross-sections colored by `PointSourceId`.
+- **Measuring volumes on raw 3DGS splats** $\to$ floaters lack metric boundaries or uncertainty $\to$ extract surfaces via 2DGS [@huang2024gaussian] or validated DTMs.
+- **`gl.LINEAR` filtering or lost datums on Terrain-RGB** $\to$ byte-carry blurring spikes heights $25.6\text{–}6{,}553.6\text{ m}$ and shifts coasts $20\text{–}40\text{ m}$ $\to$ force `gl.NEAREST` and convert datums pre-tiling.
+- **Unrebased `float32` ECEF or loose SSE on 3D globes** $\to$ $0.5\text{ m}$ vertex ULP causes jitter and coarse LoDs flatten shoals/levees $\to$ rebase via `float64` `RTC_CENTER` and mask critical features.
+- **Autoscaling DoDs without an LoD mask** $\to$ asymmetric bounds and noise fabricate change $\to$ enforce symmetric limits with grey/hatch masking below $\text{LoD}_{95\%}$.
+- **Extruding `EPSG:4326` grids or open sheets for 3D printing** $\to$ degree/metre mismatch spikes relief $111{,}000\times$ and non-manifolds fail slicers $\to$ project to metric CRS, check $\chi = 2$, and declare $VE$.
+- **Field AR with phone GPS/compass or raw $h$** $\to$ magnetic bias and missing geoid shift overlays metres laterally and $20\text{–}40\text{ m}$ vertically $\to$ fuse RTK + VIO/VPS + separation grid + LiDAR occlusion.
+
+---
+
+## Key Takeaways
+
+- Treat visualization as a parameterized analysis step: script figures and record technique, azimuth(s), altitude, $z_f$, radius $R$ or kernel $\sigma$, colormap limits, and datum.
+- Route 3D geometry through the **magnocellular luminance channel** ($L^*$) and reserve hue/saturation for elevation bands, categories, or bivariate uncertainty ($\sigma_{\text{TPU}}$).
+- Enforce **perceptually uniform, CVD-safe** palettes (`batlow`, `viridis`, `cividis`, `cmocean`) verified by linearized **Machado CVD simulation** and **WCAG 2.2** dual-encoding.
+- Use **north-west light** ($315^\circ$) or **azimuth-independent** SVF, openness, LRM, and RRIM to avoid relief inversion and directional blindness, and check point clouds via **EDL cross-sections**.
+- Isolate **display filtering** on named copies, apply **shoal-biased generalization** on isobaths and LoDs, and mask signed DoDs below $\text{LoD}_{95\%}$.
+- Treat **3DGS/NeRF** as non-metric unless regularized via **2DGS**; pair **Terrain-RGB** and **OGC 3D Tiles** with `gl.NEAREST` unpacking, explicit datums, and `RTC_CENTER` `float64` rebasing.
+- Extrude **metric, watertight 2-manifold solids** ($\chi = 2$) with declared $VE$ for tactile access, and fuse **RTK + VIO/VPS + depth occlusion** for centimetre-accurate field AR.

@@ -1,3 +1,381 @@
 # Cartographic Production: Topographic Maps and Nautical Charts {#sec-ch51}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 10) -->
+*Building on terrain rendering, perceptually uniform colormaps, and accessibility in @sec-ch50, this chapter turns bare-earth DEMs and bathymetric grids into finished topographic maps, nautical charts, and aeronautical terrain sheets—generalized, symbolized, and anchored by marginalia that make a map a verifiable geodetic claim.*
+
+**In this chapter.** You will distinguish representative fraction, compilation scale, and source-data scale so screen zooming never masquerades as survey precision, and translate between legacy National Map Accuracy Standards (NMAS) and ASPRS Edition 2 metrics. You will interpret USGS 7.5-minute quadrangles, Historical Topographic Map Collection (HTMC) scans, US Topo sheets, and international heritage series (swisstopo, Ordnance Survey, IGN France, and Soviet *Genshtab* maps) across datum shifts. You will apply the ASPRS contour interval rule ($\text{CI} \ge 3.3\,\text{RMSE}_z$), trace topologically clean contours with uphill-reading labels and depression hachures, and enforce shoal-biased sounding selection and seaward-only isobath generalization under IHO S-4, S-57/S-101, S-102, and CATZOC. Finally, you will compute grid convergence and epoch-updated magnetic declination, construct mandatory collar statements, and run a four-pillar cartographic QA audit.
+
+## Map Purpose, Scale Hierarchy, and Accuracy Contracts
+
+A map or chart generalizes terrain or seafloor geometry to an operational decision, which fixes scale, generalization rules, contour interval, symbology, and legal accuracy (@sec-ch03). Four purposes dominate elevation publishing: **topographic maps** (general-purpose relief, hydrography, and infrastructure weighted symmetrically), **nautical charts** (legally privileged safety-of-navigation products whose rules are **shoal-biased** because overstating depth risks grounding), **aeronautical charts** (obstacle-clearance terrain sheets with ceiling-rounded allowances), and **thematic elevation maps** (derived hazard layers over a subdued base).
+
+### Three Meanings of Scale and the Overscale Hazard
+
+In digital cartography, **scale** conflates three distinct bounds:
+
+- **Representative fraction ($\text{RF}$):** Nominal map-to-ground ratio ($1:24{,}000 \Rightarrow 1\text{ mm} = 24\text{ m}$; $1:250{,}000 \Rightarrow 1\text{ mm} = 250\text{ m}$), exact only where projection scale factor $k = 1$ (@sec-ch08).
+- **Compilation scale:** The scale at which features were selected, smoothed, and displaced. Zooming a $1:80{,}000$ ENC to $1:5{,}000$ adds zero geometric detail; ECDIS raises a mandatory **overscale** alarm [@imo2006revised], whereas desktop GIS and web viewers stay silent.
+- **Source-data scale:** Ground spacing and uncertainty of the source DEM or survey ($1\text{ m}$ LiDAR vs. $30\text{ m}$ global radar), which caps what either compilation or display scale can honestly assert.
+
+::: {.callout-warning title="Definitions That Bite: Display Scale Is Not Survey Precision"}
+Zooming a $1:100{,}000$ vector tile layer or $30\text{ m}$ DEM to $1:2{,}500$ creates an illusion of site-engineering precision without adding information. Every collar or web metadata drawer must declare **compilation scale** alongside **source DEM spacing and vertical RMSE**; beyond $2\times$ overscale, treat the view as reconnaissance only.
+:::
+
+### From NMAS (1947) to ASPRS Edition 2
+
+Issued on 17 June 1947, the **United States National Map Accuracy Standards (NMAS)** [@ubb1947united] fixed paper-map contracts for two generations: horizontally, at scales $> 1:20{,}000$, at most $10\%$ of well-defined points may err by $> 1/30\text{ in}$ ($0.85\text{ mm}$), and at $\le 1:20{,}000$ by $> 1/50\text{ in}$ ($0.51\text{ mm}$, or $12.2\text{ m}$ at $1:24{,}000$ and $127\text{ m}$ at $1:250{,}000$); vertically, at most $10\%$ of contour-interpolated elevations may err by more than **half the contour interval** ($\pm 0.5\,\text{CI}$), permitting horizontal shift within the horizontal tolerance first.
+
+**ASPRS Positional Accuracy Standards Edition 1 (2014/2015)** [@asprs2015asprs] replaced paper-scale tiers with $1.9600\,\text{RMSE}_z$ for Non-Vegetated Vertical Accuracy ($\text{NVA}$, $95\%$) and the 95th percentile of $|e_i|$ for Vegetated Vertical Accuracy ($\text{VVA}$). **ASPRS Edition 2 (2023; v2 June 2024)** [@asprs2024pas; @abdullah2023asprs] retired the $1.96\times$ NVA multiplier and VVA threshold, reporting $\text{RMSE}_V$ and $\text{RMSE}_H$ directly across NVA/VVA strata with checkpoint uncertainty folded in quadrature (@sec-ch05, @sec-ch46). NMAS's $90\%$ half-interval criterion still governs allowable contour intervals.
+
+## National Topographic Series and Heritage Traditions
+
+Practitioners routinely pair modern LiDAR DTMs with historical sheets for pre-dam, pre-mine, or shoreline baselines and must therefore account for national series lineage and datum transitions.
+
+### USGS Topographic Heritage: Planetable, Stereoplotter, HTMC, and US Topo
+
+Founded in 1879 ⟨H⟩, the USGS mapped the United States across four eras [@ugs1992topographic; @schwehr2024gis]: (1) **Planetable and alidade (1880s–1940s)**, measuring $\Delta h = d_{\text{horiz}}\tan\alpha_{\text{vert}} + h_{\text{inst}} - h_{\text{rod}}$ and field-sketching $1:125{,}000$ ($30'$) and $1:62{,}500$ ($15'$) sheets; (2) **Analog photogrammetry (1947–1992)**, tracing stereo photography on Kelsh and Wild plotters plus field verification to complete $>55{,}000$ **7.5-minute ($1:24{,}000$) quadrangles** ($7.5' \times 7.5' \approx 13 \times 17\text{ km}$, $5\text{–}80\text{ ft}$ contours; $1:63{,}360$ in Alaska); (3) **DLGs and NED (1980s–2000s)**, digitizing contours into $30\text{ m}$ and $10\text{ m}$ rasters; and (4) **US Topo (2009–present)**, assembling layered GeoPDFs on a 3-year cycle from 3DEP DEMs, NAIP orthoimagery, NHD hydrography, and transportation databases [@moore2011topo; @davis2019topo]. US Topo gains currency and consistent NAD83/NAVD88 datums at the expense of field checking, and sheet character shifts where $1\text{ m}$ LiDAR abuts $10\text{ m}$ legacy DEMs.
+
+Legacy 7.5-minute sheets use **NAD27** horizontally and **NGVD29** vertically (@sec-ch08, @sec-ch09). Overlaying scans from the **Historical Topographic Map Collection (HTMC)**—$>180{,}000$ sheets (1884–2006) via **topoView**—onto modern DEMs without **NADCON 5.0** [@dennis2017nadcon] and **VERTCON** injects $10\text{–}100+\text{ m}$ horizontal shifts and $-0.4\text{ to }+1.5\text{ m}$ vertical offsets [@zilkoski1992results] that are pure datum mismatch.
+
+### International Topographic Traditions: Swisstopo, OS, IGN, and Soviet Genshtab
+
+- **Swisstopo (Switzerland):** The $1:25{,}000$ *Landeskarte* (LV95, LN02/LHN95) exemplifies @imhof1982cartographic relief presentation: where steep cliffs collapse contours into ink smears, swisstopo renders **rock hachures, skeletal ridge/gully lines, and warm–cool relief shading** [@jenny2011terrain].
+- **Ordnance Survey (Great Britain):** Tracing to the 1791 Principal Triangulation ⟨H⟩ and 1801 Kent sheet [@owen1992ordnance], OS compiles $1:25{,}000$ Explorer ($5\text{ m}$ contours) and $1:50{,}000$ Landranger ($10\text{ m}$) sheets from OS MasterMap/OS Terrain on **OSGB36** and **Ordnance Datum Newlyn (ODN)**, emphasizing rights-of-way and field boundaries.
+- **IGN France:** Publishes **TOP 25** ($1:25{,}000$) on **RGF93 / Lambert-93** and **IGN69**, deriving sepia contours and scree symbology from the $1\text{ m}$ **RGE ALTI** DTM.
+- **Soviet General Staff (*Genshtab*):** Produced globally ($1:50{,}000\text{–}1:200{,}000$, 1945–1990) on **Pulkovo 1942** and **Baltic 1977** normal heights [@davies2017red]. *Genshtab* sheets remain uniquely valuable for engineering reconnaissance because Cyrillic annotations encode bridge load limits, road widths, riverbed substrates, stream velocities, and forest stand metrics—though public Soviet editions deliberately distorted positions [@postnikov2002maps].
+- **Asia-Pacific series:** Japan's **GSI** ($1:25{,}000$) and New Zealand's **LINZ Topo50** ($1:50{,}000$, $20\text{ m}$ contours, NZGD2000/NZTM2000 transitioning to NZVD2016) similarly embed explicit vertical datums in every margin.
+
+## Deriving Topographic Contours from DEMs
+
+A contour line is the planar projection of the intersection between a horizontal plane $z = c$ and the terrain surface $z(x, y)$. Software extracts contours deterministically from a gridded DEM using **marching squares** (@eq-ch51-marching), meaning raw contours reproduce every interpolation facet, residual vegetation spike, and stair-step terrace in the grid—rendering readers far more credulous of noisy contours than of a hillshade.
+
+### The ASPRS/NMAS Contour Interval Rule ($\text{CI} \ge 3.3\,\text{RMSE}_z$)
+
+Choosing a contour interval ($\text{CI}$) is a **statistical commitment to vertical accuracy**, not a graphic styling knob. Under the NMAS requirement that at least $90\%$ of elevations interpolated from map contours lie within $\pm 0.5\,\text{CI}$ of true terrain elevation, zero-mean Gaussian vertical error ($\sigma_z \approx \text{RMSE}_z$) yields the lower bound derived in (@eq-ch51-ci-rule):
+
+$$\text{CI}_{\min} = 2 \cdot \sqrt{2}\,\operatorname{erf}^{-1}(0.90)\,\text{RMSE}_z \approx 3.2897\,\text{RMSE}_z \approx 3.3\,\text{RMSE}_z$$
+
+Producing $1\text{-ft}$ ($0.3048\text{ m}$) contours therefore demands $\text{RMSE}_z \le 0.3048 / 3.2897 = 0.093\text{ m}$ ($9.3\text{ cm}$)—achievable only by 3DEP Quality Level 0/1/2 LiDAR [@usgs2025lbs] or RTK-controlled photogrammetry (@tbl-ch51-ci-tiers). Generating $1\text{-ft}$ contours from a $30\text{ m}$ spaceborne DEM ($\text{RMSE}_z = 2.0\text{ m}$, which legally supports only $\text{CI} \ge 6.6\text{ m} \to 10\text{ m}$) fabricates dense, squiggling contours driven by radar phase noise and canopy residuals rather than land slope. Under ASPRS Edition 2 [@asprs2024pas], practitioners must also check vegetated strata ($\text{VVA}$), where positive canopy bias breaks the zero-mean assumption even when open-terrain $\text{RMSE}_V$ passes.
+
+| Source DEM Modality | Typical Open-Terrain $\text{RMSE}_z$ ($\text{m}$) | Minimum Honest $\text{CI}_{\min} = 3.29\,\text{RMSE}_z$ ($\text{m}$) | Standard Published Contour Interval |
+| :--- | :--- | :--- | :--- |
+| **3DEP QL0 Airborne LiDAR** | $\le 0.05$ | $0.16$ | $0.25\text{ m}$ or $1\text{ ft}$ ($0.305\text{ m}$) |
+| **3DEP QL1 / QL2 LiDAR** [@usgs2025lbs] | $\le 0.10$ | $0.33$ | $0.5\text{ m}$ or $1\text{–}2\text{ ft}$ |
+| **3DEP QL3 / Alaska $5\text{ m}$ IFSAR** | $0.20\text{–}1.00$ | $0.66\text{–}3.29$ | $1\text{–}5\text{ m}$ ($5\text{–}10\text{ ft}$) |
+| **Copernicus GLO-30** | $1.50\text{–}2.00$ | $4.9\text{–}6.6$ | $10\text{ m}$ ($20\text{–}40\text{ ft}$) |
+| **SRTM / ASTER GDEM** | $4.0\text{–}9.0$ | $13.2\text{–}29.6$ | $20\text{–}50\text{ m}$ |
+
+: Honest contour interval thresholds across elevation data tiers derived from the ASPRS/NMAS $90\%$ half-interval rule. {#tbl-ch51-ci-tiers}
+
+Even when $\text{RMSE}_z$ permits a fine interval, steep slopes impose a **legibility bound**: at $1:10{,}000$, $0.5\text{ m}$ contours spaced $0.2\text{ mm}$ apart merge into solid ink once terrain slope exceeds $\arctan(0.5 / 2.0) \approx 14^\circ$. Steep-to-flat landscapes therefore combine a coarser primary interval ($1\text{–}5\text{ m}$) with dashed **supplementary contours** at $\frac{1}{2}\text{CI}$ restricted to low-relief floodplains.
+
+### Graphic Hierarchy, Uphill Typography, and Consistency Rules
+
+Legible topographic contour plates enforce five graphic and topological rules [@brewer2015designing; @kraak2020cartography]:
+
+1. **Line hierarchy:** Every fourth or fifth contour is drawn as a heavier **index contour** ($0.35\text{–}0.50\text{ mm}$ stroke) carrying numeric labels; intervening **intermediate contours** use fine strokes ($0.10\text{–}0.15\text{ mm}$); **supplementary contours** use dashed strokes at $\frac{1}{2}\text{CI}$; **bathymetric curves** on lakes or coastal bays appear in cyan/blue referenced to a declared pool or tidal datum rather than land zero.
+2. **Uphill-reading contour labels:** The top of every contour numeral must point **uphill toward higher elevation**, with the underlying contour physically broken or masked by a $0.3\text{–}0.5\text{ mm}$ knockout halo. On steep scarps, labels align along orthogonal **contour ladders** so readers parse slope direction instantaneously without hunting for spot heights.
+3. **Depression contours:** Every closed contour ring enclosing lower ground (sinkhole, volcanic crater, quarry, kettle hole) must carry **inward-pointing hachure ticks** pointing downslope; omitting hachures visually turns every sinkhole into a knoll.
+4. **Spot heights and benchmarks:** Discrete elevations at summits, saddles, road junctions, and geodetic brass disks must agree with enclosing contours within one $\text{CI}$ (a summit labelled $1{,}234\text{ m}$ cannot sit inside a $1{,}240\text{ m}$ ring). Extract DEM summit heights as local maxima within the summit polygon rounded to DEM-supported precision, not an arbitrary cell sample.
+5. **Smoothing, simplification, and hydro-consistency:** Always smooth a *display copy* of a LiDAR DTM ($1\text{–}3$ cell Gaussian or curvature-constrained multi-scale pyramid [@jenny2011terrain]) *before* running marching squares so topology remains crossing-free, then simplify vertices with tolerance $\epsilon \le 0.5\,\Delta x$ [@douglas1973algorithms; @visvalingam1993line]. Never contour a DEM that was itself interpolated from contours at a non-multiple interval: check the DEM histogram first for spikes at round numbers (**staircase artifacts**). Enforce hydro-consistency so streams notch contours cleanly (V-apices pointing upstream) and contours never cut across hydro-flattened lakes (@sec-ch33, @sec-ch41).
+
+```bash
+# 0. Inspect elevation histogram for contour-derived staircase spikes at round values
+gdalinfo -hist dtm_1m.tif | grep -A 2 "buckets from"
+
+# 1. Smooth a display copy (leaving the analytical DTM untouched) via WhiteboxTools
+whitebox_tools -r=GaussianFilter -i=dtm_1m.tif -o=dtm_smooth.tif --sigma=1.2
+
+# 2. Extract 3D contours at 1.0 m interval into GeoPackage
+gdal_contour -a elev -i 1.0 -3d -f GPKG dtm_smooth.tif contours.gpkg -nln contour
+
+# 3. Flag 5 m index contours in SQLite/OGR
+ogrinfo contours.gpkg -sql "ALTER TABLE contour ADD COLUMN is_index INTEGER"
+ogrinfo contours.gpkg -sql "UPDATE contour SET is_index = (CAST(ROUND(elev) AS INTEGER) % 5 = 0)"
+```
+
+## Nautical Chart Compilation and Aeronautical Terrain Rules
+
+Whereas topographic maps distribute error symmetrically around true ground, nautical and aeronautical charts encode life-safety asymmetry directly into geometry and typography.
+
+### Shoal-Biased Sounding Selection and One-Sided Contour Generalization
+
+Modern multibeam echosounders collect millions of soundings per square kilometer (@sec-ch19), whereas a $1:20{,}000$ paper chart or ENC legibly accommodates only a few hundred printed depths. Under **IHO S-4** (Edition 4.10.0) [@iho2026s4] and the NOAA *Nautical Chart Manual* [@noaancm2023nautical], compilation enforces strict **shoal bias**:
+
+1. **Shoal-biased sounding selection:** Given a minimum legible spacing $r$ at compilation scale (e.g., $r = 50\text{ m}$ for $2.5\text{ mm}$ labels at $1:20{,}000$), any selected subset $T \subset S$ must ensure that **no omitted sounding $s \in S \setminus T$ is shoaler than the nearest selected sounding within radius $r$** [@zoraster1992automated]. Hydrographers subsequently restore channel-axis and slope-trend soundings while preserving least depths over wrecks, rocks, and shoals.
+2. **Chart datum and downward truncation:** Soundings are reduced to **Lowest Astronomical Tide (LAT)** internationally or **Mean Lower Low Water (MLLW)** in the United States (@sec-ch09) as positive-down depths ($+d \downarrow$) and **rounded down (truncated)** toward shallower water (e.g., $10.89\text{ m}$ prints as $10_8\text{ m}$ in decimeter shallow zones or $10\text{ m}$ in whole-meter zones), ensuring printed numbers never overstate clearance. Drying features in the intertidal zone show underlined drying heights positive upward above chart datum.
+3. **Shoal-safe one-sided contour generalization:** Standard cartographic smoothers displace lines symmetrically to both sides of the source contour, which illegally moves a safety isobath *inshore/shallower* over a reef spur and places shoal water inside the "safe" polygon (@fig-ch51-contour-shoal-mechanics). Chart isobath simplification and smoothing [@peters2014voronoi] must obey a **one-sided seaward constraint**: a generalized depth contour $c$ may displace *only toward deeper water* ($d \ge c$), guaranteeing that every point on the deep side of the generalized contour has surveyed depth at least $c$.
+
+```{python}
+#| label: fig-ch51-contour-shoal-mechanics
+#| fig-cap: "Two core geometric laws of cartographic production: (a) contour horizontal uncertainty $\\sigma_{xy}$ explodes inversely with slope $\\tan\\alpha$ across DEM tiers; (b) unconstrained smoothing cuts inshore across a hazardous shoal spur, whereas a shoal-safe morphological envelope displaces the $10\\text{ m}$ isobath strictly seaward."
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.lines import Line2D
+from scipy.ndimage import gaussian_filter, grey_erosion
+
+rng = np.random.default_rng(42)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.6), constrained_layout=True)
+
+# Panel (a): Contour horizontal uncertainty vs terrain slope
+alpha_deg = np.linspace(0.5, 35.0, 300)
+tan_a = np.tan(np.deg2rad(alpha_deg))
+
+tiers = [
+    ("3DEP QL1 LiDAR ($\\mathrm{RMSE}_z=0.08\\,\\mathrm{m},\\,\\sigma_H=0.25\\,\\mathrm{m}$)", 0.08, 0.25, "#1b9e77", "-"),
+    ("3DEP QL3 / IFSAR ($\\mathrm{RMSE}_z=0.40\\,\\mathrm{m},\\,\\sigma_H=0.75\\,\\mathrm{m}$)", 0.40, 0.75, "#d95f02", "--"),
+    ("Copernicus GLO-30 ($\\mathrm{RMSE}_z=1.80\\,\\mathrm{m},\\,\\sigma_H=2.50\\,\\mathrm{m}$)", 1.80, 2.50, "#7570b3", "-."),
+]
+for label, sz, sh, col, ls in tiers:
+    sig_xy = np.sqrt((sz / tan_a) ** 2 + sh ** 2)
+    ax1.semilogy(alpha_deg, sig_xy, color=col, linestyle=ls, linewidth=2.0, label=label)
+
+ax1.axhline(5.0, color="0.35", linestyle=":", linewidth=1.3)
+ax1.text(2.5, 3.8, "0.5 mm at 1:10,000 (5.0 m)", fontsize=8.5, color="0.25")
+ax1.set_xlabel("Terrain Slope $\\alpha$ (degrees)")
+ax1.set_ylabel("Contour Horizontal Uncertainty $\\sigma_{xy}$ (m, 1$\\sigma$)")
+ax1.set_title("(a) Contour Position Error vs. Slope")
+ax1.set_xlim(0.5, 35.0)
+ax1.set_ylim(0.2, 250.0)
+ax1.grid(True, which="both", alpha=0.25)
+ax1.legend(loc="upper right", fontsize=7.8, frameon=True)
+
+# Panel (b): Shoal-safe one-sided contour generalization (+d down)
+x = np.linspace(0, 400, 201)
+y = np.linspace(0, 260, 131)
+X, Y = np.meshgrid(x, y)
+
+d_base = 6.8 + 0.032 * Y + 0.35 * np.sin(X / 55.0)
+shoal = -5.0 * np.exp(-((X - 200.0) ** 2 / (2 * 13.0 ** 2) + (Y - 155.0) ** 2 / (2 * 28.0 ** 2)))
+noise = rng.normal(0.0, 0.22, size=X.shape)
+d_raw = d_base + shoal + noise
+
+d_unconstrained = gaussian_filter(d_raw, sigma=8.5)
+yy, xx = np.ogrid[-6:7, -6:7]
+footprint = (xx ** 2 + yy ** 2) <= 6 ** 2
+d_eroded = grey_erosion(d_raw, footprint=footprint)
+d_shoal_safe = np.minimum(d_raw, gaussian_filter(d_eroded, sigma=3.0))
+
+cf = ax2.contourf(X, Y, d_raw, levels=np.arange(5, 17, 1), cmap="YlGnBu", alpha=0.75)
+fig.colorbar(cf, ax=ax2, label="Surveyed Depth $d$ (m, $+d \\downarrow$)")
+
+ax2.contour(X, Y, d_raw, levels=[10.0], colors=["0.35"], linewidths=[1.0], linestyles=["-"])
+ax2.contour(X, Y, d_unconstrained, levels=[10.0], colors=["#d62728"], linewidths=[2.0], linestyles=["--"])
+ax2.contour(X, Y, d_shoal_safe, levels=[10.0], colors=["#00441b"], linewidths=[2.2], linestyles=["-"])
+
+handles = [
+    Line2D([0], [0], color="0.35", lw=1.0, ls="-", label="Raw 10 m isobath"),
+    Line2D([0], [0], color="#d62728", lw=2.0, ls="--", label="Unconstrained smooth (cuts shoal)"),
+    Line2D([0], [0], color="#00441b", lw=2.2, ls="-", label="Shoal-safe seaward envelope"),
+]
+mask_spur = Y > 90.0
+d_spur_min = float(np.min(d_raw[mask_spur]))
+idx_spur = np.unravel_index(np.argmin(np.where(mask_spur, d_raw, 999.0)), d_raw.shape)
+xmin, ymin = float(X[idx_spur]), float(Y[idx_spur])
+ax2.plot(xmin, ymin, marker="x", color="black", markersize=7, mew=1.8)
+ax2.text(xmin, ymin - 16.0, f"Shoal {d_spur_min:.1f} m", fontsize=8.5, fontweight="bold", ha="center")
+ax2.set_xlabel("Easting (m)")
+ax2.set_ylabel("Northing (m)")
+ax2.set_title("(b) One-Sided Shoal-Safe 10 m Isobath")
+ax2.legend(handles=handles, loc="lower right", fontsize=7.8, frameon=True)
+plt.show()
+```
+
+### Depth Areas, CATZOC, S-101/S-102, and the Land–Sea Seam
+
+In **IHO S-57** [@iho2000iho] and its **S-100** Edition 5.2.0 successor **S-101** [@iho2024s100], water is partitioned exhaustively into gap-free **depth area** (`DEPARE`) polygons. Under **IHO S-52**, ECDIS selects the shallowest ENC contour at or deeper than the vessel's safety depth as its **safety contour** (a $7\text{ m}$ draft picks the $10\text{ m}$ line in a $5, 10, 20\text{ m}$ ladder) and colors safe/unsafe water in two- or four-shade tints. Spatial confidence is carried via paper **source diagrams** and ENC **Category of Zone of Confidence (CATZOC)** (`M_QUAL`) polygons (@tbl-ch51-catzoc; **IHO S-67** [@iho2020mariners]), while **S-102** Edition 3.0.0 [@iho2024s102] (validated via **S-158:102** Ed. 1.0.0 [@iho2025s158]) brings gridded bathymetry and node uncertainty from BAG or NOAA BlueTopo [@nocs2024bluetopoa; @calder2003automatic] directly to ECDIS.
+
+| CATZOC | Position Uncertainty ($95\%$, $\text{m}$) | Depth Uncertainty ($95\%$, $\text{m}$) | Seafloor Coverage & Vintage |
+| :--- | :--- | :--- | :--- |
+| **A1** | $\pm(5.0 + 0.05\,d)$ | $\pm(0.50 + 0.01\,d)$ | Full seafloor search; S-44 Special / 1a [@iho2024s44] |
+| **A2** | $\pm 20.0$ | $\pm(1.00 + 0.02\,d)$ | Full seafloor search; S-44 Order 1 |
+| **B** | $\pm 50.0$ | $\pm(1.00 + 0.02\,d)$ | No full search; uncharted shoals possible |
+| **C** | $\pm 500.0$ | $\pm(2.00 + 0.05\,d)$ | No full search; reconnaissance tracklines |
+| **D** | Worse than C | Worse than C | Large errors expected; legacy lead-line |
+| **U** | Unassessed | Unassessed | Unknown / unsurveyed |
+
+: IHO S-57 / S-67 Category of Zone of Confidence (CATZOC) $95\%$ uncertainty tiers for depth $d$ ($\text{m}$, $+d \downarrow$) [@iho2000iho; @iho2020mariners]. {#tbl-ch51-catzoc}
+
+Across the **land–sea seam**, land DEMs reference orthometric zero (NAVD88, $+z \uparrow$) while charts reference MLLW/LAT ($+d \downarrow$), offset by $> 1\text{ m}$ plus tide range (@sec-ch09). Transform both to a single datum via **NOAA VDatum** [@parker2003national] ($\text{SEP}$, [Notation Reference](../front-matter/notation.qmd)), or render two distinct color bars across an explicit intertidal seam.
+
+### Aeronautical Charts and eTOD Surfaces
+
+Under **ICAO Annex 4**, **Annex 15 / PANS-AIM Doc 10066** [@icao2018annex; @icao2018procedures], and **RTCA DO-276C** [@rtca2015276c], aviation charts apply conservative upward rounding: on $1:500{,}000$ U.S. sectionals, each $30' \times 30'$ cell prints a **Maximum Elevation Figure (MEF)** equal to highest obstacle $+100\text{ ft}$ or highest terrain $+300\text{ ft}$ ($100\text{ ft}$ error $+200\text{ ft}$ uncharted obstacles), rounded **up** to the next $100\text{ ft}$ (@eq-ch51-mef). **eTOD** mandates four accuracy/spacing zones (nominal $90\%$): **Area 1** ($3''$, $30\text{ m}$), **Area 2** ($1''$, $3\text{ m}$), **Area 3** ($0.6''$, $0.5\text{ m}$), and **Area 4** ($0.3''$, $1\text{ m}$).
+
+## Graticules, Grids, Three Norths, and Mandatory Collar Metadata
+
+The map collar (**marginalia**) binds every contour and sounding to a verifiable geodetic frame.
+
+```{mermaid}
+%%| label: fig-ch51-production-pipeline
+%%| fig-cap: "Cartographic production pipeline from DEMs and bathymetry through generalization, dual-grid/Three-North collar assembly, and four-pillar QA."
+flowchart LR
+    SRC["Source Surfaces (DEM +z up / Bathy +d down)"] --> SCALE{"Purpose & Scale Check"}
+    SCALE -->|"Topographic"| CI["ASPRS CI Check (CI >= 3.3 RMSEz)"]
+    SCALE -->|"Nautical Chart"| SHOAL["Shoal-Biased Soundings & Seaward Isobaths"]
+    CI --> SYM["Smooth Display Grid + Marching Squares + Uphill Labels"]
+    SHOAL --> DEP["Tiled DEPARE + CATZOC + S-102 Uncertainty"]
+    SYM & DEP --> COLLAR["Collar Metadata (Dual Grid, Three Norths, Datums, VDatum SEP)"]
+    COLLAR --> QA["Four-Pillar Map QA (Topology, Consistency, Margins, Checkpoints)"]
+```
+
+### Graticules vs. Planar Grids, Three Norths, and Scale Distortion
+
+A **graticule** shows curved, pole-converging lines of latitude $\varphi$ and longitude $\lambda$; a **grid** shows orthogonal Easting/Northing lines ($x, y$) in UTM, State Plane, USNG/MGRS [@fgdc2001united], OSGB36, or Lambert-93. Topographic collars carry **dual ticks** (geographic corners/$2.5'$ ticks plus abbreviated $1{,}000\text{ m}$ grid labels, e.g., `⁴⁵12`). Compass bearings require separating **True North** ($\star$), **Grid North** ($\text{GN}$, differing by **grid convergence** $\gamma_{\text{conv}}$, up to $\pm 2.1^\circ$ at UTM edges at $45^\circ$), and **Magnetic North** ($\text{MN}$, differing by **magnetic declination** $\delta$ dated to WMM/**IGRF** [@alken2021internationa] with annual secular drift).
+
+Graphic **scale bars** survive resizing, whereas on **Mercator / Web Mercator** (`EPSG:3857`), linear scale grows as $k(\varphi) \approx \sec\varphi$ ($2\times$ linear, $4\times$ area at $60^\circ$ [@battersby2014implications]), requiring **variable-latitude scale bars**. Oblique 3D views must state **Vertical Exaggeration** $VE = \text{V}_{\text{scale}} / \text{H}_{\text{scale}}$ (at $VE = 6\times$, a $5^\circ$ bluff looks $27.7^\circ$ steep).
+
+### Mandatory Collar Metadata and Web-Map Deficits
+
+Production maps must print five collar certifications (@tbl-ch51-collar): (1) horizontal datum, realization, epoch, and projection (anticipating NATRF2022–MATRF2022 in 2027, @sec-ch08); (2) vertical datum and geoid/tidal realization (e.g., NAVD88 via GEOID18 [@ahlgren2020geoid18], or MLLW/MHW via VDatum); (3) contour and supplementary intervals; (4) ASPRS Edition 2 $\text{RMSE}_V/\text{RMSE}_H$, legacy NMAS, or IHO S-44 compliance with checkpoint counts; and (5) a source lineage / CATZOC reliability inset flagging any coastal $\text{SEP}$ uncertainty. Because **web maps** drop vertical datums in quantized vector tiles (@sec-ch41) and swap generalizations across zooms, interfaces must expose a **Source & Datum Drawer**, dynamic legend, and collar-complete print layout.
+
+| Collar Element | Cartographic Content | Geodetic / Elevation Role |
+| :--- | :--- | :--- |
+| **Title, series, sheet ID** | Sheet ID, edition, adjoining-sheet index | Flags interval/datum breaks across seams |
+| **Survey vs. print dates** | Acquisition epoch and revision date | Separates terrain age from publication date |
+| **Horizontal CRS & ticks** | Datum, realization, epoch, graticule + grid | Prevents $10\text{–}400\text{ m}$ NAD27/NAD83 offsets |
+| **Vertical datum & geoid** | Zero surface ($+z \uparrow$ vs. $+d \downarrow$), model | Prevents $0.4\text{–}2.0\text{ m}$ NGVD29/NAVD88/MLLW bias |
+| **Contour interval & legend** | Primary, supplementary, depression, bathy | Binds lines to ASPRS $3.3\,\text{RMSE}_z$ claim |
+| **Declination diagram** | True, Grid, Magnetic North + epoch/rate | Prevents multi-degree navigation misses |
+| **Scale bar, $\text{RF}$, $VE$** | Metric/nautical bars (latitude-indexed), $VE$ | Survives resizing; exposes $\sec\varphi$ distortion |
+| **Reliability / CATZOC** | Per-polygon sensor, vintage, uncertainty | Propagates spatial heterogeneity onto the sheet |
+
+: Mandatory collar elements for verifiable elevation maps and nautical charts. {#tbl-ch51-collar}
+
+## Mathematical Foundations
+
+**ASPRS/NMAS Minimum Contour Interval.** Under zero-mean Gaussian elevation errors $\epsilon_z \sim \mathcal{N}(0, \text{RMSE}_z^2)$, enforcing NMAS compliance $P(|\epsilon_z| \le 0.5\,\text{CI}) \ge 0.90$ yields:
+$$
+\operatorname{erf}\!\left(\frac{0.5\,\text{CI}}{\text{RMSE}_z\sqrt{2}}\right) \ge 0.90 \implies \text{CI}_{\min} = 2\sqrt{2}\,\operatorname{erf}^{-1}(0.90)\,\text{RMSE}_z \approx 3.2897\,\text{RMSE}_z
+$$ {#eq-ch51-ci-rule}
+
+**Contour Horizontal Positional Uncertainty.** Propagating DEM vertical standard error $\sigma_z$, horizontal georeferencing uncertainty $\sigma_H$, and bounded generalization displacement $\epsilon_{\text{gen}}$ across terrain of local slope $\alpha = \arctan(\|\nabla z\|_2)$ ([Notation Reference](../front-matter/notation.qmd)) gives:
+$$
+\sigma_{xy}(\alpha) = \sqrt{\left(\frac{\sigma_z}{\tan\alpha}\right)^2 + \sigma_H^2 + \epsilon_{\text{gen}}^2}
+$$ {#eq-ch51-contour-xy}
+which diverges as $\alpha \to 0$, explaining why contour lines on $0.5^\circ$ floodplains are the least horizontally reliable lines on any sheet.
+
+**Marching Squares Interpolation.** For a raster cell with corner elevations $z_{00}, z_{10}, z_{01}, z_{11}$ and contour level $c$, each straddling edge $(z_a, z_b)$ is intersected linearly at fraction $t \in [0, 1]$:
+$$
+t = \frac{c - z_a}{z_b - z_a}
+$$ {#eq-ch51-marching}
+Ambiguous saddle cells (opposite corners simultaneously above and below $c$) are disambiguated consistently by comparing the cell-center bilinear average $\bar{z} = \frac{1}{4}(z_{00}+z_{10}+z_{01}+z_{11})$ against $c$ (an extension of the 2D planar face of @lorensen1987marching), guaranteeing non-intersecting contours.
+
+**Grid Convergence and Mercator Scale Factor.** On a Transverse Mercator projection with central meridian $\lambda_0$, scale factor $k_0$ ($0.9996$ for UTM), and second eccentricity squared $e'^2 = e^2/(1-e^2)$ [@snyder1987map], grid convergence $\gamma_{\text{conv}}$ (Grid North minus True North) and point scale factor $k$ satisfy (with $\Delta\lambda = \lambda - \lambda_0$ in radians and $\eta^2 = e'^2\cos^2\varphi$):
+$$
+\gamma_{\text{conv}} \approx \Delta\lambda\sin\varphi\left(1 + \frac{\Delta\lambda^2\cos^2\varphi}{3}(1 + 3\eta^2)\right), \qquad k_{\text{TM}} \approx k_0\left(1 + \frac{\Delta\lambda^2\cos^2\varphi}{2}\right), \qquad k_{\text{Merc}}(\varphi) = \frac{\sqrt{1 - e^2\sin^2\varphi}}{\cos\varphi} \approx \sec\varphi
+$$ {#eq-ch51-convergence}
+
+**Aeronautical MEF Ceiling Rule.** Given maximum feature elevation $h$ ($\text{ft}$) inside a $30' \times 30'$ quadrangle and conservative allowance $a$ ($100\text{ ft}$ for a surveyed obstacle; $300\text{ ft} = 100\text{ ft} + 200\text{ ft}$ for terrain):
+$$
+\text{MEF} = 100 \left\lceil \frac{h + a}{100} \right\rceil
+$$ {#eq-ch51-mef}
+
+**Shoal-Biased Sounding Selection and One-Sided Isobaths.** From surveyed soundings $S = \{(\mathbf{p}_i, d_i)\}$ ($+d \downarrow$) and legible spacing $r$, select $T \subseteq S$ maximizing retained bottom-trend coverage subject to:
+$$
+\|\mathbf{p}_i - \mathbf{p}_j\|_2 \ge r \;\;(\forall i \neq j \in T) \quad \text{and} \quad \forall s \in S \setminus T,\; \exists\, t \in T \text{ with } \|\mathbf{p}_s - \mathbf{p}_t\|_2 \le r \text{ and } d_t \le d_s
+$$ {#eq-ch51-shoal-bias}
+Similarly, a generalized $c$-isobath partitioning water into deep polygon $\Omega_{\ge c}^{\text{gen}}$ is shoal-safe if and only if $\Omega_{\ge c}^{\text{gen}} \subseteq \Omega_{\ge c}^{\text{raw}}$, equivalently achieved by deriving contours from a morphologically eroded depth envelope $d_{\text{env}}(\mathbf{x}) \le d(\mathbf{x})$ everywhere.
+
+## Validation, Error Budgets, and Uncertainty
+
+Finished maps inherit source DEM uncertainty and inject smoothing, simplification, and displacement offsets that must be budgeted explicitly and audited independently of raw grid validation (@sec-ch46).
+
+::: {.callout-important title="Uncertainty Budget: Horizontal Position of a 10 m Contour on a 3° Slope"}
+Consider a $1:25{,}000$ topographic sheet compiled from a $1\text{ m}$ 3DEP QL1 LiDAR DTM (legacy ASPRS Edition 1 $\text{NVA}_{95\%} = 0.15\text{ m}$, i.e., $\sigma_z = 0.15 / 1.9600 = 0.0765\text{ m}$, rather than Edition 2 v2 direct $\text{RMSE}_V$; horizontal georeferencing $\sigma_H = 0.25\text{ m}$), smoothed for contour extraction and simplified with $\epsilon_{\text{gen}} = 0.40\text{ m}$ ($\le 0.5\,\Delta x$):
+
+| Error Source | Mechanism | $1\sigma$ Magnitude at $\alpha = 3^\circ$ ($\text{m}$) |
+| :--- | :--- | :--- |
+| **DEM vertical error** | $\sigma_z / \tan 3^\circ = 0.0765 / 0.05241$ (@eq-ch51-contour-xy) | $1.46$ |
+| **DEM horizontal error** | Trajectory / boresight georeferencing ($\sigma_H$) | $0.25$ |
+| **Display-grid smoothing** | Asymmetric ridge/valley rounding ($1.2$-cell Gaussian) | $0.60$ |
+| **Line simplification** | Douglas–Peucker tolerance bounded at $0.40\text{ m}$ | $0.40$ |
+| **Cartographic displacement** | Deliberate pull clear of road casing ($0.2\text{ mm}$ at scale) | $0.0\text{–}5.0$ (local) |
+| **Total RSS (excl. displacement)** | $\sqrt{1.46^2 + 0.25^2 + 0.60^2 + 0.40^2}$ | **$1.65\text{ m}$ ($0.07\text{ mm}$ on paper)** |
+
+On a steeper $\alpha = 10^\circ$ slope, the vertical term drops to $0.0765 / 0.1763 = 0.43\text{ m}$ and total RSS shrinks to $0.88\text{ m}$ (dominated by generalization); on a $\alpha = 0.5^\circ$ floodplain, $\sigma_z / \tan 0.5^\circ = 8.77\text{ m}$ dominates total error ($8.80\text{ m}$ RSS), confirming why floodplain contours must be labeled indicative.
+:::
+
+::: {.callout-note title="Worked Example: Auditing a County Floodplain Sheet and Field Declination"}
+**Part A (Contour interval compliance).** A municipality issues a $1:10{,}000$ floodplain map showing $0.5\text{ m}$ contours traced from a $2\text{ m}$ DEM whose legacy ASPRS Edition 1 report states $\text{NVA}_{95\%} = 0.49\text{ m}$ ($\text{RMSE}_z = 0.49 / 1.9600 = 0.25\text{ m}$). Under NMAS, $90\%$ of checkpoints must lie within $\pm 0.25\text{ m}$; with Gaussian $\sigma_z = 0.25\text{ m}$, $\operatorname{erf}(0.25 / (0.25\sqrt{2})) = 68.3\%$ pass—failing before a single field checkpoint is measured. Applying @eq-ch51-ci-rule gives $\text{CI}_{\min} = 3.2897 \times 0.25 = 0.82\text{ m}$, requiring **$1.0\text{ m}$ contours** (or restyling $0.5\text{ m}$ lines as dashed indicative).
+
+**Part B (Stale declination + omitted convergence).** A field crew navigates in Oregon using a 1978 USGS $1:24{,}000$ sheet whose collar prints $\delta_{1978} = 19.0^\circ\text{ E}$, whereas WMM2025 gives $\delta_{2025} = 14.5^\circ\text{ E}$. Plotting a compass bearing of $062.0^\circ$ with the stale 1978 value yields $062.0^\circ + 19.0^\circ = 081.0^\circ$ instead of $062.0^\circ + 14.5^\circ = 076.5^\circ$—a $4.5^\circ$ azimuth error producing $1{,}500 \tan 4.5^\circ = 118\text{ m}$ lateral offset at $1.5\text{ km}$. Plotting directly against UTM grid lines without applying $\gamma_{\text{conv}}$ adds up to $2^\circ$ more error.
+:::
+
+### Four-Pillar Cartographic QA Protocol
+
+Every sheet must pass four gates before release (@sec-app-g): (1) **Topology**—zero contour crossings (`ST_Crosses` with distinct `elev` $= 0$), closed rings or neatline exits, inward hachures on lows ($z_{\text{center}} < z_{\text{ring}}$), gap-free `DEPARE` tiling, and single stream–contour crossings; (2) **Consistency**—streams descend monotonically within $2\times$ DEM uncertainty, coastlines match land datum zero, summit heights equal local maxima, omitted soundings never beat selected neighbors within $r$, and generalized isobaths yield zero inshore signed area; (3) **Collar math**—recompute $\gamma_{\text{conv}}$, $\delta$ (WMM/IGRF), and scale bar, and verify datums against monuments; and (4) **Contour checkpoint test**—interpolate elevations from the **contours** (not the DEM) at independent checkpoints [@hohle2009accuracy] to confirm $\ge 90\%$ within $\pm 0.5\,\text{CI}$, followed by blind peer review.
+
+```python
+import geopandas as gpd, numpy as np, rasterio
+rivers = gpd.read_file("flowlines.gpkg").to_crs("EPSG:6339")
+with rasterio.open("dtm_1m.tif") as dem:
+    tol_m, flagged = 0.30, []
+    for _, row in rivers.iterrows():
+        geom = row.geometry
+        if geom is None or geom.length < 10.0: continue
+        if geom.geom_type == "MultiLineString": geom = max(geom.geoms, key=lambda g: g.length)
+        coords = [(p.x, p.y) for p in (geom.interpolate(s) for s in np.arange(0.0, geom.length, 10.0))]
+        z = np.array([v[0] for v in dem.sample(coords)], dtype=float)
+        if z.size > 1 and not np.any(np.isnan(z)):
+            rise = float(np.max(z[1:] - np.minimum.accumulate(z[:-1])))
+            if rise > tol_m: flagged.append((row["reach_id"], round(rise, 2)))
+print(f"Flagged {len(flagged)} reaches climbing > {tol_m} m downstream")
+```
+
+## Historical Evolution
+
+National topographic cartography predates digital elevation modeling by two centuries (@sec-app-c). The Cassini family's triangulation survey of France (1756–1815) established geodetic sheet series, followed by Britain's Ordnance Survey Principal Triangulation in 1791 ⟨H⟩ and its first one-inch Kent sheet in 1801 [@owen1992ordnance]. Early relief used slope hachures; systematic elevation contours matured during the nineteenth century alongside European national surveys and the founding of the USGS in 1879 ⟨H⟩, whose field topographers contoured $15'$ and $30'$ sheets on planetables with telescopic alidades [@ugs1992topographic].
+
+Between the 1930s and 1950s, optical and mechanical stereoplotters replaced planetables, allowing operators to trace contours from overlapping aerial photographs while limiting field parties to classification and under-canopy checks. NMAS (1947) ⟨H⟩ codified accuracy for this photogrammetric workflow, under which the USGS completed $55{,}000+$ $7.5'$ sheets on NAD27/NGVD29 by 1992. At sea, acoustic echosounders and multibeam swaths superseded lead-line fair sheets, while IHO **S-57** Electronic Navigational Charts (1990s–) gradually replaced paper charts under the 2012–2018 IMO SOLAS ECDIS mandate [@imo2006revised].
+
+In the 2000s–2010s, **US Topo** (2009–) [@moore2011topo; @davis2019topo], OS MasterMap, IGN, and swisstopo transitioned to automated database-driven compilation from national LiDAR DTMs. Today, **IHO S-101/S-102** [@iho2024s100; @iho2024s102] bring gridded bathymetric uncertainty directly to vessel bridges, while continuous vector-tile web maps challenge cartographers to preserve the provenance, epoch, and datum rigor once guaranteed by the printed sheet margin.
+
+## Software Ecosystem
+
+Production map and chart compilation spans open-source toolchains, public agency viewers, and specialized hydrographic suites (full catalog in @sec-app-f):
+
+- **QGIS:** Open-source print layout engine supporting dual geographic/grid frames, expression-driven convergence arrows, and atlas series; automated contour labeling on steep cliffs still requires manual halo/break tuning.
+- **GDAL (`gdal_contour`, `gdaldem`, OGR):** Workhorse command-line contour, polygon depth-area (`-p -amin -amax`), and hillshade generator [@warmerdam2008geospatial]; its S-57 driver is read-only and does not validate ENC topology or CATZOC.
+- **GRASS GIS (`r.contour`, `v.generalize`, `ps.map`):** Provides topology-preserving Douglas–Peucker and Visvalingam generalization plus scriptable PostScript collars [@neteler2012grass]; steep learning curve for database setup.
+- **Generic Mapping Tools (GMT):** Publication standard in marine geophysics and geodesy (`grdcontour`, `basemap`, curved neatlines) [@wessel2019generic]; steep syntax and limited interactive layout editing.
+- **WhiteboxTools / SAGA GIS:** Fast display-copy smoothing, depression breaching, and terrain derivatives [@lindsay2016whitebox]; lack native print-collar composition.
+- **OpenCPN & NOAA `s100py`:** Open-source ECDIS-style ENC viewer and Python HDF5 toolkit for reading/writing S-102/S-104/S-111 grids; OpenCPN is not type-approved for SOLAS bridge navigation.
+- **USGS topoView / NOAA ENC Viewer:** Free authoritative viewers for HTMC historical quadrangles, US Topo, and live ENCs; closed-source web apps unsuitable for automated batch QA.
+- **Commercial Production Suites (Teledyne CARIS HPD, ArcGIS Pro Production/Maritime, dKart, SevenCs, Avenza MAPublisher):** Hydrographic-office standards for shoal-biased sounding selection, S-57/S-101/S-102 production, and Illustrator finishing; expensive, and automated sounding selection still mandates hydrographer review while Illustrator edits can strip georeferencing if misconfigured.
+
+## Standards and Guides
+
+Key cartographic standards and specifications governing this chapter (see @sec-app-d for the master registry):
+
+- **NMAS (1947):** *United States National Map Accuracy Standards* [@ubb1947united] — legacy $90\%$ half-contour-interval vertical rule and $1/30\text{–}1/50\text{ in}$ horizontal rule.
+- **ASPRS Positional Accuracy Standards:** Edition 1 [@asprs2015asprs] ($1.96\,\text{RMSE}_z$ NVA, 95th-percentile VVA) and Edition 2 v2 [@asprs2024pas; @abdullah2023asprs] (direct $\text{RMSE}_V / \text{RMSE}_H$ across NVA/VVA strata).
+- **USGS Specifications:** *US Topo Product Standard* (TM 11-B2) [@davis2019topo] and *USGS Lidar Base Specification 2025 rev. A* [@usgs2025lbs] (hydro-flattening and QL0–QL3 accuracy tiers).
+- **FGDC Cartographic Standards:** FGDC-STD-011-2001 (*United States National Grid*) [@fgdc2001united] and FGDC-STD-013-2006 (*Geologic Map Symbolization*) [@fgdc2006cartographic].
+- **IHO Hydrographic & Charting Suite:** **S-4** Ed. 4.10.0 [@iho2026s4], **S-44** Ed. 6.2.0 [@iho2024s44], **S-52** Ed. 6.1.1 (ECDIS presentation), **S-57** Ed. 3.1 [@iho2000iho], **S-67** Ed. 1.0.0 [@iho2020mariners], **S-100** Ed. 5.2.0 [@iho2024s100], **S-101** Ed. 2.0.0, **S-102** Ed. 3.0.0 [@iho2024s102], and **S-158:102** Ed. 1.0.0 [@iho2025s158].
+- **NOAA Charting & Survey Manuals:** *Nautical Chart Manual* [@noaancm2023nautical], *HSSD* (2025/2026) [@noaa2025hssd], *FPM* [@noaa2020fpm], and *BlueTopo Specifications* [@nocs2024bluetopoa].
+- **Aeronautical Standards:** **ICAO Annex 4**, **ICAO Annex 15 / PANS-AIM Doc 10066** [@icao2018annex; @icao2018procedures], **RTCA DO-276C** [@rtca2015276c], and FAA *Aeronautical Chart Users' Guide*.
+
+## Common Pitfalls
+
+- **Omitting the vertical datum on an elevation map** $\to$ readers cannot tie contours or inundation depths to benchmarks or tide gauges $\to$ state vertical datum, geoid/tidal realization, and sign convention ($+z \uparrow$ vs. $+d \downarrow$) in the collar.
+- **Contouring finer than $3.3\,\text{RMSE}_z$** $\to$ software traces sensor noise and vegetation residuals into deceptive terrain shapes $\to$ compute $\text{CI}_{\min} = 3.29\,\text{RMSE}_z$, verify with checkpoint interpolation, and style sub-threshold lines as indicative.
+- **Applying generic smoothing to nautical isobaths** $\to$ unconstrained smoothers pull depth contours inshore over shoal spurs, placing hazards on the "safe" side $\to$ enforce seaward-only morphological envelopes and verify zero inshore signed-area intrusion.
+- **Stale magnetic declination or omitted grid convergence** $\to$ copying an earlier edition's diagram or measuring compass bearings directly against UTM lines produces multi-degree misses $\to$ recompute $\delta$ from WMM/IGRF for edition date and print $\gamma_{\text{conv}}$.
+- **Non-tiling `DEPARE` polygons in ENCs** $\to$ unsnapped contours leave gaps or overlaps where ECDIS safety-contour logic is undefined $\to$ run planar partition topology checks before export.
+- **Overscale display of small-scale compilations** $\to$ digital zoom removes physical paper cues and implies nonexistent precision $\to$ expose compilation scale in UI metadata and flag zoom ratios exceeding $2\times$.
+- **Contouring a contour-derived DEM at a mismatched interval** $\to$ interpolation terraces create wavy bunched contours $\to$ inspect the DEM elevation histogram for spikes at round numbers before contouring.
+- **Depression rings lacking inward hachures** $\to$ sinkholes, craters, and quarries read visually as isolated hilltops $\to$ run an automated interior-point elevation test ($z_{\text{center}} < z_{\text{ring}}$) on every closed contour.
+- **Blending land orthometric DEMs directly into chart-datum bathymetry** $\to$ vertical datum offsets create false coastal cliffs across the intertidal zone $\to$ transform both datasets to one common datum via VDatum/SEP or draw two explicit legends.
+- **Static scale bars on regional Web Mercator layouts** $\to$ linear scale grows as $\sec\varphi$ ($2\times$ at $60^\circ\text{ N}$), invalidating measurements away from bar latitude $\to$ use conformal/equal-area print projections or variable-latitude scale bars.
+
+## Key Takeaways
+
+- A map or chart is a verifiable geodetic claim whose authority resides in its **collar metadata**—horizontal/vertical datums, realization epoch, source lineage, accuracy compliance, and dated orientation diagram.
+- **Source-data scale** and **compilation scale** govern what a product can honestly assert; digital zooming cannot add terrain detail beyond the source survey.
+- Reconcile historical and international sheets explicitly across datum transitions—applying **NADCON 5.0** and **VERTCON** before overlaying HTMC (NAD27/NGVD29) scans onto modern NAD83/NAVD88 LiDAR DTMs.
+- Choose topographic contour intervals using the ASPRS/NMAS rule **$\text{CI} \ge 3.3\,\text{RMSE}_z$**, smooth only a display copy, orient contour labels **uphill**, and recognize that horizontal contour uncertainty grows inversely with terrain slope ($\sigma_z / \tan\alpha$).
+- Nautical chart compilation is strictly **shoal-biased**: soundings are rounded down and selected shoal-first, while generalized isobaths may displace **only seaward**; CATZOC and S-102 propagate spatial confidence to the bridge.
+- Aeronautical terrain products enforce conservative upward rounding—computing **Maximum Elevation Figures (MEF)** with $+100\text{–}300\text{ ft}$ allowances rounded up to the next $100\text{ ft}$ and enforcing **eTOD** Areas 1–4 accuracy and spacing tiers.
+- Bridge the land–sea seam explicitly through **NOAA VDatum** separation grids, and recompute **grid convergence** ($\gamma_{\text{conv}}$) plus epoch-dated **magnetic declination** ($\delta$) with annual secular drift rather than copying stale collar diagrams.
+- Execute the **four-pillar cartographic QA protocol** before release: verify crossing-free topology and gap-free `DEPARE` polygons, hydrographic consistency, collar math, and $\ge 90\%$ checkpoint compliance interpolated directly from the contours.
