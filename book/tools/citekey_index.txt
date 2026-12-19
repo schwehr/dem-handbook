@@ -1468,3 +1468,7 @@ zoraster1992automated | Zoraster, S., \& Bayer, S. (1992) | Automated cartograph
 zuber2013gravity | Zuber, M. T., Smith, D. E., Watkins, M. M., A (2013) | Gravity Field of the Moon from the Gravity Recovery and Interior Laboratory (GRAIL) Mission
 zumberge1997precise | Zumberge, J. F., Heflin, M. B., Jefferson, D. (1997) | Precise point positioning for the efficient and robust analysis of GPS data from large networks
 zwally2002icesat | Zwally, H. J., Schutz, B., Abdalati, W., Absh (2002) | ICESat's laser measurements of polar ice, atmosphere, ocean, and land
+montgomery1994physically | Montgomery & Dietrich (1994) infinite-slope Mohr-Coulomb shallow landslide model coupled with steady-state topographic wetness routing.
+voellmy1955uber | Voellmy (1955) two-parameter basal friction model combining dry Coulomb friction and velocity-squared turbulent drag for avalanches and debris flows.
+rothermel1972mathematical | Rothermel (1972) surface wildland fire spread model defining the quadratic terrain slope acceleration factor.
+dozier1990rapid | Dozier & Frew (1990) horizon obstruction and sky-view factor algorithms from DEM grids for solar radiation modeling.

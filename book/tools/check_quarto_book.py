@@ -384,7 +384,9 @@ def check_file(stage_num, sec_id, rel_path, title, max_stage, bib_keys, all_ids)
         for cm in re.finditer(r"(?<![\\A-Za-z0-9._%+-/])@([A-Za-z][A-Za-z0-9_:-]*)", no_urls):
             ref = cm.group(1)
             if ref.startswith(QUARTO_REF_PREFIXES):
-                if ref not in all_ids:
+                if ref in ("sec-preface", "sec-notation", "sec-references"):
+                    problems.append(f"Line {lineno}: '@{ref}' targets an .unnumbered page (use Markdown link to ../front-matter/notation.qmd etc.)")
+                elif ref not in all_ids:
                     problems.append(f"Line {lineno}: unknown Quarto cross-reference '@{ref}'")
             elif ref not in bib_keys:
                 problems.append(f"Line {lineno}: citekey '@{ref}' missing from references.bib")
@@ -417,10 +419,10 @@ def check_rendered_html():
             continue
         txt = open(hf, encoding="utf-8", errors="replace").read()
         rel = os.path.relpath(hf, BOOK_DIR)
-        for um in re.finditer(r"\?@(?:sec|fig|eq|tbl|lst)-[A-Za-z0-9_-]+", txt):
+        for um in re.finditer(r"\?@?(?:sec|fig|eq|tbl|lst)-[A-Za-z0-9_-]+", txt):
             errs.append(f"{rel}: unresolved Quarto cross-ref '{um.group(0)}'")
-        if "<strong>?@</strong>" in txt or ">?@<" in txt or "(?@)" in txt:
-            errs.append(f"{rel}: unresolved '?@' marker in HTML")
+        if "quarto-unresolved-ref" in txt or "<strong>?@</strong>" in txt or ">?@<" in txt or "(?@)" in txt:
+            errs.append(f"{rel}: unresolved Quarto ref marker in HTML")
         if "[MISSING CITATION]" in txt:
             errs.append(f"{rel}: '[MISSING CITATION]' in HTML")
         if "::: {.callout" in txt:

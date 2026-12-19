@@ -1,3 +1,427 @@
 # Error, Uncertainty, Accuracy, and Statistical Foundations {#sec-ch05}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 1) -->
+*Part I closes with the quantitative toolkit—error taxonomies, parametric and robust descriptors, GUM uncertainty propagation, IHO S-44 compliance, spatial autocorrelation, and weighted least squares—that governs every validation claim in this handbook.*
+
+**In this chapter.** You will classify elevation and bathymetric errors into blunders, systematic offsets/drifts/scales, random noise, spatially correlated fields, and processing artefacts, and pair each with honest statistics. You will apply mean error ($\mu_e$), standard deviation ($\sigma_e$), $\text{RMSE}_z$, median ($m_e$), $\text{NMAD}$, and empirical quantiles ($Q_{0.68}, Q_{0.90}, Q_{0.95}$), evaluate when Gaussian linear ($\text{LE90}, \text{LE95}$) and circular ($\text{CE90}, \text{CE95}$) multipliers hold, convert producer $\text{LE90}$ specs to $\text{LE95}$, and navigate ASPRS Edition 1 versus Edition 2. You will separate error from GUM uncertainty, read IHO S-44 Edition 6.2.0 TVU/THU tolerances and BAG/S-102 uncertainty layers, propagate covariances via Jacobians ($\boldsymbol{\Sigma}_y = \mathbf{J}\boldsymbol{\Sigma}_x\mathbf{J}^\top$) and correlated simulations, compute effective sample sizes ($N_{\text{eff}}$), quantify slope-derivative noise amplification, and interpret weighted least squares and Kalman-filter diagnostics.
+
+## Taxonomy of Elevation and Bathymetric Errors
+
+An **error** is the deviation of an estimated height from true terrain, $e_i = \hat{z}_i - z_i$ [@fisher2006causes]. Because true continuous surfaces are unknowable, empirical audits measure residuals $e_i = \hat{z}_i - z_{\text{ref},i}$ against a higher-accuracy reference surface. Per the [Notation Reference](../front-matter/notation.qmd), **elevation** $z$ (and $h, H$) is **positive upward ($\uparrow$)**, so $e_i > 0$ means the DEM sits above truth; in **bathymetric depth** coordinates ($+d \downarrow$, $d = -z$), positive $\hat{d}_i - d_{\text{ref},i} > 0$ means the charted seabed reads dangerously deep. Errors divide into five behavioral classes requiring distinct remedies:
+
+1. **Blunders (outliers):** Gross process failures—cloud decks ($+500\text{–}2000\text{ m}$), birds, pelagic fish schools mimicking shoals, acoustic second-trip multiples at $2\times$ depth, bridge decks misclassified as ground, $h$-versus-$H$ datum swaps ($20\text{–}50\text{ m}$), or unit mix-ups such as treating coordinates in the retired U.S. Survey Foot (deprecated December 31, 2022) as exact $0.3048\text{ m}$ International Feet ($2\text{ ppm}$ horizontal shifts) [@nist2019deprecation]. Blunders must be detected, physically verified, and excluded—never averaged in.
+2. **Systematic errors:** Deterministic offsets following sensor, propagation, or datum physics: constant **biases** (antenna height, geoid/separation mismatch), spatiotemporal **drifts** (INS thermal drift, tidal phase lag), and **scale** errors (water-column sound speed, camera focal length). Systematic errors never shrink by averaging more points.
+3. **Random errors:** Residual zero-mean scatter ($\mathbb{E}[\epsilon] = 0$) from photon shot noise, acoustic phase speckle, and sub-footprint roughness; independent samples average down as $1/\sqrt{M}$.
+4. **Spatially correlated errors:** Structured random fields across nested scales—footprint ($0.2\text{–}2\text{ m}$), swath ($100\text{ m–}1\text{ km}$), flight line ($5\text{–}25\text{ km}$), and regional tidal/geoid ($50\text{–}200\text{ km}$). Neighboring errors share sign and magnitude, defeating $1/\sqrt{M}$ volume scaling.
+5. **Processing artefacts:** Algorithm-induced geometric patterns—flight-line striping, integer terracing, filtering spikes, double-surface ghosting, phase-unwrapping jumps, resampling ringing, and tile seams (@sec-ch47, @sec-ch50). Often stark in hillshades, artefacts frequently escape sparse open-ground checkpoints.
+
+| Systematic Error or Artefact | Physical Mechanism | Surface Signature | Diagnostic Detection |
+| :--- | :--- | :--- | :--- |
+| **Boresight roll ($\delta\phi$)** | IMU–scanner angular offset | Adjacent swaths scissor vertically | Sawtooth seams in swath overlaps |
+| **Boresight pitch ($\delta\theta$)** | Along-track angular offset | Shift $\Delta x = H_{\text{agl}}\tan\delta\theta$ | Double-imaged ridges or roofs |
+| **Sound-speed smile/frown** | Surface vs. profile sound speed | Outer multibeam beams curl up/down | Parabolic cross-track corrugations |
+| **Radial lens doming** | Uncompensated $k_1, k_2$ distortion | Flat terrain bows into dome/bowl | Concentric residual contours |
+| **Canopy positive bias** | Pulses fail to reach mineral soil | $+0.2\text{–}1.5\text{ m}$ upward offset | Positive skew in vegetated strata |
+| **Datum separation bias** | Mismatched geoid $N$ or $\text{SEP}$ | Constant shift or regional tilt | Uniform offset vs. GNSS checkpoints |
+
+```{mermaid}
+%%| label: fig-ch05-error-taxonomy
+%%| fig-cap: "Behavioral error taxonomy and corresponding statistical or operational remedies."
+flowchart TD
+    Root["Observed Residual e = z_DEM - z_ref"] --> B["1. Blunders (Outliers)"]
+    Root --> S["2. Systematic (Bias, Drift, Scale)"]
+    Root --> R["3. Random Noise (Zero-Mean)"]
+    Root --> Sp["4. Spatially Correlated Fields"]
+    Root --> A["5. Processing Artefacts"]
+
+    B --> B1["Baarda w-test or 3*NMAD; verify cause"]
+    S --> S1["Sensor/datum calibration; Nuth-Kaab alignment"]
+    R --> R1["Average over M samples (1/sqrt(M))"]
+    Sp --> Sp1["Fit variogram gamma(h); compute N_eff or SGS"]
+    A --> A1["Inspect hillshade, slope, and spectra"]
+```
+
+## Describing Error: Parametric, Robust, and Probability-Bound Metrics
+
+Honest accuracy reporting matches summary statistics to the underlying error distribution.
+
+### Bias, Precision, RMSE, and Robust Estimators
+
+For $M$ independent vertical residuals $e_i = \hat{z}_i - z_{\text{ref},i}$, classical parametric and robust estimators [@hohle2009accuracy; @iso2023isoa] diverge sharply whenever outliers or skew appear:
+
+| Metric | Formula | Measures | Breakdown Point |
+| :--- | :--- | :--- | :--- |
+| **Mean error ($\mu_e$)** | $\frac{1}{M}\sum_{i=1}^M e_i$ | Trueness (bias) | $0\%$ (single blunder shifts mean) |
+| **Std. dev. ($\sigma_e$)** | $\sqrt{\frac{1}{M-1}\sum_{i=1}^M (e_i - \mu_e)^2}$ | Precision (scatter) | $0\%$ (quadratic tail inflation) |
+| **Vertical RMSE ($\text{RMSE}_z$)** | $\sqrt{\frac{1}{M}\sum_{i=1}^M e_i^2}$ | Bias + scatter | $0\%$ (dominated by large tails) |
+| **MAE** | $\frac{1}{M}\sum_{i=1}^M |e_i|$ | Typical magnitude | $0\%$ (linear but unbounded) |
+| **Median ($m_e$)** | $\operatorname{median}_i(e_i)$ | Robust bias | $50\%$ |
+| **NMAD** | $1.4826\,\operatorname{median}_i(|e_i - m_e|)$ | Robust $\sigma$-equivalent | $50\%$ |
+| **Empirical quantiles** | $Q_{0.68}, Q_{0.90}, Q_{0.95}$ of $\{|e_i|\}$ | Distribution-free bounds | $1 - p$ ($5\%$ for $Q_{0.95}$) |
+
+By @eq-ch05-rmse-decomp, $\text{RMSE}_z^2 = \mu_e^2 + \frac{M-1}{M}\sigma_e^2$. A $0.20\text{ m}$ RMSE could reflect a $0.20\text{ m}$ datum bias with zero scatter (fixable by a shift) or zero bias with $0.20\text{ m}$ random noise; always report $\mu_e$ and $\sigma_e$ (plus $m_e$ and $\text{NMAD}$) beside $\text{RMSE}_z$. The factor $1.4826 = 1/\Phi^{-1}(0.75)$ (@eq-ch05-nmad-deriv) makes $\text{NMAD}$ equal $\sigma_e$ for Gaussian data while isolating the distribution's core under heavy tails [@hohle2009accuracy].
+
+This parametric–robust split drove the evolution from **ASPRS Edition 1** (2014/2015) [@asprs2015asprs] to **Edition 2** (2023; Version 2, June 2024) [@asprs2024pas; @abdullah2023asprs] and **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs]:
+
+| Standard Element | ASPRS Edition 1 (2014/2015) & Legacy | ASPRS Edition 2 (2023; v2 June 2024) |
+| :--- | :--- | :--- |
+| **Primary vertical metric** | $\text{NVA}_{95\%} = 1.9600\,\text{RMSE}_V$ | $\text{RMSE}_V$ reported directly; $1.96\times$ retired |
+| **Vegetated stratum (VVA)** | Pass/fail via empirical $Q_{0.95}(|e_i|)$ | Retained as stratum, report-only (no pass/fail) |
+| **Horizontal & 3D** | $\text{RMSE}_r$; $\text{CE95} = 1.7308\,\text{RMSE}_r$ | Reports $\text{RMSE}_H$ directly; adds $\text{RMSE}_{3D}$ |
+| **Checkpoint accuracy** | Rigid $3\times$ rule ($\sigma_{\text{ref}} \le \sigma_{\text{DEM}}/3$) | Fixed ratio dropped; $\sigma_{\text{ref}}$ folded in quadrature |
+| **Minimum sample size** | 20 NVA (+ 5–20+ VVA) | 30 minimum per stratum, scaling with area |
+
+Even though Edition 2 reports $\text{RMSE}_V$ directly and makes VVA report-only, practitioners should continue reporting $m_e$, $\text{NMAD}$, and $Q_{0.95}(|e_i|)$ because canopy and steep-terrain errors remain non-Gaussian.
+
+### Linear, Circular, and Spherical Bounds: LE95, LE90, and CE95
+
+For unbiased Gaussian vertical errors ($e \sim \mathcal{N}(0, \sigma_z^2)$), $P(|e| \le k\sigma_z) = 2\Phi(k) - 1$ gives:
+$$\text{LE68} = 1.0000\,\sigma_z, \qquad \text{LE90} = 1.6449\,\sigma_z, \qquad \text{LE95} = 1.9600\,\sigma_z, \qquad \text{LE99} = 2.5758\,\sigma_z.$$
+FGDC NSSDA [@fgdc1998geospatial] and ASPRS Edition 1 set $\text{LE95} = 1.9600\,\text{RMSE}_z$, assuming both zero bias ($\mu_e = 0$) and normality. Under constant bias $b \neq 0$ (@eq-ch05-bias-coverage), coverage shifts asymmetrically: at $b = \sigma_z$, $\text{RMSE}_z = \sqrt{2}\,\sigma_z$, so $\pm 1.96\,\text{RMSE}_z$ captures $96.1\%$ around zero while $\pm 1.96\,\sigma_z$ captures only $83.0\%$.
+
+A persistent specification hazard arises between **producer $\text{LE90}$ specs** and **engineering $\text{LE95}$ requirements**. Defense and global satellite DEM specs—MIL-PRF-89020B DTED [@dd2000performance], SRTM [@farr2007shuttle; @rodriguez2006global], TanDEM-X [@rizzoli2017generation; @wessel2018accuracy], and Copernicus DEM [@ads2024copernicus; @bielski2024demix]—quote **$\text{LE90}$** and **$\text{CE90}$**, whereas civil mapping, USGS 3DEP, NSSDA, and IHO S-44 require **$95\%$** bounds. Under unbiased normality:
+$$\frac{\text{LE95}}{\text{LE90}} = \frac{1.9600}{1.6449} = 1.1916 \quad (+19.2\%), \qquad \frac{\text{CE95}}{\text{CE90}} = \frac{2.4477}{2.1460} = 1.1406 \quad (+14.1\%).$$
+Copernicus DEM GLO-30's $\text{LE90} < 4\text{ m}$ spec [@ads2024copernicus] translates to $\text{LE95} < 4.77\text{ m}$ *only* if unbiased and Gaussian; heavy tails on steep slopes or forests routinely push empirical $\text{LE95}$ higher, so never certify $95\%$ compliance from an $\text{LE90}$ spec without local checkpoints.
+
+For 2D horizontal radial error $r = \sqrt{e_x^2 + e_y^2}$ with independent isotropic $e_x, e_y \sim \mathcal{N}(0, \sigma_H^2)$ ($\text{RMSE}_r = \sqrt{2}\,\sigma_H$), $r$ follows a **Rayleigh distribution** (@eq-ch05-rayleigh):
+$$\text{CE50} = 1.1774\,\sigma_H, \qquad \text{CE90} = 2.1460\,\sigma_H, \qquad \text{CE95} = 2.4477\,\sigma_H = 1.7308\,\text{RMSE}_r.$$
+For moderate anisotropy ($0.6 \le \sigma_{\min}/\sigma_{\max} < 1$), NSSDA approximates $\text{CE95} \approx 2.4477 \cdot \frac{1}{2}(\sigma_x + \sigma_y)$; stronger ellipticity requires bivariate integration [@fgdc1998geospatial]. Spherical 3D bounds ($\text{SE90} \approx 2.50\,\sigma, \text{SE95} \approx 2.80\,\sigma$) appear occasionally in aviation/defense specs, while ASPRS Edition 2 specifies $\text{RMSE}_{3D} = \sqrt{\text{RMSE}_x^2 + \text{RMSE}_y^2 + \text{RMSE}_z^2}$ for point clouds.
+
+### When Gaussian Multipliers Fail
+
+Gaussian factors fail in four routine settings: (i) **vegetated/urban surfaces**, where incomplete ground filtering creates one-sided positive skew; (ii) **mixed-slope terrain**, where $\sigma_{z,\text{total}}^2 = \sigma_{z,0}^2 + \sigma_H^2\tan^2\alpha$ produces a leptokurtic variance mixture; (iii) **multi-source mosaics**, which blend distinct error regimes; and (iv) **small samples**, where $M = 20$ gives a $95\%$ CI on $\sigma_e$ spanning $[0.76\,s,\,1.46\,s]$. Check a Q–Q plot before applying multipliers; if $Q_{0.95}(|e_i|)$ diverges from $1.9600\,\sigma_e$ by more than $\sim 20\%$, report the empirical quantile (@fig-ch05-metrics-outliers).
+
+```{python}
+#| label: fig-ch05-metrics-outliers
+#| fig-cap: "Parametric (RMSE_z) vs. robust (NMAD, Q_95) descriptors on 92 bare-earth Gaussian checkpoints plus 8 canopy/blunder points (seed 42): (a) histogram showing RMSE inflation from blunders while NMAD tracks the core; (b) Q-Q diagnostic showing upper-tail departure."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy import stats
+
+rng = np.random.default_rng(42)
+dz_bare = rng.normal(loc=0.015, scale=0.065, size=92)
+dz_veg = np.array([0.26, 0.29, 0.33, 0.36, 0.41, 0.44, 1.80, 2.40])
+dz_all = np.concatenate([dz_bare, dz_veg])
+
+rmse_all = float(np.sqrt(np.mean(dz_all**2)))
+med_all = float(np.median(dz_all))
+nmad_all = 1.4826 * float(np.median(np.abs(dz_all - med_all)))
+q95_all = float(np.percentile(np.abs(dz_all), 95.0))
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.0), dpi=150)
+
+bins = np.linspace(-0.25, 0.55, 25)
+ax1.hist(dz_bare, bins=bins, density=True, alpha=0.65, color="#2b5c8f", label="Bare ground (n=92)")
+ax1.hist(
+    dz_veg[dz_veg < 0.6],
+    bins=bins,
+    density=False,
+    alpha=0.75,
+    color="#d95f02",
+    weights=np.ones(6) / (len(dz_all) * (bins[1] - bins[0])),
+    label="Canopy residuals (n=6)",
+)
+ax1.axvline(rmse_all, color="#c0392b", linestyle="--", lw=1.8, label=f"Pooled RMSE = {rmse_all:.3f} m")
+ax1.axvline(nmad_all, color="#1b9e77", linestyle="-", lw=1.8, label=f"Pooled NMAD = {nmad_all:.3f} m")
+ax1.axvline(q95_all, color="#7570b3", linestyle=":", lw=1.8, label=f"Empirical Q95(|e|) = {q95_all:.3f} m")
+ax1.annotate(
+    "Blunders at +1.80 m, +2.40 m\n(off-scale right)",
+    xy=(0.53, 3.5),
+    xytext=(0.18, 5.8),
+    arrowprops=dict(arrowstyle="->", color="#c0392b"),
+    fontsize=8.5,
+    color="#c0392b",
+)
+ax1.set_xlabel("Elevation Residual e = z_DEM - z_ref (m)")
+ax1.set_ylabel("Probability Density (m^-1)")
+ax1.set_title("(a) Parametric Breakdown vs. Robust Core")
+ax1.legend(fontsize=8, loc="upper left")
+ax1.grid(alpha=0.25)
+
+(osm_b, osr_b), (sb, ib, _) = stats.probplot(dz_bare, dist="norm")
+(osm_a, osr_a), _ = stats.probplot(dz_all, dist="norm")
+ax2.scatter(osm_b, osr_b, s=18, color="#2b5c8f", alpha=0.8, label="Bare ground (n=92)")
+ax2.scatter(osm_a[-8:], osr_a[-8:], s=32, marker="^", color="#d95f02", label="Canopy + 2 blunders (n=8)")
+x_line = np.array([-2.6, 2.6])
+ax2.plot(x_line, sb * x_line + ib, color="#2b5c8f", ls="--", lw=1.3, label="Bare Gaussian fit")
+ax2.set_xlabel("Theoretical Standard Normal Quantiles")
+ax2.set_ylabel("Ordered Residual e (m)")
+ax2.set_title("(b) Normal Q-Q Diagnostic")
+ax2.legend(fontsize=8, loc="upper left")
+ax2.grid(alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+::: {.callout-note title="Worked Example: Parametric vs. Robust Audit Under Canopy Outliers"}
+In @fig-ch05-metrics-outliers ($M = 100$: $92$ bare-earth draws from $\mathcal{N}(+0.015\text{ m}, 0.065^2\text{ m}^2)$, $6$ vegetated points from $+0.26\text{ to }+0.44\text{ m}$, plus $2$ blunders at $+1.80\text{ m}$ and $+2.40\text{ m}$):
+
+- **Bare-earth ($M = 92$):** $\mu_e = +0.016\text{ m}$, $\sigma_e = 0.049\text{ m}$, $\text{RMSE}_z = 0.051\text{ m}$, $\text{LE95} = 0.100\text{ m}$, $m_e = +0.021\text{ m}$, $\text{NMAD} = 0.051\text{ m}$, and $Q_{0.95}(|e|) = 0.091\text{ m}$.
+- **Pooled ($M = 100$):** The $8$ non-bare points shift $\mu_e$ to $+0.078\text{ m}$ and inflate $\sigma_e$ to $0.308\text{ m}$ and $\text{RMSE}_z$ to $0.316\text{ m}$ ($6.2\times$ bare-earth RMSE; Gaussian $\text{LE95} = 0.620\text{ m}$). Meanwhile, $m_e = +0.025\text{ m}$ and $\text{NMAD} = 0.054\text{ m}$ recover the bare-earth core, and $Q_{0.95}(|e|) = 0.332\text{ m}$ quantifies the $95\%$ tail honestly.
+:::
+
+## Uncertainty Versus Error: The GUM and Hydrographic TPU
+
+Metrology separates unknown realization error from quantified dispersion of knowledge.
+
+### Type A, Type B, Confidence, and Coverage
+
+In the GUM [@jcgm2008jcgm] and VIM [@jcgm2012jcgm], **error** is a single unknowable deviation, whereas **uncertainty** describes the dispersion of values reasonably attributable to the measurand. Evaluation divides by method:
+- **Type A:** Statistical scatter of repeated observations ($u = s/\sqrt{M}$ for a mean; $s$ for a single observation).
+- **Type B:** Non-statistical evidence—calibration certificates, geoid error models, or rectangular ($u = a/\sqrt{3}$) and triangular ($u = a/\sqrt{6}$) physical bounds—essential for capturing systematic biases invisible to repetition.
+
+Propagating Type A and Type B inputs gives **combined standard uncertainty** $u_c$ ($1\sigma$); scaling by coverage factor $k$ gives **expanded uncertainty** $U = k\,u_c$ ($k = 1.9600$ for $95\%$ 1D Gaussian coverage).
+
+::: {.callout-warning title="Definitions That Bite: Coverage Probability, Confidence Interval, and Sample Percentile"}
+The phrase **"95 %"** serves three distinct roles across elevation reports:
+1. **Coverage interval ($1.9600\,\sigma_z$):** Bounds $95\%$ of *individual DEM errors*; does **not** shrink with $M$.
+2. **Confidence interval on the mean ($1.9600\,s/\sqrt{M}$):** Bounds the *mean bias* $\mu_e$; shrinks as $1/\sqrt{M}$. Reporting $s/\sqrt{M}$ as product accuracy is invalid.
+3. **Sample percentile ($Q_{0.95}(|e_i|)$):** Bounds $95\%$ of sampled checkpoints in that land-cover stratum only, not unvalidated forest or cliff cells.
+:::
+
+### Total Propagated Uncertainty, IHO S-44, BAG, and S-102
+
+Hydrography implements the GUM via **Total Propagated Uncertainty (TPU)** [@hare1995depth], propagating $1\sigma$ uncertainties from GNSS, attitude, heave, latency, lever arms, sound speed, tide, draft, and sonar range/angle (@sec-ch19). Multiplying by $k = 1.9600$ (vertical) and $k = 2.4477 \approx 2.45$ (horizontal) gives **$\text{TVU}_{95\%}$** and **$\text{THU}_{95\%}$**.
+
+**IHO S-44 Edition 6.2.0** (October 2024; superseding Ed. 6.1.0 of 2022 and Ed. 6.0.0 of March 2020) [@iho2024s44] sets maximum $95\%$ tolerances as $\text{TVU}_{\max}(d) = \sqrt{a_{\text{IHO}}^2 + (b_{\text{IHO}} d)^2}$ for positive-down depth $d$ ($\downarrow$, in $\text{m}$):
+
+| IHO S-44 Ed. 6.2.0 Order | $a_{\text{IHO}}$ ($\text{m}$) | $b_{\text{IHO}}$ | $\text{THU}_{\max}$ ($95\%$) | Typical Domain |
+| :--- | :---: | :---: | :--- | :--- |
+| **Exclusive** | $0.15$ | $0.0075$ | $1.0\text{ m}$ | Tight under-keel ports, critical berths |
+| **Special** | $0.25$ | $0.0075$ | $2.0\text{ m}$ | Harbors, shallow channels ($\le 40\text{ m}$) |
+| **Order 1a / 1b** | $0.50$ | $0.013$ | $5.0\text{ m} + 0.05d$ | Coastal approaches ($\le 100\text{ m}$) |
+| **Order 2** | $1.00$ | $0.023$ | $20.0\text{ m} + 0.10d$ | Deep offshore general bathymetry |
+
+By @eq-notation-slope-tpu, seabed slope $\alpha$ couples horizontal error into vertical uncertainty: $\sigma_{z,\text{total}}^2 = \sigma_{z,0}^2 + \tan^2\alpha\,\sigma_H^2$. A survey with $\text{TVU}_{95\%} = 0.20\text{ m}$ and $\text{THU}_{95\%} = 1.20\text{ m}$ at $d = 16.80\text{ m}$ ($\text{TVU}_{\max} = 0.280\text{ m}$) passes Special Order on flat bottom yet fails on a $15^\circ$ slope ($\text{TVU}_{95\%,\text{total}} = 0.326\text{ m}$).
+
+For gridded deliverables, **BAG v2.0.1** [@onswg2022bathymetric] pairs positive-up `elevation` with an `uncertainty` band tagged as `Raw std dev` ($1\sigma$), `CUBE std dev` (posterior $1\sigma$ [@calder2003automatic; @calder2006uncertainty]), `Product uncertainty` ($95\%$), or `Historical std dev`. **IHO S-102 Edition 3.0.0** (December 2024; validated by S-158:102 Ed. 1.0.0, December 2025) [@iho2024s102; @iho2025s158] mandates positive-up elevations alongside positive $95\%$ vertical uncertainty in meters. Always inspect metadata before mixing $1\sigma$ and $95\%$ layers—a $1.96\times$ misreading reverses compliance.
+
+## Propagation of Uncertainty and Terrain Derivatives
+
+Input uncertainties propagate forward into coordinates, volumes, and terrain derivatives.
+
+### First-Order Jacobian and Nonlinear Monte Carlo Propagation
+
+For differentiable $\mathbf{y} = \mathbf{f}(\mathbf{x})$ with input covariance $\boldsymbol{\Sigma}_x$, first-order propagation yields $\boldsymbol{\Sigma}_y = \mathbf{J}\boldsymbol{\Sigma}_x\mathbf{J}^\top$ (@eq-ch05-jacobian). Consider a LiDAR point at range $R = 1200\text{ m}$, scan angle $\theta = 15^\circ$, $\sigma_R = 0.02\text{ m}$, attitude/boresight $\sigma_\theta = 0.005^\circ = 8.727\times 10^{-5}\text{ rad}$, and GNSS/INS vertical $\sigma_{z_0} = 0.05\text{ m}$ under $z = z_0 - R\cos\theta$:
+$$\sigma_{z,0}^2 = 0.05^2 + (-\cos 15^\circ \cdot 0.02)^2 + (1200\sin 15^\circ \cdot 8.727\times 10^{-5})^2 = 0.003608\text{ m}^2 \implies \sigma_{z,0} = 0.0601\text{ m}.$$
+Horizontal attitude coupling $\sigma_H = R\cos\theta\,\sigma_\theta = 0.101\text{ m}$ adds $(0.20 \times 0.101)^2 = 0.000409\text{ m}^2$ on a $20\%$ slope ($\sigma_{z,\text{total}} = 0.0634\text{ m}$), assuming the terrain slope is orthogonal to the cross-track scan angle $\theta$ (or that opposing scan directions and random terrain aspects average out single-beam $(\theta, R)$ covariance between $\sigma_{z,0}$ and $\sigma_H$). GNSS/INS vertical error dominates on flat terrain; attitude error dominates on steep slopes.
+
+When $\mathbf{f}$ is strongly nonlinear (steep acoustic ray bending) or algorithmic (ground filtering, flood thresholds), use either the **Unscented Transform** ($2n+1$ deterministic sigma points) or **Monte Carlo simulation** (JCGM Supplement 1) [@jcgm2008jcgma] with $M_{\text{MC}} = 10^2\text{–}10^4$ joint draws.
+
+### Spatially Correlated Error Fields and Sequential Gaussian Simulation
+
+Adding white noise to raster cells drastically understates hydrologic and volumetric uncertainty [@heuvelink1998error; @wechsler2006quantifying; @wechsler2007uncertaintie]. Realistic Monte Carlo ensembles require **Sequential Gaussian Simulation (SGS)**—visiting cells randomly, kriging conditional mean/variance from conditioning data and prior simulated cells, and sampling—or $\mathcal{O}(M\log M)$ spectral FFT simulation for stationary grids [@chiles2012geostatistic; @dietrich1993fast; @muller2022gstools] (@sec-ch39).
+
+### Spatial Autocorrelation, Semivariograms, and Effective Sample Size
+
+Empirical semivariograms $\gamma(h) = \frac{1}{2 N_{\text{pairs}}(h)}\sum (e(\mathbf{x}_i+\mathbf{h}) - e(\mathbf{x}_i))^2$ fitted on **stable terrain** (bedrock, roads, invariant ground) decompose variance $\sigma_e^2 = c_0^{\text{nug}} + \sum_k c_k$ into nugget $c_0^{\text{nug}}$ and nested ranges $r_k$ (@eq-ch05-rolstad) [@chiles2012geostatistic; @hugonnet2022uncertainty]. Correlation shrinks the **effective sample size** $N_{\text{eff}} = M^2 / (\mathbf{1}^\top\mathbf{R}\,\mathbf{1})$: for 1D $\text{AR}(1)$ profiles, $N_{\text{eff}} \approx M(1-\rho_1)/(1+\rho_1)$ (at $\rho_1=0.9$, $1{,}000$ points equal $53$); for 2D domains of area $A_\Omega$ and radius $R_{\text{dom}} = \sqrt{A_\Omega/\pi}$, @rolstad2009spatially and @hugonnet2022uncertainty give $\sigma_{\bar{e}}^2 = c_0^{\text{nug}}/M + \sum_k c_k f(R_{\text{dom}}, r_k)$ (@eq-ch05-rolstad), with $N_{\text{eff},k} \approx 5A_\Omega/(\pi r_k^2)$ when $R_{\text{dom}} \ge r_k$ and $f \to 1$ when $r_k \gg R_{\text{dom}}$.
+
+::: {.callout-important title="Uncertainty Budget: Volumetric Error Under Multi-Scale Autocorrelation"}
+For a $1.0\text{ km}^2$ ($10^6\text{ m}^2$) dredge or quarry budget at $\Delta x = 1.0\text{ m}$ ($M = 10^6$ cells, $R_{\text{dom}} = 564.2\text{ m}$) with $\sigma_z = 0.15\text{ m}$ partitioned into nugget $\sigma_0 = 0.05\text{ m}$, short-range $\sigma_1 = 0.10\text{ m}$ ($r_1 = 50\text{ m}$), and long-range $\sigma_2 = 0.10\text{ m}$ ($r_2 = 1200\text{ m}$):
+- **Naive white-noise assumption ($N_{\text{eff}} = 10^6$):** $\sigma_{\bar{e},\text{naive}} = 0.15/\sqrt{10^6} = 0.00015\text{ m} \implies \sigma_{V,\text{naive}} = \mathbf{150\text{ m}^3}$.
+- **Multi-scale correlated budget (@eq-ch05-rolstad):** $\sigma_{\bar{e},\text{total}} = \sqrt{2.5\times 10^{-9} + 1.571\times 10^{-5} + 0.005506} = \mathbf{0.0743\text{ m}} \implies \sigma_{V,\text{total}} = \mathbf{74{,}300\text{ m}^3}$ ($N_{\text{eff}} = \mathbf{4.07}$)—**$495\times$ larger** than white noise (@fig-ch05-variogram-neff).
+:::
+
+```{python}
+#| label: fig-ch05-variogram-neff
+#| fig-cap: "Multi-scale spatial autocorrelation and volumetric uncertainty scaling (seed 42): (a) two-range spherical semivariogram on stable terrain; (b) 1-sigma volume uncertainty vs. domain area at 1 m spacing, showing the 495x divergence at 1 km^2."
+import numpy as np
+import matplotlib.pyplot as plt
+
+def sph_vario(h, r):
+    u = np.minimum(h / r, 1.0)
+    return 1.5 * u - 0.5 * (u**3)
+
+def rolstad_factor(R_dom, r_corr):
+    R_arr = np.asarray(R_dom, dtype=float)
+    out = np.empty_like(R_arr)
+    mask = R_arr >= r_corr
+    out[mask] = ((r_corr / R_arr[mask]) ** 2) / 5.0
+    x = R_arr[~mask] / r_corr
+    out[~mask] = 1.0 - x + 0.2 * (x**3)
+    return out
+
+c0, c1, r1, c2, r2 = 0.05**2, 0.10**2, 50.0, 0.10**2, 1200.0
+sigma_z = np.sqrt(c0 + c1 + c2)
+dx = 1.0
+
+rng = np.random.default_rng(42)
+h_grid = np.linspace(0.0, 1800.0, 300)
+gamma_total = c0 + c1 * sph_vario(h_grid, r1) + c2 * sph_vario(h_grid, r2)
+h_obs = np.geomspace(5.0, 1600.0, 22)
+gamma_obs = c0 + c1 * sph_vario(h_obs, r1) + c2 * sph_vario(h_obs, r2) + rng.normal(0.0, 0.0007, size=h_obs.size)
+gamma_obs = np.clip(gamma_obs, 0.0005, None)
+
+areas = np.geomspace(1e2, 1e8, 200)
+M_cells = areas / (dx**2)
+R_dom = np.sqrt(areas / np.pi)
+sigma_V_naive = areas * (sigma_z / np.sqrt(M_cells))
+var_mean_corr = (c0 / M_cells) + c1 * rolstad_factor(R_dom, r1) + c2 * rolstad_factor(R_dom, r2)
+sigma_V_corr = areas * np.sqrt(var_mean_corr)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.0), dpi=150)
+ax1.plot(h_grid, gamma_total * 1e4, color="#2b5c8f", lw=2.0, label="Fitted 2-range model")
+ax1.scatter(h_obs, gamma_obs * 1e4, s=26, color="#d95f02", zorder=3, label="Stable-terrain empirical")
+ax1.axhline(c0 * 1e4, color="#666666", ls=":", lw=1.2, label=f"Nugget c0 = {c0*1e4:.0f} cm^2")
+ax1.axvline(r1, color="#1b9e77", ls="--", lw=1.2, label=f"Short range r1 = {r1:.0f} m")
+ax1.axvline(r2, color="#7570b3", ls="--", lw=1.2, label=f"Long range r2 = {r2:.0f} m")
+ax1.set_xlabel("Separation Lag h (m)")
+ax1.set_ylabel("Semivariance gamma(h) (cm^2)")
+ax1.set_title("(a) Multi-Scale Stable-Terrain Semivariogram")
+ax1.legend(fontsize=8, loc="lower right")
+ax1.grid(alpha=0.25)
+
+ax2.loglog(areas, sigma_V_corr, color="#c0392b", lw=2.2, label="Spatially correlated (Rolstad-Hugonnet)")
+ax2.loglog(areas, sigma_V_naive, color="#2b5c8f", lw=2.0, ls="--", label="Naive white noise (sigma_z / sqrt(M))")
+ax2.scatter([1e6, 1e6], [150.0, 74300.0], color="#111111", zorder=4)
+ax2.annotate(
+    "495x gap at 1 km^2",
+    xy=(1e6, 74300.0),
+    xytext=(4e3, 2.0e5),
+    arrowprops=dict(arrowstyle="->", color="#111111"),
+    fontsize=8.5,
+)
+ax2.set_xlabel("Averaging Domain Area A (m^2)")
+ax2.set_ylabel("1-sigma Volume Uncertainty sigma_V (m^3)")
+ax2.set_title("(b) Volumetric Error Scaling Across Area (dx = 1 m)")
+ax2.legend(fontsize=8, loc="upper left")
+ax2.grid(True, which="both", alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+### Noise Amplification in Slope and Curvature
+
+Differentiation acts as a high-pass filter ($\mathcal{F}\{\partial z/\partial x\} = i k_x \mathcal{F}\{z\}$), amplifying uncorrelated high-frequency noise up to Nyquist wavenumber $\pi/\Delta x$. By @eq-ch05-slope-var [@hunter1997modeling; @oksanen2005error], uniform datum bias ($\rho \equiv 1$) cancels out completely in slope stencils, whereas uncorrelated white noise ($\rho(d) = 0$ for $d > 0$) yields directional slope variance $0.500\,\sigma_z^2/\Delta x^2$ for Zevenbergen–Thorne central differences [@zevenbergen1987quantitative] and $0.1875\,\sigma_z^2/\Delta x^2$ for Horn's 6-point weighted $3\times 3$ stencil [@horn1981hill] ($2.67\times$ lower variance). Halving cell size $\Delta x$ without lowering uncorrelated noise quadruples slope variance and multiplies curvature variance by $16\times$, turning over-resolved noisy DEMs into salt-and-pepper static (@sec-ch38).
+
+## Reference Data, Sample Design, and Precision vs. Accuracy
+
+Accuracy statistics depend critically on checkpoint quality, independence, and sample size.
+
+### Reference Uncertainty, Independence, and Sample Size
+
+Observed residuals $d_i = \hat{z}_i - z_{\text{ref},i}$ combine both surfaces: $\sigma_d^2 = \sigma_{\text{DEM}}^2 + \sigma_{\text{ref}}^2$. At $\sigma_{\text{ref}} = \sigma_{\text{DEM}}/3$ (ASPRS Edition 1 floor), observed RMSE inflates by $\sqrt{1+1/9} = 1.054$ ($+5.4\%$); ASPRS Edition 2 [@asprs2024pas] drops the fixed $3\times$ rule and folds $\sigma_{\text{ref}}$ directly in quadrature. Checkpoints must remain strictly independent of production GCPs—control residuals measure fit, not out-of-sample accuracy (@sec-ch46).
+
+Sample size $M$ bounds precision on $\sigma_e$ via the chi-square interval (@eq-ch05-ci-sigma): at $95\%$ confidence, $M = 20$ spans $[0.76\,s,\,1.46\,s]$, whereas $M = 100$ narrows to $[0.88\,s,\,1.16\,s]$. With $M < 50$, avoid reporting empirical quantiles above $Q_{0.90}$, and always stratify checkpoints by land cover and slope rather than pooling incompatible regimes [@zandbergen2008positional].
+
+### Relative vs. Absolute Accuracy and Internal vs. External Checks
+
+**Absolute accuracy** tests agreement against external control and vertical datums; **relative accuracy** tests internal self-consistency across overlapping swaths, multibeam crosslines, or tile seams [@latypov2002estimating; @usgs2025lbs]. Internal checks detect boresight, latency, and drift cheaply across dense overlaps, yet miss common-mode datum or sound-speed biases; external checks catch common-mode biases sparsely. Both are required. When comparing two DEMs without checkpoints, solve the @nuth2011registration 3D co-registration equation (@eq-ch05-nuth-kaab) over stable terrain to separate horizontal misregistration $(\Delta x, \Delta y)$ from vertical offset $\Delta z$ before computing differences (@sec-ch36, @sec-ch47).
+
+### Numeric Precision, Quantization, and Encoding Traps
+
+Rounding elevations to step $q$ adds uniform quantization noise on $[-q/2, +q/2]$ with $\sigma_q = q/\sqrt{12} \approx 0.2887\,q$. One-meter integer `int16` grids (SRTM, ASTER, DTED) add $\sigma_q = 0.289\text{ m}$ of uncorrelated white noise—yielding $\sqrt{2}\,\sigma_q/\Delta x = \sqrt{2}\times 0.289/30 \approx 1.36\%$ slope noise in a 1-cell adjacent-post forward difference (versus $\sigma_q/(\sqrt{2}\,\Delta x) = 0.68\%$ per directional component and $0.96\%$ in 2D gradient magnitude $\|\nabla z\|_2$ under the Zevenbergen–Thorne central-difference formula of @eq-ch05-slope-var) at $30\text{ m}$ spacing, alongside flat-terrain terracing [@shortridge2011spatial]. IEEE `float32` offers $\sim 6\times 10^{-5}\text{ m}$ precision at $1000\text{ m}$ elevation (ample for DEMs, though unsuitable for $6.4\times 10^6\text{ m}$ ECEF coordinates). Scaled integers (LAS 1.4 R15 `int32` at $0.001\text{ m}$ [@asprs2019las]) and Terrain-RGB ($q = 0.1\text{ m}$) or Terrarium ($q = 1/256\text{ m}$) offer fine steps, yet web tile pyramids frequently serve coarser, resampled sources whose numeric precision vastly exceeds physical accuracy (@sec-ch42, @sec-ch50).
+
+::: {.callout-tip title="Rule of Thumb: Storage Step Sizing"}
+Select quantization step $q \le 0.1\,\sigma_{\text{target}}$—at least $10\times$ finer than the smallest vertical uncertainty you intend to preserve ($0.01\text{ m}$ for $0.10\text{ m}$ LiDAR, $0.1\text{ m}$ for $1\text{ m}$ photogrammetry, $1\text{ m}$ only for $\ge 10\text{ m}$ coarse models).
+:::
+
+## Least Squares, Reliability, and the Kalman Filter
+
+Nearly every geodetic and mapping estimator—GNSS positioning, bundle adjustment, LiDAR strip adjustment, multibeam patch tests, and SLAM—solves **weighted least squares (WLS)** (@eq-ch05-wls) [@mikhail1976observations; @ghilani2017adjustment]. Given observations $\boldsymbol{\ell}$, weights $\mathbf{P} = \sigma_0^2\boldsymbol{\Sigma}_\ell^{-1}$, and design matrix $\mathbf{A} \in \mathbb{R}^{n\times u}$ ($r = n - u$), the normal equations deliver $\hat{\mathbf{x}}$ and formal covariance $\boldsymbol{\Sigma}_{\hat{x}} = \hat{\sigma}_0^2(\mathbf{A}^\top\mathbf{P}\mathbf{A})^{-1}$—which is Jacobian propagation applied to the estimator under the *assumed* model, silent on unmodeled systematics. When weights and models are faithful, the *a posteriori* variance factor $\hat{\sigma}_0^2 = \hat{\mathbf{v}}^\top\mathbf{P}\hat{\mathbf{v}}/(n-u)$ approaches $1.0$.
+
+Local redundancy numbers $r_i = (\mathbf{I} - \mathbf{A}(\mathbf{A}^\top\mathbf{P}\mathbf{A})^{-1}\mathbf{A}^\top\mathbf{P})_{ii}$ measure how strongly observation $i$ is checked by neighbors ($r_i \approx 0$ leaves blunders invisible). **Baarda's data snooping** [@baarda1968testing; @teunissen2000testing] screens standardized residuals $w_i$ (@eq-ch05-wls) against critical values (e.g., $|w_i| > 3.29$ at $\alpha_0 = 0.001$), quantifying internal reliability (smallest detectable blunder) and external reliability (worst-case undetected bias).
+
+The **Kalman filter** [@kalman1960approach] extends WLS recursively across time states $\mathbf{x}_k$ with transition $\mathbf{F}$, process noise $\mathbf{Q}$, and observation model $\mathbf{z}_k = \mathbf{H}\mathbf{x}_k + \boldsymbol{\epsilon}_k$ ($\operatorname{Cov}(\boldsymbol{\epsilon}_k) = \mathbf{R}_{\text{obs}}$):
+$$\mathbf{x}_k^- = \mathbf{F}\mathbf{x}_{k-1}, \quad \mathbf{P}_k^- = \mathbf{F}\mathbf{P}_{k-1}\mathbf{F}^\top + \mathbf{Q}; \qquad \mathbf{K} = \mathbf{P}_k^-\mathbf{H}^\top(\mathbf{H}\mathbf{P}_k^-\mathbf{H}^\top + \mathbf{R}_{\text{obs}})^{-1}, \quad \mathbf{x}_k = \mathbf{x}_k^- + \mathbf{K}(\mathbf{z}_k - \mathbf{H}\mathbf{x}_k^-), \quad \mathbf{P}_k = (\mathbf{I} - \mathbf{K}\mathbf{H})\mathbf{P}_k^-.$$
+Each update step equals a WLS combination of prior prediction (weight $(\mathbf{P}_k^-)^{-1}$) and new measurement (weight $\mathbf{R}_{\text{obs}}^{-1}$), uniting GNSS/INS trajectories (@sec-ch12), smoothed SBETs, and factor-graph SLAM (@sec-ch14).
+
+## Mathematical Foundations
+
+Key equations referenced across Parts II–XII (see the [Notation Reference](../front-matter/notation.qmd) and @sec-app-b):
+
+$$\text{RMSE}_z^2 = \frac{1}{M}\sum_{i=1}^M e_i^2 = \mu_e^2 + \frac{M - 1}{M}\sigma_e^2.$$ {#eq-ch05-rmse-decomp}
+
+$$\text{NMAD} = \frac{\text{MAD}}{\Phi^{-1}(0.75)} = \frac{\text{MAD}}{\sqrt{2}\,\operatorname{erf}^{-1}(0.50)} \approx 1.482602\,\text{MAD}.$$ {#eq-ch05-nmad-deriv}
+
+$$\mathbb{P}(r \le k\sigma_H) = 1 - \exp\!\left(-\frac{k^2}{2}\right), \qquad \text{CE95} = 2.4477\,\sigma_H = 1.7308\,\text{RMSE}_r.$$ {#eq-ch05-rayleigh}
+
+$$\mathbb{P}(|e| \le c) = \Phi\!\left(\frac{c - b}{\sigma}\right) - \Phi\!\left(\frac{-c - b}{\sigma}\right) \qquad \text{for } e \sim \mathcal{N}(b, \sigma^2).$$ {#eq-ch05-bias-coverage}
+
+$$\boldsymbol{\Sigma}_y = \mathbf{J}\,\boldsymbol{\Sigma}_x\,\mathbf{J}^\top, \qquad J_{ij} = \frac{\partial f_i}{\partial x_j}.$$ {#eq-ch05-jacobian}
+
+$$\gamma(h) = c_0^{\text{nug}} + \sum_{k=1}^K c_k\,\operatorname{sph}\!\left(\frac{h}{r_k}\right), \qquad \sigma_{\bar{e}}^2 = \frac{c_0^{\text{nug}}}{M} + \sum_{k=1}^K c_k\,f(R_{\text{dom}}, r_k), \qquad f(R_{\text{dom}}, r_k) = \begin{cases} \dfrac{r_k^2}{5 R_{\text{dom}}^2}, & R_{\text{dom}} \ge r_k, \\[6pt] 1 - \dfrac{R_{\text{dom}}}{r_k} + \dfrac{1}{5}\left(\dfrac{R_{\text{dom}}}{r_k}\right)^3, & R_{\text{dom}} < r_k. \end{cases}$$ {#eq-ch05-rolstad}
+
+$$\sigma_{p,\text{ZT}}^2 = \frac{\sigma_z^2}{2\Delta x^2}\big(1 - \rho(2\Delta x)\big), \qquad \sigma_{p,\text{Horn}}^2 = \frac{\sigma_z^2}{16\Delta x^2}\Big[3 + 4\rho(\Delta x) - 2\rho(2\Delta x) - 4\rho(\sqrt{5}\,\Delta x) - \rho(2\sqrt{2}\,\Delta x)\Big].$$ {#eq-ch05-slope-var}
+
+$$\frac{dh}{\tan\alpha} = \Delta p\cos(\psi_0 - \psi_{\text{aspect}}) + \frac{\Delta z}{\tan\alpha} \iff dh = -z_x\,\Delta x - z_y\,\Delta y + \Delta z.$$ {#eq-ch05-nuth-kaab}
+
+$$\sqrt{\frac{M-1}{\chi^2_{1-\alpha/2,\,M-1}}}\;s \le \sigma \le \sqrt{\frac{M-1}{\chi^2_{\alpha/2,\,M-1}}}\;s.$$ {#eq-ch05-ci-sigma}
+
+$$\hat{\mathbf{x}} = (\mathbf{A}^\top\mathbf{P}\mathbf{A})^{-1}\mathbf{A}^\top\mathbf{P}\boldsymbol{\ell}, \qquad \boldsymbol{\Sigma}_{\hat{x}} = \hat{\sigma}_0^2(\mathbf{A}^\top\mathbf{P}\mathbf{A})^{-1}, \qquad \hat{\sigma}_0^2 = \frac{\hat{\mathbf{v}}^\top\mathbf{P}\hat{\mathbf{v}}}{n - u}, \qquad w_i = \frac{\hat{v}_i}{\sigma_0\sqrt{(\boldsymbol{\Sigma}_\ell \mathbf{R}_{\text{red}})_{ii}}}.$$ {#eq-ch05-wls}
+
+## Validation, Error Budgets, and Uncertainty
+
+**Validating uncertainty predictions.** Any per-cell uncertainty raster $\sigma_i$ (or $\text{TVU}_{95\%,i}/1.9600$) is a testable prediction. Evaluate standardized residuals $z_i = e_i/\sigma_i$ at independent checkpoints [@hugonnet2022uncertainty]: calibrated models yield $\operatorname{std}(z_i) \approx 1.0$, $\approx 95\%$ coverage inside $|z_i| \le 1.9600$, and bin-averaged RMSE tracking predicted $\sigma_i$ along a $1{:}1$ reliability diagram. Values $\operatorname{std}(z_i) \ll 1$ indicate overly conservative defaults; $\operatorname{std}(z_i) \gg 1$ exposes omitted error terms.
+
+**Pre-declared outlier policy.** Define flagging rules before viewing residuals (e.g., $|e_i - m_e| > 3\,\text{NMAD}$ or proximity to breaklines/structures), inspect every flagged checkpoint physically, retain unexplained tails in robust summaries, and report tables **both before and after** documented exclusions.
+
+::: {.callout-note title="Worked Example: Open-Ground Airborne LiDAR Vertical Error Budget (QL2 Practice)"}
+When a USGS QL2 LiDAR survey yields observed $\text{RMSE}_z = 0.150\text{ m}$ against a $0.100\text{ m}$ target, a bottom-up GUM budget reveals the missing systematic error:
+
+| Component | GUM Type | $1\sigma$ ($\text{m}$) | Correlation Scale | Mechanism |
+| :--- | :---: | :---: | :--- | :--- |
+| GNSS/INS trajectory ($z_0$) | B (PPK) | $0.050$ | Minutes / km | Dominant trajectory drift |
+| Attitude + boresight at swath edge | A/B | $0.030$ | Swath width | Roll $\to$ cross-track tilt |
+| Range & pulse detection | A (overlaps) | $0.020$ | White | Averages in gridding |
+| Geoid model (e.g., GEOID18) | B (NGS) | $0.025$ | $10\text{–}100\text{ km}$ | $h \to H$ regional tilt |
+| Ground filter & interpolation | A (strata) | $0.030$ | Tens of m | $0.03\text{ m}$ open; $0.3\text{ m}$ forest |
+| Reference RTK GNSS checkpoint | A/B | $0.025$ | None | Quadrature check noise |
+| Bilinear extraction ($1\text{ m}$, $5\%$ slope) | B | $0.010$ | None | Slope $\times$ spacing |
+| **Predicted Root-Sum-Square (RSS)** | | **$\mathbf{0.078}$** | | Budgeted $1\sigma$ total ($0.0778\text{ m}$) |
+
+Observed $0.150\text{ m}$ exceeds the $0.078\text{ m}$ ($0.0778\text{ m}$) RSS budget, proving an unmodeled systematic term of $\sqrt{0.150^2 - 0.0778^2} = \mathbf{0.128\text{ m}}$ (such as a geoid-model mismatch or lever-arm sign error) that requires forensic investigation.
+:::
+
+**Minimum reproducible accuracy-statement template:** (1) **Product** (name, version, surface type, spacing, CRS, vertical datum/epoch, sign convention, dates); (2) **Reference** (source, $1\sigma$/$95\%$ accuracy, datum/epoch transforms, independence from control); (3) **Sample** (per-stratum $M$, stratification by cover/slope, map); (4) **Preprocessing** (interpolation rule, pre-declared outlier rule, removed points and reasons); (5) **Stratified statistics** ($M, \mu_e, m_e, \sigma_e, \text{NMAD}, \text{RMSE}_z, \text{MAE}, Q_{0.68}, Q_{0.90}, Q_{0.95}$, Q–Q diagnostic); (6) **Derived $95\%$ values** (method and $\chi^2$/bootstrap CI on RMSE); (7) **Relative accuracy** (swath/crossline RMSD); (8) **Spatial structure** (variogram parameters, $N_{\text{eff}}$); (9) **Uncertainty raster** (confidence level and included budget components).
+
+## Historical Evolution
+
+Elevation statistics synthesize nineteenth-century geodesy, mid-century filtering, mining geostatistics, and modern mapping standards (full chronology in @sec-app-c; ⟨H⟩ marks milestones from @schwehr2024gis). Legendre (1805) and @gauss1809theoria introduced least squares for orbits, and Gauss's *Theoria combinationis* (1821–1826) established minimum-variance weighting, covariance propagation, and error ellipses for national triangulation networks. Hydrography remained largely qualitative until echo sounders (1920s) and multibeam sonar (1970s–1980s) delivered statistical redundancy.
+
+Three twentieth-century pillars transformed practice: Kalman (1960) ⟨H⟩ [@kalman1960approach] reformulated sequential least squares as a recursive state-space filter; @baarda1968testing formalized network reliability and data snooping; and @matheron1963principles—codified by @journel1978mining and @cressie1993statistics—developed variograms and kriging, applied to GIS propagation by @heuvelink1998error and hydrology by @wechsler2007uncertaintie.
+
+Accuracy standards progressed from the 1947 U.S. National Map Accuracy Standards [@ubb1947united] ($90\%$ within half a contour interval) to the 1998 FGDC NSSDA [@fgdc1998geospatial] ($\text{RMSE}_z$, $1.9600/2.4477$ multipliers), @asprs2015asprs Edition 1 (NVA/VVA split per @hohle2009accuracy), and Edition 2 [@asprs2024pas; @abdullah2023asprs] (direct $\text{RMSE}_V/\text{RMSE}_H/\text{RMSE}_{3D}$, report-only VVA, 30+ checkpoints per stratum, quadrature reference budgeting). In hydrography, @hare1995depth enabled S-44's TPU framework (4th ed., 1998 through Ed. 6.2.0, 2024 [@iho2024s44]), paired with CUBE [@calder2003automatic], BAG [@onswg2022bathymetric], and S-102 [@iho2024s102]. Finally, @rolstad2009spatially and @hugonnet2022uncertainty exposed order-of-magnitude errors in white-noise areal budgets.
+
+## Software Ecosystem
+
+Practitioners execute these workflows across open-source and commercial tools (full catalog in @sec-app-f):
+
+- **`xdem` (Python):** [@glaciohack2024xdem] Nuth–Kääb co-registration, stable-terrain variograms, Rolstad–Hugonnet $N_{\text{eff}}$, and heteroscedastic uncertainty rasters. *Caveat:* Unstable terrain leaking into the mask corrupts variogram sills.
+- **`gstools` and `scikit-gstat` (Python):** [@muller2022gstools] Variogram modeling, kriging, and spectral Gaussian field simulation. *Caveat:* FFT simulation assumes stationarity and requires grid padding against wrap-around.
+- **`NumPy` / `SciPy` (Python) and `gstat` (R):** [@harris2020array; @pebesma2004multivariabl] Robust statistics, $\chi^2$/bootstrap intervals, Q–Q diagnostics, and SGS (`gstat::krige` `nsim`). *Caveat:* Conditional `nsim` scales slowly on large grids without local search limits.
+- **`PDAL`, `GDAL`, `GMT`, and `RTKLIB`:** [@butler2021pdal; @warmerdam2008geospatial; @wessel2019generic; @takasu2009development] Point statistics/outlier flags (`PDAL`), difference rasters (`gdal_calc.py`), median binning (`GMT blockmedian`), and WLS/Kalman telemetry (`RTKLIB`). *Caveat:* `gdalinfo -stats` mixes cover strata and edge artifacts unless masked.
+- **Commercial suites (CARIS HIPS, QPS Qimera, Terrasolid, Metashape, Esri Geostatistical Analyst):** Vendor TPU/CUBE engines, strip/bundle adjustments, and kriging GUIs. *Caveat:* TPU outputs silently reflect generic sensor defaults unless project-calibrated values are entered.
+
+## Standards and Guides
+
+Statistical conventions in this chapter align with active standards (master registry in @sec-app-d):
+
+- **Metrology & Geospatial Quality:** JCGM 100:2008 (GUM) [@jcgm2008jcgm], JCGM 101:2008 (Monte Carlo Supplement 1) [@jcgm2008jcgma], JCGM 200:2012 (VIM 3rd ed.) [@jcgm2012jcgm], ISO 19157-1:2023 [@iso2023iso], and ISO 5725-1:2023 [@iso2023isoa].
+- **Terrestrial Mapping:** FGDC-STD-007.3-1998 (NSSDA) [@fgdc1998geospatial], ASPRS Positional Accuracy Standards Edition 2, Version 2 (2024; legacy Ed. 1, 2015) [@asprs2024pas; @asprs2015asprs], USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs], and ASPRS LAS 1.4 R15 [@asprs2019las].
+- **Hydrography:** IHO S-44 Edition 6.2.0 (October 2024) [@iho2024s44], IHO S-102 Edition 3.0.0 (December 2024) [@iho2024s102], IHO S-158:102 Edition 1.0.0 (December 2025) [@iho2025s158], NOAA NOS HSSD [@noaa2025hssd], and ONS BAG v2.0.1 [@onswg2022bathymetric].
+
+## Common Pitfalls
+
+- **Quoting $\text{RMSE}_z$ with unflagged blunders** $\to$ squared residuals let 1–2 outliers dominate $\to$ report median and $\text{NMAD}$ alongside $\text{RMSE}_z$ before and after pre-declared cleaning.
+- **Applying $1.9600\,\text{RMSE}_z$ to vegetated terrain** $\to$ positive canopy bias breaks Gaussian symmetry $\to$ inspect Q–Q plots and report empirical $Q_{0.95}(|e_i|)$.
+- **Equating producer $\text{LE90}$ specs to $\text{LE95}$ limits** $\to$ $\text{LE90}$ understates $95\%$ Gaussian bounds by $19.2\%$ (and more with heavy tails) $\to$ rescale conservatively and verify locally.
+- **Dividing per-cell $\sigma_z$ by $\sqrt{M}$ for volumes** $\to$ spatial correlation leaves only $N_{\text{eff}} \ll M$ independent patches $\to$ fit stable-terrain variograms and apply @eq-ch05-rolstad.
+- **Reusing GCPs as validation checkpoints** $\to$ control residuals reflect model fit rather than accuracy $\to$ test strictly against independent withheld checkpoints.
+- **Mixing datums, geoids, epochs, or U.S. Survey Feet** $\to$ unmodeled frame offsets masquerade as sensor error $\to$ verify CRS, epoch, and separation models before differencing.
+- **Reporting $1.9600\,s/\sqrt{M}$ as DEM accuracy** $\to$ bounds the mean bias, not individual grid cells $\to$ use $s$ or empirical quantiles for cell coverage.
+- **Confusing $1\sigma$ TPU with $95\%$ TVU in BAG/S-102** $\to$ misinterpreting metadata introduces a $1.96\times$ compliance error $\to$ verify uncertainty codes explicitly.
+- **Computing fine-grid slope on noisy or $1\text{ m}$ integer DEMs** $\to$ differentiation amplifies white and quantization noise ($\sigma_q = q/\sqrt{12}$) by $1/\Delta x$ $\to$ filter appropriately or use Horn's stencil.
+- **Treating WLS covariance $\boldsymbol{\Sigma}_{\hat{x}}$ as total uncertainty** $\to$ formal adjustment precision omits unmodeled systematics $\to$ add Type B terms and check $\hat{\sigma}_0^2 \approx 1$.
+- **Iterative outlier pruning until specs pass** $\to$ post-hoc deletion fabricates compliance $\to$ lock criteria beforehand and document every exclusion.
+
+## Key Takeaways
+
+- Always separate elevation residuals into bias ($\mu_e$ or $m_e$) and scatter ($\sigma_e$ or $\text{NMAD}$) alongside $\text{RMSE}_z$; RMSE alone obscures whether the remedy is calibration or re-collection.
+- Report robust estimators ($m_e, \text{NMAD}, Q_{0.95}(|e_i|)$) beside parametric ones, and use Gaussian multipliers ($1.6449, 1.9600, 2.4477$) only after testing bias and normality.
+- Apply ASPRS Edition 2 ($\text{RMSE}_V/\text{RMSE}_H/\text{RMSE}_{3D}$, report-only VVA, 30+ checkpoints per stratum, quadrature reference budgeting) while preserving empirical percentiles for non-Gaussian cover.
+- Combine Type A and Type B uncertainties via $\boldsymbol{\Sigma}_y = \mathbf{J}\boldsymbol{\Sigma}_x\mathbf{J}^\top$ or Monte Carlo/SGS, declare coverage factors explicitly, and evaluate IHO S-44 Edition 6.2.0 TVU/THU with terrain-slope coupling.
+- Account for multi-scale spatial autocorrelation on stable terrain when budgeting areal volumes: $N_{\text{eff}}$ is routinely orders of magnitude smaller than the raster cell count $M$.
+- Validate propagated uncertainty layers against independent standardized residuals $z_i = e_i/\sigma_i$; any mismatch between a bottom-up budget and observed RMSE points directly to an unmodeled systematic error.
+- Treat weighted least squares and the Kalman filter as one unified engine across GNSS, INS, bundle adjustment, strip adjustment, patch tests, and SLAM, reading $\hat{\sigma}_0^2$, redundancy numbers, and rejected residuals.

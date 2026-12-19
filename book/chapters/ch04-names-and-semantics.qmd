@@ -1,3 +1,371 @@
 # Names, Definitions, and Surface Semantics {#sec-ch04}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 1) -->
+*Every elevation or depth $z(x, y, t)$ is meaningless until its physical surface horizon, vertical datum, cell registration, and metrological qualifiers are stated explicitly.*
+
+**In this chapter.** You will learn to specify an elevation or bathymetric dataset so any practitioner can interpret and fuse it without silent errors. You will distinguish the core surface horizons (**DEM**, **DSM**, **DTM**, **nDSM/CHM/DHM**, **DBM**, and **TBDEM/CUDEM**), recognize how optical, LiDAR, radar, and acoustic wavelengths shift observed surfaces, and classify buildings, roads, bridges, dams, levees, culverts, pipelines, piers, and jetties by downstream use. You will also master height systems ($h$, $H$, $H^*$, $H^{\text{dyn}}$, depth $d$), grid registration (`Pixel-is-Area` versus `Pixel-is-Point`), the six quantities behind "resolution," the six meanings of "WGS84," ISO/GUM metrology, and forensic checks that catch definitional mismatches before they corrupt change detection, flood routing, or navigation.
+
+## The Elevation Surface Hierarchy: DEM, DSM, DTM, nDSM, DBM, and TBDEM
+
+Treating *DEM*, *DSM*, and *DTM* as synonyms conflates two orthogonal properties: **geometric data model** (grid, TIN, point cloud, or quadtree; @sec-ch40) and **physical surface ontology** (which material interface or scattering horizon is represented at $(x, y, t)$). Following @guth2021terminology, this handbook uses **Digital Elevation Model (DEM)** as the generic umbrella term for any digital representation of a continuous elevation surface, regardless of storage model or horizon. The diagram below relates specialized terrestrial, urban, hydrologic, and marine models.
+
+```{mermaid}
+%%| label: fig-ch04-surface-hierarchy
+%%| fig-cap: "Hierarchy of elevation and bathymetric surface horizons connecting DSMs, bare-earth DTMs, hydro-enforced DTMs, normalized height models (nDSM / CHM / DHM), DBMs, and seamless TBDEMs / CUDEMs."
+flowchart TD
+    DSM["Digital Surface Model (DSM): Uppermost reflective envelope z_DSM(x, y, t)"]
+    nDSM["Normalized DSM (nDSM) / CHM / DHM: Object height above bare ground"]
+    DTM["Digital Terrain Model (DTM): Bare mineral earth with 3D breaklines"]
+    HydroDTM["Hydro-Enforced DTM: Culverts breached and bridges opened for flow"]
+    DBM["Digital Bathymetric Model (DBM): Submerged seabed or riverbed"]
+    TBDEM["Topo-Bathymetric DEM (TBDEM / CUDEM): Seamless land and seabed on one datum"]
+
+    DSM -->|"Subtract z_DTM"| nDSM
+    DSM -->|"Ground filtering, breaklines, inpainting"| DTM
+    DTM -->|"Culvert breaching and stream enforcement"| HydroDTM
+    DTM -->|"VDatum / SEP alignment"| TBDEM
+    DBM -->|"Intertidal fusion and sign unification"| TBDEM
+```
+
+### DEM as Umbrella Term vs. Agency Conventions
+
+Institutional usage diverges on **DEM**:
+
+- **International generic usage:** ISO, OGC, and global portals use *DEM* for both first-surface and bare-earth grids. **Copernicus DEM (GLO-30)** [@ads2024copernicus; @bielski2024demix], **SRTM** [@farr2007shuttle], **ASTER GDEM** [@abrams2020aster], and **ArcticDEM** [@porter2018arcticdem] carry "DEM" titles yet physically depict **Digital Surface Models**.
+- **Strict USGS 3DEP convention:** Under the USGS *Lidar Base Specification* [@usgs2025lbs; @heidemann2018lidar], *DEM* means specifically the **bare-earth orthometric raster** ($H$, positive up in NAVD 88 or NAPGD2022) with vegetation, buildings, and free-spanning bridges (`ASPRS Class 17`) stripped, and ponds $\ge 0.81\text{ ha}$ ($2\text{ acres}$) and streams $\ge 30.5\text{ m}$ ($100\text{ ft}$) wide hydro-flattened.
+- **European cognates (`DGM`, `DOM`, `DHM`, `MNT`):** German practice (AdV) uses **DGM** (*Digitales Geländemodell*) for bare earth, **DOM** (*Digitales Oberflächenmodell*) for first-return surface, and **DHM** (*Digitales Höhenmodell*) as the generic term—whereas legacy Swiss `DHM25` meant bare earth and English photogrammetry often uses **DHM (Digital Height Model)** for $\text{DSM} - \text{DTM}$. French usage pairs **MNT** (*Modèle Numérique de Terrain*) and **MNS** (*Modèle Numérique de Surface*).
+- **DTED is a format:** NGA's **DTED** (`MIL-PRF-89020B`) [@nga2000mil] specifies a military file format and posting lattice whose surface ontology varies by source (@sec-ch42).
+
+### DSM and Wavelength-Dependent Scattering Horizons
+
+A **Digital Surface Model (DSM)** captures the uppermost reflective envelope encountered from above: tree crowns, crops, roofs, vehicles, bridge decks, water surfaces, and unobstructed ground. Critically, **"the DSM" is sensor-dependent** (@sec-ch16), because electromagnetic waves penetrate foliage, snow, and dry sand by wavelength $\lambda$ and incidence angle $\theta_i$:
+
+- **Optical stereo ($\lambda \approx 400\text{–}900\text{ nm}$):** Dense matching locks onto sunlit outer leaf clusters and roofs, recovering $90\%\text{–}100\%$ of canopy height while bridging small gaps (@sec-ch20).
+- **Discrete topographic LiDAR ($\lambda = 1064$ or $1550\text{ nm}$):** First returns trigger within $0.1\text{–}0.5\text{ m}$ of the crown apex, while later returns penetrate gaps to ground (@sec-ch17); photon-counting sensors like ICESat-2 ATLAS ($532\text{ nm}$) sample full vertical histograms [@markus2017ice; @degnan2016scanning].
+- **InSAR phase centers:** **X-band** ($\lambda_{\text{SAR}} = 3.1\text{ cm}$, TanDEM-X / Copernicus) scatters in upper-to-middle crowns ($0.65\text{–}0.85\,h_{\text{canopy}}$) [@zink2021tandem; @rizzoli2017generation]; **C-band** ($5.6\text{ cm}$, SRTM) penetrates deeper ($0.45\text{–}0.70\,h_{\text{canopy}}$) [@dall2007insar; @rodriguez2006global]; and **L/P-band** ($23.5\text{–}70\text{ cm}$, NISAR, BIOMASS) scatters near trunks and ground (@sec-ch21). Treating SRTM or Copernicus as true canopy top or bare earth causes $5\text{–}22\text{ m}$ forest biases.
+
+Remember three traps: *bare earth* is modeled rather than directly observed beneath opaque buildings (inpainted from perimeter ground); a *last return* may hit a roof or shrub rather than soil; and a *first return* may miss sparse twigs.
+
+### DTM, Breaklines, nDSM/CHM, DBM, and TBDEM/CUDEM
+
+A **Digital Terrain Model (DTM)** isolates bare mineral earth (soil, bedrock, road subgrades, levees) with vegetation, buildings, and bridges removed (@sec-ch32). Rigorous DTMs enforce **3D vector breaklines** along seawalls, curbs, bluff crests, and shorelines inside a Constrained Delaunay Triangulation prior to gridding [@miller1958terrain; @peucker1978triangulated]; without breaklines, interpolation smears sharp $2\text{ m}$ embankments into ramps (@sec-ch31).
+
+Subtracting a co-registered DTM from a DSM yields object height above ground ($h_{\text{obj}} \ge 0\text{ m}$), termed a **normalized DSM (nDSM)**, **Canopy Height Model (CHM)** over vegetation, or **Digital Height Model (DHM)** in urban mapping. Within cities, OGC **CityGML 3.0** [@ogccitygml302021ogc; @kutzner2020citygml; @groger2012citygml] defines building Levels of Detail (**LOD0** footprints, **LOD1** prisms, **LOD2** roofs, **LOD3** facades); @biljecki2016improved and @biljecki2014height showed across 16 sub-levels (`LOD0.0`–`LOD3.3`) that extruding LOD1 blocks to maximum parapet returns rather than median roof planes biases urban roughness and solar budgets by $15\%\text{–}30\%$.
+
+Below water, a **Digital Bathymetric Model (DBM)** depicts the solid seabed, riverbed, or lakebed. High-frequency multibeam sonars ($200\text{–}400\text{ kHz}$) can reflect prematurely off kelp/seagrass ($0.5\text{–}3\text{ m}$ shoaler than mineral bed) or fluid-mud lutoclines (@sec-ch19, @sec-ch24). Per the [Notation Reference](../front-matter/notation.qmd), hydrographic soundings store **depth** positive downward ($+d \downarrow$) below Chart Datum, whereas **IHO S-102** [@iho2024s102] and NetCDF/CF [@eaton2024netcdf] store gridded bathymetric **elevation** positive upward ($z = -d < 0\text{ m}$).
+
+A **Topo-Bathymetric DEM (TBDEM)**—exemplified by NOAA's **CUDEM** [@amante2023continuously] and USGS CoNED [@danielson2016topobathymet; @thatcher2016creating]—fuses terrestrial DTMs, nearshore $532\text{ nm}$ bathymetric LiDAR, and offshore DBMs into a seamless, positive-up ($+z \uparrow$) solid-earth grid on one datum via separation grids ($\text{SEP}$, @sec-ch09). @tbl-ch04-ontologies and @tbl-ch04-six-standards summarize these definitions.
+
+| Product | Horizon | Buildings | Vegetation / Kelp | Bridges | Water Bodies | Sign / Datum |
+|---|---|---|---|---|---|---|
+| **DSM** | Upper scattering envelope | Kept | Kept (wavelength-dependent) | Kept (deck) | Water surface | $+z \uparrow$ ($H$ or $h$) |
+| **DTM** (USGS **DEM**) | Bare earth + breaklines | Removed | Removed | Removed (`Class 17`) | Hydro-flattened | $+z \uparrow$ (NAVD 88 / NAPGD2022) |
+| **Hydro-Enforced DTM** | Continuous drainage | Removed | Removed | Breached to bed | Breached culverts | $+z \uparrow$ (geopotential $H$) |
+| **nDSM / CHM / DHM** | Height above ground | $h_{\text{bldg}}$ | Canopy height | Deck clearance | $0.00\text{ m}$ | $+h_{\text{obj}} \ge 0\text{ m}$ |
+| **DBM** | Solid seabed / bed | Flagged | Kelp filtered to bed | Pile piers removed | Column removed | $+d \downarrow$ (S-44) / $+z \uparrow$ (S-102) |
+| **TBDEM / CUDEM** | Seamless land + bed | Land removed; jetties kept | Removed | Removed / breached | Column removed | $+z \uparrow$ unified datum |
+
+: Master comparison of elevation and bathymetric surface ontologies. {#tbl-ch04-ontologies}
+
+| Authority / Standard | "DEM" Meaning | Bare-Earth Term | Surface / Obstacle | Height Reference | Accuracy Terms |
+|---|---|---|---|---|---|
+| **USGS** LBS 2025 rev. A [@usgs2025lbs] | Bare-earth raster | DEM (hydro-flattened) | DSM (optional) | NAVD 88 (NGS geoid) | NVA/VVA $\text{RMSE}_V$ by QL |
+| **ASPRS** PAS Ed. 2 v2 [@asprs2024pas; @abdullah2023asprs] | Generic umbrella | DTM | DSM | Stated datum | $\text{RMSE}_V, \text{RMSE}_H$ (NVA/VVA strata; Ed. 1: $1.96\times$ / 95th pct) |
+| **IHO** S-44 Ed. 6.2.0 / S-102 [@iho2024s44; @iho2024s102] | Bathymetric surface | Seafloor ($+d$ or $-d$) | Obstructions / wrecks | Chart Datum (LAT, MLLW) | 95% TVU/THU, Orders, CATZOC |
+| **ICAO** Annex 15 / PANS-AIM [@icao2018annex; @icao2018procedures] | Terrain / obstacle set | Terrain (incl. water/ice) | Obstacles separate | MSL / datum / AGL | $90\%$ confidence, integrity (Areas 1–4) |
+| **INSPIRE** Elevation v3.0 [@ecitwge2013specificatio] | Generic DTM & DSM | DTM (land & bed) | DSM | Vertical CRS (EVRS) | Defers to ISO 19157 |
+| **ISO** 19111 / 19157-1 / 5725-1 / GUM [@iso2019iso; @iso2023iso; @iso2023isoa; @jcgm2008jcgm] | Not defined | Not defined | Not defined | Vertical CRS, epoch | Positional accuracy, trueness/precision, $u$ / $U$ |
+
+: Elevation terminology across six authoritative standards. {#tbl-ch04-six-standards}
+
+::: {.callout-warning title="Definitions That Bite: Catalog Labels vs. Physical Reality"}
+USGS 3DEP distributes a bare-earth **DTM** under the name "1 m DEM" [@stoker2022accuracy]; **Copernicus GLO-30** is explicitly a TanDEM-X **DSM** [@ads2024copernicus]; **SRTM** is a C-band radar surface sitting mid-canopy over forests [@farr2007shuttle]; and **ASTER GDEM** is an optical stereo **DSM** [@abrams2020aster]. All four sit side-by-side under "DEM" in portals. Differencing a DSM against a DTM over forest measures canopy height, not terrain change (@sec-ch36).
+:::
+
+## Height Systems, Datums, Reference Frames, and Sign Conventions
+
+Standards distinguish **elevation** (ground or fixed-object distance above a reference, $+z \uparrow$), **altitude** (airborne height: pressure, density, true, or AGL), **depth** (water distance below a reference, $+d \downarrow$), and **height** (general vertical coordinate qualified by its surface; @sec-ch07, @sec-ch09):
+
+- **Ellipsoidal height $h$:** Geometric distance along the outward normal from a reference ellipsoid (GRS80 or WGS 84). Measured directly by GNSS, $h$ ignores gravity so water can appear to flow uphill.
+- **Orthometric height $H$:** Curved plumb-line distance above the **geoid** ($H = C / \bar{g}$, where geopotential number $C = W_0 - W_P$ and $\bar{g}$ is mean internal gravity).
+- **Normal height $H^*$:** Molodensky distance above the **quasigeoid** ($H^* = C / \bar{\gamma}$), standard across much of Europe and Asia; differs from $H$ by millimeters in lowlands to decimeters in high mountains.
+- **Dynamic height $H^{\text{dyn}} = C / \gamma_{45}$:** Geopotential number scaled by normal gravity at $45^\circ$ latitude; constant along level surfaces, making it standard for large-lake hydraulics (IGLD).
+
+On the marine side, a **sounding** is a single measured depth, and a **reduced sounding** has been corrected for tide, vessel **draft** (transducer depth below waterline), squat, and sound speed to a **sounding datum** or **chart datum (CD)**. Because bathymetric grids store either positive-down depths or negative-up elevations, merging coastal datasets without unifying sign and datum produces meter-scale blunders.
+
+::: {.callout-warning title="Definitions That Bite: Three Meanings of 'Mean Sea Level'"}
+"Mean sea level" (MSL) is conflated across three distinct surfaces: (1) the global **geoid**; (2) a **local tidal datum** averaged over a 19-year **tidal datum epoch** (e.g., the U.S. 1983–2001 National Tidal Datum Epoch); and (3) a historical national leveling zero originally tied to tide gauges (NGVD 29, NAVD 88, Ordnance Datum Newlyn). Because **Topography of the Sea Surface (TSS)** departs from the geoid by $\pm 1\text{–}2\text{ m}$ globally and decimeters regionally (@sec-ch09), "heights above MSL" is not a valid vertical datum specification.
+:::
+
+### Datum, Reference Frame, Epoch, and the Six Meanings of "WGS84"
+
+Under @iso2019iso, a **reference system** is an abstract definition; a **reference frame** is its physical **realization** through station coordinates and velocities at a stated **epoch** (e.g., ITRF2020 at epoch 2015.0); and a **coordinate reference system (CRS)** binds a coordinate system to a datum (@sec-ch06, @sec-ch08). In the United States, the NGS Modernized NSRS replaces NAD 83 and NAVD 88 with four plate-fixed frames (**NATRF2022**, **PATRF2022**, **CATRF2022**, **MATRF2022**), **NAPGD2022**, **GEOID2022**, and **SPCS2022**—with final public beta released September 15, 2026, legacy submission closing January 13, 2027, and official release projected for 2027 [@ngs2021blueprint]. Separately, the **U.S. Survey Foot** ($1200/3937\text{ m}$) was officially retired on **December 31, 2022** in favor of the **International Foot** ($0.3048\text{ m}$ exact) [@nist2019deprecation]; the $2\text{ ppm}$ difference shifts coordinates by $0.60\text{ m}$ at $300\text{ km}$ northing.
+
+No label suffers worse ambiguity than **"WGS84"**, which names six distinct entities:
+
+1. **The WGS 84 ellipsoid** ($a = 6\,378\,137.0\text{ m}$, $1/f = 298.257\,223\,563$), differing from GRS80 by $\approx 0.1\text{ mm}$ in semi-minor axis $b$.
+2. **The WGS 84 reference system** maintained by NGA [@nga2014department].
+3. **Eight realizations**: original (1987, $\sim 1\text{–}2\text{ m}$ from ITRF), G730 (1994), G873 (1997), G1150 (2002), G1674 (2012), G1762 (2013), G2139 (2021), and G2296 (2024), with modern realizations matching ITRF at the centimeter level.
+4. **The EPSG:4326 datum ensemble**, spanning all realizations with a declared ensemble accuracy of $2.0\text{ m}$.
+5. **EGM96 / EGM2008 geoids**, whose orthometric heights consumer GPS exports routinely label "vertical datum: WGS84."
+6. **WGS 84 Web Mercator (`EPSG:3857`)**, a spherical projection convention tagged as WGS 84.
+
+Metadata must therefore state realization, epoch, and height type—e.g., `ellipsoidal heights, WGS 84 (G2139), epoch 2024.5` or `orthometric heights, NAVD 88 via GEOID18` [@ahlgren2020geoid18].
+
+## Grid Registration, Resolution, and Metrological Terms
+
+A **grid** is a regular coordinate lattice; a **raster** is the array and affine transform storing it. **Cell** and **pixel** [@billingsley1965video] emphasize areal tiles, whereas **post** and **node** emphasize point locations. Two valid registration conventions dictate where coordinates live (@sec-ch31):
+
+- **Pixel-is-Area** (`AREA_OR_POINT=Area`; GMT pixel registration): the value represents the cell area and the geotransform origin sits at the *outer corner*. A $100\text{-cell}$ grid at $1\text{ m}$ spanning $0\text{–}100\text{ m}$ has centers at $0.5, 1.5, \dots, 99.5\text{ m}$.
+- **Pixel-is-Point** (`AREA_OR_POINT=Point`; GMT gridline registration): the value represents the surface *at the node* on grid intersections. A $1\text{ m}$ grid spanning $0\text{–}100\text{ m}$ has $101$ nodes at $0, 1, \dots, 100\text{ m}$.
+
+SRTM, ASTER GDEM, and Copernicus DEM use `Pixel-is-Point` [@ads2024copernicus], whereas USGS 3DEP GeoTIFFs use `Pixel-is-Area` [@usgs2025lbs]. Confusing them shifts a DEM by half a cell ($\Delta x / 2$), generating aspect-correlated errors reaching $2.64\text{ m}$ on a $10^\circ$ slope at $30\text{ m}$ spacing (@fig-ch04-surface-semantics).
+
+```{python}
+#| label: fig-ch04-surface-semantics
+#| fig-cap: "Physical surface horizons and definitional error magnitudes. (a) Cross-section across forest canopy, building, bridge, levee, culvert embankment, and coastline showing how DSM, InSAR phase center, bare-earth DTM, hydro-enforced DTM, and DBM / TBDEM diverge. (b) Maximum vertical bias from a half-cell registration mismatch (Pixel-is-Area vs. Pixel-is-Point) by slope and grid spacing."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+x = np.linspace(0.0, 220.0, 881)
+
+z_dtm = 14.0 - 0.045 * x + 1.2 * np.sin(x / 35.0)
+river_mask = (x >= 95.0) & (x <= 130.0)
+z_dtm = np.where(river_mask, 4.5 - 2.6 * np.sin(np.pi * np.clip((x - 95.0) / 35.0, 0.0, 1.0)), z_dtm)
+z_dtm = np.where((x >= 136.0) & (x <= 148.0), z_dtm + 3.2 * np.exp(-((x - 142.0) / 3.0) ** 2), z_dtm)
+culvert_mask = (x >= 160.0) & (x <= 172.0)
+z_dtm = np.where(culvert_mask, z_dtm + 2.4 * np.exp(-((x - 166.0) / 3.2) ** 2), z_dtm)
+
+z_180 = 14.0 - 0.045 * 180.0 + 1.2 * np.sin(180.0 / 35.0)
+z_dtm = np.where(x > 180.0, z_180 - 0.22 * (x - 180.0), z_dtm)
+z_hydro = np.where((x >= 163.5) & (x <= 168.5), z_dtm - 2.2 * np.exp(-((x - 166.0) / 1.5) ** 2), z_dtm)
+
+canopy_mask = (x >= 8.0) & (x <= 58.0)
+sin_can = np.clip(np.sin(np.pi * (x - 8.0) / 50.0), 0.0, None)
+canopy_h = np.clip(
+    np.where(canopy_mask, 11.5 * (sin_can ** 0.65) + 1.6 * np.sin(0.55 * x) + rng.normal(0.0, 0.25, x.size), 0.0),
+    0.0, None,
+)
+z_dsm = np.where((x >= 66.0) & (x <= 84.0), z_dtm + 7.2, z_dtm + canopy_h)
+z_dsm = np.where(river_mask, 7.8, z_dsm)
+z_insar = z_dtm + 0.65 * canopy_h
+
+sea_level = 2.0
+sea_water_mask = (x > 180.0) & (z_dtm <= sea_level)
+
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(9.4, 7.2), gridspec_kw={"height_ratios": [1.38, 1.0]})
+
+ax1.fill_between(x, -4.5, z_dtm, color="#d9c6a5", alpha=0.55, label="Solid terrain / seabed (TBDEM)")
+ax1.fill_between(x[river_mask], z_dtm[river_mask], 4.6, color="#9ecae1", alpha=0.6)
+ax1.fill_between(x[sea_water_mask], z_dtm[sea_water_mask], sea_level, color="#9ecae1", alpha=0.6, label="Water column (removed in DTM / TBDEM)")
+ax1.plot(x, z_dsm, color="#1b7837", lw=2.0, label="DSM (optical / LiDAR first return)")
+ax1.plot(x[canopy_mask], z_insar[canopy_mask], color="#d95f02", lw=1.8, ls="--", label="InSAR phase center (X/C-band)")
+ax1.plot(x, z_dtm, color="#543005", lw=2.2, label="Bare-earth DTM (bridges & buildings removed)")
+ax1.plot(x[culvert_mask], z_hydro[culvert_mask], color="#7570b3", lw=2.2, ls=":", label="Hydro-enforced DTM (culvert breached)")
+ax1.plot(x[sea_water_mask], np.full(np.sum(sea_water_mask), sea_level), color="#2166ac", lw=1.5)
+
+for txt, xy, xytext, col in [
+    ("Forest canopy\n(nDSM / CHM)", (33, 24.5), (6, 28.0), "#1b7837"),
+    ("Building\n(Class 6)", (75, 18.8), (64, 21.8), "#333333"),
+    ("Bridge deck\n(Class 17)", (112, 7.9), (98, 13.8), "#1b7837"),
+    ("Levee\n(kept)", (142, 10.6), (132, 15.6), "#543005"),
+    ("Culvert fill\n(breached)", (166, 6.2), (156, 12.6), "#7570b3"),
+    ("Seafloor\n(DBM)", (208, -1.2), (186, -3.6), "#543005"),
+]:
+    ax1.annotate(txt, xy=xy, xytext=xytext, arrowprops=dict(arrowstyle="->", color=col, lw=1.0), fontsize=8.5, color=col)
+
+ax1.set(xlim=(0, 220), ylim=(-4.5, 33.5), xlabel="Horizontal profile distance $x$ (m)", ylabel="Elevation $z$ (m, $+z \\uparrow$)",
+        title="(a) Cross-Section of Competing Elevation Surface Horizons")
+ax1.grid(True, alpha=0.25)
+ax1.legend(loc="upper right", fontsize=8.0, ncol=2, frameon=True)
+
+slopes = np.linspace(0.0, 45.0, 200)
+tan_a = np.tan(np.deg2rad(slopes))
+for dx, col in [(1.0, "#1b9e77"), (10.0, "#d95f02"), (30.0, "#7570b3"), (90.0, "#e7298a")]:
+    ax2.plot(slopes, 0.5 * dx * tan_a, color=col, lw=2.0, label=f"Grid $\\Delta x = {dx:.0f}$ m (shift $= {0.5*dx:.1f}$ m)")
+ax2.axvline(10.0, color="#666666", ls=":", lw=1.0)
+ax2.scatter([10.0], [0.5 * 30.0 * np.tan(np.deg2rad(10.0))], color="#7570b3", zorder=5)
+ax2.annotate("30 m grid on 10° slope:\n2.64 m vertical bias", xy=(10.0, 2.64), xytext=(14.5, 6.8),
+             arrowprops=dict(arrowstyle="->", color="#7570b3", lw=1.0), fontsize=8.5, color="#4a4482")
+ax2.set(xlim=(0, 45), ylim=(0, 22), xlabel="Terrain slope $\\alpha$ (degrees)", ylabel="Max vertical bias $|\\Delta z_{\\mathrm{reg}}|$ (m)",
+        title="(b) Vertical Error from Half-Cell Registration Mismatch (Pixel-is-Area vs. Pixel-is-Point)")
+ax2.grid(True, alpha=0.25)
+ax2.legend(loc="upper left", fontsize=8.5, frameon=True)
+
+plt.tight_layout()
+plt.show()
+```
+
+### Six Quantities Conflated Under "Resolution" and ISO Metrology
+
+Six distinct quantities share the word **resolution** (@sec-ch38): (1) **post spacing / cell size** ($\Delta x, \Delta y$, a gridding choice); (2) **ground sample distance (GSD)** ($\text{GSD} = p_{\text{pixel}} H_{\text{agl}} / f_{\text{cam}}$); (3) **point density** ($\rho_{\text{pts}}$ in $\text{pts}\cdot\text{m}^{-2}$); (4) **point spacing** ($\text{NPS} \approx 1/\sqrt{\rho_{\text{pts}}}$); (5) **footprint diameter** (laser divergence $\times$ range or acoustic beamwidth $\times$ slant range); and (6) **effective resolution**—the smallest feature faithfully preserved, bounded by the *coarsest* stage. A $1\text{ m}$ LiDAR DTM from $2\text{ pts}\cdot\text{m}^{-2}$ resolves features near $2\text{–}3\text{ m}$; SRTM $30\text{ m}$ resolves $60\text{–}90\text{ m}$; and resampling $30\text{ m}$ data to $10\text{ m}$ creates a $10\text{ m}$ *grid*, never a $10\text{ m}$ *survey* (@sec-ch03).
+
+Under @iso2023isoa (ISO 5725-1) and the GUM [@jcgm2008jcgm; @jcgm2012jcgm], **accuracy** is a qualitative umbrella combining **trueness** (absence of **bias**) and **precision** (dispersion $\sigma$ among repeats). **Repeatability** measures precision under identical conditions (overlapping strips), whereas **reproducibility** measures precision across independent campaigns. **Uncertainty** ($u$ at $1\sigma$, or $U = k\,u$) quantifies dispersion attributable to the measurand rather than a single unknown error $e_i$; $3\text{ cm}$ strip repeatability can mask $30\text{ cm}$ GNSS base bias (@sec-ch05, @sec-ch46).
+
+## Specialist Vocabularies and Community Collisions
+
+Cross-domain pipelines intersect four specialized lexicons:
+
+- **Hydrography:** IHO S-32 and **S-44 Edition 6.2.0** [@iho2024s44] reference soundings to **Chart Datum** (**LAT** internationally, **MLLW** in the U.S.). **Total Propagated Uncertainty (TPU)** feeds $95\%$ **TVU** ($\text{TVU}_{\max} = \sqrt{a_{\text{IHO}}^2 + (b_{\text{IHO}}\,d)^2}$) and **THU** across Survey Orders: Exclusive ($a=0.15\text{ m}, b=0.0075, \text{THU}_{\max}=1.0\text{ m}$), Special ($a=0.25\text{ m}, b=0.0075, \text{THU}_{\max}=2.0\text{ m}$), Order 1a/1b ($a=0.50\text{ m}, b=0.013, \text{THU}_{\max}=5.0\text{ m}+0.05d$), and Order 2 ($a=1.00\text{ m}, b=0.023, \text{THU}_{\max}=20.0\text{ m}+0.10d$), paired with cubic **feature detection** ($0.5\text{ m}$ Exclusive, $1.0\text{ m}$ Special, $2.0\text{ m}$ or $10\%$ depth Order 1a). **CATZOC** (`A1`–`U`) [@iho2000iho; @iho2020mariners] summarizes chart confidence, while **shoal-biased** gridding preserves shallowest depths for safety, biasing volume budgets shallow (@sec-ch02, @sec-ch19).
+- **Airborne LiDAR:** **USGS LBS 2025 rev. A** [@usgs2025lbs] defines Quality Levels by non-vegetated Aggregate Nominal Pulse Density (**ANPD**) and vertical accuracy: **QL0** ($\ge 8\text{ pulses}\cdot\text{m}^{-2}$, $\text{RMSE}_V \le 5\text{ cm}$), **QL1** ($\ge 8\text{ pulses}\cdot\text{m}^{-2}$, $\le 10\text{ cm}$), **QL2** ($\ge 2\text{ pulses}\cdot\text{m}^{-2}$, $\le 10\text{ cm}$), and **QL3** ($\ge 0.5\text{ pulses}\cdot\text{m}^{-2}$, $\le 20\text{ cm}$). **ASPRS LAS 1.4 – R15** [@asprs2019las] defines classes (`0` never classified, `1` unclassified, `2` ground, `3–5` vegetation, `6` building, `7`/`18` noise, `9` water, `11` road, `17` bridge deck, `19–22` overhead/ignored ground/snow/temporal added in R14) and flags (`withheld`, `synthetic`, `key-point`, `overlap`) that must be honored before gridding (@sec-ch17, @sec-ch30).
+- **Photogrammetry and SfM:** Governed by **GSD**, **base-to-height ratio ($B/H_{\text{agl}}$)**, **tie points**, and **bundle adjustment**; **ground control points (GCPs)** constrain the solution, whereas **checkpoints** stay withheld for accuracy testing (@sec-ch20, @sec-ch46).
+- **Radar and InSAR:** Side-looking **slant range** produces **foreshortening**, **layover**, and **shadow**; interferometry adds **coherence ($\gamma_{\text{coh}}$)**, **ambiguity height ($h_a$)** with $p=1$ (single-pass bistatic) vs. $p=2$ (repeat-pass), and **penetration depth** into canopy, snow, or sand (@sec-ch21).
+
+| Word | Sense A | Sense B | Where the Collision Hurts |
+|---|---|---|---|
+| **Resolution** | Grid post spacing $\Delta x$ (GIS) | Smallest resolvable feature (signal processing) | Resampled grids marketed as finer surveys |
+| **Accuracy** | Closeness to truth incl. bias (ISO 5725) | Checkpoint RMSE or $95\%$ metric (ASPRS) | Omitting bias, land cover, or reference error |
+| **Control** | Survey points constraining fit (photogrammetry) | Any reference points incl. checkpoints | Reusing GCPs as checkpoints |
+| **Calibration** | Estimating sensor intrinsics/extrinsics | Bias-shifting a finished DEM | "Calibrated DEM" retains tilts and drift |
+| **Validation** | Independent fitness-for-use check | Any dataset comparison | Circular validation against inputs |
+| **Verification** | Conformance to spec ("built right") | Synonym for validation ("built right thing") | Spec compliance masking physics failures |
+| **Ground truth** | Higher-accuracy independent reference | Field note or another DEM | Treating noisy reference data as exact |
+| **Model** | Gridded surface (DEM) | Physical or ML prediction algorithm | Ambiguous error attribution |
+| **Depth** | Positive-down distance $+d \downarrow$ | Negative elevation $-z$ | Shoreline sign flips ($2\times d$) |
+| **Point** | 3D sensor return | Grid node (`Pixel-is-Point`) | Confusing pulse density with post spacing |
+| **Vertical datum** | Equipotential or tidal surface | Any vertical origin incl. ellipsoid | Tagging EGM96 or $h$ as "WGS84" |
+
+: Terminology collisions across geospatial communities. {#tbl-ch04-collisions}
+
+## Civil and Coastal Structure Semantics: Bridges, Dams, Levees, Culverts, Piers, and Jetties
+
+Partitioning a cloud into `ASPRS Class 2` (*Ground*) and non-ground is an engineering ontology, not a pure geometric measurement [@sithole2004experimental; @meng2010ground]. Civil and coastal structures span a hybrid spectrum where a feature required in one workflow corrupts another, as illustrated below.
+
+```{mermaid}
+%%| label: fig-ch04-structure-semantics
+%%| fig-cap: "Application-driven semantic rules for bridges, culverts, earthen dams, flood levees, elevated pipelines, open-pile piers, and solid rubble-mound jetties across four downstream elevation surfaces."
+flowchart TD
+    Feature["Candidate Structure (Bridge, Culvert, Levee, Dam, Pipeline, Pier, Jetty)"]
+    Target{"Target Downstream Surface?"}
+    Feature --> Target
+
+    Target -->|"True Orthophoto (DBBM / DSM)"| KeepOrtho["Keep roofs, viaducts, and bridge decks to prevent relief smearing"]
+    Target -->|"Bare-Earth DTM (USGS 3DEP)"| StripDTM["Remove buildings, pipes, and bridge decks; keep levees, dams, and road fills"]
+    Target -->|"Hydro-Enforced Flood DEM"| BreachHydro["Breach bridges and culvert fills along streams; keep levees and dams"]
+    Target -->|"Coastal TBDEM and Chart (S-101 / S-102)"| SplitMarine["Keep solid rubble jetties in seabed grid; move pile piers to chart obstructions"]
+```
+
+### Buildings and Roads: Ontological Grey Zones
+
+Geometric classifiers routinely misclassify seven structural edge cases: (1) **mega-warehouses** ($>150\text{ m}$ span) surviving morphological windows as flat terrain mesas; (2) **earth-sheltered bunkers and sod roofs** whose flush turf transitions trick filters into labeling structural slabs as `Class 2`; (3) **glass greenhouses**, where $1064\text{ nm}$ LiDAR mixes glazing and interior benches ($1\text{–}3\text{ m}$ noise); (4) **port shipping containers** ($2.59\text{ m}$ per tier), which behave like $10\text{–}15\text{ m}$ coastal bluffs in storm-surge grids if left unstripped; (5) **cantilevered canopies and carports**, which defeat single-valued 2.5D grids (@sec-ch34, @sec-ch54); (6) **at-grade streets (`Class 11`) and unpaved haul roads** (kept in DTMs for drainage curbs and slope interception) vs. **dry arroyos and tidal causeways** (kept as thalwegs/seabed) vs. **elevated viaducts (`Class 17`)** (stripped from 2.5D DTMs); and (7) **subsea caissons and reefs**, whose shoalest clearances must be preserved for navigation.
+
+### Linear Crossings and Coastal Barriers
+
+Five linear and shoreline structures drive the sharpest cross-community failures:
+
+1. **Earthen dams and flood-control levees:** Permanent landforms built to impound water or confine floods. **Rule:** Keep in all DTMs, DSMs, TBDEMs, and Hydro-DEMs with explicit 3D crest breaklines; coarse grids ($\ge 5\text{ m}$) or wide filters shave $0.5\text{–}1.5\text{ m}$ off narrow $3\text{ m}$ levee crowns, triggering false overtopping.
+2. **Free-spanning bridges vs. True Orthophotos:** Bridge decks (`Class 17`) sit above open air ($\Delta z_{\text{bridge}}$) and **must be removed** (with bridge-saddle breaklines) from bare-earth DTMs and Hydro-DEMs. In off-nadir orthorectification, projecting onto a bridge-free DTM shifts deck pixels radially by $\Delta r$ (@eq-ch04-bridge-relief), warping bridges across rivers; True Orthophotos therefore require a **Digital Building and Bridge Model (DBBM)** retaining 3D deck polygons.
+3. **Buried culverts:** Pipes ($0.5\text{–}4\text{ m}$) under $2\text{–}15\text{ m}$ of solid road fill are invisible from above, so **geometric DTMs preserve the embankment**. In 2D flood routing, unbreached fills impound phantom lakes; **hydro-enforced DTMs** fix this via selective **breaching** to invert elevation [@poppenga2010selective; @poppenga2016hydrologic; @lindsay2016practice; @lindsay2016efficient] or 1D culvert links.
+4. **Elevated pipelines, aqueducts, and boardwalks:** Above-ground pipelines ($1.5\text{–}4\text{ m}$ high) and marsh boardwalks pass water underneath (`Class 19`, *Overhead Structure*) and must be **removed from DTMs**.
+5. **Open-pile piers vs. solid rubble-mound jetties:** **Open-pile piers, wharves, and trestles** pass currents and sediment beneath; decks and pilings are **removed from continuous DBM/TBDEM grids** and encoded as chart obstructions (`SLCONS`/`OBSTRN`, S-57/S-101). Conversely, **solid-fill jetties, breakwaters, and groins** physically block waves and littoral drift and **must remain in every DBM and TBDEM**.
+
+## Mathematical Foundations
+
+Adopting the unified conventions of the [Notation Reference](../front-matter/notation.qmd), four equations govern surface semantics and definitional error propagation.
+
+**1. Wavelength-dependent DSM scattering integral.** Over vegetation or semi-transparent snow, a sensor's DSM height integrates bare ground plus a vertical scattering kernel $w_{\text{sensor}}$ weighted by wavelength $\lambda$, incidence angle $\theta_i$, and Leaf Area Index ($\text{LAI}$):
+
+$$
+z_{\text{DSM}}(x, y; \lambda, \theta_i) = z_{\text{DTM}}(x, y) + \int_{0}^{h_{\text{canopy}}} w_{\text{sensor}}(\zeta; \lambda, \theta_i, \text{LAI}) \, d\zeta
+$$ {#eq-ch04-dsm-integral}
+
+**2. Normalized height and cross-covariance propagation.** For $\text{nDSM}(x, y) = z_{\text{DSM}}(x, y) - z_{\text{DTM}}(x, y)$, first-order propagation of vertical variances, common-mode error covariance $\operatorname{Cov}(e_{\text{DSM}}, e_{\text{DTM}})$, and horizontal misregistration $\sigma_H$ on slope $\alpha$ gives:
+
+$$
+\sigma_{\text{nDSM}}^2(x, y) = \sigma_{\text{DSM}}^2 + \sigma_{\text{DTM}}^2 - 2\operatorname{Cov}(e_{\text{DSM}}, e_{\text{DTM}}) + \tan^2\alpha \, \sigma_H^2
+$$ {#eq-ch04-ndsm-var}
+
+**3. Vertical height triad and coastal datum bridge.** From @eq-notation-height-triad, ellipsoidal height $h$, orthometric height $H$, geoid undulation $N$, chart-datum elevation $H_{\text{CD}}$, positive-down depth $d_{\text{CD}}$, and separation $\text{SEP} = N + \text{TSS} + \Delta z_{\text{CD}-\text{LMSL}}$ obey:
+
+$$
+h = H + N = H_{\text{CD}} + \text{SEP} = \text{SEP} - d_{\text{CD}}
+$$ {#eq-ch04-height-triad}
+
+**4. Bridge relief displacement and half-cell registration bias.** Orthorectifying a bridge deck ($\Delta z_{\text{bridge}}$) onto a bare-earth DTM shifts pixels radially by $\Delta r$; analogously, shifting a DEM horizontally by $+\Delta\mathbf{x}_{\text{reg}}$ ($z_{\text{shifted}}(\mathbf{x}) = z(\mathbf{x} - \Delta\mathbf{x}_{\text{reg}})$) with magnitude $\|\Delta\mathbf{x}_{\text{reg}}\|_2 = \Delta x / 2$ and azimuth $\psi_{\text{shift}}$ induces an aspect-correlated vertical bias $\Delta z_{\text{reg}} = z_{\text{shifted}}(\mathbf{x}) - z(\mathbf{x})$ (matching @eq-ch05-nuth-kaab):
+
+$$
+\Delta r = r_{\text{deck}}\frac{\Delta z_{\text{bridge}}}{H_{\text{agl}} - \Delta z_{\text{bridge}}} = \Delta z_{\text{bridge}}\tan\theta_i, \qquad \Delta z_{\text{reg}} = -\nabla z \cdot \Delta\mathbf{x}_{\text{reg}} = +\|\Delta\mathbf{x}_{\text{reg}}\|_2 \tan\alpha \cos(\psi_{\text{shift}} - \psi_{\text{aspect}})
+$$ {#eq-ch04-bridge-relief}
+
+## Validation, Error Budgets, and Uncertainty
+
+Definitional mismatches inject **systematic biases, tilts, and spatial shifts** invisible to internal repeatability checks (@sec-ch46, @sec-ch47). Practitioners should include every candidate mismatch in the error budget (@tbl-ch04-mismatch-budget).
+
+| Definitional Mismatch | Typical Magnitude | Forensic Signature |
+|---|---|---|
+| DSM used as DTM (forest) | $+5\text{ to }+40\text{ m}$ | Positive canopy polygons |
+| DSM used as DTM (ports / cities) | $+3\text{ to }+100\text{ m}$ | Building / container mesas |
+| Ellipsoidal ($h$) vs. orthometric ($H$) | $-106\text{ to }+85\text{ m}$ ($20\text{–}50\text{ m}$ CONUS) | Smooth offset matching $N$ |
+| Local MSL vs. geoid (TSS) | $0.1\text{–}2.0\text{ m}$ | Regional coastal offset |
+| Chart datum (MLLW/LAT) vs. orthometric | $0.5\text{–}5.0\text{ m}$ | Offset tracking tidal range |
+| Unqualified "WGS84" realization | $0.01\text{–}2.0\text{ m}$ horizontal; $\text{cm}$ vertical | Shift growing with epoch gap |
+| NAD 83 vs. ITRF / WGS 84 (G1762+) | $1\text{–}2\text{ m}$ horizontal; $\sim 1\text{ m}$ vertical | Regional shift plus mild tilt |
+| `Pixel-is-Point` vs. `Pixel-is-Area` | $\frac{1}{2}\Delta x \to \frac{1}{2}\Delta x\tan\alpha$ vertical | Aspect-correlated hillshade bias |
+| U.S. survey vs. international foot | $2\text{ ppm}$ ($0.60\text{ m}$ per $300\text{ km}$) | Radial scale drift from origin |
+| Depth ($+d$) vs. elevation ($+z$) | $2\times d$ | Mirror reflection across zero |
+| Shoal-biased vs. mean-depth grid | $0.1\text{ to }> 2\text{ m}$ on rough beds | One-sided shallow bias |
+
+: Definitional mismatch uncertainty budget and forensic signatures. {#tbl-ch04-mismatch-budget}
+
+::: {.callout-important title="Uncertainty Budget: Five-Step Forensic Screening Protocol"}
+1. **Surface ontology check:** Stratify $\hat{z} - z_{\text{ref}}$ by land cover; meter-scale positive forest residuals expose a DSM or radar phase surface.
+2. **Height-type check:** Compare open-ground bias against geoid undulation $N$; a matching offset flags $h$-versus-$H$ confusion.
+3. **Registration check:** Regress differences against $\tan\alpha\sin\psi_{\text{aspect}}$ and $\tan\alpha\cos\psi_{\text{aspect}}$ [@nuth2011registration] (@sec-ch36) to detect half-cell shifts.
+4. **Realization/epoch check:** Compare passive control published in both NAD 83 and ITRF2020 to separate frame shifts from crustal motion.
+5. **Unit and sign check:** Test physical ranges ($0\text{–}300$ on a $90\text{ m}$ plain implies feet; all-positive marine depths imply $+d$).
+:::
+
+::: {.callout-note title="Worked Example: Variance Cancellation, Coastal Datum Signs, and Bridge Smearing"}
+1. **Single-pass vs. asynchronous CHM on a $22^\circ$ slope ($\tan 22^\circ = 0.4040$):**
+   - *Co-acquired LiDAR:* Shared trajectory/geoid error $\sigma_{\text{traj}} = 0.080\text{ m}$ plus independent noise $\sigma_{\text{loc,DSM}} = 0.050\text{ m}$ and $\sigma_{\text{loc,DTM}} = 0.070\text{ m}$ give $\sigma_{\text{DSM}}^2 = 0.0089\text{ m}^2$, $\sigma_{\text{DTM}}^2 = 0.0113\text{ m}^2$, and $\operatorname{Cov} = 0.0064\text{ m}^2$. By @eq-ch04-ndsm-var, $\sigma_{\text{CHM,A}} = \sqrt{0.0089 + 0.0113 - 2(0.0064)} = 0.086\text{ m}$ ($\text{LE95} = 0.17\text{ m}$).
+   - *Asynchronous optical stereo DSM minus legacy LiDAR DTM:* Independent $\sigma_{z,\text{stereo}} = 0.60\text{ m}$, $\sigma_H = 1.50\text{ m}$, and $\sigma_{\text{DTM}} = 0.106\text{ m}$ ($\operatorname{Cov} = 0$) combine with slope coupling ($\tan 22^\circ \times 1.50 = 0.606\text{ m}$) to yield $\sigma_{\text{CHM,B}} = \sqrt{0.60^2 + 0.606^2 + 0.106^2} = 0.859\text{ m}$ ($\text{LE95} = 1.68\text{ m}$)—tenfold larger, with widespread $\text{nDSM} < 0$ artifacts.
+2. **Coastal TBDEM sign and datum conversion:** Where MLLW sits at $-0.85\text{ m}$ NAVD 88 and $N = -30.00\text{ m}$, a sounding $d_{\text{MLLW}} = +1.20\text{ m}$ becomes $H_{\text{NAVD88}} = -1.20 + (-0.85) = -2.05\text{ m}$ (@eq-ch04-height-triad). Omitting the sign flip gives $+1.20\text{ m}$ ($3.25\text{ m}$ error); omitting the tidal offset gives $-1.20\text{ m}$ ($0.85\text{ m}$ error); using $N$ gives $-31.20\text{ m}$ ($29.15\text{ m}$ error).
+3. **True Orthophoto bridge smearing:** At $H_{\text{agl}} = 1200.0\text{ m}$, a bridge deck $\Delta z_{\text{bridge}} = 28.0\text{ m}$ above water at $r_{\text{deck}} = 500.0\text{ m}$ ($\theta_i = 23.10^\circ$) shifts by $\Delta r = 500.0 \times \frac{28.0}{1200.0 - 28.0} = 11.95\text{ m}$ (@eq-ch04-bridge-relief) when orthorectified onto a bare-earth DTM, producing a $23.89\text{ m}$ double-bridge seam across opposite flight lines unless a DBBM retains 3D bridge decks.
+:::
+
+## Historical Evolution
+
+Formal elevation terminology is surprisingly recent. In 1958, Charles Miller and Robert LaFlamme coined **digital terrain model (DTM)** at MIT to describe a statistical point representation of bare ground for highway design [@miller1958terrain]. In 1965, Frederic Billingsley introduced **pixel** at JPL ⟨H⟩ [@billingsley1965video]. In the 1970s, the USGS adopted **DEM** as the title of its 7.5-minute quadrangle elevation grids [@doyle1978terrain], cementing generic use of "DEM" across early GIS until @pike2000geomorphomet flagged the resulting conceptual tangle. Airborne LiDAR in the 1990s made the **DSM/DTM split** operationally unavoidable, while C-band SRTM (2000) [@farr2007shuttle] and X-band TanDEM-X (2010) [@zink2021tandem] added radar phase-center DSMs. Metrological rigor arrived through ISO 5725 [@iso2023isoa], the GUM [@jcgm2008jcgm], and IHO S-44's TPU/TVU/THU framework (1998–2024 [@iho2024s44]). Recent milestones include @maune2018technologies, @guth2021terminology, the December 31, 2022 retirement of the U.S. survey foot [@nist2019deprecation], and ASPRS Edition 2 [@asprs2024pas; @abdullah2023asprs] (full timeline in @sec-app-c).
+
+## Software Ecosystem
+
+Geospatial tools inspect coordinates and point classes accurately, yet **none infer surface ontology without metadata**:
+
+- **GDAL (`gdalinfo`, `gdalsrsinfo`)** [@warmerdam2008geospatial]: Reports `AREA_OR_POINT`, affine geotransforms, and `VERTCRS` WKT2 tags; *caveat*: standard GeoTIFF headers do not encode DSM vs. DTM ontology.
+- **PROJ (`projinfo`, `cs2cs`)**: Resolves datum ensembles and epochs; *caveat*: generic `EPSG:4326` inherits a $\sim 2\text{ m}$ ensemble uncertainty unless qualified by realization and epoch.
+- **PDAL (`pdal info`)** [@butler2021pdal] and **`lidR`** [@roussel2020lidr]: Audit LAS classification tables and flags (`withheld`, `overlap`); *caveat*: `Class 2` still requires checking producer rules for bridges and sod roofs.
+- **GMT (`grdinfo`)** [@wessel2019generic]: Explicitly tracks gridline (`Pixel-is-Point`) vs. pixel (`Pixel-is-Area`) registration; *caveat*: mixing GMT gridline defaults with GDAL corner-origin grids without `-r` conversion induces half-cell shifts.
+- **`xdem`** [@glaciohack2024xdem]: Automates Nuth–Kääb co-registration and spatial error propagation; *caveat*: assumes residuals reflect rigid shifts on stable ground rather than canopy bias.
+- **NOAA VDatum [@parker2003national], NGS NCAT/HTDP, and commercial suites (CARIS HIPS, QPS Qimera, ArcGIS Pro, Global Mapper):** Handle ellipsoidal–orthometric–tidal transforms and shoal-biased hydrographic grids; *caveat*: VDatum uncertainty reaches decimeters in complex estuaries, and sign conventions must be verified on export. See @sec-app-f for the full catalog.
+
+## Standards and Guides
+
+Key standards defining surface semantics, coordinate metadata, and accuracy reporting include (master registry in @sec-app-d):
+
+- **Surface nomenclature and 3D buildings:** @guth2021terminology; OGC CityGML 3.0 [@ogccitygml302021ogc; @kutzner2020citygml]; INSPIRE Elevation v3.0 [@ecitwge2013specificatio].
+- **Coordinate frames and metrology:** ISO 19111:2019 [@iso2019iso]; ISO 19157-1:2023 [@iso2023iso]; ISO 5725-1:2023 [@iso2023isoa]; JCGM 100:2008 GUM [@jcgm2008jcgm]; JCGM 200:2012 VIM [@jcgm2012jcgm]; NGA WGS 84 [@nga2014department]; NIST/NOAA U.S. survey foot deprecation [@nist2019deprecation].
+- **Topographic LiDAR and accuracy:** USGS LBS 2025 rev. A [@usgs2025lbs]; ASPRS LAS 1.4 – R15 [@asprs2019las]; ASPRS Positional Accuracy Standards Ed. 2 v2 [@asprs2024pas; @abdullah2023asprs].
+- **Hydrography and aviation:** IHO S-44 Ed. 6.2.0 [@iho2024s44], S-100 Ed. 5.2.0 [@iho2024s100], S-102 Ed. 3.0.0 [@iho2024s102], S-158:102 Ed. 1.0.0 [@iho2025s158], S-4 Ed. 4.10.0 [@iho2026s4], B-12 Ed. 3.0.0 [@iho2023b12], B-13 Ed. 1.0.0 [@iho2024b13], and S-57 [@iho2000iho]; ICAO Annex 15 & PANS-AIM Doc 10066 [@icao2018annex; @icao2018procedures]; RTCA DO-276C [@rtca2015276c].
+
+## Common Pitfalls
+
+- **Treating a catalog "DEM" as bare earth** $\to$ Copernicus, SRTM, and ASTER DSMs share the generic label $\to$ stratify residuals by land cover to expose canopy biases.
+- **Labeling vertical datum as "WGS84"** $\to$ GNSS/drone exports tag EGM96 or unstated realizations as "WGS84" $\to$ compare open-ground offsets against $N$ and specify realization, epoch, and $h$ vs. $H$.
+- **Equating local MSL with the geoid** $\to$ ocean dynamic topography separates them by $0.1\text{–}2\text{ m}$ $\to$ state both tidal epoch and geoid or $\text{SEP}$ model.
+- **Leaving bridges in flood DTMs or stripping them from True Orthophotos** $\to$ decks block rivers while missing decks smear imagery ($\Delta r = \Delta z_{\text{bridge}}\tan\theta_i$) $\to$ separate `Class 17`-free DTMs from bridge-inclusive DBBMs.
+- **Leaving buried culverts unbreached in 2D flood grids** $\to$ road fills impound phantom lakes $\to$ apply selective breaching or 1D culvert connectors.
+- **Shaving levees or retaining container stacks in coastal DTMs** $\to$ coarse grids shave $3\text{ m}$ crowns while ISO containers mimic $15\text{ m}$ bluffs $\to$ enforce levee breaklines and strip transient port stacks from `Class 2`.
+- **Conflating open-pile piers with solid rubble-mound jetties** $\to$ piers pass flow beneath whereas jetties block waves $\to$ move pile piers to chart obstructions while keeping solid jetties in DBMs and TBDEMs.
+- **Ignoring `Pixel-is-Area` vs. `Pixel-is-Point`** $\to$ half-cell shifts cause aspect-correlated biases ($\frac{1}{2}\Delta x\tan\alpha$) $\to$ check `AREA_OR_POINT` and run Nuth–Kääb regression.
+- **Equating resampled cell size with effective resolution** $\to$ gridding $30\text{ m}$ data at $10\text{ m}$ adds no detail $\to$ inspect point density, footprint, and spectral roll-off.
+- **Reusing GCPs as checkpoints or using shoal-biased grids for volumes** $\to$ GCPs measure fit rather than accuracy, and shoal bias skews volumes shallow $\to$ withhold independent checkpoints and use mean surfaces.
+
+## Key Takeaways
+
+- **DEM** is the umbrella; **DSM**, **DTM**, **Hydro-Enforced DTM**, **nDSM/CHM/DHM**, **DBM**, and **TBDEM/CUDEM** designate distinct physical and hydraulic surfaces.
+- Every elevation requires five qualifiers: **surface ontology**, **datum with realization and epoch**, **cell registration**, **nominal and effective resolution**, and **uncertainty metric with sample, stratum, and reference lineage**.
+- DSM elevations vary by sensor physics: optical stereo, NIR LiDAR, X-band InSAR, C-band InSAR, and L/P-band InSAR probe progressively deeper into vegetation and snow.
+- Vertical conversions obey $h = H + N = H_{\text{CD}} + \text{SEP} = \text{SEP} - d_{\text{CD}}$; confusing $+z \uparrow$ elevation with $+d \downarrow$ depth or substituting $N$ for $\text{SEP}$ causes meter-scale coastal errors.
+- Civil and coastal semantics follow function: keep **dams and levees** everywhere; strip **bridges** from DTMs yet keep them in DBBMs; keep **culvert fills** in geometric DTMs yet breach or 1D-link them in Hydro-DEMs; and strip **open-pile piers** from seabed grids while keeping **solid jetties**.
+- "WGS84" spans an ellipsoid, a system, eight realizations, a $2\text{ m}$ EPSG:4326 ensemble, geoids, and Web Mercator; always declare realization and epoch.
+- Definitional mismatches act as deterministic biases and aspect-dependent shifts that can be budgeted, caught via stratified screening, and prevented with explicit metadata.

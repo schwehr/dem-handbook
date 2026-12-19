@@ -1,3 +1,350 @@
 # Terrestrial Uses of Elevation Data {#sec-ch01}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 1) -->
+*This chapter opens Part I by cataloging how operational, scientific, and financial workflows use elevation data on land, and what each workflow silently assumes about the surface it consumes.*
+
+**In this chapter.** Elevation models are touched far more often by automated pipelines than by human eyes viewing a hillshade. After reading this chapter, you will be able to classify terrestrial DEM consumers across nine operational families—including hidden bulk consumers such as satellite orthorectification and weather-model orography—and specify the five silent assumptions every consumer makes: surface ontology, nominal versus effective resolution, vertical datum and sign convention ($+z \uparrow$), temporal epoch, and uncertainty structure. You will understand why no single gridded DEM serves conflicting hydraulic, safety-critical, and volumetric workflows simultaneously, how asymmetric loss functions shift optimal estimators away from unbiased means, and how vertical errors amplify across low-gradient floodplains, long-range viewsheds, and slope-stability models.
+
+## The Five Silent Assumptions and Surface Ontologies
+
+No gridded elevation model $z(x, y, t)$ is application-neutral [@guth2021terminology; @fisher2006causes]. Every ground filter, gridding estimator, and resampling kernel embeds a physical definition of "the surface" and a statistical loss function favoring certain uses while breaking others (@sec-ch03). Whenever a terrestrial application reads a DEM, it silently makes five assumptions:
+
+1. **Surface ontology.** Does $z(x,y)$ represent a **bare-earth digital terrain model (DTM)** (mineral soil and road decks), a **hydro-enforced DTM** (bridges removed, culverts breached), a **digital surface model (DSM)** (canopy, roofs, towers, wires), a **canopy height model ($\text{CHM} = \text{DSM} - \text{DTM}$)**, or a sensor-specific **reflective surface**? Feeding a DSM into a flood solver dams rivers at bridges; feeding a DTM into an aviation obstacle check erases radio masts (@sec-ch04).
+2. **Nominal versus effective resolution.** Grid spacing $\Delta x$ sets only the Nyquist bound ($\lambda_{\text{Nyq}} = 2\,\Delta x$); resolving real landforms requires $4\Delta x\text{–}5\Delta x$ (@sec-ch38). Global $30\text{ m}$ radar or stereo DSMs typically exhibit effective resolutions of $60\text{–}90\text{ m}$ [@smith2003accuracy; @guth2024ranking]. Coarsening $\Delta x$ migrates narrow features ($15\text{ cm}$ street curbs, $3\text{ m}$ levee crowns) into unresolved sub-grid roughness.
+3. **Vertical datum and sign convention.** Terrestrial **elevation $z$** (plus orthometric height $H$ and ellipsoidal height $h$) is **positive upward** ($+z \uparrow$, $\text{m}$) in a right-handed East–North–Up ($\text{ENU}$) frame, whereas marine **depth $d$** is **positive downward** ($+d \downarrow$, $\text{m}$) in a North–East–Down ($\text{NED}$) frame (see the [Notation Reference](../front-matter/notation.qmd)). Water obeys orthometric geopotential heights $H$, satellite sensor models expect ellipsoidal heights ($h = H + N$, with geoid undulation $N \in [-106, +85]\text{ m}$), and coastal models bridge land and tidal datums (@sec-ch07; @sec-ch09).
+4. **Epoch and currency.** Construction, mining, storms, eruptions, subsidence, and earthquakes alter terrain continuously. Mixing pre-event DEMs with post-event imagery or post-earthquake GNSS ties incompatible physical frames (@sec-ch10; @sec-ch35).
+5. **Completeness and uncertainty structure.** Random noise $\sigma_z$ corrupts slopes; bias $\mu_e$ dominates cut-and-fill volumes; correlated drift ($\ell_c$) governs catchment integrals; and missed thin obstacles or unbreached culverts trigger discrete operational failures (@sec-ch05; @sec-ch39).
+
+```{mermaid}
+%%| label: fig-ch01-ontologies
+%%| fig-cap: "Derivation of divergent terrestrial surface ontologies and asymmetric statistical estimators from a single 3D observation dataset."
+flowchart TD
+    Raw["Raw 3D Observations (LiDAR, Stereo, or InSAR)"]
+
+    subgraph Ontologies["Terrestrial Surface Ontologies (+z up)"]
+        DTM["Bare-Earth DTM (Soil and Road Decks)"]
+        HydroDTM["Hydro-Enforced DTM (Culverts Breached)"]
+        DSM["Tall-Biased DSM (Canopy, Roofs, Wires)"]
+        CHM["Canopy Height Model (DSM - DTM)"]
+    end
+
+    Raw -->|"Ground Filter"| DTM
+    Raw -->|"Upper Envelope"| DSM
+    DTM -->|"Breach Crossings"| HydroDTM
+    DSM --> CHM
+    DTM --> CHM
+
+    HydroDTM -->|"Connectivity-Biased"| AppHydro["Hydrology, Floods, and NFIP/CAT Insurance"]
+    DTM -->|"Derivative-Faithful"| AppGeo["Landslide FS, Voellmy Runout, Geomorphology"]
+    DTM -->|"Zero-Bias Mean"| AppCivil["Earthwork Volumes, Ag, Sub-Canopy Heritage"]
+    DSM -->|"99% Upper Bound"| AppSafety["Aviation OLS/TAWS, 5G Fresnel, Viewsheds"]
+    CHM -->|"Paired-Epoch Diff"| AppEco["Forest Biomass, Wildfire Fuel, Snow Depth"]
+```
+
+::: {.callout-warning title="Definitions That Bite: Surface Ontology and Vertical Sign"}
+A requirement stating "$1\text{ m}$ DEM, $15\text{ cm}$ accuracy" is incomplete until it specifies **surface ontology** (DTM, hydro-DTM, DSM), **vertical coordinate** (orthometric $H$, ellipsoidal $h$, tidal datum, or ground-relative $\text{AGL}$), **sign convention** ($+z \uparrow$ versus $+d \downarrow$), and **statistic** ($\text{RMSE}_V$ under ASPRS Edition 2 [@asprs2024pas] versus legacy Edition 1 $95\%$ NVA/VVA). Treating $H$ as $h$ injects tens of metres of error on slopes and reverses simulated low-gradient drainage.
+:::
+
+## Hidden Bulk Consumers: Imagery Production and Weather Orography
+
+By grid cells evaluated per day, the largest terrestrial DEM consumers are automated pipelines whose end users rarely learn which elevation product ran under the hood.
+
+### Orthorectification and SAR Terrain Correction
+
+Every Landsat or Sentinel-2 surface-reflectance scene, aerial orthomosaic, and radiometrically terrain-corrected (RTC) SAR product projects sensor rays onto a reference DEM [@leprince2007automatic; @small2011flattening]. Under (@eq-ch01-ortho), terrain relief $\Delta z$ shifts an off-nadir satellite pixel ($\theta = 30^\circ$) by $\Delta x \approx 0.58\,\Delta z$; a $10\text{ m}$ DEM error creates a $5.8\text{ m}$ horizontal error exceeding modern sensor ground sample distance (GSD). SAR geocoding and RTC additionally rely on local slope and aspect to normalize scattering area ($\gamma^0$), making **DEM derivatives** more critical than absolute height: DEM striping or void-fill seams imprint directly as radiometric stripes across radar mosaics.
+
+Hidden imagery pipelines silently require: (1) a **DTM** for ground-registered orthos versus a building-resolving **DSM** for rooftop-accurate "true orthos" (@sec-ch20; @sec-ch54), avoiding the canopy bias embedded in radar/stereo global DSMs [@carabajal2006srtm; @ads2024copernicus]; (2) **ellipsoidal heights $h = H + N$** for Earth-Centered Earth-Fixed sensor models, because omitting $N$ shifts slopes systematically; and (3) **matching resolution and epoch** so sub-meter imagery does not inherit $30\text{ m}$ scarp displacement or pre-eruption rims.
+
+### Numerical Weather Prediction and Climate Model Orography
+
+Global and regional numerical weather prediction (NWP) and climate models aggregate global DEMs (GMTED2010 [@danielson2011global]; Copernicus GLO-30 [@ads2024copernicus; @bielski2024demix]) onto $1\text{–}100\text{ km}$ grids. To prevent numerical instability from steep grid-scale slopes, preprocessors filter terrain into smooth **model orography** $\bar{z}_\Delta$ while extracting **sub-grid statistics** (elevation standard deviation $\sigma_{z'}$, slope variance, ridge orientation, and anisotropy) to parameterize **orographic form drag**, low-level blocking, and vertical **mountain gravity-wave drag**.
+
+Atmospheric and ecological workflows also consume DEMs for temperature lapse-rate downscaling, nocturnal **cold-air pooling** and frost-risk modeling ($10\text{–}100\text{ m}$), and topographic covariates (slope, curvature, wetness index) in digital soil and species-distribution models. These consumers tolerate meter-scale datum offsets but fail severely on **gross artefacts**: an unflagged $3{,}000\text{ m}$ void-fill spike spawns a phantom mountain inside a $1\text{ km}$ NWP cell, while sensor striping is learned verbatim as spurious soil patterns by machine-learning models.
+
+## Topographic Mapping, Hydrology, Flood Risk, and Insurance
+
+### Topographic Cartography and Watershed Hydraulics
+
+National mapping agencies—including the USGS 3D Elevation Program (3DEP) [@sugarbaker2014program], Ordnance Survey, swisstopo, IGN, and GSI Japan—now derive contours from $0.5\text{–}5\text{ m}$ bare-earth LiDAR DTMs rather than digitizing paper sheets [@maune2018technologies]. Cartographers still must track removed objects: contours dipping to a riverbed under an omitted bridge deck are correct for a DTM yet misleading on a road map.
+
+Hydrology punishes ontology and datum errors more severely than any other land use [@wechsler2007uncertaintie]. Catchment models route overland flow via single-direction **D8** [@ocallaghan1984extraction], multiple-direction **$\text{D}\infty$** [@tarboton1997method], or **Height Above Nearest Drainage (HAND)** [@nobre2011height], computing the **Topographic Wetness Index ($\text{TWI}$)** [@beven1979physically]—which diverges on flat valley floors unless a slope floor or Priority-Flood depression solver [@barnes2014priority] is enforced. Two-dimensional shallow-water hydraulic models (HEC-RAS 2D, LISFLOOD-FP, GeoClaw) [@bates2022flood] expose three critical DEM requirements:
+
+- **Hydro-enforcement:** Unbreached bridge decks and highway embankments over buried culverts act as $5\text{–}15\text{ m}$ "digital dams" that create phantom upstream lakes unless explicitly breached (@sec-ch33; @sec-ch52; @poppenga2016hydrologic; @lindsay2016efficient).
+- **Preservation of levees and curbs:** Broad-crested weir overtopping scales as $(\eta - z_{\text{crest}})^{3/2}$; smoothing a $3\text{ m}$ levee crown into a $10\text{ m}$ grid lowers $z_{\text{crest}}$ by decimetres and triggers false breaching. In cities, grids coarser than $0.5\text{ m}$ erase $10\text{–}15\text{ cm}$ street curbs that channel pluvial runoff [@bates2022flood].
+- **Sub-aqueous channels and orthometric datums:** Near-infrared ($1064\text{ nm}$) LiDAR reflects off water surfaces, omitting underwater channel conveyance unless fused with $532\text{ nm}$ topobathymetry or sonar (@sec-ch18). Using ellipsoidal rather than orthometric heights injects geoid slopes that can make flat rivers flow uphill (@sec-ch09).
+
+### Coastal Flood Risk and Seamless Interfaces
+
+Coastal surge and sea-level-rise (SLR) exposure models require **seamless topobathymetric DEMs** tying land DTMs and bathymetry onto a unified datum (@sec-ch02; @sec-ch56). Because coastal plains are nearly flat, @gesch2018best showed that the minimum resolvable SLR increment equals roughly twice the DEM's $95\%$ linear error, and @kulp2019triple demonstrated that stripping canopy and building bias from SRTM roughly tripled estimated global population below projected high-tide lines. Machine-learning-corrected global terrain models—MERIT Hydro [@yamazaki2019merit], FABDEM [@hawker2022global], DeltaDTM [@pronk2024deltadtm], and FathomDEM [@uhe2025fathomdem]—mitigate DSM bias globally, though metre-scale spatially correlated errors persist under dense forests and cities.
+
+### Insurance, Reinsurance, and Financial Underwriting
+
+Elevation models govern statutory flood zones, private catastrophe (CAT) pricing, mortgage underwriting, and municipal bond climate disclosures. Under the US National Flood Insurance Program (NFIP), FEMA Flood Insurance Rate Maps (FIRMs) define Base Flood Elevations (BFEs) and $1\%$ annual exceedance probability Special Flood Hazard Areas using terrain data tied to USGS 3DEP quality tiers [@fema2022guidelines; @nrc2007floodplain], paralleled in Europe by Directive 2007/60/EC [@epc2007directivea]. Property ratings rely on **Elevation Certificates** [@fema2023national] comparing lowest floor and Lowest Adjacent Grade elevations against the BFE, while **Letter of Map Amendment (LOMA)** and **Letter of Map Revision (LOMR)** appeals require certified ground elevations on the statutory orthometric datum to remove parcels from mandatory insurance mandates.
+
+Private insurers and CAT reinsurers run global stochastic flood engines [@sampson2015high] across hydro-conditioned DTMs, where (@eq-ch01-flood-shift) turns a $0.15\text{ m}$ vertical bias on a $1:1{,}000$ floodplain into a $150\text{ m}$ horizontal boundary error across entire insured portfolios. At the parcel scale, carriers pair DTMs with sub-meter DSMs to extract roof pitch, parapet height, overhanging tree canopy (windfall and wildfire ember risk), and first-floor elevation above street crown.
+
+## Geomorphology, Natural Hazards, Geology, and the Cryosphere
+
+For Earth-surface scientists, the DEM is the primary quantitative observable [@wilson2000terrain; @hengl2009geomorphomet; @tarolli2014high]. Sub-meter LiDAR revealed landslide scarps, fluvial terraces, and fault offsets obscured at $30\text{ m}$ [@passalacqua2015analyzing].
+
+### Landslide Stability and Debris-Flow Runout
+
+Regional shallow-landslide screening couples topographic wetness routing with the infinite-slope **Mohr–Coulomb Factor of Safety ($FS$)** [@montgomery1994physically] (@eq-ch01-mohr-coulomb), predicting failure when $FS < 1$. Because terrain slope $\beta(x,y)$ enters nonlinearly and drives pore-water saturation $m(x,y)$, coarse DEMs ($\Delta x \ge 10\text{–}30\text{ m}$) flatten steep headwall hollows, artificially inflating $FS > 1$ and missing unstable initiation zones.
+
+Once mobilized, dynamic **debris-flow runout** models (RAMMS, D-Claw) integrate shallow-water conservation equations with **Voellmy basal friction** $\tau_f$ [@voellmy1955uber] (@eq-ch01-voellmy), summing dry Coulomb friction $\mu\sigma_n$ and turbulent velocity-squared drag $\rho g \|\mathbf{u}\|^2 / \xi$. On alluvial fans, $0.5\text{ m}$ channels and levees steer avulsions and impact pressures, while 3D rockfall models require $\Delta x \le 0.5\text{ m}$ DTMs to resolve cliff ledges controlling rebound dispersion.
+
+### Tectonics, Volcanoes, and Disaster Response
+
+Sub-canopy LiDAR enables paleoseismologists to fit hillslope diffusion ages to fault scarps and restore strike-slip stream offsets. Multi-temporal DEMs measure coseismic rupture—up to $\approx 10\text{ m}$ slip and multi-metre coastal uplift in the 2016 $M_w\ 7.8$ Kaikōura earthquake [@clark2017highly]—plus volcanic dome extrusion and lava-flow paths. In rapid disaster response, a $1\text{–}5\text{ m}$ satellite stereo DSM within hours beats a delayed DTM, provided its uncertainty and shifted physical frame are tracked: large earthquakes move control monuments by metres, placing pre- and post-event surveys in distinct coordinate frames even under the same datum label (@sec-ch10).
+
+::: {.callout-caution title="Case File: The 2014 Oso Landslide and Hidden Pre-Event Terrain"}
+After the 22 March 2014 Oso landslide in Washington State killed 43 people, @iverson2015landslide differenced pre-event (2003, 2013) and post-event LiDAR DTMs to measure $7.6\text{–}8.3 \times 10^6\text{ m}^3$ of mobilized debris and model extreme runout mobility. The 2003–2013 DTMs had already revealed multiple prehistoric landslide scarps beneath dense forest canopy—morphology invisible in $30\text{ m}$ grids or aerial photos. The terrain evidence existed years before failure; the gap was institutional linkage between the DTM and hazard zoning (@sec-ch49).
+:::
+
+### Geology, Geophysics, and Cryosphere Mass Balance
+
+Gravimetric **terrain corrections** integrate mass attraction out to $166.7\text{ km}$ (Hayford zone O [@hammer1939terrain]) on orthometric heights; near-station voids or spikes ruin milligal anomalies. Seismic site amplification uses topographic slope as a proxy for $V_{S30}$ [@wald2007topographic], calibrated specifically at $30''$ ($\approx 900\text{ m}$) and invalid if applied uncalibrated to $1\text{ m}$ grids.
+
+In the **cryosphere**, geodetic glacier mass balance integrates elevation change ($\Delta M = \bar{\rho}\iint \Delta z\,dA$, $\bar{\rho} \approx 850 \pm 60\text{ kg}\,\text{m}^{-3}$ ($1\sigma$) [@huss2013density; @hugonnet2021accelerated; @berthier2023measuring]). Because a $2\text{ m}$ horizontal shift on a $25^\circ$ ice slope creates a $0.93\text{ m}$ fake thickness signal, sub-pixel off-ice bedrock co-registration [@nuth2011registration] is mandatory. Ice-sheet and permafrost studies must also separate X/Ku-band radar firn penetration [@zink2021tandem] and glacial isostatic adjustment from $2\text{–}10\text{ cm}\,\text{yr}^{-1}$ thermokarst subsidence (@sec-ch57).
+
+## Forestry, Ecology, Agriculture, and Cultural Heritage
+
+Forestry depends on **paired same-epoch surfaces** so correlated errors cancel in $\text{CHM} = \text{DSM} - \text{DTM}$. Above-ground biomass scales as $H_{\text{chm}}^{a_1}$ ($a_1 \approx 1.5\text{–}2.4$ [@dubayah2020global]), turning a $10\%$ height error into a $15\text{–}24\%$ carbon error. Biases operate asymmetrically: sparse pulses miss conifer leaders (lowering $\text{DSM}$), while dense canopies ($\text{LAI} > 6$) occlude ground returns (raising $\text{DTM}$). Snow-on DSM minus snow-off DTM differencing maps basin snow depth to $\approx 8\text{ cm}$ uncertainty at $3\text{ m}$ spacing [@painter2016airborne; @deems2013lidar]. Wildfire behavior models pair DTMs with canopy base height and bulk density; in the **Rothermel spread model** [@rothermel1972mathematical] (@eq-ch01-rothermel-fresnel), doubling slope from $15^\circ$ to $30^\circ$ increases the slope factor $\phi_s \propto (\tan\beta)^2$ by $4.64\times$.
+
+Precision agriculture requires bare-soil DTMs ($0.5\text{–}2\text{ m}$, $1\text{–}3\text{ cm}$ relative precision) for $0.1\text{–}0.5\%$ tile drains and land leveling, while RUSLE $LS$ erosion factors shift sharply with grid spacing [@zhang1994grid]. Sub-canopy **archaeology** ($\ge 10\text{–}20\text{ pulses}\,\text{m}^{-2}$ leaf-off) uncovered Maya urbanism across $200\text{ km}^2$ at Caracol, Belize [@chase2011airborne], using gentle ground filters (@sec-ch30) paired with **Local Relief Models** [@hesse2010lidar] and **Sky-View Factor** [@zaksek2011sky; @kokalj2017airborne] (@sec-ch50).
+
+## Civil Engineering, Urban Digital Twins, Utilities, and Energy
+
+Engineering demands tight datum and bias control from corridor grading down to sidewalk cross-slopes:
+
+- **Earthwork volumes and corridors:** Random noise cancels across large sites, whereas systematic bias $\mu_e$ scales with area ($\delta V = \mu_e A$). A $+2.0\text{ cm}$ bias over $1\text{ km}^2$ yields a $20{,}000\text{ m}^3$ error—a $\$300{,}000\text{–}\$700{,}000$ dispute at $\$15\text{–}\$35\,\text{m}^{-3}$. AASHTO stopping sight distance ($1.08\text{ m}$ eye to $0.60\text{ m}$ hazard) needs $\le 0.10\text{ m}$ mobile DSMs; tunnel portals need consistent orthometric geoid ties; and **ADA sidewalk audits** require $\le 2.08\%$ ($1:48$) cross-slope—just $3.12\text{ cm}$ across $1.5\text{ m}$, demanding $2\text{–}3\text{ mm}$ local relative precision.
+- **Urban Digital Twins, solar, RF/5G, wind, and powerlines:** CityGML LoD1–LoD3 models [@groger2012citygml; @peters2022automated] drive rooftop solar **Sky-View Factor** [@dozier1990rapid] and $24\text{–}39\text{ GHz}$ **5G First Fresnel Zone** clearance (@eq-ch01-rothermel-fresnel) alongside ITU-R P.1812/P.452 clutter profiles. Wind siting links DTM speed-up ($P \propto U^3$) with the **Ruggedness Index (RIX)** above $17^\circ$. Hydropower reservoirs integrate bathymetry into stage–volume curves, mines/landfills track airspace weekly, and **NERC FAC-003-5 / FAC-008** [@naerc2024reliability; @nerc2010recommendati; @upsotf2004final] require $\ge 30\text{–}50\text{ pts}\,\text{m}^{-2}$ corridor LiDAR to model thermal conductor catenary sag at $T_{\max}$ against encroaching trees (@sec-ch54; @sec-ch55).
+
+## Defense, Aviation Safety, Autonomous Mobility, Legal Evidence, and Consumer Media
+
+Military mapping established **DTED** Levels 0–2 ($30'', 3'', 1''$) [@nga2000mil; @farr2007shuttle], HRTI ($1\text{–}12\text{ m}$), and the **DVOF** vector obstacle catalog (@sec-ch32). Unimproved **Helicopter Landing Zones** require DTMs ($\beta \le 7^\circ$ instrument / $12^\circ$ daylight) plus $\le 0.25\text{ m}$ DSMs to spot $30\text{ cm}$ boulders; tactical **viewsheds** suffer lever-arm error amplification $\delta R_{\text{shadow}} \approx (R_{\text{tgt}}/R_{\text{ridge}})\,\delta z_{\text{ridge}} / \tan\alpha_{\text{grazing}}$ (turning an omitted $15\text{ m}$ treeline at $4\times$ range and $1.15^\circ$ grazing into a $3{,}000\text{ m}$ shadow error); and **Terrain-Relative Navigation** (TERCOM, Mars 2020 *Perseverance* [@golden1980terrain; @johnson2022mars]) locks onto terrain gradients ($\sum \nabla z \nabla z^\top$), failing over flat plains or altered snow surfaces (@sec-ch13).
+
+For **aviation safety**, **FAA 14 CFR Part 77**, **ICAO Annex 14/15**, and **RTCA DO-276C** [@icao2018annex; @rtca2015276c] mandate **tallest-point-biased DSMs** so **TAWS** and Obstacle Limitation Surfaces never understate a ridge, crane, or mast (@sec-ch53). Drones enforce $120\text{ m}$ AGL ceilings via barometry and DEMs, while **autonomous ground vehicles** build $2\text{–}10\text{ cm}$ local 2.5D/3D maps to clear $10\text{ cm}$ curbs (@sec-ch14). Legal flood, view, boundary, and royalty disputes require auditable datum/epoch chain of custody (@sec-ch59); consumer web maps, 3D prints (@sec-ch50), and fitness apps favor visual smoothness—though noisy DEMs inflate summed hiking elevation gain—while planetary DEMs operate without terrestrial ground truth (@sec-ch58).
+
+## Cross-Domain Requirements Matrix
+
+@tbl-ch01-matrix summarizes surface ontologies, resolutions, estimators, datums, and failure modes across terrestrial domains.
+
+| Application Family | Surface Ontology | Typical $\Delta x$ | Vertical Accuracy & Estimator | Datum ($+z \uparrow$) | Currency | Catastrophic Failure Mode |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| Topographic mapping | DTM + obstacle metadata | $1\text{–}10\text{ m}$ | $\le \tfrac{1}{2}$ contour int.; unbiased | National orthometric | Years–decades | Contours dip into river under unflagged bridge |
+| Orthorectification & SAR RTC | DTM (ortho) or DSM (true ortho) | $\le$ GSD | $\Delta z \tan\theta <$ pixel; smooth $\nabla z$ | Ellipsoidal ($h = H+N$) | Match imagery | Omitted $N$ shifts orthos; noisy DEM stripes $\gamma^0$ |
+| NWP orography & soil covariates | Filtered DTM + sub-grid $\sigma_{z'}$ | $10\text{ m–}100\text{ km}$ | Artefact-free (no spikes/stripes) | Any consistent | Decades | Void spike spawns mountain in forecast |
+| Hydrology, floods & NFIP/CAT | Hydro-DTM + topobathy channels | $0.25\text{–}5\text{ m}$ | $\text{RMSE}_V \le 0.10\text{ m}$; connectivity | Orthometric | Post-earthwork | Digital dam at culvert; $0.1\text{ m}$ shifts flood $>100\text{ m}$ |
+| Coastal SLR & surge | Seamless topobathy DTM | $1\text{–}10\text{ m}$ | $\text{LE95} \le 0.2\text{–}0.3\text{ m}$; levee crests | Tidal $\leftrightarrow$ orthometric | Post-storm | Canopy DSM bias triples exposed population |
+| Landslide $FS$, runout & geomorphic | Co-registered bare-earth DTM | $0.25\text{–}5\text{ m}$ | Relative cm–dm; $\nabla z$ faithful | Consistent epoch | Event-dated | Coarse grid flattens hollows, inflating $FS > 1$ |
+| Cryosphere & permafrost | Snow/ice DSM (penetration stated) | $2\text{–}30\text{ m}$ | Correlated budget; bedrock co-reg | Ellipsoidal + epoch | Seasonal | $2\text{ m}$ shift on $25^\circ$ ice fakes $\approx 0.93\text{ m}$ melt |
+| Forestry, wildfire & ag | Paired DSM/DTM ($\text{CHM}$); bare soil | $0.5\text{–}10\text{ m}$ | cm rel. (ag) to dm (CHM) | Project / paired | Leaf-off | Ground occlusion inflates DTM, biasing AGB $<-20\%$ |
+| Engineering, ADA, 5G & power | Unbiased DTM; LoD2/wire DSM | $0.01\text{–}1\text{ m}$ | Bias $<1\text{ cm}$ (vol); mm rel. (ADA) | Project / orthometric | Months | $+2\text{ cm}$ bias $\to 20{,}000\text{ m}^3$ overrun; wire flashover |
+| Aviation TAWS & defense HLZ | Tallest-point DSM + DVOF (+ DTM) | $0.15\text{–}30\text{ m}$ | $99\%$ upper bound (never low) | WGS 84 / EGM | Continuous | Mean grid erases mast or $35\text{ cm}$ HLZ boulder |
+| Legal & consumer media | Statutory surface; smooth grid | $0.25\text{–}30\text{ m}$ | Auditable chain; visual plausibility | Statutory (often tidal) | Date-stamped | Unverified datum/epoch fails legal challenge |
+
+: Terrestrial elevation ontologies, resolutions, estimators, and failure modes across operational families. {#tbl-ch01-matrix}
+
+## Mathematical Foundations
+
+Four mathematical relationships govern how terrestrial elevation errors propagate into operational decisions.
+
+**Optical relief displacement and floodplain boundary shift.** A DEM vertical error $\Delta z$ displaces an off-nadir satellite pixel ($\theta$) or frame-camera pixel (radial ground distance $r$, flying height $H_f$) horizontally, while a floodplain elevation error $\delta z_b$ on transverse bank slope $\tan\beta_{\text{bank}} > 0$ shifts the mapped flood boundary by:
+
+$$
+\Delta x_{\text{sat}} \approx \Delta z \tan\theta, \qquad \Delta x_{\text{frame}} \approx \Delta z \frac{r}{H_f}
+$$ {#eq-ch01-ortho}
+
+$$
+\delta W_{\text{flood}} \approx -\frac{\delta z_b}{\tan\beta_{\text{bank}}}
+$$ {#eq-ch01-flood-shift}
+
+**Mohr–Coulomb landslide stability and Voellmy debris-flow runout.** Under infinite-slope **Mohr–Coulomb** mechanics coupled with steady topographic wetness routing [@montgomery1994physically], the local Factor of Safety $FS(x,y)$ and relative saturation $m(x,y)$ are:
+
+$$
+FS(x,y) = \frac{c' + \left[\gamma_s z_s - m(x,y)\,\gamma_w z_s\right] \cos^2\beta(x,y)\,\tan\phi'}{\gamma_s z_s \sin\beta(x,y)\,\cos\beta(x,y)}, \qquad m(x,y) = \min\!\left(\frac{q_{\text{rain}}\,a(x,y)}{T_{\text{soil}}\sin\beta(x,y)},\, 1\right)
+$$ {#eq-ch01-mohr-coulomb}
+
+where $c'$ is effective soil/root cohesion ($\text{Pa}$), $\phi'$ is friction angle, $z_s$ is soil depth ($\text{m}$), $\gamma_s, \gamma_w$ are soil and water unit weights ($\text{N}\,\text{m}^{-3}$), $\beta = \arctan\|\nabla z\|_2$ is local slope, $q_{\text{rain}}$ is recharge ($\text{m}\,\text{s}^{-1}$), $a$ is specific catchment area ($\text{m}$), and $T_{\text{soil}}$ is transmissivity ($\text{m}^2\,\text{s}^{-1}$). Downstream debris-flow runout models apply the **Voellmy basal shear law** [@voellmy1955uber]:
+
+$$
+\tau_f = \mu \sigma_n + \frac{\rho g \|\mathbf{u}\|^2}{\xi}, \qquad \sigma_n = \rho g h \cos\beta
+$$ {#eq-ch01-voellmy}
+
+with dry Coulomb friction $\mu$, turbulent drag coefficient $\xi$ ($\text{m}\,\text{s}^{-2}$), bulk density $\rho$ ($\text{kg}\,\text{m}^{-3}$), flow depth $h$ ($\text{m}$), and depth-averaged velocity $\mathbf{u}$ ($\text{m}\,\text{s}^{-1}$).
+
+**Wildfire slope factor and Fresnel clearance.** Rothermel's surface fire slope factor $\phi_s$ [@rothermel1972mathematical] (fuel packing ratio $\beta_{\text{pack}}$) and the First Fresnel Zone radius $F_1$ at distances $d_1 + d_2 = D$ for wavelength $\lambda$ are:
+
+$$
+\phi_s = 5.275\,\beta_{\text{pack}}^{-0.3}\,(\tan\beta)^2, \qquad F_1(d_1, d_2) = \sqrt{\frac{\lambda\, d_1\, d_2}{d_1 + d_2}}
+$$ {#eq-ch01-rothermel-fresnel}
+
+**Asymmetric loss functions, volume uncertainty, and sub-grid drag.** Compressing point observations $\mathbf{y}$ into a single cell estimate $\hat{z}$ ($e_z = \hat{z} - z_{\text{true}}$) under quadratic loss yields $\mathbb{E}[z\mid\mathbf{y}]$, whereas **pinball quantile loss** [@koenker1978regression] and **LINEX loss** ($\mathcal{L}_{\text{LINEX}}(e_z) = b[\exp(a e_z) - a e_z - 1]$) [@zellner1986bayesian] under $z\mid\mathbf{y}\sim\mathcal{N}(\mu_z,\sigma_z^2)$ yield:
+
+$$
+\mathcal{L}_\tau(e_z) = \begin{cases} \tau |e_z| & e_z < 0 \\ (1-\tau)|e_z| & e_z \ge 0 \end{cases} \implies \hat{z}_\tau^* = F_{z\mid\mathbf{y}}^{-1}(\tau), \qquad \hat{z}_{\text{LINEX}}^* = \mu_z - \frac{a}{2}\sigma_z^2
+$$ {#eq-ch01-asymmetric-loss}
+
+For aviation safety ($a < 0$), $\hat{z}_{\text{LINEX}}^*$ shifts upward (operationalized as $\max(z_k) + \gamma_{99}\sigma_{z,k}$ over the $\text{THU}_{95}$ cell halo); for hydrographic depth ($+d \downarrow$, $a > 0$, @sec-ch02), safety shifts shallower. Conversely, integrating change $\Delta\hat{z}$ over $N$ cells of spacing $\Delta x$ and area $A = N\,\Delta x^2$ with bias $\mu_{\Delta e}$, noise $\sigma_{\Delta e}$, and Gaussian correlation length $\ell_c$ gives volumetric uncertainty [@lane2003estimation; @rolstad2009spatially], while spatial filtering $G_\Delta$ transfers sub-grid roughness $z'$ into effective Manning resistance $n_{\text{eff}}$ [@neal2012subgrid; @bates2022flood]:
+
+$$
+\sigma_V \approx A \sqrt{\mu_{\Delta e}^2 + \frac{\sigma_{\Delta e}^2}{N}\left[1 + \pi\left(\frac{\ell_c}{\Delta x}\right)^2\right]}, \qquad z(\mathbf{x}) = \bar{z}_\Delta(\mathbf{x}) + z'(\mathbf{x}), \qquad n_{\text{eff}}(\Delta x) = \sqrt{n_{\text{skin}}^2 + n_{\text{form}}^2\!\big(\sigma_{z'}(\Delta x)\big)}
+$$ {#eq-ch01-volume-mse}
+
+## Validation, Error Budgets, and Uncertainty
+
+Open-sky checkpoint metrics—whether $\text{RMSE}_V$ and $\text{RMSE}_H$ in ASPRS Edition 2 [@asprs2024pas] or legacy Edition 1 $95\%$ NVA/VVA [@asprs2015asprs]—capture only point-wise noise and bias on unobstructed surfaces. Honest terrestrial validation separates five error classes and tracks their propagation (@tbl-ch01-propagation): (1) **random noise** ($\sigma_z$, driving slopes and track elevation gain); (2) **systematic bias** ($\mu_e$, scaling linearly into volumes and flat-terrain flood edges); (3) **spatially correlated drift** ($\ell_c$, reducing effective degrees of freedom across catchments and glaciers [@sec-ch39]); (4) **surface-definition error** (canopy/bridges misclassified as ground); and (5) **completeness error** (voids, flattened channels, missed towers/wires).
+
+| Downstream Output | Driving Error Source | First-Order Propagation |
+| :--- | :--- | :--- |
+| Orthoimage position shift | $\Delta z$, off-nadir angle $\theta$ | $\Delta x \approx \Delta z \tan\theta$ |
+| Flood / SLR boundary shift | $\delta z_b$ (incl. bias), slope $\tan\beta$ | $\delta W \approx -\delta z_b / \tan\beta$ |
+| Central-difference gradient / slope | Uncorrelated $\sigma_z$, spacing $\Delta x$ | $\sigma_{\partial z/\partial x} = \sigma_z \sqrt{2} / (2\,\Delta x)$ (linearized $\sigma_{\tan\beta}$ on non-zero slopes; flat-ground $\|\nabla z\|_2$ is Rayleigh-distributed) |
+| Volume over area $A$ ($N$ cells) | Bias $\mu_{\Delta e}$, $\sigma_{\Delta e}$, corr. length $\ell_c$ | $\sigma_V \approx A\sqrt{\mu_{\Delta e}^2 + (\sigma_{\Delta e}^2 / N)[1 + \pi(\ell_c / \Delta x)^2]}$ |
+| Canopy Height Model ($\text{DSM}-\text{DTM}$) | $\sigma_{\text{DSM}}, \sigma_{\text{DTM}}$, correlation $\rho$ | $\sigma_{\text{CHM}}^2 = \sigma_{\text{DSM}}^2 + \sigma_{\text{DTM}}^2 - 2\rho\,\sigma_{\text{DSM}}\sigma_{\text{DTM}}$ |
+| Multi-epoch elevation change | $\sigma_1, \sigma_2$, co-registration $\sigma_{\text{reg}}$ | $\sigma_{\Delta z}^2 = \sigma_1^2 + \sigma_2^2 + \sigma_{\text{reg}}^2$; $\text{LoD}_{95\%} \approx 1.96\,\sigma_{\Delta z}$ |
+
+: First-order error propagation from elevation inputs to downstream terrestrial quantities. {#tbl-ch01-propagation}
+
+@fig-ch01-estimators-and-sensitivity demonstrates how four valid estimators diverge by over $12\text{ m}$ on one $10\text{ m} \times 10\text{ m}$ river-crossing cell, and how low floodplain slopes amplify decimetre vertical errors into hundred-metre boundary uncertainties.
+
+```{python}
+#| label: fig-ch01-estimators-and-sensitivity
+#| fig-cap: "Left: Applying four domain-specific estimators to one simulated 10 m × 10 m river-crossing point cloud (940 bare-earth bed returns around 100.00 m, 40 pier/boulder returns around 101.80 m, and 20 bridge/wire returns around 112.00 m) yields elevations spanning 100.00 m to 112.21 m. Right: 95% inundation boundary shift versus cross-valley slope across three DEM accuracy tiers."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+z_ground = rng.normal(loc=100.00, scale=0.10, size=940)
+z_boulder = rng.normal(loc=101.80, scale=0.08, size=40)
+z_bridge = rng.normal(loc=112.00, scale=0.05, size=20)
+z_all = np.concatenate([z_ground, z_boulder, z_bridge])
+z_terrain_only = np.concatenate([z_ground, z_boulder])
+
+z_taws = np.max(z_all) + 2.33 * 0.05
+z_mean_all = np.mean(z_all)
+z_vol_mean = np.mean(z_terrain_only)
+z_hydro_dtm = np.median(z_ground)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.2), constrained_layout=True)
+
+bins = np.linspace(99.5, 112.5, 55)
+ax1.hist(z_ground, bins=bins, color="#4C78A8", alpha=0.85, label="Bare-earth bed")
+ax1.hist(z_boulder, bins=bins, color="#F58518", alpha=0.85, label="Pier / boulder")
+ax1.hist(z_bridge, bins=bins, color="#E45756", alpha=0.85, label="Bridge / wire")
+
+ax1.axvline(z_hydro_dtm, color="#1f77b4", linestyle="-", linewidth=2.0,
+            label=f"Hydro thalweg ({z_hydro_dtm:.2f} m)")
+ax1.axvline(z_vol_mean, color="#2ca02c", linestyle="--", linewidth=2.0,
+            label=f"Unbiased DTM ({z_vol_mean:.2f} m)")
+ax1.axvline(z_mean_all, color="#7f7f7f", linestyle=":", linewidth=2.0,
+            label=f"Naive mean ({z_mean_all:.2f} m)")
+ax1.axvline(z_taws, color="#d62728", linestyle="-.", linewidth=2.0,
+            label=f"Aviation DSM ({z_taws:.2f} m)")
+ax1.set_yscale("log")
+ax1.set_ylim(1, 2500)
+ax1.set_xlabel("Elevation z (+z up, m)")
+ax1.set_ylabel("Return count (log scale)")
+ax1.set_title("Four estimators on one 10 m x 10 m point cloud")
+ax1.legend(fontsize=7.5, loc="upper center")
+ax1.grid(True, alpha=0.3)
+
+tan_beta = np.logspace(-3.5, -1.0, 200)
+for rmse_z, label, color, ls in [
+    (0.05, "Survey / UAV DTM (RMSE_V = 0.05 m)", "#2ca02c", "-"),
+    (0.10, "USGS 3DEP QL2 (RMSE_V = 0.10 m)", "#1f77b4", "--"),
+    (3.00, "Global 30 m DSM (RMSE_V = 3.0 m)", "#d62728", "-."),
+]:
+    dz_95 = 1.96 * rmse_z
+    dx_95 = dz_95 / tan_beta
+    ax2.loglog(tan_beta, dx_95, color=color, linestyle=ls, linewidth=2.0, label=label)
+
+ax2.axvline(0.001, color="#555555", linestyle=":", linewidth=1.2)
+ax2.text(0.00112, 7.5, "Alluvial floodplain\n(slope 1:1,000)", fontsize=8, color="#333333")
+ax2.set_xlabel("Cross-valley slope tan(beta) (m/m)")
+ax2.set_ylabel("95% inundation boundary shift (m)")
+ax2.set_title("Vertical error amplification on flat terrain")
+ax2.legend(fontsize=7.5, loc="upper right")
+ax2.grid(True, which="both", alpha=0.3)
+
+plt.show()
+```
+
+::: {.callout-note title="Worked Example: Floodplain Shift, Levee Overtopping, and Earthwork Bias"}
+On a $5\text{ km}$ river reach with a west-bank levee ($z_{\text{crest,true}} = 25.00\text{ m}$, $3.0\text{ m}$ crown, $3:1$ slopes $\tan\beta_{\text{side}} = 0.333$) and an east-bank floodplain ($\tan\beta_{\text{east}} = 0.0015$):
+
+1. **Floodplain boundary shift:** A $-0.18\text{ m}$ datum bias shifts the $1\%$ annual flood boundary outward by $\delta W_{\text{east}} = 0.18 / 0.0015 = +120.0\text{ m}$ (@eq-ch01-flood-shift), adding $60\text{ ha}$ to the insurance zone.
+2. **Levee smoothing:** Averaging a $0.5\text{ m}$ DTM to $10\text{ m}$ blends $3.5\text{ m}$ of $3:1$ flank slopes into the crown, lowering it by $\Delta z_{\text{smooth}} \approx -2[0.333 \times \tfrac{1}{2}(3.5)^2]/10.0 = -0.41\text{ m}$ to $24.59\text{ m}$. At stage $\eta = 24.85\text{ m}$ ($0.15\text{ m}$ below true crest), a $500\text{ m}$ levee injects $Q_{\text{false}} = 1.7 \times 500 \times (0.26)^{3/2} \approx 112.7\text{ m}^3\,\text{s}^{-1}$ of phantom flooding.
+3. **Earthwork volume bias:** Over a $1.0\text{ km}^2$ corridor ($10^6$ cells at $1\text{ m}$), $0.15\text{ m}$ random noise yields $\sigma_V = 150\text{ m}^3$ (@eq-ch01-volume-mse), whereas a $2.0\text{ cm}$ systematic bias yields $\delta V = 20{,}000\text{ m}^3$ ($\$500{,}000$ at $\$25\,\text{m}^{-3}$).
+:::
+
+Before trusting any terrestrial DEM, execute six checks (@sec-ch46; @sec-ch47): (1) **profile** across forests, roofs, and bridges to verify surface ontology; (2) test **land-cover-stratified checkpoints** reporting $n$, bias $\mu_e$, and $\text{RMSE}_V$; (3) run D8 flow accumulation for **digital dams**; (4) measure **flat-ground slope noise** on airfield aprons; (5) audit **vertical datum, geoid, and epoch** against local benchmarks; and (6) validate shipped **uncertainty layers** against residuals.
+
+::: {.callout-tip title="Try It: Measuring Noise-Induced Slope Error on Flat Ground"}
+Quantify derivative noise on a flat airfield apron and observe how resampling trades micro-detail for slope stability:
+
+```bash
+gdaldem slope dtm_1m.tif slope_deg.tif -compute_edges
+gdalwarp -cutline apron.gpkg -crop_to_cutline slope_deg.tif slope_apron_1m.tif
+gdalinfo -stats slope_apron_1m.tif | grep -E "MEAN|STDDEV"
+
+gdalwarp -tr 5 5 -r average dtm_1m.tif dtm_5m.tif
+gdaldem slope dtm_5m.tif slope_5m.tif -compute_edges
+gdalwarp -cutline apron.gpkg -crop_to_cutline slope_5m.tif slope_apron_5m.tif
+gdalinfo -stats slope_apron_5m.tif | grep -E "MEAN|STDDEV"
+```
+:::
+
+## Historical Evolution
+
+Terrestrial DEM uses co-evolved with each sensor generation, moving elevation from a sheet-read graphic to a computable boundary condition (@sec-app-c):
+
+- **Contour quadrangles (1879–1970s):** ⟨H⟩ Founded in 1879, the USGS standardized $1:24{,}000$ 7.5-minute sheets under the 1947 National Map Accuracy Standards [@ubb1947united; @schwehr2024gis]; elevation was read manually for civil design and artillery.
+- **Digitized contour grids (1970s–1990s):** Interpolating contours into $10\text{–}30\text{ m}$ USGS DEMs and military DTED automated watershed routing [@ocallaghan1984extraction] and viewsheds while inheriting contour-terracing artefacts [@wise2000assessing].
+- **SRTM global DSM (2000):** ⟨H⟩ The February 2000 Shuttle Radar Topography Mission produced near-global $1''$ ($\approx 30\text{ m}$) terrain [@farr2007shuttle], rebuilding global flood modeling [@sampson2015high] and climate orography while exposing C-band canopy bias [@kulp2019triple].
+- **National LiDAR (2000s–present):** National $0.5\text{–}1\text{ m}$ programs (Netherlands AHN, Denmark, Switzerland, US 3DEP after the 2012 NEEA study estimating $\ge \text{US}\$690\text{ million}\,\text{yr}^{-1}$ in benefits [@dewberry2012national; @dewberry2022nation]) made sub-canopy hydrology, landslide mapping, and corridor engineering routine [@stoker2022accuracy].
+- **Global DSMs and ML pseudo-DTMs (2010s–2020s):** TanDEM-X [@zink2021tandem] and Copernicus DEM [@ads2024copernicus; @bielski2024demix] improved global DSMs, while FABDEM [@hawker2022global], DeltaDTM [@pronk2024deltadtm], and FathomDEM [@uhe2025fathomdem] use ML to strip trees and buildings globally.
+
+## Software Ecosystem
+
+Practitioners process terrestrial DEMs across open-source and commercial tools (@sec-ch61; @sec-app-f), each with defaults that must be audited:
+
+- **GDAL (`gdaldem`, `gdalwarp`)** [@warmerdam2008geospatial]: Raster reprojection and derivatives; *caveat*: Horn's $3 \times 3$ slope kernel amplifies noise on $1\text{ m}$ grids.
+- **PDAL** [@butler2021pdal]: Streaming point-cloud filtering and custom max/min/mean gridding; *caveat*: default ground-filter thresholds strip low archaeological walls or steep ridge crests.
+- **WhiteboxTools, TauDEM, and GRASS GIS** [@lindsay2016whitebox; @tarboton1997method; @neteler2012grass]: Hydro-breaching, $\text{D}\infty$ routing, solar irradiance, and viewsheds; *caveat*: sink-filling versus breaching alters flat-valley networks.
+- **TopoToolbox and `xdem`** [@schwanghart2014topotoolbox; @glaciohack2024xdem]: Tectonic profile analysis, Nuth–Kääb co-registration, and correlated DoD budgets; *caveat*: co-registration fails without masking deforming terrain.
+- **HEC-RAS, GeoClaw, and RVT** [@kokalj2017airborne]: 2D hydraulics, runout, and archaeological sky-view visualizations; *caveat*: HEC-RAS is closed-source freeware dependent on user breaklines.
+- **Google Earth Engine and commercial suites (ArcGIS Pro, ERDAS IMAGINE, OpenRoads, WindSim, Atoll)** [@gorelick2017google]: Cloud and engineering pipelines; *caveat*: zoom-dependent cloud resampling and hidden commercial datum defaults require explicit verification.
+
+## Standards and Guides
+
+- **USGS Lidar Base Specification (2025 rev. A)** [@usgs2025lidar]: 3DEP Quality Levels (QL0–QL3), density, and hydro-flattening rules (succeeding 2024 rev. A).
+- **ASPRS Positional Accuracy Standards, Edition 2 (2023; v2 June 2024)** [@asprs2024pas]: Reports $\text{RMSE}_V$ and $\text{RMSE}_H$ directly with NVA/VVA land-cover strata and checkpoint uncertainty in quadrature ($1.96 \times \text{RMSE}_V$ NVA and 95th-percentile VVA are Edition 1 [2014/2015] legacy metrics [@asprs2015asprs]).
+- **ASPRS LAS 1.4 R15** [@asprs2019las]: Point-cloud exchange format (R14 added classes 19–22).
+- **NGS Modernized NSRS** [@ngs2021blueprint]: Final public beta released September 15, 2026 (`NATRF2022`/`PATRF2022`/`CATRF2022`/`MATRF2022`, `NAPGD2022`, `GEOID2022`, `SPCS2022`), legacy NSRS submission deadline January 13, 2027, projected FGCS release 2027; **U.S. Survey Foot retired December 31, 2022** in favor of exact $0.3048\text{ m}$ International Foot [@nist2019deprecation].
+- **FEMA Elevation Guidance (Nov 2022) & NFIP Elevation Certificate** [@fema2022guidelines; @fema2023national]: Ties regulatory flood mapping to 3DEP quality tiers.
+- **ICAO Annex 15, RTCA DO-276C, NERC FAC-003-5, MIL-PRF-89020B, ISO 19157-1:2023** [@icao2018annex; @rtca2015276c; @naerc2024reliability; @nga2000mil; @iso2023iso]: Govern aviation eTOD, transmission clearance, DTED, and data-quality reporting (@sec-ch60; @sec-app-d).
+
+## Common Pitfalls
+
+- **Using a DSM for hydrology or flood risk** $\to$ Canopy and bridges dam flow and understate SLR exposure $\to$ Profile across forests and road crossings first.
+- **Running hydraulics on an unbreached DTM** $\to$ Road embankments over culverts create $5\text{–}15\text{ m}$ digital dams $\to$ Inspect D8 ponding and enforce culvert breaches.
+- **Smoothing levee crowns during resampling** $\to$ Coarse cell averaging lowers $3\text{ m}$ crests and triggers false weir overtopping $\to$ Enforce crest breaklines or sub-grid storage.
+- **Omitting geoid undulation $N$ in satellite orthorectification** $\to$ Sensor models expect ellipsoidal $h$, not orthometric $H$ $\to$ Convert $h = H + N$ explicitly.
+- **Using mean-gridded DTMs for aviation or RF clearance** $\to$ Averaging erases masts, wires, and cranes $\to$ Require tallest-point DSMs plus vector obstacle files.
+- **Computing earthwork or glacier volumes without bias/co-registration control** $\to$ Bias scales with area $A$ and shifts on slopes mimic melt $\to$ Co-register on stable bedrock and report bias.
+- **Validating only on open pavement** $\to$ NVA hides multi-metre forest and marsh errors $\to$ Stratify checkpoints by target land cover per ASPRS Edition 2.
+- **Evaluating slopes or $V_{S30}$ at mismatched scales** $\to$ Fine-grid noise inflates slopes ($\propto \sigma_z/\Delta x$), while $V_{S30}$ assumes $30''$ spacing $\to$ Run the flat-ground slope check and match calibration scales.
+- **Mixing deprecated U.S. Survey Foot or pre/post-earthquake frames** $\to$ Unit drift and metre-scale coseismic shifts break tie-ins $\to$ Enforce International Foot and epoch-stamped CRS metadata.
+- **Equating ML global pseudo-DTMs with airborne LiDAR** $\to$ Metre-scale spatially correlated canopy/building residuals remain $\to$ Audit against local LiDAR or ICESat-2 before engineering or insurance use.
+
+## Key Takeaways
+
+- **End-use dictates surface ontology:** One point cloud must yield distinct bare-earth, hydro-enforced, unbiased-mean, and tallest-point-biased grids for different terrestrial users.
+- **Declare all five silent assumptions:** Specify surface ontology, effective resolution, vertical datum/sign ($+z \uparrow$), epoch, and uncertainty structure in every contract.
+- **Hidden consumers dominate daily volume:** Orthorectification, SAR RTC, and NWP orography propagate DEM derivative and spike artefacts across global products.
+- **Flat terrain magnifies bias:** Floodplain, SLR, and insurance boundaries amplify vertical error inversely with slope ($\delta W = -\delta z_b / \tan\beta$), while volumes amplify bias linearly with area ($\delta V = \mu_e A$).
+- **Slope and stability indices are scale-dependent:** Fine-grid noise inflates finite-difference slopes, whereas coarse grids flatten hollows and overestimate Mohr–Coulomb landslide safety ($FS > 1$).
+- **Safety and scientific surfaces invert loss functions:** Aviation TAWS minimizes underestimation risk (upper bounds), whereas earthwork, biomass, and glacier budgets require unbiased means.
+- **Pair checkpoints with structural tests:** Combine ASPRS Edition 2 stratified checkpoints with connectivity, flat-ground slope, and ontology profile checks (@sec-ch46; @sec-ch47).

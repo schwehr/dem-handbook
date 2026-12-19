@@ -1,3 +1,461 @@
 # Fitness for Use: From Operational Decisions to Specifications {#sec-ch03}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 1) -->
+*Part I moves from cataloging terrestrial (@sec-ch01) and marine (@sec-ch02) applications to formalizing how operational risk dictates elevation and bathymetry product design.*
+
+**In this chapter.** Asking whether a digital elevation model (DEM) is "good" is ill-posed without specifying the decision it supports. You will learn how to translate an operational risk and loss function into a testable specification grounded in ISO 19157. You will decompose any requirement into ten explicit dimensions—surface type, nominal and effective resolution, accuracy and its spatial correlation structure, completeness, currency and epoch, datum, uncertainty metadata, licensing and cost, and format—and see why competing uses pull those dimensions in opposite directions. You will decide between a local-only project datum and an integrated regional framework, reconcile isolated engineering surveys without scale tears or datum steps, quantify how grid spacing alters resolved physics and derivative noise, and write acceptance criteria and a verification sample design an auditor can test.
+
+## Formalizing Fitness for Use
+
+**Fitness for use** entered geographic information science through @chrisman1991error, who showed that spatial error acquires meaning only relative to a purpose: one dataset can be optimal for one decision and dangerous for another. @veregin1999quality organized that insight into accuracy, precision, resolution, consistency, and completeness across space, time, and attribute. **ISO 19157** [@iso2013iso; revised as ISO 19157-1 @iso2023iso] operationalizes those parameters into six data-quality elements (@tbl-ch03-iso19157).
+
+| ISO 19157 Element | Sub-Elements | Meaning for Elevation and Bathymetry |
+|---|---|---|
+| **Completeness** | Commission, omission | Voids, silent fills, missed thin obstacles (masts, wires), unmapped shoals |
+| **Logical consistency** | Conceptual, domain, format, topological | `nodata` handling, valid ranges, hydrologic connectivity, grid alignment |
+| **Positional accuracy** | Absolute external, relative internal, gridded | Error vs. external control; strip/swath overlap agreement; snap alignment |
+| **Thematic accuracy** | Classification, quantitative/non-quantitative | Land/water masking, ASPRS LAS point classes, DTM vs. DSM labeling |
+| **Temporal quality** | Measurement accuracy, consistency, validity | Acquisition window, frame epoch, seasonal foliage/tide state, currency |
+| **Usability** | — | Conformance hook binding thresholds to a named operational decision |
+
+: ISO 19157 data-quality elements mapped to elevation deliverables [@iso2013iso; @iso2023iso]. {#tbl-ch03-iso19157}
+
+Each element is reported as a **measure** (e.g., $\text{RMSE}_z$, $\text{NMAD}$, void fraction), tested via a stated **procedure** (direct external, direct internal, or indirect propagation), and qualified by a **scope** (dataset, tile, or stratum). ISO 19157's usability element provides the contract test: for a *specified* use and scope, every active quality element passes its *specified* threshold.
+
+Beneath this formalism sits the distinction between **"true"** and **"useful"** [@fisher2006causes]. Every DEM is an incomplete statistical surface model; it is useful when its error does not invert the decision it informs. A $30\text{ m}$ DSM with $\text{RMSE}_z = 5\text{ m}$ suits regional atmospheric orography at $10\text{ km}$, fails floodplain hydraulics, and misleads sea-level-rise exposure [@gesch2018best]. A $10\text{ cm}$-accurate LiDAR DTM on an arbitrary benchmark serves monthly quarry cut/fill balancing yet fails regional flood integration until tied to the national datum.
+
+::: {.callout-warning title="Definitions That Bite: Accuracy, Resolution, and Quality Are Orthogonal"}
+*Accuracy*, *resolution*, and *fitness* are independent axes. Resampling a $30\text{ m}$ DEM onto a $1\text{ m}$ grid yields $1\text{ m}$ nominal spacing, $30\text{ m}$ (or coarser) effective resolution, and the source error *plus* interpolation distortion. Conversely, a $1\text{ m}$ LiDAR DTM with an unapplied $2.0\text{ m}$ datum shift has crisp resolution and decimeter precision while being wrong by $2.0\text{ m}$ everywhere (@sec-ch04; @sec-ch05).
+:::
+
+## From Application Loss Functions to Surface Design
+
+**No gridded surface is application-neutral.** Collapsing thousands of 3D laser returns, radar phases, or acoustic soundings inside cell $\Omega_{i,j}$ ($\Delta x \times \Delta y$) into one scalar elevation $\hat{z}_{i,j}$ ($+z\uparrow$) or depth $\hat{d}_{i,j}$ ($+d\downarrow$) embeds a statistical **loss function** $\mathcal{L}(\hat{z}, z_{\text{true}})$ (@eq-ch03-bayes-loss).
+
+### Asymmetric Loss Functions and Divergent Estimators
+
+Under symmetric quadratic loss $\mathcal{L}_{\text{MSE}}(e_z) = e_z^2$, the Bayes-optimal estimator is the conditional mean $\mathbb{E}[z \mid \mathbf{y}]$. Across safety-critical navigation, aviation, and hydraulics, however, overestimation and underestimation carry vastly unequal costs [@koenker1978regression; @zellner1986bayesian]:
+
+1. **Ship navigation (shoal-biased depth).** In $+d\downarrow$ coordinates ($e_d = \hat{d} - d_{\text{true}}$), overestimating depth ($e_d > 0$) by $0.50\text{ m}$ over a pinnacle risks grounding—as in the 1992 *QE2* [@ntsb1993grounding] and 2005 *USS San Francisco* [@usnavy2005command] collisions—whereas underestimating depth incurs minor tidal delays. Standards [@iho2024s44; @iho2024s102; @noaa2025hssd] replace central-tendency CUBE means [@calder2003automatic] with designated shoal soundings or lower-bound surfaces dilated by $\text{THU}_{95\%}$ and shifted shallower by $\text{TVU}_{95\%}$ (@eq-ch03-nav-taws).
+2. **Aviation obstacles (tallest-point DSM).** In $+z\uparrow$ coordinates [@rtca2015276c; @icao2018annex; @icao2018procedures], underestimating a ridge, mast, or canopy ($e_z < 0$) risks Controlled Flight Into Terrain (CFIT). Products retain a full DSM plus vector obstacles at an upper confidence envelope (@eq-ch03-nav-taws).
+3. **Hydrologic routing (connectivity-biased DTM).** Flood models prioritize non-local flow paths [@wechsler2007uncertaintie; @bates2022flood]. Leaving a $+10\text{ m}$ bridge deck intact creates an artificial valley dam. **Hydro-enforcement** replaces $z_{\text{deck}}$ with an interpolated channel invert $z_{\text{bed}}$—accepting a $-10\text{ m}$ point error to preserve drainage continuity and levee sills (@eq-ch03-hydro-loss).
+4. **Earthwork and dredging (unbiased mean).** In volume integrals $\hat{V} = \iint_\Omega \Delta\hat{z}\,dA$ [@wheaton2010accounting; @lane2003estimation], zero-mean noise cancels as $1/\sqrt{N}$, whereas systematic bias $\mu_{\Delta e}$ scales linearly with area $A$ (@eq-ch01-volume-mse; @eq-ch02-volume-error). Using a shoal-biased navigation surface for dredge payment embeds a noise-dependent bias worth millions of dollars.
+
+@fig-ch03-divergent-estimators contrasts the underlying asymmetric loss functions and shows how sensor uncertainty $\sigma_z$ drives opposite Bayes-optimal elevation shifts $\hat{z}^* - \mu_z$ across navigation, aviation, and volumetric specifications (@eq-ch03-bayes-loss; @eq-ch01-asymmetric-loss; @eq-ch02-asymmetric-loss).
+
+```{python}
+#| label: fig-ch03-divergent-estimators
+#| fig-cap: "Left: Symmetric quadratic MSE versus asymmetric LINEX (a = -2.5 m^-1) and pinball quantile (tau = 0.90) loss functions in +z up coordinates, penalizing hazardous underestimation (grounding or CFIT risk). Right: Bayes-optimal estimator shift (z_hat* - mu_z) versus posterior vertical uncertainty sigma_z for aviation TAWS, navigation shoal envelopes, IHO S-44 Order 1a TVU_95 at d = 15 m, LINEX, and unbiased volumetric grids."
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+e = np.linspace(-1.0, 1.0, 400)
+loss_mse = 2.5 * e**2
+a = -2.5
+loss_linex = 0.8 * (np.exp(a * e) - a * e - 1.0)
+tau = 0.90
+loss_pinball = 4.5 * np.where(e < 0, tau * np.abs(e), (1.0 - tau) * np.abs(e))
+
+sig = np.linspace(0.02, 0.50, 200)
+shift_avi = 2.3263 * sig
+shift_nav = 1.9600 * sig
+shift_linex = 0.5 * 2.5 * sig**2
+shift_s44_15m = np.full_like(sig, np.hypot(0.50, 0.013 * 15.0))
+shift_vol = np.zeros_like(sig)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.2, 3.6), constrained_layout=True)
+
+ax1.plot(e, loss_linex, color="#D62728", lw=2.1, label="Safety LINEX (a = -2.5 m^-1)")
+ax1.plot(e, loss_pinball, color="#9467BD", lw=2.0, ls="--", label="Pinball quantile (tau = 0.90)")
+ax1.plot(e, loss_mse, color="#2CA02C", lw=2.0, ls="-.", label="Volumetric quadratic MSE")
+ax1.axvline(0.0, color="black", lw=0.8, alpha=0.6)
+y_pt = 0.8 * (np.exp(-2.5 * (-0.8)) - 2.5 * 0.8 - 1.0)
+ax1.annotate("Hazardous underestimation\n(grounding or CFIT risk)", xy=(-0.80, y_pt),
+             xytext=(-0.86, 5.9), fontsize=7.5, color="#901010",
+             arrowprops=dict(arrowstyle="->", color="#901010", lw=1.1))
+ax1.set_xlim(-1.0, 1.0)
+ax1.set_ylim(0.0, 7.6)
+ax1.set_xlabel("Elevation error e_z = z_hat - z_true (m, +z up)")
+ax1.set_ylabel("Normalized penalty L(e_z)")
+ax1.set_title("(a) Symmetric vs. Asymmetric Loss Functions")
+ax1.legend(fontsize=7.3, loc="upper right")
+ax1.grid(alpha=0.25)
+
+ax2.plot(sig, shift_avi, color="#9467BD", lw=2.1, label="Aviation TAWS (+2.33 sigma_z)")
+ax2.plot(sig, shift_nav, color="#D62728", lw=2.0, ls="--", label="Navigation 97.5% shoal (+1.96 sigma_z)")
+ax2.plot(sig, shift_s44_15m, color="#FF7F0E", lw=1.8, ls=":", label="S-44 Order 1a TVU_95 at d = 15 m (0.54 m)")
+ax2.plot(sig, shift_linex, color="#1F77B4", lw=1.8, ls="-.", label="LINEX Bayes shift (-a/2 * sigma_z^2)")
+ax2.plot(sig, shift_vol, color="#2CA02C", lw=2.2, label="Volumetric / Earthwork mean (0.00 m)")
+ax2.set_xlim(0.02, 0.50)
+ax2.set_ylim(-0.08, 1.25)
+ax2.set_xlabel("Posterior vertical uncertainty sigma_z (m)")
+ax2.set_ylabel("Bayes-optimal shift z_hat* - mu_z (m, +z up)")
+ax2.set_title("(b) Optimal Bias Shift Under Sensor Uncertainty")
+ax2.legend(fontsize=7.1, loc="upper left")
+ax2.grid(alpha=0.25)
+plt.show()
+```
+
+### Eight Uses That Pull Against Each Other
+
+@tbl-ch03-eight-uses contrasts eight applications whose requirements conflict directly. Coastal sea-level-rise (SLR) exposure occurs on Earth's flattest land, where @gesch2018best shows minimum resolvable increments equal roughly twice $\text{LE95}$, requiring $\text{LE95} \lesssim 0.20\text{ m}$ and tidal-to-orthometric ties. Conversely, cartographic visualization prioritizes artefact-free plausibility (@sec-ch50; @sec-ch51), while machine-learning training sets require uniform definitional labels across tiles (@sec-ch37). One calibrated measurement archive must therefore generate distinct, purpose-labeled derivatives.
+
+| Use | Dominant Dimension | Secondary Dimension | Nearly Indifferent To |
+|---|---|---|---|
+| **Hydrology** | Logical consistency (flow connectivity) | Effective resolution at channels/levees | Uniform datum offset |
+| **Ship navigation** | Tail accuracy ($95\%$ TVU), shoal bias | Chart-datum fidelity | Zero mean error |
+| **Aviation obstacles** | Completeness of thin tall objects | Top-of-object vertical accuracy | Bare-earth DTM texture |
+| **SLR exposure** | Bias control ($\text{LE95} \lesssim 0.20\text{ m}$); tidal tie | Bare-earth DTM (never DSM) | Horizontal error on flats |
+| **Volumetrics** | Inter-epoch bias ($\mu_{\Delta e} \to 0$) | Control stability | Global datum realization |
+| **Change detection** | Sub-cell co-registration; matched resolution | Relative precision; spatial covariance | Absolute global datum |
+| **Visualization** | Artefact-free visual plausibility | Effective resolution | Metric bias, datum |
+| **ML training** | Label consistency and lineage | Environmental diversity | Single global datum |
+
+: Competing requirements across eight operational uses. {#tbl-ch03-eight-uses}
+
+::: {.callout-caution title="Case File: Surface Type Shifts Global Coastal Exposure (CoastalDEM)"}
+When @kulp2019triple replaced raw SRTM (a C-band radar DSM biased upward by canopy and buildings) with neural-network-corrected CoastalDEM, the estimated global population below the projected 2050 annual flood level roughly tripled. The terrain had not moved; SRTM's surface type violated the bare-earth assumption of coastal flood models. Because CoastalDEM trained mainly on U.S. and Australian LiDAR, residual errors elsewhere remained uncertain—motivating global bare-earth syntheses such as FABDEM [@hawker2022global].
+:::
+
+## The Ten Requirement Dimensions
+
+A complete specification assigns an explicit value, tolerance, or "not required" status to ten dimensions; anything left blank is decided by the producer on cost grounds (summarized in the decision diagram below).
+
+```{mermaid}
+%%| label: fig-ch03-decision-flow
+%%| fig-cap: "Decision procedure translating application loss function and integration scope into surface type, effective resolution, datum framework, and verification design."
+flowchart TD
+    Use["Operational Decision and Loss Function"] --> Risk{"Asymmetric Safety or Topological Risk?"}
+    Risk -->|"Shoal-Biased (Depth +d down)"| S1["Conservative Seabed and Obstructions (S-102 / S-44)"]
+    Risk -->|"Tallest-Point (Height +z up)"| S2["Full DSM and Vector Obstacles (DO-276C)"]
+    Risk -->|"Connectivity-Biased"| S3["Bare-Earth DTM and Hydro-Enforcement"]
+    Risk -->|"Symmetric or Volumetric"| S4["Unbiased Mean Bare-Earth or Seabed"]
+
+    S1 --> Res["Set Effective Resolution from Feature Width (w / 3 to w / 5) and Derivative SNR"]
+    S2 --> Res
+    S3 --> Res
+    S4 --> Res
+
+    Res --> Scope{"Merged Externally or Statutory Datum?"}
+    Scope -->|"No: Same-Control Differencing Only"| Loc["Local Project Datum + Relative Limits + One-Time Framework Tie"]
+    Scope -->|"Yes: Cross-Jurisdiction, Coast, Legal"| Int["Integrated 4D CRS + Geoid/SEP Model + Snap Lattice"]
+
+    Loc --> Spec["Lock All 10 Dimensions + Stratified Sample Design + Acceptance Rules"]
+    Int --> Spec
+```
+
+### Decision Procedure: Translating Application Risk into Dimensions
+
+1. **Surface type and feature rules.** Specify DTM, DSM, normalized height model (nDSM/CHM), conservative navigation grid, or seamless topobathymetric DEM [@guth2021terminology], stating explicit rules for buildings, bridges, culverts, water, marshes, and wires (@sec-ch32; @sec-ch33).
+2. **Nominal and effective resolution.** Cell spacing $\Delta x$ is only a container; specify smallest resolvable feature width $w$ and source point density $\rho_{\text{pts}}$ ($\text{pulses}\cdot\text{m}^{-2}$) or sonar coverage—e.g., USGS Lidar Base Specification 2025 rev. A Quality Levels (`QL1` $\ge 8\text{ pulses}\cdot\text{m}^{-2}$, `QL2` $\ge 2\text{ pulses}\cdot\text{m}^{-2}$) [@usgs2025lbs; @heidemann2018lidar] or IHO S-44 Ed. 6.2.0 [@iho2024s44] object detection (@sec-ch38).
+3. **Vertical and horizontal accuracy and spatial structure.** State exact statistics, confidence levels, and land-cover or depth strata. **ASPRS Edition 2** [@asprs2024pas; @abdullah2023asprs] reports $\text{RMSE}_V$ and $\text{RMSE}_H$ directly across non-vegetated (NVA) and vegetated (VVA) strata with checkpoint uncertainty folded in quadrature, whereas $1.96 \times \text{RMSE}_V$ (NVA) and 95th-percentile VVA are legacy **Edition 1** [@asprs2015asprs] metrics. Bound mean bias $\mu_e$, strip offsets, and horizontal error separately because horizontal error leaks into vertical error on slopes (@eq-notation-slope-tpu).
+4. **Completeness.** Bound void fraction and void size; prohibit silent fills or mandate fill masks (@sec-ch34); specify bathymetric feature-detection or obstacle capture rules.
+5. **Currency and epoch.** Define acquisition windows, leaf-off/snow-free/low-tide constraints, delivery latency, and coordinate epoch $t_0$ (@sec-ch06; @sec-ch10; @sec-ch35).
+6. **Datum and transformation path.** Declare horizontal frame and epoch, vertical datum, geoid or separation surface (`GEOID18`, `GEOID2022` / `NAPGD2022` [@ngs2019blueprint], `VDatum`/`VORF`), SI units (`m`; U.S. Survey Foot retired December 31, 2022 [@nist2019deprecation]), and the transformation path from ellipsoidal GNSS (@eq-notation-height-triad).
+7. **Uncertainty metadata.** Require per-node uncertainty layers where supported (BAG [@onswg2022bathymetric], IHO S-102 Ed. 3.0.0 [@iho2024s102]), stratified reports, and checkpoint residuals.
+8. **Licensing and cost.** State redistribution terms (CC BY 4.0, public domain, restricted) and budget caps (@sec-ch28; @sec-ch59).
+9. **Format and encoding.** Specify LAS 1.4 R15 [@asprs2019las] / LAZ / COPC, Cloud-Optimized GeoTIFF (`nodata`, compression, overviews, `PixelIsArea` vs. `PixelIsPoint`), BAG, or NetCDF/Zarr with ISO 19115-1 [@iso2014iso] or STAC metadata (@sec-ch42; @sec-ch44).
+10. **Verification and governance.** Bind every threshold to pass/fail acceptance rules, independent sample design, and remediation terms.
+
+## Local-Only Surveys Versus Integrated Frameworks
+
+Every project chooses between a **local-only** project datum and an **integrated** realization tied to a national or global 4D geodetic framework. Both mismatches fail expensively: demanding static CORS ties for a monthly quarry balance, or dropping an isolated engineering grid directly into a regional flood mosaic.
+
+### Why Raw Ingestion of Local Site Surveys Fails
+
+Local site surveys optimize **internal relative distances, grades, and clearances**. Left in native site conventions, they violate five regional DEM assumptions (@sec-ch08; @sec-ch09; @sec-ch43):
+
+1. **Ground-level horizontal scale ($\text{CSF} \equiv 1.000000$).** Construction drawings match ground distances via a tangent plane or scaling about seed $(E_0, N_0)$ by $\text{CSF}^{-1} = \left(k \cdot \frac{R_\oplus}{R_\oplus + h}\right)^{-1}$. At $h = 2\,000\text{ m}$ on a UTM central meridian ($k_0 = 0.9996$), $\text{CSF} = 0.999286$ ($-714\text{ ppm}$), shearing a $4\text{ km}$ ground-scaled DEM outward by $2.86\text{ m}$ on a UTM mosaic. Scaling from $(0,0)$ instead of $(E_0, N_0)$ shifts Northing $4\,000\,000\text{ m}$ by $2.8\text{ km}$, and mixing U.S. Survey Feet ($1200/3937\text{ m}$) with International Feet ($0.3048\text{ m}$) shifts coordinates by over $8.0\text{ m}$ [@nist2019deprecation].
+2. **Arbitrary benchmarks and unleveled tide staffs.** Site surveys set iron pins to $H_{\text{local}} = +100.000\text{ m}$ to avoid negative excavations, or sound berths relative to pier staff gauges never leveled to a tidal epoch.
+3. **Plant North vs. Grid North.** Structural axes or True North differ from Grid North by convergence $\gamma_{\text{conv}} \approx (\lambda - \lambda_0)\sin\varphi$ (up to $\pm 3^\circ$ at UTM zone edges, causing a $52\text{ m}$ tear over $1\text{ km}$).
+4. **Flat tangent plane vs. curved geoid.** Optical levels omitting Earth curvature diverge from the geoid by $\Delta H_{\text{curv}} \approx \frac{r_{\text{loc}}^2}{2R_\oplus}(1 - k_{\text{refr}})$ ($\approx 6.8\text{ cm}$ at $1\text{ km}$; $1.70\text{ m}$ at $5\text{ km}$).
+5. **Inconsistent surface ontology.** Construction surveys retain cofferdams and bridge decks stripped from regional hydro-flattened DTMs.
+
+### Harmonization Invariants for Integrated Regional Mosaics
+
+Integrated programs—USGS 3DEP [@gesch2002national], NOAA CUDEM [@amante2023continuously], USGS CoNED [@danielson2016topobathymet], and Seabed 2030 / GEBCO [@mayer2018nippon]—enforce four invariants before blending: (1) a unified 4D frame and epoch (`ITRF2020`, `NATRF2022` [@ngs2019blueprint]); (2) continuous vertical transforms linking $h$, $H$, and $d_{\text{CD}}$ via geoid and `SEP` grids (@eq-notation-height-triad) with $\sigma_{\text{SEP}}$ propagated into uncertainty; (3) exact snap-lattice locking to eliminate `PixelIsArea`/`PixelIsPoint` half-cell diagonal shifts (@sec-ch31); and (4) harmonized ground, seabed, and bridge semantics.
+
+### Decision Rule and the Hybrid Tie Strategy
+
+| Dimension | Local-Only Site Survey | Integrated Regional / Global Framework |
+|---|---|---|
+| **Primary target** | Internal distances, slopes, epoch differences | Seamless continuity across jurisdictions and coastlines |
+| **Control & transforms** | 1–2 local benchmarks; zero or constant offset | Published marks, CORS/PPP static ties, geoid and `SEP` |
+| **Achievable accuracy** | Relative: $\text{cm}$/$\text{mm}$; Absolute: unknown | Absolute vertical typically $2\text{–}5\text{ cm}$ where control is dense |
+| **Control cost share** | Few percent of budget | $5\text{–}20\%$ on small sites; negligible on corridors |
+| **Failure mode** | Unrecoverable datum; multi-meter step/shear | Wrong transform path, epoch drift, half-cell shift |
+
+: Trade-offs between local-only site surveys and integrated regional frameworks. {#tbl-ch03-local-vs-integrated}
+
+::: {.callout-tip title="Rule of Thumb: Local Control Versus National Integration"}
+If data will ever be **added to or compared with** external datasets—or tested against statutory flood, aviation, or charting datums—**integrate** into the 4D framework. If it will only be **subtracted from** repeat surveys on identical site control, a project datum suffices—**provided you tie site benchmarks to the national network once** via static GNSS and a documented similarity transform (@eq-ch03-local-transform). Where monuments subside or shift coseismically (@sec-ch10), even differencing needs external ties.
+:::
+
+## Resolution, Scale Transitions, and Derivative Sensitivity
+
+Three constraints determine grid spacing $\Delta x$: the **smallest feature** to resolve, computed **derivatives**, and **acquisition cost**.
+
+### Feature Width, Sampling Density, and Derivative Noise
+
+By Nyquist–Shannon sampling, spacing $\Delta x$ resolves wavelengths $\lambda \ge 2\,\Delta x$ without aliasing (@eq-ch03-nyquist-slope). Detecting width $w$ requires $\Delta x \le w/2$, while resolving true crest or invert height after footprint integration and filtering requires $\Delta x \le w/3$ to $w/5$. For point density $\rho_{\text{pts}}$ ($\text{m}^{-2}$) and mean spacing $\Delta s \approx 1/\sqrt{\rho_{\text{pts}}}$, @hengl2006finding showed that grids finer than $\approx 0.5\,\Delta s$ are pure interpolation.
+
+Derivatives impose an opposing lower bound: slope variance scales as $(\sigma_z/\Delta x)^2$ and curvature variance as $(\sigma_z/\Delta x^2)^2$ (@eq-ch03-nyquist-slope), while true landscape slope increases at finer spacing [@zhang1994grid]. Optimal $\Delta x$ balances crest loss at coarse spacing against slope noise at fine spacing (@eq-ch03-min-cell; @fig-ch03-resolution-levee).
+
+```{python}
+#| label: fig-ch03-resolution-levee
+#| fig-cap: "Left: Cell-mean degradation of a 4 m wide, 2.50 m tall levee with 1:2 side slopes across 2 m, 10 m, and 30 m grids; at 10 m, freeboard shrinks from 0.50 m to 0.05 m, and at 30 m the 2.00 m design flood falsely overtops the crest. Right: Central-difference 1-sigma slope noise versus grid spacing and vertical error sigma_z."
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+def levee_profile(x):
+    z = np.zeros_like(x, dtype=float)
+    crest = np.abs(x) <= 2.0
+    left = (x >= -7.0) & (x < -2.0)
+    right = (x > 2.0) & (x <= 7.0)
+    z[crest] = 2.5
+    z[left] = 2.5 * (x[left] + 7.0) / 5.0
+    z[right] = 2.5 * (7.0 - x[right]) / 5.0
+    return z
+
+def cell_mean_grid(dx, half_span=45.0):
+    k = int(np.ceil(half_span / dx))
+    edges = np.arange(-k - 0.5, k + 1.5, 1.0) * dx
+    centers = 0.5 * (edges[:-1] + edges[1:])
+    vals = [np.mean(levee_profile(a + (np.arange(2000) + 0.5) * (b - a) / 2000.0))
+            for a, b in zip(edges[:-1], edges[1:])]
+    return centers, np.array(vals)
+
+x_fine = np.linspace(-25, 25, 5001)
+c2, z2 = cell_mean_grid(2.0)
+c10, z10 = cell_mean_grid(10.0)
+c30, z30 = cell_mean_grid(30.0)
+dx_arr = np.geomspace(0.5, 30.0, 120)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.0, 3.4))
+ax1.plot(x_fine, levee_profile(x_fine), "k-", lw=1.8, label="True levee (2.50 m)")
+ax1.step(c2, z2, where="mid", color="#1F77B4", lw=1.5, label=f"2 m ({z2.max():.2f} m)")
+ax1.step(c10, z10, where="mid", color="#FF7F0E", lw=1.8, label=f"10 m ({z10.max():.2f} m)")
+ax1.step(c30, z30, where="mid", color="#D62728", lw=1.8, ls="--", label=f"30 m ({z30.max():.2f} m)")
+ax1.axhline(2.0, color="#17BECF", lw=1.5, ls=":", label="Flood stage (2.00 m)")
+ax1.set_xlim(-20, 20)
+ax1.set_ylim(-0.1, 2.85)
+ax1.set_xlabel("Cross-levee distance x (m)")
+ax1.set_ylabel("Elevation z (m, +up)")
+ax1.set_title("Levee Crest Attenuation Under Coarsening")
+ax1.legend(fontsize=7.3, loc="upper right")
+ax1.grid(alpha=0.25)
+
+for sz, col in [(0.05, "#2CA02C"), (0.10, "#1F77B4"), (0.25, "#D62728")]:
+    ax2.plot(dx_arr, np.degrees(np.arctan(sz / (np.sqrt(2.0) * dx_arr))),
+             color=col, lw=1.8, label=f"sigma_z = {sz:.2f} m")
+ax2.axhline(2.0, color="gray", lw=1.1, ls="--", label="2 deg minimum slope")
+ax2.set_xscale("log")
+ax2.set_xlabel("Grid spacing dx (m)")
+ax2.set_ylabel("1-sigma central-diff slope noise (deg)")
+ax2.set_title("Slope Noise Growth at Fine Spacing")
+ax2.legend(fontsize=7.3, loc="upper right")
+ax2.grid(True, which="both", alpha=0.25)
+plt.tight_layout()
+plt.show()
+```
+
+### Scale Transitions and Sub-Grid Physics
+
+Coarsening $\Delta x$ transfers topographic obstacles from resolved geometry $\bar{z}_\Delta$ into unresolved sub-grid residuals $z'$, shifting momentum loss out of the pressure-gradient term $-gh\nabla\bar{z}_\Delta$ into parameterized sub-grid drag—requiring tuned Manning roughness $n_{\text{eff}}(\Delta x)$, sub-grid street conveyance, or internal-tide drag tensors [@bates2022flood; @neal2012subgrid; @jayne2001parameterizi]. A $0.15\text{ m}$ street curb confines runoff at $\Delta x = 0.5\text{ m}$ yet disappears at $10\text{ m}$; similarly, unresolved abyssal hills require sub-grid roughness fields while deep-ocean sills require exact choke-point depths.
+
+### Why a Finer Grid Is Not a Finer Survey
+
+Resampling a $30\text{ m}$ DEM to $1\text{ m}$ keeps $30\text{ m}$ effective resolution while flattening inter-post slopes. ML super-resolution (@sec-ch38) synthesizes plausible texture fit for visualization, not safety or hydraulics. Halving cell size quadruples pixel count and requires quadrupling point density (@sec-ch28). @tbl-ch03-resolution-matrix maps effective resolution tiers; for resampled grids, enter using the *source* effective resolution.
+
+| Effective Cell Size | Resolves ($\ge 3\text{–}5\Delta x$) | Typical Source | Appropriate For | Inappropriate For |
+|---|---|---|---|---|
+| **$0.05\text{–}0.25\text{ m}$** | $0.25\text{–}1.25\text{ m}$ (curbs, scour) | TLS, mobile LiDAR, UAV-SfM, AUV | As-built grading, ADA ramps, scour, UXO | Regional mapping |
+| **$0.5\text{–}2\text{ m}$** | $2\text{–}10\text{ m}$ (channels, levees) | Airborne LiDAR (`QL0`–`QL2`), MBES | Urban floods, hydro-enforcement, S-44 Special | Climate orography |
+| **$2\text{–}10\text{ m}$** | $10\text{–}50\text{ m}$ (streams, bedforms) | `QL3` LiDAR, stereo, shelf MBES | Catchment hydrology, landslides, habitat | Curb conveyance, wires |
+| **$10\text{–}30\text{ m}$** | $50\text{–}150\text{ m}$ (valleys, canyons) | National DTMs, Copernicus, SRTM, FABDEM | Regional geomorphology, $V_{S30}$ proxies | Levee crests, SLR counts |
+| **$90\text{–}450\text{ m}$** | $0.5\text{–}2.5\text{ km}$ (ridges, trenches) | SRTM $3''$, MERIT, GEBCO / SRTM15+ | Global routing, deep tsunami, Art. 76 | Coastal inundation, charts |
+| **$1\text{–}100\text{ km}$** | $5\text{–}500\text{ km}$ (mountain belts) | Filtered global relief models | NWP/climate orography, wave drag | Engineering, hazards |
+
+: Effective resolution tiers mapped to features, sensors, and appropriate vs. inappropriate uses. {#tbl-ch03-resolution-matrix}
+
+## Relative Versus Absolute Accuracy and Internal Consistency
+
+ISO 19157 distinguishes **absolute (external)** positional accuracy against independent control from **relative (internal)** accuracy across strips, swaths, tiles, or fixed-control epochs (@sec-ch05; @sec-ch46). Relative accuracy is usually tighter: a LiDAR block can show $2\text{–}3\text{ cm}$ strip agreement while carrying $5\text{–}10\text{ cm}$ absolute GNSS/geoid error; a multibeam block can look crisp while offset $0.30\text{ m}$ by a lagging tide gauge; un-controlled drone SfM can dome by $1\text{ m}$ (@sec-ch20). **Internal consistency** checks strips, water flatness, and downhill flow exhaustively at low cost; **external truth** is sparse and costly yet uniquely detects common-mode datum bias. Passing 30 flat road checkpoints leaves strip offsets $2\text{ km}$ away in forest undetected; both are mandatory.
+
+## Writing a Testable Specification
+
+A specification is testable when a third party can adjudicate conformance solely from the contract and deliverables:
+
+1. **Purpose statement:** Name uses (@sec-ch01; @sec-ch02), supported decisions, and directional error costs.
+2. **Surface definition:** Target surface(s), ASPRS LAS classes, and bridge, culvert, water, marsh, and wire rules.
+3. **Spatial extent and resolution:** AOI with buffer, smallest feature $w$, cell size $\Delta x$, point density $\rho_{\text{pts}}$ or sonar order, and breaklines.
+4. **Accuracy tolerances:** Stratified $\text{RMSE}_V$, $\text{RMSE}_H$, NVA/VVA (ASPRS Ed. 2 [@asprs2024pas]), or $\text{TVU}_{95\%}/\text{THU}_{95\%}$ (IHO S-44 Ed. 6.2.0 [@iho2024s44]), plus bias $\mu_e$ and strip-overlap caps.
+5. **Completeness:** Void ceilings, fill flags, and bathymetric object or aeronautical obstacle rules.
+6. **Temporal constraints:** Acquisition window, leaf/snow/tide bounds, delivery latency, and epoch.
+7. **Datums and transforms:** Horizontal CRS/epoch, vertical datum, geoid/`SEP` version, SI units, and transform logs.
+8. **Acceptance criteria:** Project vs. tile pass/fail rules, outlier retention (ASPRS Ed. 2 prohibits censoring valid outliers), and remediation.
+9. **Sample design:** Independent checkpoint counts (ASPRS Ed. 2 scales with area; $\ge 30$ per stratum baseline), land-cover/slope stratification, control independence, checkpoint accuracy $\ge 3\times$ tighter than limits, and crosslines.
+10. **Deliverables:** Grids, point clouds, uncertainty layers, void/water masks, checkpoint residuals, lineage, and license (@sec-app-g; @sec-ch60).
+
+Test every draft spec twice: *(1) Could a useless product pass?* (e.g., a pavement DSM passing a bare-earth flood contract lacking surface rules) and *(2) Can your sample design verify every claim?* ($3\text{ cm}$ specs tested with $5\text{ cm}$ RTK points are untestable).
+
+Because horizontal mis-registration becomes vertical error on slopes (@eq-notation-slope-tpu), verify horizontal alignment directly from sloped pixels following @nuth2011registration (implemented iteratively in `xdem`; @glaciohack2024xdem):
+
+```python
+import numpy as np
+import rasterio
+
+with rasterio.open("dem_new.tif") as src_new, rasterio.open("dem_ref.tif") as src_ref:
+    z_new, z_ref = src_new.read(1).astype(float), src_ref.read(1).astype(float)
+    dx = src_new.res[0]
+
+dh = z_new - z_ref
+dz_dy, dz_dx = np.gradient(z_ref, dx)
+slope = np.hypot(dz_dx, dz_dy)
+aspect = np.arctan2(-dz_dx, dz_dy)  # radians, 0 = North
+ok = np.isfinite(dh) & (slope > 0.05) & (np.abs(dh) < 20.0)
+
+design = np.column_stack([np.cos(aspect[ok]), np.sin(aspect[ok]), 1.0 / slope[ok]])
+shift_n, shift_e, bias_z = np.linalg.lstsq(design, dh[ok] / slope[ok], rcond=None)[0]
+print(f"Shift: North={shift_n:.2f} m, East={shift_e:.2f} m; vertical bias={bias_z:.2f} m")
+```
+
+Sinusoidal aspect residuals revealing $0.5\text{–}2.0\text{ m}$ shifts expose horizontal offsets invisible on flat checkpoints.
+
+## Mathematical Foundations
+
+Elevation $z$ is positive upward ($\uparrow$), depth $d$ is positive downward ($\downarrow$), slope angle is $\alpha$, and grid spacing is $\Delta x$ ($\Delta y = \Delta x$).
+
+**Bayes-optimal estimation under asymmetric loss.** Given posterior $p(z \mid \mathbf{y})$ inside cell $\Omega_{i,j}$, $\hat{z}^*$ minimizes expected loss:
+
+$$
+\hat{z}^* = \underset{\hat{z}}{\arg\min} \, \mathbb{E}_{z \mid \mathbf{y}}\big[\mathcal{L}(\hat{z}, z)\big] = \underset{\hat{z}}{\arg\min} \int_{-\infty}^{+\infty} \mathcal{L}(\hat{z}, z) \, p(z \mid \mathbf{y}) \, dz
+$$ {#eq-ch03-bayes-loss}
+
+As derived in @eq-ch01-asymmetric-loss and @eq-ch02-asymmetric-loss, solving @eq-ch03-bayes-loss under pinball quantile loss [@koenker1978regression] returns the conditional quantile $\hat{z}_\tau^* = F_{z \mid \mathbf{y}}^{-1}(\tau)$, while solving it under linear-exponential (LINEX) loss for $z \mid \mathbf{y} \sim \mathcal{N}(\mu_z, \sigma_z^2)$ [@zellner1986bayesian] shifts the estimate by $-\frac{a}{2}\sigma_z^2$—shallower ($a > 0$ in $+d\downarrow$) for ship navigation and higher ($a < 0$ in $+z\uparrow$) for aviation obstacles.
+
+**Navigation and aviation safety estimators.** Dilating cell $\Omega_{i,j}$ by $\text{THU}_{95\%}$ gives search neighborhood $\Omega_{i,j}^{\text{THU}}$. Navigation applies IHO S-44 $\text{TVU}_{95\%}(d) = \sqrt{a_{\text{IHO}}^2 + (b_{\text{IHO}} d)^2}$, while aviation TAWS uses $\gamma_{99} = \Phi^{-1}(0.99) \approx 2.3263$:
+
+$$
+\hat{d}_{\text{nav}}(x_i, y_j) = \min_{k \in \Omega_{i,j}^{\text{THU}}} \left( d_k - \sqrt{a_{\text{IHO}}^2 + (b_{\text{IHO}} d_k)^2} \right), \qquad \hat{z}_{\text{TAWS}}(x_i, y_j) = \max_{k \in \Omega_{i,j}^{\text{THU}}} \left( z_k + \gamma_{99}\,\sigma_{z,k} \right)
+$$ {#eq-ch03-nav-taws}
+
+**Hydrologic connectivity objective.** Hydraulic routing minimizes global stage error $\eta(\mathbf{x}, t; \hat{\mathbf{z}}) - \eta_{\text{obs}}$ while penalizing adverse downstream slopes along channel arcs $s_\ell$ ($\lambda > 0$):
+
+$$
+\mathcal{L}_{\text{hydro}}(\hat{\mathbf{z}}, \mathbf{z}_{\text{true}}) = \int_0^T \iint_\Omega w(\mathbf{x})\left|\eta(\mathbf{x}, t; \hat{\mathbf{z}}) - \eta_{\text{obs}}(\mathbf{x}, t)\right|^2 dA\,dt + \lambda \sum_{\ell \in \mathcal{E}_{\text{thalweg}}} \int_\ell \max\left(0, \frac{\partial \hat{z}}{\partial s_\ell}\right) ds_\ell
+$$ {#eq-ch03-hydro-loss}
+
+**Volumetric bias and correlation budgets.** Over area $A = N \Delta x^2$, volumetric RMSE combines systematic bias $\mu_{\Delta e}$, random cell variance $\sigma_{\Delta e}^2$, and spatial correlation length $\ell_c$ as derived in @eq-ch01-volume-mse and @eq-ch02-volume-error (@eq-notation-vol-var; @lane2003estimation; @rolstad2009spatially). Bounding total volume error below a contract tolerance $\sigma_{V,\text{tol}}$ requires enforcing $|\mu_{\Delta e}| \ll \sigma_{V,\text{tol}}/A$ alongside independent drift control across correlated patches ($\ell_c$).
+
+**Nyquist sampling and derivative noise scaling.** Resolving feature width $w$ requires $\Delta x \le w/2$ (practically $w/3\text{–}w/5$). For uncorrelated noise $\sigma_z$, central-difference slope and `gdaldem`'s $3\times 3$ Horn kernel yield:
+
+$$
+\Delta x \le \frac{w}{2}, \qquad \sigma_{p,\text{central}} = \frac{\sigma_z}{\sqrt{2}\,\Delta x}, \qquad \sigma_{p,\text{Horn}} = \frac{\sqrt{12}\,\sigma_z}{8\,\Delta x} \approx 0.433\,\frac{\sigma_z}{\Delta x}
+$$ {#eq-ch03-nyquist-slope}
+
+**Slope-coupled error and minimum grid spacing.** On slope $\alpha$, horizontal and vertical errors couple (@eq-notation-slope-tpu), bounding $\Delta x$ below to resolve slope $\alpha_{\min}$ at signal-to-noise ratio $k_{\text{SNR}} \approx 2\text{–}3$:
+
+$$
+\Delta z_{\text{err}} = \Delta x_{\text{err}} \tan\alpha, \qquad \Delta x_{\text{err}} = \frac{\Delta z_{\text{err}}}{\tan\alpha}
+$$ {#eq-ch03-slope-coupled}
+
+$$
+\Delta x \ge \frac{k_{\text{SNR}}\,\sigma_z}{\sqrt{2}\,\tan\alpha_{\min}}
+$$ {#eq-ch03-min-cell}
+
+For $\sigma_z = 0.10\text{ m}$, $\alpha_{\min} = 2^\circ$, and $k_{\text{SNR}} = 2$, @eq-ch03-min-cell requires $\Delta x \ge 4.05\text{ m}$.
+
+**Local-to-regional similarity and curvature transformation.** Reconciling local $(x_{\text{loc}}, y_{\text{loc}}, z_{\text{loc}})$ relative to $(x_0, y_0, z_0)$ onto regional $(E, N, H)$ with Combined Scale Factor $\text{CSF}$, Plant-North clockwise azimuth $\Delta\psi$ from Grid North, benchmark $(E_0, N_0, H_0)$, and distance $r_{\text{loc}} = \sqrt{(x_{\text{loc}}-x_0)^2 + (y_{\text{loc}}-y_0)^2}$ obeys:
+
+$$
+\begin{bmatrix} E \\ N \end{bmatrix} = \begin{bmatrix} E_0 \\ N_0 \end{bmatrix} + \text{CSF}\begin{bmatrix} \cos\Delta\psi & \sin\Delta\psi \\ -\sin\Delta\psi & \cos\Delta\psi \end{bmatrix}\begin{bmatrix} x_{\text{loc}} - x_0 \\ y_{\text{loc}} - y_0 \end{bmatrix}, \qquad H = H_0 + (z_{\text{loc}} - z_0) + \frac{r_{\text{loc}}^2}{2 R_\oplus}
+$$ {#eq-ch03-local-transform}
+
+## Validation, Error Budgets, and Uncertainty
+
+Validating fitness for use tests **every requirement dimension against its threshold**, rather than computing one bulk $\text{RMSE}_z$. Most failures stem from **mis-specification** (DSM delivered for DTM, missing `SEP` or epoch, resampled resolution, untested VVA or strip seams), which propagates as **systematic bias** unaffected by sample size (@sec-ch46; @sec-ch47):
+
+1. **Metadata audit:** Confirm all ten dimensions are declared.
+2. **Surface-type audit:** Profile forests, buildings, bridges, and water; stratify differences by canopy height.
+3. **Resolution audit:** Verify raw point density $\rho_{\text{pts}}$ and measure narrowest resolved crests/channels (@sec-ch38).
+4. **Accuracy and co-registration test:** Report $\mu_e$, $\text{RMSE}_V$, $\text{NMAD}$, and strata per ASPRS Ed. 2 [@asprs2024pas; @mesamingorance2020accuracy; @polidori2020quality] or IHO S-44 Ed. 6.2.0 [@iho2024s44]; check strip overlaps and Nuth–Kääb alignment.
+5. **Completeness test:** Audit void/fill masks, bathymetric target trials, and obstacle inventories.
+6. **Temporal test:** Cross-check dates against leaf-off, tide, and event imagery.
+7. **Datum test:** Occupy a benchmark with the survey's positioning chain and verify geoid/`SEP` logs.
+8. **Use-level verification:** Test drainage delineation, flood extent, or cut/fill closure directly.
+
+::: {.callout-important title="Uncertainty Budget: A 10 cm RMSE_z Lidar DTM Across Three Uses"}
+Propagate a LiDAR DTM passing open-ground $\text{RMSE}_z = 0.10\text{ m}$ across a $1{:}500$ floodplain ($\tan\alpha = 0.002$), $\Delta x = 1.0\text{ m}$, and a $10\text{ ha}$ ($10^5\text{ m}^2$) basin (@eq-ch01-volume-mse; @eq-ch03-nyquist-slope; @eq-ch03-slope-coupled):
+
+| Error Component | $1\sigma$ Vertical | Flood Boundary ($\div \tan\alpha$) | Slope at $1\text{ m}$ ($\div \sqrt{2}\,\Delta x$) | $10\text{ ha}$ Volume ($\times A$) |
+|---|---|---|---|---|
+| Uncorrelated noise | $0.07\text{ m}$ | Cancels along reach | $0.050$ ($\approx 2.9^\circ$) | $22\text{ m}^3$ |
+| Strip offset (relative) | $0.04\text{ m}$ | $20\text{ m}$ seam step | Step artefact | $\le 4\,000\text{ m}^3$ if single strip |
+| Geoid / datum bias | $0.05\text{ m}$ | $25\text{ m}$ shift | $0^\circ$ | $5\,000\text{ m}^3$ bias |
+| Canopy residual (VVA) | $0.15\text{ m}$ (veg) | $75\text{ m}$ in vegetation | Spurious roughness | $15\,000\text{ m}^3$ if vegetated |
+| **Combined (RSS)** | **$0.095\text{ m}$ / $0.177\text{ m}$** | **$\approx 32\text{–}82\text{ m}$ ($81.5\text{ m}$ rounded, $1\sigma$)** | **$\approx 2.9^\circ$** | **Bias-dominated ($\le 16\,310\text{ m}^3$)** |
+
+The same product is crisp for a $1\text{ m}$ hillshade, marginal for flood lines, and fit for detention volume only with strict bias control.
+:::
+
+**Worked economic budget: highway resurfacing specification.** Consider milling and repaving a $20\text{ km} \times 40\text{ m}$ highway corridor ($A = 8 \times 10^5\text{ m}^2$, $\Delta x = 0.5\text{ m}$, $N = 3.2 \times 10^6$ cells) with hot-mix asphalt priced at \$180 per $\text{m}^3$. From @eq-ch01-volume-mse, (1) uncorrelated mobile-LiDAR noise ($\sigma_{\Delta e} = 0.030\text{ m}$) yields $\sigma_V = 13.4\text{ m}^3$ (\$2,415); (2) correlated trajectory drift ($\ell_c = 15\text{ m}$) inflates uncertainty by $\sqrt{1 + \pi(15/0.5)^2} \approx 53.2\times$ to $713.5\text{ m}^3$ (\$128,435); and (3) a $+0.015\text{ m}$ ($1.5\text{ cm}$) unmodeled datum/control bias shifts computed fill volume by $+12\,000\text{ m}^3$, creating a **\$2,160,000** payment overrun—dwarfing the roughly \$35,000 cost of dense static GNSS control monuments specified upfront.
+
+::: {.callout-note title="Worked Example: Salvaging an Orphan Harbor-Bridge Survey"}
+A $0.25\text{ m}$ local ground-scale bridge survey referenced to `BM-Bridge = +100.000 m` is reconciled into `NAD83(2011) / UTM Zone 10N + NAVD88`. Four-hour static GNSS sessions recover $(E_0, N_0) = (548\,210.420\text{ m}, 4\,182\,605.115\text{ m})$, $h_0 = -24.180\text{ m}$, `GEOID18` $N = -32.410\text{ m}$ ($\implies H_{\text{NAVD88},0} = +8.230\text{ m}$, shift $-91.770\text{ m}$), $\text{CSF} = 0.9996323$, and $\Delta\psi = +1.8420^\circ$. Applying @eq-ch03-local-transform drops overlap residuals against 3DEP LiDAR from $91.8\text{ m}$ vertically and $25.7\text{ m}$ horizontally to $\text{NMAD}_z = 0.014\text{ m}$.
+:::
+
+## Historical Evolution
+
+Through the mid-twentieth century, fitness for use was implicit in fixed-scale map series.
+
+- **Map-sheet standards (1947–1990s):** U.S. National Map Accuracy Standards [@ubb1947united] expressed vertical accuracy as contour-interval fractions at $90\%$ confidence. As scale-free digital DEMs spread, @chrisman1991error and @veregin1999quality introduced fitness for use and multi-element quality frameworks (⟨H⟩ [@schwehr2024gis]).
+- **Digital accuracy and hydrographic budgets (1998–2014):** FGDC NSSDA [@fgdc1998geospatial] introduced $\text{RMSE}$ and $95\%$ statistics; ASPRS added NVA/VVA stratification; IHO S-44 Ed. 4 (1998) and Ed. 5 (2008) formalized TVU and Total Propagated Uncertainty; ISO consolidated quality reporting in ISO 19157 [@iso2013iso; @iso2023iso].
+- **Quality levels and per-node uncertainty (2006–present):** USGS Lidar Base Specifications [@heidemann2018lidar; @usgs2025lbs], guided by national benefit studies [@dewberry2012national; @dewberry2022nation], bundled density and hydro-flattening into `QL0`–`QL3`, while BAG [@onswg2022bathymetric] and IHO S-102 [@iho2024s102] embedded per-node uncertainty. **ASPRS Edition 2** [@asprs2024pas] added LiDAR horizontal accuracy, scaled checkpoints to area, and ended outlier censoring. See @sec-app-c.
+
+## Software Ecosystem
+
+Practitioners verify conformance across clouds, grids, datums, and drainage graphs (full catalog in @sec-app-f):
+
+- **PDAL** [@butler2021pdal] (`pdal info`, density rasters): Audits $\rho_{\text{pts}}$ and LAS classes; *caveat:* default density includes canopy returns unless filtered to Class 2.
+- **GDAL** [@warmerdam2008geospatial] (`gdalinfo`, `gdaldem`, `gdal_calc.py`): Audits `AREA_OR_POINT`, `nodata`, slope, and differences; *caveat:* `gdaldem slope` amplifies high-frequency noise unless pre-smoothed.
+- **xdem** [@glaciohack2024xdem]: Python Nuth–Kääb/ICP co-registration and correlated volumetric uncertainty (@eq-ch01-volume-mse); *caveat:* assumes slopes are mostly stable between epochs.
+- **PROJ** and **NOAA VDatum**: Execute 4D frame, geoid, and `SEP` transforms; *caveat:* missing grids in `PROJ` can fall back to null shifts if pipelines are unchecked.
+- **WhiteboxTools** [@lindsay2016whitebox] and **QGIS**: Check hydro-connectivity and profiles; *caveat:* sink filling masks unbreached dams instead of breaching them.
+- **Commercial suites** (**Teledyne CARIS**, **Terrasolid**, **GeoCue**, **ArcGIS Pro**): Generate S-44/S-102 TPU/CUBE surfaces, strip adjustments, and ASPRS reports; *caveat:* canned wizards check template defaults, often omitting slope-coupled or bias audits.
+
+## Standards and Guides
+
+Contract specifications anchor to primary standards (master registry in @sec-app-d; crosswalk in @sec-ch60):
+
+- **ISO 19157:2013 / ISO 19157-1:2023** [@iso2013iso; @iso2023iso]: Data-quality elements, measures, procedures, and usability conformance.
+- **ASPRS Positional Accuracy Standards, Edition 2** (2023; v2 June 2024) [@asprs2024pas; @abdullah2023asprs]: Reports $\text{RMSE}_V$ and $\text{RMSE}_H$ across NVA/VVA strata with checkpoint uncertainty in quadrature (retiring Edition 1's $1.96\times$ multiplier and outlier censoring).
+- **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs]: Defines `QL0`–`QL3`, ASPRS LAS 1.4 R15 [@asprs2019las] classification, and hydro-flattening.
+- **IHO S-44 Ed. 6.2.0** [@iho2024s44], **S-102 Ed. 3.0.0** [@iho2024s102], and **S-158:102 Ed. 1.0.0** [@iho2025s158]: Govern survey orders, bathymetric surface encoding, and validation checks.
+- **NOAA HSSD (v2025.0.00 / 2026 updates)** [@noaa2025hssd] and **FPM** [@noaa2020fpm]: Define operational hydrographic deliverables and S-100 alignment.
+- **ICAO Annex 15 / PANS-AIM** [@icao2018annex; @icao2018procedures] and **RTCA DO-276C** [@rtca2015276c]: Specify aeronautical terrain and obstacle databases.
+- **FEMA Elevation Guidance** [@fema2022guidelines] and **USACE EM 1110-2-1003** [@usace20131110]: Govern flood-study quality levels and hydrographic payment surveys.
+
+## Common Pitfalls
+
+- **Specifying "1 m DEM" without surface type, density, or stratum** $\to$ A resampled DSM passes on paper while failing hydraulic work $\to$ Require explicit surface rules, source $\rho_{\text{pts}}$, and stratified metrics.
+- **Using a mean or hydro-flattened DEM for navigation** $\to$ Averaging dilutes rock pinnacles below keel-strike danger $\to$ Enforce shoal-biased selection and $\text{THU}_{95\%}$ dilation.
+- **Computing dredge volumes from a shoal-biased surface** $\to$ Noise-dependent shallow bias skews payment volumes by millions $\to$ Compute volumes strictly from unbiased mean surfaces.
+- **Running a 2D flood solver on an unbreached DTM** $\to$ Ground filters leave bridge decks as solid valley dams $\to$ Audit river crossings and enforce hydro-breaching.
+- **Requiring accuracy tighter than checkpoints** $\to$ Testing $3\text{ cm}$ specs with $5\text{ cm}$ RTK points is untestable $\to$ Use control $\ge 3\times$ tighter than the limit.
+- **Ingesting a local ground-scaled survey ($\text{CSF}=1$) raw** $\to$ Scale, convergence rotation, and local pins create multi-meter steps $\to$ Apply a 2D similarity + geoid transform (@eq-ch03-local-transform).
+- **Resampling coarse data to a finer grid** $\to$ Effective resolution stays coarse while crests flatten and slopes bias $\to$ Audit effective resolution from source density and feature width.
+- **Testing only flat open pavement** $\to$ Strip offsets, tilts, and canopy residuals go unseen $\to$ Add strip-overlap limits, VVA strata, and Nuth–Kääb checks.
+- **Omitting epoch, `SEP`, or pixel registration** $\to$ Frame drift, foot mismatches, or `PixelIsArea`/`Point` shifts insert silent offsets $\to$ Lock full 4D CRS, `SEP`, and snap lattice.
+- **Leaving specification dimensions blank** $\to$ Unspecified void or bridge rules default to lowest producer cost $\to$ Populate all ten dimensions explicitly.
+
+## Key Takeaways
+
+- Fitness for use maps DEM error structure to the operational risk and statistical loss function of a named decision; no DEM is accurate in the abstract.
+- Domain loss functions conflict—shoal-biased for navigation, tallest-point for aviation, hydro-connected for floods, unbiased mean for volumetrics—requiring separate labeled derivatives from one calibrated archive.
+- A testable specification locks ten dimensions backed by pass/fail acceptance criteria and an independent, stratified sample design.
+- Local project datums minimize cost for same-control differencing, whereas external merging and statutory compliance require 4D integrated frameworks; a one-time GNSS/geoid tie preserves future integrability.
+- Effective resolution is bounded by feature width ($\Delta x \le w/3\text{–}w/5$), point spacing, and derivative noise growth ($\propto \sigma_z/\Delta x$ for slope, $\propto \sigma_z/\Delta x^2$ for curvature); resampling creates no physical detail.
+- Horizontal uncertainty leaks into vertical error on slopes ($\Delta z_{\text{err}} = \Delta x_{\text{err}}\tan\alpha$), while vertical bias creates wide floodplain boundary shifts ($\Delta x_{\text{err}} = \Delta z_{\text{err}}/\tan\alpha$).
+- Exhaustive internal-consistency audits catch seams and tilts, whereas sparse external checkpoints catch common-mode datum bias; both are mandatory.

@@ -62,7 +62,8 @@ This document is the binding contract for all authors, reviewers, and automated 
   - **Illustrative external CLI/SDK code (GDAL, PDAL, GMT, GEE JS/Python, R, SQL, C++):** MUST be plain fenced code blocks (` ```bash `, ` ```python `, ` ```javascript `), NEVER `{python}`.
 - **Citations & Cross-References:**
   - Cite exclusively via BibTeX keys from `references.bib` (`[@citekey]` or `@citekey`). Never invent DOIs, years, or citations.
-  - Cross-reference chapters/appendices via Quarto IDs (`@sec-chNN`, `@sec-app-a`–`@sec-app-h`, `@sec-notation`). Never use hardcoded relative `.md` links between chapters.
+  - Cross-reference numbered chapters and appendices via Quarto IDs (`@sec-chNN`, `@sec-app-a`–`@sec-app-h`). Never use hardcoded relative `.md`/`.qmd` links between chapters.
+  - Because `index.qmd` and `front-matter/notation.qmd` are `.unnumbered`, Quarto cannot resolve `@sec-notation` or `@sec-preface`; always link to them with relative Markdown links (`[Notation Reference](../front-matter/notation.qmd)` from `chapters/` or `appendices/`).
 - **Units, Signs, Currency, and Honesty:**
   - SI primary units (`m`, `cm`, `mm`, `km`, `nmi`, `kn`, `″`); imperial in parentheses only when quoting statutory/contractual limits.
   - Always declare **Elevation ($+z \uparrow$)** vs. **Depth ($+d \downarrow$)** and body/local frames (`FRD`/`RFU` vs `NED`/`ENU`).

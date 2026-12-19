@@ -1,3 +1,356 @@
 # Marine, Estuarine, and Coastal Uses of Bathymetry {#sec-ch02}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 1) -->
+*The subaqueous companion to @sec-ch01, showing how depth and topobathymetric elevation models serve navigation, dredging, offshore engineering, hazard modeling, ecology, geoscience, and maritime sovereignty—and why each domain demands a different surface from the same soundings.*
+
+**In this chapter.** Bathymetry is elevation with the physics changed and the vertical sign frequently inverted: sensors probe a fluid medium that refracts sound and attenuates light, the reference datum oscillates with tides and surge, and gridding choices impose asymmetric operational risks. After this chapter, you will be able to specify surface bias policies, depth-dependent spatial resolutions, uncertainty metrics ($\text{TVU}_{95}$ and $\text{THU}_{95}$), vertical datum linkages, and survey currency across marine, estuarine, and inland-water applications. You will understand how under-keel clearance budgets integrate squat and survey uncertainty, why systematic bias dominates dredging volume contracts, how nearshore depth errors amplify tsunami arrival-time errors by $h^{-3/2}$, how benthic morphometry and oceanic sills govern ecology and climate, and how multibeam curvature and isobaths anchor UNCLOS Article 76 maritime claims.
+
+```{mermaid}
+%%| label: fig-ch02-ontology
+%%| fig-cap: "How end-use loss functions transform a single bathymetric survey into distinct surface products: shoal-biased navigation grids, unbiased volumetric and engineering surfaces, and datum-harmonized topobathymetric hazard meshes."
+flowchart LR
+    SURV["Raw Soundings and Bathymetric LiDAR (with per-sounding TPU)"]
+    SURV -->|"Minimize d_hat > d_true grounding risk"| SHOAL["Shoal-Biased Safety Surface (S-102, ENC)"]
+    SURV -->|"Unbiased E(e) = 0 estimator"| MEAN["Unbiased Mean Surface (Dredging, Science, UNCLOS)"]
+    SURV -->|"Datum Transform (VDatum / SEP) + Coastal LiDAR"| TOPO["Seamless Topobathy DEM (Tsunami, Surge, CoNED)"]
+    SHOAL --> NAV["Surface and Submarine UKC"]
+    MEAN --> ENG["Pay Volumes, Cables, Habitat, Article 76"]
+    TOPO --> HAZ["Inundation and Wave-Runup Models"]
+```
+
+## Safety of Navigation, Under-Keel Clearance, and Subsurface Routing
+
+Keeping vessels off the seabed remains hydrography's foundational mandate. Unlike terrestrial mapping, nautical charting obeys an asymmetric loss function: overestimating water depth ($e_d = \hat{d} - d_{\text{true}} > 0$) risks hull breach and environmental disaster—exemplified by the 1992 *RMS Queen Elizabeth 2* grounding off Cuttyhunk Island [@ntsb1993grounding]—whereas underestimating depth ($e_d < 0$) incurs only conservative draft or tidal-window penalties.
+
+::: {.callout-warning title="Definitions That Bite: Positive-Down Depth (+d) vs. Positive-Up Elevation (+z)"}
+Following the [Notation Reference](../front-matter/notation.qmd), **depth** $d$ is positive downward ($\downarrow$, $\text{m}$) below a local low-water Chart Datum (Lowest Astronomical Tide, LAT, internationally; Mean Lower Low Water, MLLW, in the United States), whereas **elevation** $z$ is positive upward ($\uparrow$, $\text{m}$) above an ellipsoid or geoid datum. Legacy IHO S-57 Electronic Navigational Charts (ENCs; [@iho2000iho]) store positive-down soundings, whereas Bathymetric Attributed Grids (BAGs; [@onswg2022bathymetric]) and operational **IHO S-102 Edition 3.0.0** surfaces [@iho2024s102] store positive-up elevation $z = -d$ alongside per-node uncertainty. Merging positive-down chart depths with positive-up land LiDAR without sign reversal and datum conversion creates a step error equal to twice the depth plus the chart-datum separation.
+:::
+
+### Charting Products, Shoal Bias, and Feature Detection
+
+Paper charts and IHO S-57 ENCs display selected shoal soundings, seaward-generalized contours, and a **Category of Zone of Confidence (CATZOC)** attribute [@iho2020mariners] grading survey vintage and uncertainty—where CATZOC C, D, or U often reflects nineteenth-century lead lines. Under **IHO S-100 Edition 5.2.0** [@iho2024s100], S-101 ENCs integrate with **S-102** gridded bathymetry [@iho2024s102] (validated via **S-158:102** [@iho2025s158]), **S-104** water levels, and **S-111** surface currents inside shipboard ECDIS, replacing quantized $5\text{ m}$ contour bands with dynamic, tide-aware routing corridors.
+
+Four survey assumptions govern navigation products:
+
+- **Shoal-biased surface:** Mean gridding buries rock pinnacles and wrecks. Navigation grids built via the Combined Uncertainty and Bathymetric Estimator (CUBE; [@calder2003automatic]) preserve designated shoal soundings or shoal-biased overrides (@sec-ch31).
+- **Feature detection:** **IHO S-44 Edition 6.2.0** [@iho2024s44] mandates cubic-feature detection and coverage separately from vertical accuracy: $0.5\text{ m}$ cubes ($200\%$ coverage) for **Exclusive Order**, $1.0\text{ m}$ cubes ($100\%$ coverage) for **Special Order**, and $2.0\text{ m}$ cubes down to $40\text{ m}$ depth ($0.10\,d$ deeper than $40\text{ m}$) for **Order 1a**; Order 1b and Order 2 waive full detection.
+- **Uncertainty bounds:** S-44 limits $95\%$ **Total Vertical Uncertainty ($\text{TVU}_{95}$)** to $\sqrt{a^2 + (b\,d)^2}$ and **Total Horizontal Uncertainty ($\text{THU}_{95}$)** to $c_{\text{THU}} + p_{\text{THU}}\,d$: Exclusive ($a=0.15\text{ m}, b=0.0075, \text{THU}_{\max}=1.0\text{ m}$), Special ($a=0.25\text{ m}, b=0.0075, \text{THU}_{\max}=2.0\text{ m}$), Order 1a/1b ($a=0.50\text{ m}, b=0.013, \text{THU}_{\max}=5.0\text{ m}+0.05\,d$), and Order 2 ($a=1.00\text{ m}, b=0.023, \text{THU}_{\max}=20.0\text{ m}+0.10\,d$).
+- **Currency and datum:** Chart Datum varies by metres along coasts (@sec-ch09); while bedrock endures, mobile sandwaves and dredged channels require scheduled resurveys.
+
+### Under-Keel Clearance (UKC) Management
+
+For deep-draft vessels ($15\text{–}22\text{ m}$ static draft) in ports like Rotterdam, Port Hedland, and the Columbia River, dynamic UKC systems squeeze extra cargo capacity from decimetre depth confidence. Net **Under-Keel Clearance** balances available water depth $h(\mathbf{x}, t)$ against dynamic draft $T_{\text{dyn}}(\mathbf{x}, t)$ and bathymetric allowance $A_{\text{bathy}}(\mathbf{x})$:
+
+$$
+\text{UKC}(\mathbf{x}, t) = \underbrace{d_{\text{CD}}(\mathbf{x}) + \eta_{\text{tide}}(\mathbf{x}, t) + \eta_{\text{meteo}}(\mathbf{x}, t)}_{h(\mathbf{x}, t)} - \underbrace{\left(T_{\text{static}} + \delta z_{\rho} + \delta z_{\text{squat}}(v, h) + \delta z_{\text{wave}} + \delta z_{\text{heel}}\right)}_{T_{\text{dyn}}(\mathbf{x}, t)} - A_{\text{bathy}}(\mathbf{x})
+$$ {#eq-ch02-ukc}
+
+Here $d_{\text{CD}}$ is shoalest charted depth below Chart Datum ($\text{m}$), $\eta_{\text{tide}}$ and $\eta_{\text{meteo}}$ are tide and surge ($\text{m}$), $T_{\text{static}}$ is saltwater draft ($\rho_0 = 1{,}025\text{ kg}\cdot\text{m}^{-3}$), $\delta z_{\rho} \approx T_{\text{static}}(\rho_0/\rho_w - 1)$ is brackish-water sinkage ($0.2\text{–}0.5\text{ m}$ in estuaries), $\delta z_{\text{wave}}$ and $\delta z_{\text{heel}}$ represent wave motion and turning heel, and $A_{\text{bathy}}$ combines $\text{TVU}_{95}$, slope-coupled $\text{THU}_{95}$, and siltation. **Hydrodynamic squat** $\delta z_{\text{squat}}(v, h)$ [@barrass2004ship] scales nonlinearly with depth-Froude number $F_{nh} = v / \sqrt{g h}$ for speed $v$, block coefficient $C_B$, beam $B$, length $L_{\text{pp}}$, and sinkage-and-trim coefficient $C_{\text{squat}} \approx 2.0\text{–}2.4$:
+
+$$
+\delta z_{\text{squat}}(v, h) = C_{\text{squat}}\,C_B\,\frac{B\,T_{\text{static}}}{L_{\text{pp}}}\,\frac{F_{nh}^2}{\sqrt{1 - F_{nh}^2}}
+$$ {#eq-ch02-squat}
+
+Because $F_{nh} \propto h^{-1/2}$, an unmapped shoal both cuts available depth and inflates squat nonlinearly.
+
+### Subsurface Navigation, Terrain-Aided Localization, and Defense
+
+Below the sea surface, GNSS fails within centimetres. Submarines, Autonomous Underwater Vehicles (AUVs), and Remotely Operated Vehicles (ROVs) pair inertial navigation and acoustic logs (@sec-ch13) with **Terrain-Aided Navigation (TAN)**, matching sonar depth profiles against a reference DEM [@nygren2005terrain; @meduna2010closed]. Horizontal position observability from $N$ sonar beams with measurement variance $\sigma_d^2$ and DEM variance $\sigma_{\text{DEM}}^2$ obeys the $2 \times 2$ **Terrain Fisher Information Matrix**:
+
+$$
+\mathbf{I}_{\text{TAN}}(\mathbf{x}) = \frac{1}{\sigma_d^2 + \sigma_{\text{DEM}}^2} \sum_{i=1}^{N} \nabla d_{\text{DEM}}(\mathbf{x} + \mathbf{r}_i)\,\big[\nabla d_{\text{DEM}}(\mathbf{x} + \mathbf{r}_i)\big]^\top
+$$ {#eq-ch02-tan}
+
+Over flat plains ($\nabla d_{\text{DEM}} \approx \mathbf{0}$), $\mathbf{I}_{\text{TAN}} \to \mathbf{0}$ yields no constraint; over planar slopes ($\nabla d_{\text{DEM}} = \text{const}$), $\mathbf{I}_{\text{TAN}}$ is rank 1, constraining cross-isobath position while leaving along-isobath drift unobservable. Full localization requires multi-directional curvature (canyons, fault scarps, seamounts). In naval defense, bathymetry shapes **acoustic shadow zones** behind ridges and drives **Mine Countermeasures (MCM)** route surveys using Synthetic Aperture Sonar (SAS) at $0.02\text{–}0.10\text{ m}$ resolution for $0.5\text{ m}$ mine change detection.
+
+::: {.callout-caution title="Case File: The 2005 Grounding of USS San Francisco (SSN-711)"}
+On 8 January 2005, **USS *San Francisco* (SSN-711)**, steaming submerged at flank speed ($\sim 33\text{ kn}$) at $160\text{ m}$ depth roughly $670\text{ km}$ ($360\text{ nmi}$) southeast of Guam, collided with an uncharted volcanic seamount where the primary chart showed $>1{,}800\text{ m}$ water [@usnavy2005command], killing one sailor and injuring 97. Post-accident review showed that declassified satellite-altimetry gravity data [@sandwell1997marine] and other sources indicated a seafloor edifice not reconciled onto the operational chart. The incident proved that uncommunicated uncertainty is a lethal hazard, accelerating integration of altimetry seamount flags and explicit uncertainty grids into navigation systems (@sec-ch49; @sec-ch53).
+:::
+
+## Ports, Dredging, and Offshore Engineering
+
+In commercial ports and offshore corridors, decimetre seabed errors translate directly into contract disputes or structural failures.
+
+### Port Dredging: Dual Surfaces from One Survey
+
+Dredging requires **two conflicting grids from the same multibeam survey** [@usace2013hydrographic]: a **shoal-biased clearance surface** proving no rock, debris, or dredge ridge breaches authorized **Project Depth** $d_{\text{proj}}$, and an **unbiased mean surface** for payment volumes between pre-dredge $d_{\text{pre}}$ and post-dredge $d_{\text{post}}$, capped at **Paid Allowable Overdepth** $d_{\text{pay}} = d_{\text{proj}} + \Delta d_{\text{over}}$ ($\Delta d_{\text{over}} \approx 0.3\text{–}0.6\text{ m}$):
+
+$$
+V_{\text{pay}} = \iint_{\Omega_{\text{channel}}} \max\!\Big(0, \, \min\big(d_{\text{post}}(\mathbf{x}), d_{\text{pay}}\big) - \min\big(d_{\text{pre}}(\mathbf{x}), d_{\text{pay}}\big)\Big)\,dx\,dy
+$$ {#eq-ch02-dredge}
+
+Using a shoal-biased grid for payment systematically underpays contractors, while a mean grid for clearance misses hazardous shoals. Because systematic vertical bias $\mu_e$ integrates linearly over channel area $A$, inter-epoch bias control ($<0.02\text{–}0.05\text{ m}$) governs dredging survey design (@sec-ch24 covers fluid-mud dual-frequency horizons).
+
+### Offshore Wind, Submarine Cables, and Pipeline Free-Spanning
+
+Offshore energy and telecommunications assets drive most commercial high-resolution bathymetry:
+
+- **Site and UXO surveys:** After $25\text{–}100\text{ m}$ screening, wind farms and cable routes acquire $0.25\text{–}1.0\text{ m}$ multibeam, backscatter, side-scan, sub-bottom, and magnetometer data to S-44 Exclusive/Special Order to detect boulders and unexploded ordnance (UXO, $0.3\text{–}0.5\text{ m}$). Offshore surveys increasingly reference GNSS **ellipsoidal heights (ERS)**, converting to Chart Datum or MSL via separation models (@sec-ch09).
+- **Mobile bedforms and scour:** On energetic shelves, $5\text{–}15\text{ m}$ sandwaves migrate $1\text{–}20\text{ m}\cdot\text{yr}^{-1}$. Repeat 4D surveys define a **Lowest Swept Surface (LSS)** for cable burial and monitor scour pits around $8\text{–}12\text{ m}$ monopiles and old jack-up spudcan craters.
+- **Subsea cable routing:** Carrying $\sim 99\%$ of intercontinental data, $17\text{–}50\text{ mm}$ fiber-optic cables require 3D arc-length slack ($1\%\text{–}3\%$), plow slopes $<15^\circ$ for $1\text{–}3\text{ m}$ burial in $<1{,}500\text{ m}$ trawl zones, and avoidance of turbidity-current chutes. During the 18 November 1929 $M_w\ 7.2$ Grand Banks earthquake, a submarine slump triggered a turbidity current traveling $>700\text{ km}$ at up to $25\text{–}28\text{ m}\cdot\text{s}^{-1}$, snapping 12 transatlantic cables sequentially [@heezen1952turbidity; @piper19881929].
+- **Pipeline free-spanning:** Where rigid steel pipes bridge rough rock or ploughmarks across unsupported **free spans** of length $L_{\text{span}}$, bottom currents $U_c$ shed vortices at Strouhal frequency $f_v = \text{St}\,U_c / D$ ($\text{St} \approx 0.2$, diameter $D$). When $f_v$ approaches the span's natural frequency $f_{n,1} = \frac{C_1}{2\pi L_{\text{span}}^2}\sqrt{EI / m_e}$ (rigidity $EI$, effective mass $m_e$, end-fixity $C_1 \in [\pi^2, 22.37]$), **Vortex-Induced Vibration (VIV)** lock-in drives fatigue rupture. AUVs flying $3\text{–}5\text{ m}$ above the bed map $0.05\text{–}0.10\text{ m}$ micro-bathymetry to guide trenching and rock-berm placement.
+
+## Coastal Management, Inland Waters, and Hazard Modeling
+
+Shoreline-crossing applications fail most often from **datum steps and swash-zone gaps** rather than sonar noise.
+
+### Coastal Morphodynamics and the Land–Water Seam
+
+Beach nourishment volumes (dune to $6\text{–}12\text{ m}$ depth of closure), storm erosion, and inlet migration require unbroken continuity across the surf zone [@eakins2014challenges; @danielson2016topobathymet]. Airborne $532\text{ nm}$ bathymetric LiDAR (@sec-ch18) bridges clear water where boats cannot operate; turbid coasts rely on personal watercraft or amphibious buggies. Land and water surveys must share one vertical datum via separation surfaces such as NOAA's **VDatum** [@parker2003national], carrying transformation uncertainty ($0.05\text{–}0.20\text{ m}$) into sediment budgets. In salt marshes, near-infrared LiDAR returns in dense *Spartina* canopy sit $0.1\text{–}0.3\text{ m}$ above true mud and require biomass-based correction [@medeiros2015adjusting].
+
+### Inland Waters: Rivers, Reservoirs, and Great Lakes Datums
+
+Freshwater bathymetry faces non-marine datums and sparse coverage. Turbid river channels invisible to topographic LiDAR require sonar, ADCP, or synthetic geometry. USACE **eHydro** channel surveys reference sloping **river-stage planes**, while repeat reservoir capacity surveys must reconcile pre-dam contour datums before claiming sedimentation. Across the Laurentian Great Lakes, **IGLD 1985** [@ccglbhhd1995establishmen] accounts for glacial isostatic adjustment using dynamic heights, transitioning toward IGLD 2020 tied to NGS **NAPGD2022**.
+
+### Hydrodynamic, Storm-Surge, and Tsunami Hazard Modeling
+
+Surge, circulation, and tsunami models (**ADCIRC** [@westerink2008basin], **SWAN**, **Delft3D**, **FVCOM**, **SLOSH**, **MOST** [@synolakis2008validation], **GeoClaw**) run on seamless topobathy compilations like NOAA CUDEMs [@amante2023continuously] and USGS CoNED [@danielson2016topobathymet]. Steady cross-shelf storm-surge slope scales inversely with total depth $h = d + \eta$:
+
+$$
+\frac{\partial \eta}{\partial x} = -\frac{1}{\rho_w g}\frac{\partial P_{\text{atm}}}{\partial x} + \frac{\tau_{s,x} - \tau_{b,x}}{\rho_w g\,(d + \eta)}
+$$ {#eq-ch02-surge}
+
+Shallow shelves amplify wind setup, while barrier-island crests and seawalls act as hydraulic weirs where a $+0.5\text{ m}$ DEM bias prevents simulated back-bay flooding. Tsunami grids nest $1\text{–}4\text{ arc-minute}$ ocean meshes down to $10\text{–}30\text{ m}$ nearshore grids [@titov2005global]; as @eq-ch02-tsunami-dt demonstrates, shelf depth errors dominate travel-time uncertainty, while structural continuity—inlets, breakwaters, dune crests, and scale-consistent Manning roughness $n_{\text{eff}}(\Delta x)$ [@bates2022flood]—governs overland inundation [@amante2016accuracy].
+
+## Benthic Habitat, Geoscience, Cryosphere, and Global Exploration
+
+Unbiased bathymetry underpins benthic ecology, plate tectonics, ocean climate modeling, polar mass-balance projections, and global ocean mapping.
+
+### Benthic Habitat Classification and Morphometry
+
+Habitat frameworks like **CMECS** [@fgdc2012coastal] pair bathymetry with acoustic backscatter (@sec-ch23) and terrain derivatives [@wright2002undersea; @lundblad2006benthic]. **Rugosity** ($R = A_{\text{3D}}/A_{\text{2D}} \ge 1$) measures 3D surface complexity but inflates on smooth slopes ($\sec\beta_0$); **Vector Ruggedness Measure ($\text{VRM} \in [0, 1]$)** isolates true structural dispersion of unit normals $\hat{\mathbf{n}}$ from regional slope [@sappington2007quantifying]. **Bathymetric Position Index ($\text{BPI}$)** compares central elevation $z(\mathbf{x}) = -d(\mathbf{x})$ against an annulus mean [@lundblad2006benthic]:
+
+$$
+\text{BPI}(\mathbf{x}; r_{\text{in}}, r_{\text{out}}) = z(\mathbf{x}) - \bar{z}_{\text{annulus}}(\mathbf{x}) = \bar{d}_{\text{annulus}}(\mathbf{x}) - d(\mathbf{x})
+$$ {#eq-ch02-bpi}
+
+Positive $\text{BPI}$ identifies reefs, pinnacles, and cold-water coral mounds; negative $\text{BPI}$ identifies troughs and pockmarks. Passing positive-down depth $d > 0$ into terrestrial TPI tools without negation inverts $\text{BPI}$ signs, while outer-beam refraction "smiles" masquerade as linear reefs.
+
+### Marine Geoscience and Ocean Circulation
+
+Marie Tharp and Bruce Heezen's recognition of the Mid-Atlantic Ridge axial rift valley anchored plate tectonics [@doel2006extending; @heezen1959floors]. Today, deep-water multibeam ($12\text{–}30\text{ kHz}$) and altimetry inversions [@smith1997global; @tozer2019global] map spreading-rate ridges, abyssal hills, seamounts, and tsunamigenic landslides. In ocean general circulation models, narrow **choke-point sills**—Denmark Strait ($\sim 620\text{ m}$), Faroe Bank Channel ($\sim 840\text{ m}$), and Romanche/Vema Fracture Zones ($\sim 4{,}350\text{–}4{,}650\text{ m}$)—govern deep water-mass overflow, while barotropic tides $\mathbf{U}_{\text{tide}}$ scattering over rough $1\text{–}10\text{ km}$ abyssal topography radiate **internal tides** [@bell1975topographica; @jayne2001parameterizi] that sustain the $\kappa_v \approx 10^{-4}\text{ m}^2\cdot\text{s}^{-1}$ diapycnal mixing required to close global overturning circulation [@munk1966abyssal].
+
+### Cryosphere and Sub-Ice Cavities
+
+Sub-ice-shelf cavity geometry and fjord sills control how warm ocean water melts marine-terminating glaciers. Because vessels cannot survey beneath intact ice shelves, **BedMachine** [@morlighem2017bedmachine; @morlighem2020deep] and **Bedmap3** [@pritchard2025bedmap3] combine radar ice thickness, fjord multibeam, airborne gravity, and mass conservation, shipping mandatory per-cell uncertainty maps where interpolated cavities carry errors of tens to hundreds of metres (@sec-ch57).
+
+### Search, Salvage, and Seabed 2030
+
+The MH370 search required surveying $279{,}000\text{ km}^2$ of $2{,}000\text{–}6{,}000\text{ m}$ terrain with $>30^\circ$ slopes before deep-tow sonar could fly safely, exposing major unmapped ridges and seamounts where altimetry had $\sim 10\text{ km}$ resolution [@picard2018malaysia]. Globally, **GEBCO** [@weatherall2015bathymetric; @gbcg2026gebco] offers a $15\text{ arc-second}$ ($\approx 450\text{ m}$) grid, yet **Seabed 2030** depth-dependent mapping targets ($100\text{ m}$ in $0\text{–}1{,}500\text{ m}$, $200\text{ m}$ in $1{,}500\text{–}3{,}000\text{ m}$, $400\text{ m}$ in $3{,}000\text{–}5{,}750\text{ m}$, $800\text{ m}$ deeper; [@mayer2018nippon; @wolfl2019seafloor]) stand at **$28.7\%$** mapped at **GEBCO_2026** (up from $27.3\%$ in 2025, $26.1\%$ in 2024, and $\approx 6\%$ in 2017). Most remaining cells derive from satellite altimetry ($10\text{–}15\text{ km}$ wavelength; [@tozer2019global]) or crowdsourced bathymetry under **IHO B-12** [@iho2023b12], making inspection of the **Type Identifier (TID)** grid indispensable.
+
+## Maritime Law, Sovereignty, and UNCLOS Article 76
+
+Under the **1982 UN Convention on the Law of the Sea (UNCLOS)** [@unitednations1982united], bathymetric DEMs directly define maritime jurisdiction (@sec-ch59):
+
+- **Baselines and Maritime Zones:** Normal baselines (Article 5) and low-tide elevations (Article 13) trace the low-water Chart Datum shoreline, generating $12\text{ nmi}$ Territorial Seas, $24\text{ nmi}$ Contiguous Zones, and $200\text{ nmi}$ Exclusive Economic Zones. A vertical error $\delta z$ on a flat of slope $\tan\beta$ shifts the baseline horizontally by $\delta x_{\text{baseline}} = \delta z / \tan\beta$ ($500\text{ m}$ for $\delta z = 0.25\text{ m}$ at $\tan\beta = 5 \times 10^{-4}$).
+- **Extended Continental Shelf (Article 76):** Beyond $200\text{ nmi}$, submissions to the Commission on the Limits of the Continental Shelf (CLCS/11, 1999) locate the **Foot of the Continental Slope (FOS)** along seaward profile $s$ at the concave-upward maximum gradient change:
+  $$
+  s_{\text{FOS}} = \arg\max_{s \in \Omega_{\text{base}}} \left(-\frac{d^2 d(s)}{ds^2}\right) = \arg\max_{s \in \Omega_{\text{base}}} \left(\frac{d^2 z(s)}{ds^2}\right)
+  $$ {#eq-ch02-fos}
+  Because $d^2/ds^2$ amplifies acoustic noise as $k^2$, CLCS submissions apply documented scale-space smoothing. Outer limits follow either the **Hedberg** ($\text{FOS} + 60\text{ nmi}$) or **Gardiner** ($1\%$ sediment thickness) formula, capped at **$350\text{ nmi}$** from baselines or **$100\text{ nmi}$** seaward of the **$2{,}500\text{ m}$ isobath**. Uncalibrated sound-speed or datum biases at $2{,}500\text{ m}$ shift that legal constraint line by $\delta d / \tan\beta$—kilometres across gentle continental rises.
+
+## Use-to-Product Requirements Matrix
+
+Bathymetric resolution is **physically depth-dependent**: a sonar beam of angular width $\theta$ ($\text{rad}$) at depth $d$ illuminates a footprint $w \approx d\,\theta$ ($0.9\text{ m}$ at $50\text{ m}$ vs. $70\text{ m}$ at $4{,}000\text{ m}$ for a $1^\circ$ beam). Gridding finer than $w$ merely interpolates noise, except for near-bed AUVs, water-column-scattered LiDAR ($1\text{–}3\text{ m}$), and image-pixel-limited satellite bathymetry (**IHO B-13**; [@iho2024b13]). @tbl-ch02-matrix summarizes domain specifications.
+
+| Application | Surface / Bias Policy | Depth-Dependent Resolution / Detection | Uncertainty / Dominant Metric | Vertical Datum | Currency |
+|---|---|---|---|---|---|
+| **Navigation charting** | Shoal-biased; designated soundings | S-44 order; $0.5\text{–}2.0\text{ m}$ cubes | S-44 $\text{TVU}_{95}/\text{THU}_{95}$; S-102 uncertainty | Chart Datum (LAT / MLLW) | Rock: decades; sand: months |
+| **Ports and dredging** | Unbiased mean (pay); shoal (clearance) | $0.25\text{–}1.0\text{ m}$; ridges & debris | $\approx$ Special Order; bias $<0.05\text{ m}$ | Epoch-consistent CD | Days to weeks |
+| **Offshore energy / cables** | Unbiased; micro-roughness & LSS | $0.05\text{–}1.0\text{ m}$; UXO $0.3\text{–}0.5\text{ m}$ | Exclusive/Special; $\text{THU}_{95}<1\text{ m}$; $\text{cm}$ spans | Ellipsoid $\to$ CD/MSL (SEP) | Per bedform mobility |
+| **Coastal management** | Seamless topobathy, unbiased | $1\text{–}5\text{ m}$ across surf zone | Decimetre + VDatum uncertainty | Unified orthometric/ellipsoid | Pre/post storm |
+| **Tsunami / storm surge** | Seamless; crest & channel fidelity | $10\text{–}30\text{ m}$ coast $\to$ $1\text{–}4'$ ocean | Structural fidelity ($h^{-3/2}$ shelf) | Unified MSL/tidal/geoid | Post-dredge / storm |
+| **Inland waters** | True riverbed / lakebed | $\le \frac{1}{6}$ channel width | Decimetre + baseline-datum check | IGLD, river stage, floodplain | Mobile bed |
+| **Habitat / fisheries** | Unbiased, artifact-free | Patch scale ($0.01\text{–}25\text{ m}$) | Relative precision; zero smiles | Consistent (watch BPI sign) | Low |
+| **Geoscience / climate** | Unbiased; sills & roughness | $w \approx d\,\theta$ ($25\text{–}500\text{ m}$) | Co-registration; $5\text{–}25\text{ m}$ at sills | MSL or ellipsoid | Event-driven |
+| **UNCLOS Art. 76** | Unbiased curvature & $2{,}500\text{ m}$ contour | $1\text{–}5\text{ m}$ coast; $50\text{–}100\text{ m}$ slope | S-44 Order 1/2 ($\sim 1\%\text{–}2\%$ of $d$) | CD (baselines); MSL (slope) | Static baseline |
+| **Cryosphere** | Sub-ice seabed | $100\text{–}1{,}000\text{ m}$ | Tens–hundreds of m; error grid | Ellipsoid / geoid stated | Decadal |
+| **Exploration / GEBCO** | Compiled; TID-attributed | Seabed 2030: $100\text{–}800\text{ m}$ by $d$ | Categorical TID; altimetry error $100\text{–}1{,}000\text{ m}$ (typical) | MSL (nominal) | Continuous |
+
+: Bathymetric application requirements across surface policy, resolution, uncertainty, datum, and currency. {#tbl-ch02-matrix}
+
+## Mathematical Foundations
+
+Three mathematical pillars explain why bathymetric users cannot share one gridded product: spatial covariance in volume integrals, extreme-value order statistics versus Bayesian asymmetric loss, and the $h^{-3/2}$ sensitivity of shallow-water wave speed.
+
+### Volumetric Error Propagation and Systematic Bias Dominance
+
+When integrating a DEM or DEM of Difference (DoD) over domain $\Omega \subset \mathbb{R}^2$ of area $A = N\,\Delta x^2$ (@sec-ch05; @sec-ch36; @sec-ch39), decompose vertical error into bias $\mu_e$ and zero-mean residual $\varepsilon(\mathbf{x})$ with isotropic correlation area $L_c^2 = 2\pi\int_0^\infty \rho(\tau)\,\tau\,d\tau$ [@rolstad2009spatially; @hugonnet2022uncertainty; @wheaton2010accounting; @lane2003estimation]. The Root Mean Square Volumetric Error $\operatorname{RMSE}_V = \sqrt{B_V^2 + \sigma_V^2}$ splits into three regimes:
+
+$$
+\operatorname{RMSE}_V \approx \sqrt{ \underbrace{\big(A\,\mu_e\big)^2}_{\text{Systematic Bias } B_V^2} + \underbrace{A\,\sigma_z^2 \left[\Delta x^2 + L_c^2\right]}_{\text{White + Correlated Variance } \sigma_V^2} }
+$$ {#eq-ch02-volume-error}
+
+1. **Uncorrelated white noise ($L_c \ll \Delta x$):** Cancels across cells as $\sigma_{V,\text{uncorr}} = \Delta x\sqrt{A}\,\sigma_z = A\sigma_z/\sqrt{N}$.
+2. **Spatially correlated noise ($\Delta x \ll L_c \ll \sqrt{A}$):** Heave, refraction, and tide residuals correlate over scale $L_c$, leaving $N_{\text{eff}} = A / L_c^2$ independent patches so $\sigma_{V,\text{corr}} \approx L_c\sqrt{A}\,\sigma_z$, independent of grid spacing $\Delta x$.
+3. **Systematic bias ($\mu_e \neq 0$):** Scales linearly with area ($|B_V| = A\,|\mu_e|$) and rapidly dominates volume budgets.
+
+### Order Statistics and Bayesian Asymmetric Loss
+
+For $M$ noisy depth soundings $\{D_1, \dots, D_M\} \sim \mathcal{N}(\mu_d, \sigma_d^2)$ in one cell, raw sample minimum $D_{(1)} = \min_k D_k$ follows $F_{D_{(1)}}(d) = 1 - [1 - F_D(d)]^M$ with expected shoal bias growing with sample count $M$:
+
+$$
+\mathbb{E}\big[D_{(1)}\big] \approx \mu_d - \sigma_d\sqrt{2\ln M}
+$$ {#eq-ch02-order-stat}
+
+Increasing density from $M = 10$ to $M = 10^4$ drives $-\sigma_d\sqrt{2\ln M}$ from $-2.15\,\sigma_d$ to $-4.29\,\sigma_d$, locking naive shoal binning onto outliers. Modern estimators decouple safety margins from $M$ via **pinball quantile loss** $\mathcal{L}_\alpha(\hat{d}, d) = (d - \hat{d})(\alpha - \mathbb{I}(d < \hat{d}))$ [@koenker1978regression] or **LINEX loss** $\mathcal{L}_{\text{LINEX}}(e_d) = b[\exp(a e_d) - a e_d - 1]$ [@zellner1986bayesian]:
+
+$$
+\hat{d}^*_\alpha = F_D^{-1}(\alpha \mid \mathcal{D}) = \hat{\mu}_d + \Phi^{-1}(\alpha)\,\hat{\sigma}_d, \qquad \hat{d}^*_{\text{LINEX}} = \hat{\mu}_d - \frac{a}{2}\,\hat{\sigma}_d^2
+$$ {#eq-ch02-asymmetric-loss}
+
+Setting $\alpha = 0.50$ yields the unbiased median for volumes and science, whereas $\alpha = 0.025$ gives $\hat{d}^*_{0.025} = \hat{\mu}_d - 1.96\,\hat{\sigma}_d = \hat{\mu}_d - \text{TVU}_{95}$.
+
+### Shallow-Water Wave Phase Speed Sensitivity and Green's Law
+
+In the shallow-water limit ($kh \ll 1$), Airy dispersion $\omega^2 = gk\tanh(kh)$ reduces to non-dispersive speed $c(x) \approx c_g(x) \approx \sqrt{g\,h(x)}$, giving travel time $t[h] = \int_0^L [g\,h(x)]^{-1/2}\,dx$. Perturbing depth to $\tilde{h} = h + \delta h$ ($|\delta h| \ll h$) yields the first-order Fréchet arrival-time error:
+
+$$
+\delta t \approx -\frac{1}{2\sqrt{g}} \int_0^L h(x)^{-3/2}\,\delta h(x)\,dx \quad \Longrightarrow \quad \delta t_{\text{const}} \approx -\frac{L}{2\sqrt{g}}\,h^{-3/2}\,\delta h = -\frac{t}{2}\left(\frac{\delta h}{h}\right)
+$$ {#eq-ch02-tsunami-dt}
+
+Positive depth error ($\delta h > 0$) accelerates modeled waves ($\delta t < 0$, early arrival); shoal bias delays arrival ($\delta t > 0$). Because sensitivity scales as $h^{-3/2}$, a $1\text{ m}$ error at $25\text{ m}$ shelf depth produces $(4{,}000/25)^{3/2} = 2{,}024\times$ more travel-time error per kilometre than at $4{,}000\text{ m}$ abyssal depth. Energy-flux conservation ($E\,c_g = \text{const}$) simultaneously yields **Green's Law** ($A \propto h^{-1/4}$), giving shoaling amplitude error $\delta A / A \approx -\frac{1}{4}(\delta h / h)$.
+
+```{python}
+#| label: fig-ch02-sensitivity
+#| fig-cap: "Nonlinear depth sensitivity of tsunami arrival-time errors (h^-3/2 scaling per 100 km for a +1.0 m depth bias, panel a) and volumetric error scaling with project area comparing uncorrelated white noise, 50 m correlated noise, and a 2 cm systematic bias (panel b)."
+import numpy as np
+import matplotlib.pyplot as plt
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.1), constrained_layout=True)
+
+g = 9.80665
+h = np.logspace(1, np.log10(5000), 300)
+L_ref = 100_000.0
+dt_abs = (L_ref / (2.0 * np.sqrt(g))) * (h ** (-1.5))
+
+ax1.loglog(h, dt_abs, color="#005a8d", lw=2.2)
+for h_pt, txt, off in [(25.0, "Shelf (25 m): 127.7 s", (8, 4)),
+                       (200.0, "Break (200 m): 5.6 s", (8, 4)),
+                       (4000.0, "Abyss (4000 m): 0.06 s", (-125, 10))]:
+    dt_pt = (L_ref / (2.0 * np.sqrt(g))) * (h_pt ** (-1.5))
+    ax1.scatter([h_pt], [dt_pt], color="#c0392b", zorder=5, s=38)
+    ax1.annotate(txt, xy=(h_pt, dt_pt), xytext=off, textcoords="offset points", fontsize=8.5)
+
+ax1.set_xlabel("Water depth h (m)")
+ax1.set_ylabel("|δt| per 100 km for δh = +1 m (s)")
+ax1.set_title("(a) Tsunami arrival-time sensitivity (∝ h⁻³/²)")
+ax1.grid(True, which="both", ls=":", alpha=0.5)
+
+areas_km2 = np.logspace(-1, np.log10(20.0), 200)
+areas_m2 = areas_km2 * 1e6
+ax2.loglog(areas_km2, areas_m2 * 0.02, color="#c0392b", lw=2.2, label="Systematic bias |B_V| (μ_e = 2 cm)")
+ax2.loglog(areas_km2, 50.0 * np.sqrt(areas_m2) * 0.10, color="#d35400", lw=2.0, ls="--", label="Correlated (σ_z = 10 cm, L_c = 50 m)")
+ax2.loglog(areas_km2, 1.0 * np.sqrt(areas_m2) * 0.10, color="#2980b9", lw=1.8, ls=":", label="Uncorrelated (Δx = 1 m)")
+ax2.axvline(10.0, color="0.5", ls="-.", lw=1.0)
+ax2.annotate("10 km² project", xy=(10.0, 200.0), xytext=(2.8, 220.0), fontsize=8.5, color="0.3")
+
+ax2.set_xlabel("Survey domain area A (km²)")
+ax2.set_ylabel("Volumetric error magnitude (m³)")
+ax2.set_title("(b) Volume error scaling by regime")
+ax2.legend(loc="lower right", fontsize=8, frameon=True)
+ax2.grid(True, which="both", ls=":", alpha=0.5)
+plt.show()
+```
+
+## Validation, Error Budgets, and Uncertainty
+
+Hydrographic processing tracks every error channel via a per-sounding **Total Propagated Uncertainty (TPU)** model [@hare1995depth; @hare2011modelling].
+
+::: {.callout-important title="Uncertainty Budget: Single Multibeam Sounding at 30 m Depth (Outer Beam, 60°)"}
+Approximate $1\sigma$ vertical error terms for a survey-grade $60^\circ$ outer beam at $d = 30\text{ m}$ (@sec-ch19):
+
+| Error Source | Typical $1\sigma$ (m) | Scaling |
+|---|---|---|
+| Bottom-detection range noise | $0.02\text{–}0.05$ | Pulse length, grazing angle |
+| Sound-speed profile (refraction) | $0.05\text{–}0.15$ | Beam angle, depth, cast age |
+| Roll alignment residual ($0.02^\circ$) | $\approx 0.02$ | $d \tan\theta\,\delta\phi$ |
+| Heave and induced heave | $0.03\text{–}0.05$ | Sea state, lever arms |
+| Static draft and squat | $0.02\text{–}0.10$ | Speed, loading, shallow $h$ |
+| Water-level reduction (tide / ERS) | $0.05\text{–}0.20$ | Gauge distance, zoning, GNSS |
+| Datum separation (CD $\leftrightarrow$ ellipsoid) | $0.05\text{–}0.15$ | Separation-model quality |
+| **Combined RSS ($1\sigma$)** | **$0.10\text{–}0.32$** | **S-44 Special Order at $30\text{ m}$: $\text{TVU}_{95} = 0.34\text{ m}$ ($1\sigma \approx 0.17\text{ m}$)** |
+
+Meeting Special Order is governed by sound-speed, water-level, and datum control rather than sonar hardware alone.
+:::
+
+### Verification Protocols
+
+1. **Crosslines:** Compare orthogonal check lines against S-44 $\text{TVU}_{95}$; catches roll, latency, heave, and refraction, **but cancels common tide/datum biases**.
+2. **Patch tests and reference surfaces:** Calibrate boresight and latency offsets at project start (@sec-ch25) and resurvey flat reference patches across epochs.
+3. **Independent water-level checks:** Verify tide reductions against an independent gauge or GNSS-ERS vessel heights to detect datum offsets.
+4. **Object-detection trials:** Confirm detection of $0.5\text{–}1.0\text{ m}$ cube targets across outer beams; completeness cannot be inferred from TVU.
+5. **Land–water seam profiling:** Plot cross-shore profiles across overlapping topobathy sources to isolate datum steps and cross-track refraction trends.
+6. **Volumetric bias sensitivity:** Shift one dredging epoch by $\pm 0.05\text{ m}$; if contract exposure exceeds tolerance, tighten water-level and sound-speed control.
+
+::: {.callout-note title="Worked Example: Dredging Payment Bias, UKC Margin, and UNCLOS 2,500 m Isobath Shift"}
+**1. Dredging bias vs. correlated noise (@fig-ch02-sensitivity b).** Over a $10\text{ km}^2$ basin ($A = 10^7\text{ m}^2$, $\Delta x = 1.0\text{ m}$, $N = 10^7$ cells) with $\sigma_z = 0.10\text{ m}$, correlation length $L_c = 50\text{ m}$ ($N_{\text{eff}} = 4{,}000$), and $+0.02\text{ m}$ bias: white noise gives $\sigma_{V,\text{uncorr}} = 316.2\text{ m}^3$, correlated noise gives $\sigma_{V,\text{corr}} = 15{,}811.4\text{ m}^3$, and the $2\text{ cm}$ bias yields $|B_V| = 200{,}000.0\text{ m}^3$ (\$5.0 million at \$25 per cubic metre).
+
+**2. Deep-draft container ship UKC.** A ship ($T_{\text{static}} = 14.50\text{ m}$, $C_B = 0.65$, $B = 48\text{ m}$, $L_{\text{pp}} = 330\text{ m}$, $C_{\text{squat}} = 2.2$) transits at $v = 6.0\text{ m}\cdot\text{s}^{-1}$ ($11.7\text{ kn}$) where $d_{\text{CD}} = 16.20\text{ m}$ MLLW (S-44 Special Order, $\text{TVU}_{95} = 0.28\text{ m}$), $\eta_{\text{tide}} = +0.80\text{ m}$, and $\eta_{\text{meteo}} = -0.15\text{ m}$ ($h = 16.85\text{ m}$). With $\delta z_{\rho} = 0.25\text{ m}$, $\delta z_{\text{wave}} = 0.60\text{ m}$, and $F_{nh} = 0.467$ giving $\delta z_{\text{squat}} = 0.74\text{ m}$, @eq-ch02-ukc leaves $\text{UKC} = +0.48\text{ m}$—below a $0.50\text{ m}$ limit. Slowing to $4.0\text{ m}\cdot\text{s}^{-1}$ ($F_{nh} = 0.311$) drops squat to $0.31\text{ m}$, restoring $\text{UKC} = +0.91\text{ m}$.
+
+**3. UNCLOS $2{,}500\text{ m}$ isobath shift.** On a rise of slope $\tan\beta = 0.008$, a $+0.5\%$ sound-speed bias at $2{,}500\text{ m}$ ($\delta d = +12.5\text{ m}$) shifts the $2{,}500\text{ m}$ isobath horizontally by $\delta d / \tan\beta = 1{,}562.5\text{ m}$, altering a $500\text{ km}$ margin claim by $781.2\text{ km}^2$.
+:::
+
+### Inspecting Global Measurement Coverage
+
+Before using global bathymetry grids, inspect the GEBCO Type Identifier (`TID`) mask with GMT 6 [@wessel2019generic] to separate direct measurements (`TID 10–17`) from interpolated or altimetry-predicted cells:
+
+```bash
+gmt grdcut GEBCO_2026_TID.nc -R-30/-20/40/50 -Gtid_sub.nc
+gmt grdmath tid_sub.nc 10 GE tid_sub.nc 17 LE MUL = measured_mask.nc
+gmt grdinfo -L2 measured_mask.nc | grep mean
+```
+
+## Historical Evolution
+
+Depth measurement evolved from isolated point casts to swath imaging and global synthesis:
+
+- **Antiquity–1920s (Lead lines and wire drags):** Weighted tallow-armed lines sampled sparse points (*HMS Challenger*, 1872–1876). Mechanical wire-drag launches proved clear navigation depths—the ancestor of modern feature detection.
+- **1913–1927 (Echo sounders) ⟨H⟩:** Alexander Behm's 1913 patent, Reginald Fessenden's 1914 oscillator, and the 1925–1927 *Meteor* expedition replaced point casts with continuous acoustic profiles.
+- **1952–1977 (Physiography and multibeam) ⟨H⟩:** Marie Tharp and Bruce Heezen mapped the Mid-Atlantic Ridge rift valley [@doel2006extending; @heezen1959floors]. Following the 1962 SASS patent, commercial **SeaBeam** (1977) and **Atlas Hydrosweep** (1989) enabled swath seafloor imaging [@mayer2006frontiers].
+- **1997–present (Altimetry, LiDAR, Seabed 2030) ⟨H⟩:** Declassified Geosat/ERS-1 altimetry predicted global $10\text{–}15\text{ km}$ seafloor features [@smith1997global], while $532\text{ nm}$ LiDAR, satellite bathymetry, and **Seabed 2030** [@mayer2018nippon] shifted the mission from charting shipping lanes to mapping the world ocean.
+
+See @sec-app-c for the full chronological timeline.
+
+## Software Ecosystem
+
+- **MB-System & GMT [@wessel2019generic]:** Reference open-source multibeam processing and cartography; caveat: MB-System's CLI learning curve is steep, and spline/footprint gridding defaults differ from shoal-biased rules.
+- **NOAA Pydro / HydrOffice & VDatum [@parker2003national]:** Open hydrographic QC, BAG tools, and U.S. datum transformations; caveat: VDatum covers only U.S. coasts with spatially varying model uncertainty.
+- **GDAL & PDAL:** Read/write BAG (elevation + uncertainty layers) and topobathy LAS/LAZ; caveat: GDAL's default resampling (`near`, `bilinear`) is **not** shoal-biased and erases hazards.
+- **Hydrodynamic engines (ADCIRC, Delft3D, SWAN, FVCOM, GeoClaw, MOST):** Coastal surge, wave, and tsunami solvers; caveat: demand watertight single-datum meshes with preserved sills and crests.
+- **Commercial suites (CARIS HIPS & SIPS, QPS Qimera, Hypack, EIVA NaviSuite, Kongsberg SIS):** CUBE and TPU production workflows; caveat: default gridding settings silently switch between navigation and science surfaces.
+
+See @sec-app-f for the full software index.
+
+## Standards and Guides
+
+- **IHO S-44 Ed. 6.2.0 (Oct 2024)** [@iho2024s44]: Survey orders, $\text{TVU}_{95}/\text{THU}_{95}$, feature detection, and coverage (superseding Ed. 6.1.0/6.0.0).
+- **IHO S-100 Ed. 5.2.0 (Jul 2024), S-102 Ed. 3.0.0 (Dec 2024), S-158:102 Ed. 1.0.0 (Dec 2025), S-4 Ed. 4.10.0 (Mar 2026)** [@iho2024s100; @iho2024s102; @iho2025s158; @iho2026s4]: S-100 data model, gridded bathymetric surfaces, validation checks, and chart regulations (alongside legacy S-57 [@iho2000iho] and S-67 CATZOC [@iho2020mariners]).
+- **IHO B-12 Ed. 3.0.0 (2023) & B-13 Ed. 1.0.0 (Mar 2024)** [@iho2023b12; @iho2024b13]: Crowdsourced and satellite-derived bathymetry guidance.
+- **NOAA HSSD (2024+; v2025.0.00, 2026 updates) & FPM (2014/living)** [@noaa2025hssd; @noaafpm2014field]: U.S. charting specifications, BlueTopo [@nocs2024bluetopo], and S-100 alignment.
+- **USACE EM 1110-2-1003 (2013)** [@usace2013hydrographic], **ONSWG BAG v2.0.1** [@onswg2022bathymetric], **FGDC CMECS** [@fgdc2012coastal], and **UNCLOS (1982) / CLCS/11 (1999)** [@unitednations1982united].
+
+The U.S. Survey Foot was retired December 31, 2022 [@nist2019deprecation]; U.S. vertical datums are transitioning to NGS **NAPGD2022** and **GEOID2022** [@ngs2021blueprint] (public beta suite released September 15, 2026, legacy NSRS data submission deadline January 13, 2027, and projected official release in 2027). See @sec-app-d for the master standards registry.
+
+## Common Pitfalls
+
+- **Mean-gridding navigation surfaces:** Central-tendency binning dilutes sub-cell pinnacles $\to$ buries grounding hazards $\to$ compare grid nodes to designated soundings and enforce shoal-biased overrides or CUBE $\text{TVU}_{95}$ bounds.
+- **Computing dredging volumes from shoal-biased grids:** Noise-dependent shoal bias shifts pre/post surfaces unequally $\to$ causes multi-million-dollar billing errors $\to$ audit gridding metadata and generate unbiased mean surfaces for volumes.
+- **Splicing Chart Datum sonar to orthometric land LiDAR:** Unconverted MLLW/LAT–NAVD 88 offsets ($0.5\text{–}3\text{ m}$) create artificial shoreline cliffs $\to$ corrupts surge and tsunami runup $\to$ inspect cross-shore profiles and transform via VDatum or separation grids.
+- **Trusting crossline agreement as absolute proof:** Common tide and datum biases cancel identically at track intersections $\to$ hides decimetre volume errors $\to$ validate externally against independent gauges or GNSS-ERS heights.
+- **Treating GEBCO post spacing as true resolution:** Over $70\%$ of global cells are interpolated or altimetry-predicted ($\ge 10\text{–}15\text{ km}$) $\to$ misses hazardous seamounts $\to$ check the TID grid and treat predicted cells as hypotheses.
+- **Gridding finer than the acoustic footprint:** Sub-footprint gridding ($1\text{ m}$ at $4{,}000\text{ m}$ depth where $w \approx 70\text{ m}$) fabricates texture from noise $\to$ misleads geomorphometry $\to$ scale cell size to $w \approx d\,\theta$.
+- **Confusing TVU compliance with object detection:** Meeting vertical accuracy never guarantees detecting $0.5\text{–}1.0\text{ m}$ objects $\to$ misses boulders or mines $\to$ verify with target trials and S-44 coverage specs.
+- **Passing positive-down depths into terrestrial BPI tools:** Neglecting $z = -d$ flips $\text{BPI}$ signs $\to$ mislabels canyons as reefs $\to$ spot-check known trenches and enforce positive-up elevation before computing terrain attributes.
+- **Mistaking refraction smiles for seafloor geology:** Stale sound-speed casts curl outer swath edges $\to$ classifiers map artifacts as linear reefs $\to$ difference overlapping swaths and sample sound speed frequently.
+- **Ignoring freshwater and inland datums:** Great Lakes IGLD 1985 and sloping river-stage planes differ from MSL/NAVD 88 $\to$ fabricates reservoir sedimentation $\to$ transform legacy contours to the modern vertical datum.
+- **Assuming uniform bathymetric LiDAR or SDB accuracy:** Depth and turbidity degrade retrievals nonlinearly $\to$ headline RMSE hides shallow/deep breakdown $\to$ report stratified validation by depth and water clarity.
+
+## Key Takeaways
+
+- **No bathymetric surface is application-neutral:** Raw soundings must branch into shoal-biased safety grids for navigation, unbiased mean surfaces for dredging and science, and datum-harmonized topobathy meshes for coastal hazards.
+- **Resolution is depth-dependent:** Acoustic footprint grows linearly with depth ($w \approx d\,\theta$), scaling appropriate grid spacing and detectable feature size from harbours to abyssal plains.
+- **Object detection is distinct from depth accuracy:** IHO S-44 Edition 6.2.0 mandates both $\text{TVU}_{95}/\text{THU}_{95}$ limits and explicit cubic-feature detection.
+- **Systematic bias dominates volumetric contracts:** Random cell noise cancels across space, whereas a $2\text{ cm}$ draft, sound-speed, or datum bias scales linearly with area $A$.
+- **Tsunami travel-time sensitivity scales as $h^{-3/2}$:** Shallow shelf depth errors perturb arrival times thousands of times more strongly per kilometre than equivalent deep-ocean errors.
+- **The land–water seam concentrates datum errors:** Reconciling positive-down Chart Datum soundings with positive-up land elevation requires documented separation models whose uncertainty travels downstream.
+- **Uncertainty must travel with the surface:** Per-node uncertainty in S-102/BAG, CATZOC in ENCs, and TID layers in GEBCO prevent users from over-trusting interpolated or legacy depths.
