@@ -1479,3 +1479,7 @@ iogp2018dynamic | IOGP Report 373-25 (Guidance Note 25, 2018) on dynamic vs. sta
 mogi1958relations | Mogi (1958) point dilatation source model for volcanic surface deformation.
 ogc2024ggxf | OGC GGXF 1.0 (22-051r7, 2024) standard for NetCDF-4/HDF5 gridded geodetic deformation and velocity data.
 wegener1915entstehung | Wegener (1915) monograph on continental drift and Earth's bimodal hypsometry.
+schuler1923storung | Foundational 1923 paper deriving the 84.4-minute Schuler pendulum tuning condition for inertial vertical indicators under horizontal vehicle acceleration.
+fofonoff1983algorithms | UNESCO 1983 (EOS-80) technical paper defining seawater property and Saunders-Fofonoff pressure-to-depth algorithms.
+ioc2010teos | IOC/SCOR/IAPSO 2010 TEOS-10 thermodynamic equation of seawater manual.
+imca2017s017 | IMCA recommended practice for vessel USBL integration, MRU pairing, and dynamic spin/box-in calibration.

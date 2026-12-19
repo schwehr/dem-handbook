@@ -1,3 +1,352 @@
 # Simultaneous Localization and Mapping (SLAM) {#sec-ch14}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 3) -->
+*Part III closes with the formulation that solves the trajectory and the terrain model simultaneously—the indispensable positioning engine wherever satellites cannot reach and the mathematical backbone of modern trajectory refinement.*
+
+**In this chapter.** You will trace Simultaneous Localization and Mapping (SLAM) from early Extended Kalman Filters and Rao–Blackwellized particle filters to sparse Maximum *a posteriori* (MAP) factor graphs with on-manifold inertial preintegration, and recognize its algebraic equivalence to survey network and bundle adjustment. You will compare LiDAR-inertial odometry (`LIO-SAM`, `FAST-LIO2`, `KISS-ICP`), visual-inertial and volumetric RGB-D pipelines (`ORB-SLAM3`, `VINS-Mono`, `KinectFusion`), millimeter-wave radar, and subsea bathymetric submap SLAM (`BPSLAM`, `mbnavadjust`). You will diagnose super-linear elevation bowing ($z$-drift), gate perceptual aliasing via `PCM`, `DCS`, and `GNC`, and audit point-to-plane Hessian degeneracy ($\lambda_{\min}(\mathbf{J}^\top\mathbf{J})$). Finally, you will georeference handheld and mobile innerspace point clouds inside the factor graph, evaluate trajectories with aligned and un-aligned `APE`/`RPE`, and build empirically calibrated uncertainty budgets.
+
+## From Probabilistic Filtering to Factor Graphs
+
+In @sec-ch11 through @sec-ch13, trajectories are solved first—by GNSS carrier phase, GNSS/INS, or acoustic and terrain-aided fixes—and terrain is projected afterward. Beneath dense forest canopies ($10\text{–}25\text{ dB}$ L-band loss and multipath), inside caves, tunnels, mines, and buildings, or at abyssal depths where seawater attenuates $1.5\text{ GHz}$ radio within centimeters, external fixes disappear. Even a Doppler Velocity Log (DVL) with a navigation-grade Fiber-Optic Gyroscope (FOG) INS drifts horizontally at $0.05\%\text{–}0.2\%$ of distance ($5\text{–}20\text{ m}$ per $10\text{ km}$), turning a $10\text{ m}$ cross-track offset on a $\tan\beta = 0.5$ canyon wall into a $5\text{ m}$ vertical cliff between adjacent multibeam swaths.
+
+**Simultaneous Localization and Mapping (SLAM)** uses the environment's 3D geometry as the reference frame, jointly estimating poses $\mathbf{T}_k \in \text{SE}(3)$ and landmarks or surface maps $\mathbf{m}$. Per the [Notation Reference](../front-matter/notation.qmd), coordinates are right-handed, distinguishing positive-up **elevation** ($z$, $+z \uparrow$) in East–North–Up ($\text{ENU}$) frames from positive-down **bathymetric depth** ($d = -z$, $+d \downarrow$) in North–East–Down ($\text{NED}$) frames.
+
+### Recursive Filters vs. Full-Trajectory Smoothing
+
+Three estimation paradigms shaped SLAM:
+
+1. **Extended Kalman Filter SLAM (`EKF-SLAM`):** Following @smith1986representati and @smith1990estimating, online SLAM augments pose $\mathbf{x}_k$ with all $M$ landmarks in one state vector and joint covariance $\boldsymbol{\Sigma}_k$ [@durrantwhyte2006simultaneous]. Retaining dense cross-covariances $\boldsymbol{\Sigma}_{xm}$ and $\boldsymbol{\Sigma}_{mm}$ is essential because landmark errors share common trajectory uncertainty; zeroing them destroys consistency [@dissanayake2001solution]. However, marginalizing past poses makes $\boldsymbol{\Sigma}_k$ completely dense—$O(M^2)$ cost—and first-order linearization at drifted headings before loop closure injects spurious information, causing optimistic covariances and divergence [@julier2001counter; @bailey2006consistency; @huang2010observabilit].
+2. **Rao–Blackwellized Particle Filters (`FastSLAM`):** @montemerlo2002fastslam factored landmarks as conditionally independent given the full trajectory $\mathbf{x}_{0:k}$, using $N_p$ trajectory particles each holding $M$ decoupled $3\times 3$ filters (or submaps) at $O(N_p \log M)$ cost. Yet resampling causes **particle depletion**: on kilometer-scale loops, surviving particles share one early ancestor, preventing backward drift correction.
+3. **MAP Factor-Graph Optimization (`Graph SLAM`):** Modern mapping solves full-trajectory **Maximum *a posteriori* (MAP) smoothing** over all keyframes [@lu1997globally; @thrun2006graphslam; @grisetti2010tutorial; @dellaert2017factor]. In a bipartite **factor graph** $\mathcal{G} = (\mathcal{F}, \boldsymbol{\Theta}, \mathcal{E})$, variables $\boldsymbol{\Theta}$ (poses $\mathbf{T}_i \in \text{SE}(3)$, velocities $\mathbf{v}_i$, IMU biases $\mathbf{b}_i^g, \mathbf{b}_i^a$, landmarks) connect to likelihood factors $\phi_c$ from IMU preintegration, scan matching, loop closures, and GNSS or Ground Control Point (GCP) priors (@fig-ch14-slam-pipeline).
+
+Unlike dense $\boldsymbol{\Sigma} = \boldsymbol{\Lambda}^{-1}$, the **Information Matrix** (Gauss–Newton Hessian) $\boldsymbol{\Lambda} = \mathbf{J}^\top \boldsymbol{\Sigma}^{-1} \mathbf{J}$ is **inherently sparse** (block $(i, j)$ is nonzero only where a factor links $\boldsymbol{\theta}_i$ and $\boldsymbol{\theta}_j$). Fill-reducing orderings (`COLAMD`) with sparse Cholesky/QR or incremental Bayes-tree relinearization (`iSAM2` [@kaess2012isam2]) keep exploration near-$O(K)$ while re-evaluating Jacobians along the whole $\text{SE}(3)$ trajectory when loops close [@cadena2016past]. To avoid adding nodes at $200\text{–}1000\text{ Hz}$ IMU rates, @forster2017manifold (extending @lupton2012visual) preintegrate inertial measurements on $\text{SO}(3)$ between keyframes into one relative factor with first-order bias Jacobians.
+
+```{mermaid}
+%%| label: fig-ch14-slam-pipeline
+%%| fig-cap: "Two-tier SLAM architecture linking continuous-time front-end registration, Zhang et al. (2016) Hessian degeneracy gating, outlier-resilient loop closure, and geodetically anchored MAP factor-graph smoothing."
+flowchart TD
+    subgraph FrontEnd["1. Sensor Front-End and Degeneracy Guard"]
+        S1["LiDAR / Camera / MBES + 200-1000 Hz IMU"] --> S2["Continuous-Time IMU Deskewing and Dynamic Clutter Filter"]
+        S2 --> S3["Point-to-Plane ICP / Submap Registration"]
+        S3 --> S4{"Hessian Check: lambda_min(J^T W J) < tau_deg?"}
+        S4 -->|"Degenerate (Tunnel or Flat Plain)"| S5["Subspace Remapping: V_u V_u^T dx_ICP + V_d V_d^T dx_prior"]
+        S4 -->|"Well-Conditioned"| S6["Full 6-DoF Relative Odometry Factor"]
+    end
+
+    subgraph LoopClosure["2. Place Recognition and Robust Gating"]
+        S2 --> L1["Global Descriptor (ScanContext / DBoW2 / NetVLAD)"]
+        L1 --> L2["Geometric Verification (ICP / RANSAC / TEASER++)"]
+        L2 --> L3["PCM Cycle Consistency + DCS / GNC Weights"]
+    end
+
+    subgraph Anchors["3. Absolute Geodetic Anchors"]
+        A1["Intermittent RTK/PPK GNSS Fixes"]
+        A2["Surveyed GCP Targets or LBL Transponders"]
+        A3["Prior Airborne LiDAR or Shipboard MBES DEM"]
+    end
+
+    S5 --> G1["MAP Factor-Graph Optimizer (GTSAM iSAM2 / Ceres / g2o)"]
+    S6 --> G1
+    L3 --> G1
+    A1 --> G1
+    A2 --> G1
+    A3 --> G1
+    G1 --> G2["Georeferenced Point Cloud and Marginal Covariance THU / TVU"]
+```
+
+### Equivalence to Survey Network and Bundle Adjustment
+
+Graph SLAM is **weighted least-squares network adjustment** (@sec-ch05, @sec-app-b)—the same Gauss–Markov problem solved for triangulation networks (@sec-ch11) and bundle adjustment (@sec-ch20). A relative pose factor is a 6-DoF survey tie; IMU preintegration is dead reckoning; a GNSS or GCP factor fixes the datum; and a robust kernel mirrors Baarda's data snooping. Airborne LiDAR strip adjustment [@glira2015rigorous] and multibeam crossline adjustment (`mbnavadjust` [@caress1996improved]) are offline SLAM back-ends applied to survey swaths, allowing surveyors to bring formal redundancy audits and independent checks directly to SLAM deliverables.
+
+## LiDAR-Inertial, Visual-Inertial, and Bathymetric SLAM
+
+Sensor physics governs how front-end constraints are formed, which degrees of freedom are observable, and where registration fails.
+
+### LiDAR-Inertial Odometry (LIO) and Continuous-Time Deskewing
+
+Spinning LiDARs (`Velodyne`, `Ouster`, `Hesai`) and non-repetitive solid-state prism scanners (`Livox`) take $T_{\text{scan}} = 50\text{–}100\text{ ms}$ ($10\text{–}20\text{ Hz}$) per sweep. Over $T_{\text{scan}} = 0.100\text{ s}$, platform motion at $v = 10\text{ m}\cdot\text{s}^{-1}$ introduces $1.000\text{ m}$ of translational stretch; a $\omega_\psi = 45^\circ\cdot\text{s}^{-1}$ turn misaligns walls at $R = 30\text{ m}$ by $R\,\omega_\psi\,T_{\text{scan}} = 2.356\text{ m}$ at the $360^\circ$ seam ("double walls"), and a $15^\circ\cdot\text{s}^{-1}$ walking pitch oscillation warps ground at $30\text{ m}$ by $0.785\text{ m}$. Tightly coupled **LiDAR-Inertial Odometry (LIO)** removes this shear via **continuous-time deskewing**, propagating the $200\text{–}1000\text{ Hz}$ IMU state to transform every return at $\tau_k \in [t_{i-1}, t_i]$ into the scan-end frame $B_i$:
+$$
+\mathbf{p}_{B_i}(\tau_k) = \mathbf{R}_{W B_i}^\top\!\left(\mathbf{R}_{W B(\tau_k)}\mathbf{p}_{B(\tau_k)} + \mathbf{p}_{W B(\tau_k)} - \mathbf{p}_{W B_i}\right).
+$$
+
+Deskewed scans are matched via **Iterative Closest Point (ICP)** [@besl1992method], **Point-to-Plane ICP** [@chen1992object], covariance-weighted **Generalized-ICP (GICP)** [@segal2009generalized], or the voxel-Gaussian **Normal Distributions Transform (NDT)** [@biber2003normal; @magnusson2009three]:
+
+- **Feature-based graph smoothing:** Extending `LOAM`'s edge-and-planar curvature extraction [@zhang2014loam], **`LIO-SAM`** [@shan2020lio] fuses local submap edge/plane matching with Forster IMU preintegration, loop closures, and GNSS factors inside `GTSAM` `iSAM2`; **`Cartographer`** [@hess2016real] pairs Ceres-matched submaps with branch-and-bound loop closure.
+- **Direct manifold filtering:** **`FAST-LIO2`** [@xu2022fast] drops heuristic feature extraction and registers raw deskewed points inside an $\text{SO}(3)\times\mathbb{R}^{15}$ Iterated Extended Kalman Filter (IEKF), scaling updates to state dimension ($18\times 18$) via the Woodbury identity over a dynamic `ikd-Tree`.
+- **Minimalist baselines:** **`KISS-ICP`** [@vizzo2023kiss] pairs constant-velocity deskewing, voxel hashing, adaptive thresholding, and Geman–McClure point-to-point ICP to rival complex feature pipelines with minimal tuning.
+
+### Visual, Visual-Inertial, RGB-D, and Radar SLAM
+
+When payload mass or cost excludes 3D LiDAR, passive cameras and active close-range sensors fill the gap:
+
+- **Visual and Visual-Inertial Odometry (VIO):** Monocular cameras cannot observe metric scale, causing scale drift along traverses. Coupling images with an IMU makes **metric scale** and **2-DoF gravity** (roll/pitch) observable under acceleration, leaving only the 4-DoF gauge $(x, y, z, \psi)$ unobservable. Feature-based pipelines (`VINS-Mono` [@qin2018vins], `ORB-SLAM3` [@campos2021orb]) minimize keypoint reprojection errors alongside preintegrated IMU factors, whereas direct methods (`DSO` [@engel2018direct]) minimize photometric intensity residuals across textured rock or snow where corners are sparse, at the cost of strict photometric calibration. Typical VIO drift is $0.5\%\text{–}2\%$ of distance (@sec-ch13).
+- **Volumetric RGB-D SLAM (`KinectFusion`):** Active infrared structured-light and Time-of-Flight cameras ($0.3\text{–}5\text{ m}$) fuse noisy depth frames ($\sigma_z \propto z^2$) into a voxel **Truncated Signed Distance Function (TSDF)** [@newcombe2011kinectfusion], achieving millimeter precision on soil rills and speleothems indoors or in shade (sunlight washes out IR).
+- **Millimeter-Wave FMCW Radar SLAM:** Near-infrared LiDARs ($905\text{–}1550\text{ nm}$) and cameras fail in mine dust, coastal fog, and smoke via Mie scattering. Radars at $76\text{–}81\text{ GHz}$ ($\lambda \approx 3.9\text{ mm}$) penetrate particulates and measure radial Doppler velocity, trading angular resolution for all-weather robustness.
+
+### Bathymetric SLAM for Subsea Vehicles
+
+Autonomous Underwater Vehicles (AUVs) invert terrestrial observability. Ambient quartz pressure sensors (via CTD sound-speed profiles and tidal reduction) bound positive-down depth $d$ to $\sim 0.01\%$ of full scale, while a FOG INS bounds roll $\phi$ and pitch $\theta$ to $<0.02^\circ$. Thus **depth and tilt are bounded, while horizontal position $(x, y)$ and yaw $\psi$ drift unboundedly** under DVL/INS dead reckoning.
+
+Shipboard prior bathymetry enables Terrain-Aided Navigation (@sec-ch13), but shipboard footprints at $4000\text{ m}$ depth ($40\text{–}100\text{ m}$) cannot resolve $0.5\text{ m}$ relief seen at $50\text{ m}$ AUV altitude. Because a multibeam echosounder emits one cross-track fan per ping with minimal ping-to-ping overlap, **@roman2007self** aggregate sequential pings over $50\text{–}200\text{ m}$ track segments (internal drift $<0.05\text{ m}$) into rigid **3D bathymetric submaps** $\mathcal{S}_i$, aligning overlapping cross-tracks via 3-DoF $(\Delta x, \Delta y, \Delta\psi)$ point-to-plane ICP in a pose graph. Extending this to low-relief terrain, **`BPSLAM`** [@barkby2012bathymetric] represents each particle's seafloor as a continuous **Gaussian Process** $d(\mathbf{x}) \sim \mathcal{GP}(\mu_d(\mathbf{x}), k(\mathbf{x}, \mathbf{x}'))$, weighting particles by predictive marginal likelihood $\mathcal{N}(d_{\text{meas}}; \mu_d, \sigma_d^2)$ so flat plains ($\nabla d \approx \mathbf{0}$) exert zero false pull while scarps lock horizontal trajectory.
+
+| Modality | Representative Systems | Sensing Band & Range | Core Observables | Primary Terrain Failure Mode | Typical Local Precision ($1\sigma$) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **LiDAR-Inertial (LIO)** | `LIO-SAM`, `FAST-LIO2`, `KISS-ICP` | NIR laser ($905\text{–}1550\text{ nm}$); $1\text{–}200\text{ m}$ | IMU-deskewed 3D returns; edge/plane or `ikd-Tree` ICP | Smooth tunnels, flat fields, fog/dust, swaying canopy | $1\text{–}3\text{ cm}$ |
+| **Visual-Inertial (VIO)** | `ORB-SLAM3`, `VINS-Mono`, `DSO` | Visible ($400\text{–}700\text{ nm}$); $0.5\text{–}50\text{ m}$ | Corner reprojection or photometric gradient + IMU | Rapid lighting shifts, motion blur, featureless snow | $2\text{–}15\text{ cm}$ |
+| **RGB-D Volumetric** | `KinectFusion`, `RTAB-Map` | Active IR / ToF ($850\text{ nm}$); $0.3\text{–}5\text{ m}$ | Frame-to-model ICP against TSDF zero-crossing | Direct sunlight IR washout; flat planar plots | $0.5\text{–}5\text{ mm}$ |
+| **Millimeter-Wave Radar** | FMCW spinning / 4D MIMO SLAM | RF ($76\text{–}81\text{ GHz}$, $\lambda \approx 3.9\text{ mm}$); $1\text{–}150\text{ m}$ | Range-azimuth + Doppler $v_r$; CFAR + NDT/ICP | Metallic shaft multipath ghosts; coarse beamwidth | $5\text{–}25\text{ cm}$ |
+| **Bathymetric Submap / GP** | Roman & Singh, `BPSLAM`, `mbnavadjust` | MBES ($100\text{–}450\text{ kHz}$); $5\text{–}200\text{ m}$ alt. | DVL/INS + pressure $d$ + 3D submap ICP or GP | Flat abyssal plains; uncompensated SVP refraction | $5\text{–}20\text{ cm}$ |
+
+## Loop Closure, Perceptual Aliasing, and Geometric Degeneracy
+
+Without closed loops or external control, small systematic registration biases and angular errors integrate super-linearly into global terrain deformation.
+
+### Why Open-Loop Odometry Bows Super-Linearly in Elevation
+
+Along arc length $s \in [0, L]$, pitch errors $\delta\theta(s) = \delta\theta_0 + \kappa_\theta s + \int_0^s \eta_\theta(u)\,du$ integrate twice into vertical error $\delta z(s)$ (@eq-ch14-z-drift). Uncompensated longitudinal accelerometer bias $b_{a,x}$ tilts local gravity by $\delta\theta_0 \approx b_{a,x}/g$ ($5\text{ mg}$ gives $0.286^\circ$, or $2.50\text{ m}$ over $500\text{ m}$). Asymmetric scan geometry (grazing floor incidence, chassis occlusion, thermal IMU drift) induces pitch curvature $\kappa_\theta$ ($\text{rad}\cdot\text{m}^{-1}$) that bows the DEM **quadratically** ($\frac{1}{2}\kappa_\theta s^2$), while white pitch noise $q_\theta$ drives stochastic standard deviation as $s^{3/2}$ ($\sigma_z^2(s) = q_z s + \frac{1}{3}q_\theta s^3$). Walking a 1D out-and-back line without cross-ties or interior GCPs only closes at $s=0$; both passes bow together, arching mid-corridor by $\frac{1}{8}|\kappa_\theta|L^2$.
+
+### Place Recognition and Outlier-Resilient Loop Closure
+
+Loop closure detects revisits to previously mapped terrain and redistributes drift around the cycle. Because local ICP fails beyond a few meters of drift, **place recognition** proposes candidates using rotation-invariant global descriptors before geometric verification (`ICP`, `RANSAC` [@fischler1981random], or `TEASER++` [@yang2021teaser]):
+
+- **3D LiDAR Descriptors:** **Scan Context** [@kim2018scan] bins sweeps into egocentric radial rings and azimuthal sectors storing maximum height, indexing ring-occupancy keys in a $k$-d tree and recovering yaw via cyclic column-shifted cosine distance; **Intensity Scan Context** [@wang2020intensity] and **LiDAR Iris** [@wang2020lidar] add reflectivity and Fourier-magnitude bird's-eye signatures.
+- **Visual and Bathymetric Descriptors:** **`DBoW2`** [@galvezlopez2012bags] quantizes binary ORB features into TF-IDF vocabulary trees, while **`NetVLAD`** [@arandjelovic2016netvlad] pools CNN descriptors for lighting invariance. In hydrography, `mbnavadjust` cross-correlates overlapping demeaned bathymetric submaps [@caress1996improved].
+
+The classic catastrophe is **perceptual aliasing**: in repetitive tunnel rings, orchard rows, warehouse racks, or sand waves, two sites separated by $\Delta s_{\text{alias}} = 80\text{ m}$ ($40$ keyframes at $\sigma_{\text{odom}} = 0.05\text{ m}$, $\sigma_{\text{chain}} = 0.316\text{ m}$) can trigger a false match ($\sigma_{\text{loop}} = 0.02\text{ m}$). Under $L_2$ optimization, the stiff loop factor overpowers odometry ($\chi^2 = 63{,}745$), collapsing $80\text{ m}$ to $0.319\text{ m}$ and folding the DEM. Four defenses prevent collapse: (1) Mahalanobis $\chi^2$ gating against odometry uncertainty; (2) **Pairwise Consistent Measurement Set Maximization (`PCM`)** [@mangelson2018pairwise] extracting the maximum cycle-consistent clique; (3) **Switchable Constraints** [@sunderhauf2012switchable] and closed-form **Dynamic Covariance Scaling (`DCS`)** [@agarwal2013robust]; and (4) **Graduated Non-Convexity (`GNC`)** [@yang2020graduated], tolerating $>80\%$ outlier loop candidates.
+
+### Hessian Degeneracy Analysis (Zhang et al. 2016)
+
+Even without outliers, scan matching fails whenever surrounding terrain normals lack 3D directional diversity. Linearizing the point-to-plane residual $e_k = \mathbf{n}_k^\top(\exp([\delta\boldsymbol{\phi}]_\times)\bar{\mathbf{p}}_k + \delta\boldsymbol{\rho} - \mathbf{q}_k)$ via the scalar triple product $\mathbf{n}_k^\top(\delta\boldsymbol{\phi} \times \bar{\mathbf{p}}_k) = (\bar{\mathbf{p}}_k \times \mathbf{n}_k)^\top \delta\boldsymbol{\phi}$ produces the $1\times 6$ Plücker-wrench Jacobian row $\mathbf{j}_k = [(\bar{\mathbf{p}}_k \times \mathbf{n}_k)^\top,\; \mathbf{n}_k^\top]$ and the $6\times 6$ Gauss–Newton Hessian $\mathbf{H} = \mathbf{J}^\top\mathbf{W}\mathbf{J}$ (@eq-ch14-icp-hessian).
+
+Evaluating $\mathbf{H}$ on a **flat horizontal plain or abyssal seafloor** where every normal is $\mathbf{n}_k = [0, 0, 1]^\top$ gives $\bar{\mathbf{p}}_k \times \mathbf{n}_k = [y_k, -x_k, 0]^\top$, so columns corresponding to yaw ($\delta\psi$) and horizontal translation ($\delta x, \delta y$) vanish identically: $\mathbf{H}_{\text{flat}}$ has **rank 3** with three exact zero eigenvalues ($\lambda_1 = \lambda_2 = \lambda_3 = 0$), locking roll, pitch, and heave while leaving horizontal position and heading completely unconstrained. Similarly, in a **straight featureless tunnel** along $\mathbf{e}_x$, all normals satisfy $\mathbf{n}_k \cdot \mathbf{e}_x = 0$, creating a zero translational eigenvalue along the tunnel axis (plus roll degeneracy if circular).
+
+**@zhang2016degeneracy** formalize degeneracy detection via spectral decomposition $\mathbf{H} = \mathbf{V}\boldsymbol{\Lambda}\mathbf{V}^\top$ (normalized to commensurate rotational/translational scales). Any eigen-direction with $\lambda_m < \tau_{\text{deg}}$ enters the degenerate basis $\mathbf{V}_d$, while well-conditioned directions form $\mathbf{V}_u$. Rather than inverting an ill-conditioned Hessian—which amplifies range noise into meter-scale axial jumps—selective subspace remapping fuses the ICP update strictly in $\mathbf{V}_u$ with the IMU, wheel, or DVL prior in $\mathbf{V}_d$:
+$$
+\Delta\boldsymbol{\xi}^* = \mathbf{V}_u \mathbf{V}_u^\top\,\Delta\boldsymbol{\xi}_{\text{ICP}} + \mathbf{V}_d \mathbf{V}_d^\top\,\Delta\boldsymbol{\xi}_{\text{prior}}.
+$$
+Dynamic environmental clutter causes an analogous breakdown: when $60\%\text{–}85\%$ of LiDAR returns hit wind-swaying tree crowns, beach swash bores, or subtidal kelp, rigid-body ICP drags the trajectory opposite the canopy or water motion, splitting the bare-earth surface into double layers. Filtering by local voxel planarity $(\lambda_2 - \lambda_3)/\lambda_1$ and pre-segmenting ground and basal trunks (@sec-ch27, @sec-ch30) keeps dynamic returns out of $\mathbf{H}$.
+
+| Canonical Environment | Surface Normal Geometry | Rank Deficiency | Unobservable Nullspace | Observable Subspace | Required Stabilizing Factors |
+| :--- | :--- | :---: | :--- | :--- | :--- |
+| **Flat Plain / Abyssal Seafloor** | $\mathbf{n}_k = [0, 0, 1]^\top$ | $3$ | $\delta x, \delta y, \delta\psi$ | $\delta\phi, \delta\theta, \delta z$ | GNSS, DVL/wheel odometry, compass |
+| **Straight Smooth Tunnel** ($x$-axis) | $\mathbf{n}_k \perp \mathbf{e}_x$ | $1$ (rect.) / $2$ (cyl.) | $\delta x$ ($+\delta\phi$ if circular) | $\delta y, \delta z, \delta\theta, \delta\psi$ | IMU/wheel odometry, UWB, surveyed GCPs |
+| **Vertical Shaft / Silo** ($z$-axis) | $\mathbf{n}_k \perp \mathbf{e}_z$ | $2$ (cyl.) | $\delta z, \delta\psi$ | $\delta x, \delta y, \delta\phi, \delta\theta$ | Barometer, pressure sensor, wireline encoder |
+| **Three-Wall Corner / Rough Terrain** | Normals span $\mathbb{R}^3$ | $0$ (Full rank $6$) | $\emptyset$ | All $6$ DoFs | Self-contained point-to-plane ICP |
+
+## Innerspace Scanners and Georeferencing SLAM Maps
+
+Commercial **handheld, backpack, and autonomous mobile scanners**—including `GeoSLAM ZEB` / `FARO Orbis`, `Leica BLK2GO`, `NavVis VLX`, `Emesent Hovermap`, and `Kaarta Stencil`—pair $16\text{–}128$-beam spinning or solid-state LiDARs ($300\,000\text{–}1\,000\,000+\text{ pts}\cdot\text{s}^{-1}$) with MEMS IMUs and panoramic cameras. Their primary domain is **innerspace** (@sec-ch54, @sec-ch55): underground mines, karst caves and lava tubes, utility tunnels and sewers, ship hulls, building interiors for BIM, construction earthworks, disaster sites (accelerated by the 2018–2021 DARPA Subterranean Challenge), and **under-canopy forests**, where close-range stem and ground scanning recovers dense bare-earth DTMs beneath canopies opaque to airborne LiDAR (@sec-ch34).
+
+::: {.callout-warning title="Definitions That Bite: Relative Precision vs. Absolute Geodetic Accuracy"}
+In SLAM papers and scanner brochures, "accuracy $1\text{–}3\text{ cm}$" is almost always **relative**—local point noise over a room or root-mean-square trajectory error *after* applying a best-fit rigid or similarity alignment to ground truth. An unanchored SLAM cloud lives in an arbitrary gauge frame whose origin is the start pose and whose $z$-axis is only local gravity. It has **no absolute vertical accuracy** in a geodetic datum until tied to external control—and once tied, georeferencing and residual drift between anchors dominate the error budget.
+:::
+
+### Gauge Freedom and In-Graph Georeferencing
+
+An unanchored 6-DoF relative pose graph has 6-DoF $\text{SE}(3)$ gauge freedom; tightly coupling an IMU fixes roll and pitch to the local plumb line (leaving deflection of the vertical $\xi, \eta < 5\text{–}30''$, @sec-ch07), reducing gauge freedom to the 4-DoF subgroup $(\psi_0, E_0, N_0, H_0)$. Transforming a SLAM map into a geodetic CRS (@sec-ch08, @sec-ch09) uses three mechanisms, often combined:
+
+1. **In-Graph Ground Control Points (GCPs) vs. Post-Hoc Rigid Fits:** Fitting a single 6-DoF rigid or 7-DoF Helmert similarity transform removes constant offset and global tilt, **but cannot remove internal quadratic $z$-bowing**. Pinning corridor endpoints leaves a mid-span residual $\frac{1}{8}|\kappa_\theta|L^2$ ($2.00\text{ m}$ over $L = 1000\text{ m}$ at $\kappa_\theta = -1.6\times 10^{-5}\text{ rad}\cdot\text{m}^{-1}$). Injecting $K$ surveyed targets inside the pose graph splits the corridor into $M_{\text{seg}} = K - 1$ segments of spacing $d_{\text{GCP}} = L / M_{\text{seg}}$, cutting peak mid-span bowing by **$M_{\text{seg}}^2$** ($100\times$ reduction to $0.020\text{ m}$ at $d_{\text{GCP}} = 100\text{ m}$).
+2. **Intermittent GNSS Factors and Portal Bridging:** Outdoor clearings, mine portals, and AUV surfacings inject `GPSFactor` priors $\mathbf{t}_i + \mathbf{R}_i\mathbf{l}_{\text{GNSS}}^B - \mathbf{p}_{\text{GNSS},i}$ after applying lever arms and geoid separation ($H = h - N$, @sec-ch09). Weight fixes strictly by RTK ambiguity quality—tightly weighting a canopy-multipath float fix warps the map worse than omitting it. Carry geodetic frames through doorways or portals by scanning exterior façades and interiors continuously with control targets on both sides.
+3. **Prior Reference Surface Registration:** Aligning submaps against an airborne LiDAR bare-earth DEM [@nuth2011registration] or shipboard bathymetry bounds long-wavelength vertical drift while inheriting the reference datum and uncertainty (@sec-ch36, @sec-ch43). In subsea dives, unary pressure-depth factors ($z = -d_{\text{pres}} + \eta_{\text{tide}}$) similarly bound vertical drift.
+
+## Mathematical Foundations
+
+Let poses $\mathbf{T}_i = \begin{bmatrix} \mathbf{R}_i & \mathbf{t}_i \\ \mathbf{0}^\top & 1 \end{bmatrix} \in \text{SE}(3)$ map body frame $B$ to world frame $W$ ($\text{ENU}$, $+z \uparrow$). Using the hat $(\cdot)^\wedge$ and vee $(\cdot)^\vee$ operators mapping $\boldsymbol{\xi} = [\boldsymbol{\phi}^\top, \boldsymbol{\rho}^\top]^\top \in \mathbb{R}^6$ to $\mathfrak{se}(3)$ ([Notation Reference](../front-matter/notation.qmd); @sec-app-b), the manifold retraction ($\boxplus$) and inverse difference ($\boxminus$) are:
+$$
+\mathbf{T} \boxplus \delta\boldsymbol{\xi} \triangleq \mathbf{T}\exp(\delta\boldsymbol{\xi}^\wedge), \qquad \mathbf{T}_2 \boxminus \mathbf{T}_1 \triangleq \log(\mathbf{T}_1^{-1}\mathbf{T}_2)^\vee \in \mathbb{R}^6.
+$$ {#eq-ch14-se3}
+
+With state variables $\boldsymbol{\Theta} = \{\mathbf{T}_i, \mathbf{v}_i, \mathbf{b}_i^g, \mathbf{b}_i^a\}$ and factor residuals $\mathbf{r}_c$ weighted by inverse covariances $\boldsymbol{\Omega}_c = \boldsymbol{\Sigma}_c^{-1}$ and robust M-estimator kernels $\rho_c(\cdot)$, the factor-graph MAP estimate, Gauss–Newton / Levenberg–Marquardt normal equations, and propagated 3D point covariance for $\mathbf{p}_k^W = \mathbf{R}_i\mathbf{p}_k^B + \mathbf{t}_i$ are [@dellaert2017factor; @kaess2012isam2]:
+$$
+\boldsymbol{\Theta}^* = \arg\min_{\boldsymbol{\Theta}} \sum_c \rho_c\!\left(\|\mathbf{r}_c(\boldsymbol{\Theta}_c)\|_{\boldsymbol{\Sigma}_c}^2\right), \qquad (\mathbf{J}^\top \mathbf{W}_{\text{rob}}\boldsymbol{\Sigma}^{-1}\mathbf{J} + \lambda\mathbf{I})\,\delta\boldsymbol{\xi} = -\mathbf{J}^\top \mathbf{W}_{\text{rob}}\boldsymbol{\Sigma}^{-1}\mathbf{r},
+$$
+$$
+\boldsymbol{\Sigma}_{\boldsymbol{\Theta}} = (\mathbf{J}^\top\boldsymbol{\Sigma}^{-1}\mathbf{J})^{-1}, \qquad \boldsymbol{\Sigma}_{\mathbf{p}_k^W} = \mathbf{R}_i\begin{bmatrix} -[\mathbf{p}_k^B]_\times & \mathbf{I}_3 \end{bmatrix}\boldsymbol{\Sigma}_{\mathbf{T}_i}\begin{bmatrix} [\mathbf{p}_k^B]_\times \\ \mathbf{I}_3 \end{bmatrix}\mathbf{R}_i^\top + \mathbf{R}_i\boldsymbol{\Sigma}_{\mathbf{p}_k^B}\mathbf{R}_i^\top.
+$$ {#eq-ch14-factor-graph}
+
+Between keyframes $t_i$ and $t_j$, raw gyroscope ($\tilde{\boldsymbol{\omega}}_k$) and accelerometer ($\tilde{\mathbf{a}}_k$) streams preintegrate on $\text{SO}(3)$ at nominal biases $(\bar{\mathbf{b}}_i^g, \bar{\mathbf{b}}_i^a)$ [@forster2017manifold]:
+$$
+\Delta\tilde{\mathbf{R}}_{ij} = \prod_{k=i}^{j-1}\exp\!\left((\tilde{\boldsymbol{\omega}}_k - \bar{\mathbf{b}}_i^g)^\wedge\Delta t\right), \qquad \Delta\tilde{\mathbf{v}}_{ij} = \sum_{k=i}^{j-1}\Delta\tilde{\mathbf{R}}_{ik}(\tilde{\mathbf{a}}_k - \bar{\mathbf{b}}_i^a)\Delta t, \qquad \Delta\tilde{\mathbf{p}}_{ij} = \sum_{k=i}^{j-1}\left[\Delta\tilde{\mathbf{v}}_{ik}\Delta t + \frac{1}{2}\Delta\tilde{\mathbf{R}}_{ik}(\tilde{\mathbf{a}}_k - \bar{\mathbf{b}}_i^a)\Delta t^2\right].
+$$ {#eq-ch14-imu-preint}
+
+For Point-to-Plane ICP between transformed source points $\bar{\mathbf{p}}_k = \bar{\mathbf{R}}\mathbf{p}_k + \bar{\mathbf{t}}$ and target points $\mathbf{q}_k$ with unit normals $\mathbf{n}_k$, the linearized residual, $6\times 6$ Hessian $\mathbf{H} = \mathbf{V}\boldsymbol{\Lambda}\mathbf{V}^\top$, and @zhang2016degeneracy subspace-remapped update are:
+$$
+e_k(\delta\boldsymbol{\xi}) \approx \mathbf{n}_k^\top(\bar{\mathbf{p}}_k - \mathbf{q}_k) + \underbrace{\begin{bmatrix} (\bar{\mathbf{p}}_k \times \mathbf{n}_k)^\top & \mathbf{n}_k^\top \end{bmatrix}}_{\mathbf{j}_k}\begin{bmatrix}\delta\boldsymbol{\phi} \\ \delta\boldsymbol{\rho}\end{bmatrix}, \qquad \mathbf{H} = \sum_{k=1}^N w_k \mathbf{j}_k^\top \mathbf{j}_k = \mathbf{V}\boldsymbol{\Lambda}\mathbf{V}^\top, \qquad \Delta\boldsymbol{\xi}^* = \mathbf{V}_u\mathbf{V}_u^\top\Delta\boldsymbol{\xi}_{\text{ICP}} + \mathbf{V}_d\mathbf{V}_d^\top\Delta\boldsymbol{\xi}_{\text{prior}}.
+$$ {#eq-ch14-icp-hessian}
+
+Along a near-horizontal corridor of length $L$ with initial pitch tilt $\delta\theta_0$, pitch-bias curvature $\kappa_\theta$, local noise spectral density $q_z$, and pitch random-walk spectral density $q_\theta$, open-loop vertical error and variance grow super-linearly, whereas a post-hoc rigid endpoint fit leaves parabolic mid-span error that shrinks as $M_{\text{seg}}^2$ when $M_{\text{seg}}$ equal GCP intervals ($d_{\text{GCP}} = L/M_{\text{seg}}$) are enforced inside the factor graph:
+$$
+\delta z_{\text{det}}(s) = \delta\theta_0 s + \frac{1}{2}\kappa_\theta s^2, \qquad \sigma_z^2(s) = q_z s + \frac{1}{3}q_\theta s^3, \qquad \max|e_z^{\text{rigid}}| = \frac{1}{8}|\kappa_\theta|L^2, \qquad \max|e_z^{\text{graph}}| = \frac{1}{8}|\kappa_\theta|d_{\text{GCP}}^2.
+$$ {#eq-ch14-z-drift}
+
+Trajectory evaluation against ground-truth poses $\mathbf{Q}_i$ uses **Absolute Trajectory Error (`ATE`/`APE`)** after best-fit $\text{SE}(3)$ or $\text{Sim}(3)$ alignment $\mathbf{S}$ (or un-aligned for absolute georeferenced accuracy) and **Relative Pose Error (`RPE`)** over fixed step $\Delta$ [@sturm2012benchmark; @zhang2018tutorial]:
+$$
+\text{APE}_{\text{RMSE}} = \sqrt{\frac{1}{n}\sum_{i=1}^n \left\|\operatorname{trans}\!\left(\mathbf{Q}_i^{-1}\mathbf{S}\mathbf{P}_i\right)\right\|_2^2}, \qquad \mathbf{E}_i = \left(\mathbf{Q}_i^{-1}\mathbf{Q}_{i+\Delta}\right)^{-1}\left(\mathbf{P}_i^{-1}\mathbf{P}_{i+\Delta}\right), \qquad \text{RPE}_{\text{trans}} = \sqrt{\frac{1}{m}\sum_{i=1}^m \left\|\operatorname{trans}(\mathbf{E}_i)\right\|_2^2}.
+$$ {#eq-ch14-ape-rpe}
+
+## Validation, Error Budgets, and Uncertainty
+
+### Why SLAM Covariances Are Almost Always Optimistic
+
+Factor-graph marginal covariances $\boldsymbol{\Sigma}_{\mathbf{T}_i}$ from @eq-ch14-factor-graph systematically underpredict uncertainty for five structural reasons [@cadena2016past]: (1) raw Hessians $\mathbf{J}^\top\mathbf{J}$ scale with point count $N$ and ignore spatial autocorrelation across neighboring footprints (even @censi2007accurate's covariance omits systematic range biases and vegetation effects; scale by residual variance $\hat{\sigma}_r^2$ after normal-space decimation); (2) consecutive matches share the same local submap, so treating them as independent inflates information; (3) sliding-window linearization and marginalization lock in Jacobian errors [@julier2001counter; @huang2010observabilit]; (4) false loop closures and dynamic clutter lie outside Gaussian models; and (5) formal covariances are gauge-relative and exclude geoid, separation, and control-survey uncertainties (@sec-ch05).
+
+```{python}
+#| label: fig-ch14-drift-georef
+#| fig-cap: "Simulated 1 km corridor SLAM vertical error and uncertainty budget (5 m keyframe spacing, initial tilt +1.0 mrad, pitch curvature -1.6e-5 rad/m, seed 42): (a) open-loop banana bowing (-7.02 m) and post-hoc rigid endpoint fit (+2.01 m mid-span bow) vs. in-graph GCP clamping every 200 m (0.11 m peak) and 100 m (0.05 m peak); (b) calibrated posterior 95% TVU arches between 200 m GCPs (0.019 m at anchors to 0.076 m mid-span) vs. uncalibrated 20x over-confident covariance (0.021 m)."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+L, ds = 1000.0, 5.0
+s = np.arange(0.0, L + ds, ds)
+n = len(s)
+
+kappa_theta = -1.6e-5
+theta_0 = 1.0e-3
+sigma_odom_z = 0.012
+noise_rw = rng.normal(0.0, 0.004, size=n - 1)
+z_open = theta_0 * s + 0.5 * kappa_theta * (s ** 2) + np.concatenate([[0.0], np.cumsum(noise_rw)])
+tilt_fit = (z_open[-1] - z_open[0]) / L
+z_rigid_end = z_open - (z_open[0] + tilt_fit * s)
+
+def solve_1d_graph(dz_meas, gcp_indices, sigma_step, sigma_gcp):
+    N = len(dz_meas) + 1
+    H = np.zeros((N, N))
+    b = np.zeros(N)
+    w_o, w_g = 1.0 / (sigma_step ** 2), 1.0 / (sigma_gcp ** 2)
+    for i in range(N - 1):
+        H[i, i] += w_o
+        H[i + 1, i + 1] += w_o
+        H[i, i + 1] -= w_o
+        H[i + 1, i] -= w_o
+        b[i] -= w_o * dz_meas[i]
+        b[i + 1] += w_o * dz_meas[i]
+    for idx in gcp_indices:
+        H[idx, idx] += w_g
+    Cov = np.linalg.inv(H)
+    return Cov @ b, 1.96 * np.sqrt(np.diag(Cov))
+
+dz_meas = np.diff(z_open)
+gcp_200 = list(range(0, n, int(200.0 / ds)))
+gcp_100 = list(range(0, n, int(100.0 / ds)))
+z_graph_200, tvu_200 = solve_1d_graph(dz_meas, gcp_200, sigma_odom_z, 0.010)
+z_graph_100, _ = solve_1d_graph(dz_meas, gcp_100, sigma_odom_z, 0.010)
+_, tvu_opt = solve_1d_graph(dz_meas, gcp_200, sigma_odom_z / np.sqrt(20.0), 0.010)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.1), dpi=150)
+
+ax1.plot(s, z_open, color="#c0392b", lw=2.0, ls="--", label="Open-loop (-7.02 m end)")
+ax1.plot(s, z_rigid_end, color="#d95f02", lw=2.0, label="Rigid 6-DoF endpoint fit (+2.01 m mid)")
+ax1.plot(s, z_graph_200, color="#2b5c8f", lw=2.0, label="In-graph GCPs @ 200 m (0.11 m peak)")
+ax1.plot(s, z_graph_100, color="#1b9e77", lw=1.8, label="In-graph GCPs @ 100 m (0.05 m peak)")
+ax1.axhline(0.0, color="#444444", lw=0.8, ls=":")
+ax1.set_xlabel("Corridor Distance s (m)")
+ax1.set_ylabel("Vertical Elevation Error e_z (m)")
+ax1.set_title("(a) Open-Loop Bowing vs. In-Graph GCP Clamping")
+ax1.legend(fontsize=7.8, loc="lower left")
+ax1.grid(alpha=0.25)
+
+ax2.plot(s, tvu_200 * 100.0, color="#2b5c8f", lw=2.1, label="Calibrated 95% TVU (GCPs @ 200 m)")
+ax2.plot(s, tvu_opt * 100.0, color="#7570b3", lw=1.8, ls="--", label="Naive optimistic 95% TVU (20x overweighted)")
+ax2.plot(s, np.abs(z_graph_200) * 100.0, color="#1b9e77", lw=1.5, alpha=0.85, label="Actual |e_z| with 200 m GCPs")
+ax2.scatter(s[gcp_200], tvu_200[gcp_200] * 100.0, color="#111111", s=24, zorder=4, label="GCP anchors (sigma = 1.0 cm)")
+ax2.set_xlabel("Corridor Distance s (m)")
+ax2.set_ylabel("Vertical Uncertainty / |Error| (cm)")
+ax2.set_ylim(0, 14.8)
+ax2.set_title("(b) Posterior 95% TVU Arches vs. Optimistic Model")
+ax2.legend(fontsize=7.8, loc="upper right")
+ax2.grid(alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+### Worked Examples, Error Propagation, and Verification Protocols
+
+Surface errors mirror their trajectory causes: drift creates low-frequency sags or tilts; false closures cause step tears and folded rooms; omitted deskewing or timing offsets ($1\text{ ms}$ at $60^\circ\cdot\text{s}^{-1}$ gives $0.06^\circ$, or $2\text{ cm}$ at $20\text{ m}$, @sec-ch12) thicken floors by $3\text{–}5\text{ cm}$ and double walls; and wind-swaying canopy creates layered ground surfaces.
+
+In an AUV $4\text{ km}$ out-and-back dive at $50\text{ m}$ altitude over a $\tan\beta = 0.40$ submarine canyon wall ($K = 40$ submaps of $100\text{ m}$, DVL/INS random walk $\sigma_{\text{odom}} = 0.25\text{ m}$ per submap), open-loop horizontal uncertainty reaches $\sqrt{40}\times 0.25 = 1.581\text{ m}$, causing a $95\%$ vertical swath tear of $1.96 \times 0.40 \times 1.581 = \mathbf{1.240\text{ m}}$—violating IHO S-44 Edition 6.2.0 Special Order ($\text{TVU}_{\max}(d) = \sqrt{0.25^2 + (0.0075 d)^2}$). Adding five cross-track submap ICP factors ($\sigma_{\text{ICP}} = 0.15\text{ m}$) populates off-diagonal entries in $\boldsymbol{\Lambda}$ and cuts the $95\%$ swath tear to **$\mathbf{0.116\text{ m}}$**.
+
+::: {.callout-important title="Uncertainty Budget: Handheld LiDAR-Inertial Vertical Error (1σ)"}
+Order-of-magnitude vertical uncertainty ($1\sigma$, $\text{cm}$) of an extracted floor or bare-earth surface across three operational regimes:
+
+| Budget Component ($1\sigma$) | Single Room ($20\text{ m}$, $1$ loop) | Building Floor ($300\text{ m}$, loops + $6$ GCPs) | Forest Transect ($400\text{ m}$ out-and-back, GNSS at ends) |
+| :--- | :---: | :---: | :---: |
+| Point noise (range + registration) | $1\text{–}2\text{ cm}$ | $1\text{–}2\text{ cm}$ | $2\text{–}3\text{ cm}$ (litter/low veg) |
+| Drift between closures / control | $<1\text{ cm}$ | $2\text{–}5\text{ cm}$ | $20\text{–}60\text{ cm}$ mid-transect |
+| Georeferencing residual | $1\text{ cm}$ (targets) | $1\text{–}2\text{ cm}$ | $3\text{–}5\text{ cm}$ (PPK at ends) |
+| Timing / attitude smear | $<1\text{ cm}$ | $1\text{ cm}$ | $1\text{–}2\text{ cm}$ (fast turns) |
+| Vertical datum / geoid tie | $1\text{–}2\text{ cm}$ | $1\text{–}2\text{ cm}$ | $2\text{–}3\text{ cm}$ |
+| **Total RSS ($1\sigma$)** | **$\mathbf{2\text{–}3\text{ cm}}$** | **$\mathbf{3\text{–}6\text{ cm}}$** | **$\mathbf{20\text{–}60\text{ cm}}$** |
+
+Brochure claims of "$1\text{–}3\text{ cm}$ accuracy" describe the first column; the third column explains why under-canopy transects require interior cross-loops or control rather than endpoint-only GNSS.
+:::
+
+::: {.callout-caution title="Case File: The Hilti SLAM Challenge and Environment-Dependent Drift"}
+Unlike outdoor automotive benchmarks (`KITTI` [@geiger2012are]) or motion-capture drone rooms (`EuRoC MAV` [@burri2016euroc]; `TUM RGB-D` [@sturm2012benchmark]), the **Hilti SLAM Challenge** [@helmberger2022hilti] scored handheld LiDAR-inertial and visual-inertial systems on active construction sites and campus buildings against millimeter-grade total-station control targets. Algorithms achieving $1\text{–}5\text{ cm}$ target residuals on textured rooms degraded to decimeters or meters on stairwells, narrow corridors, and floor-to-floor transitions lacking horizontal plane constraints. Survey-grade validation therefore demands project-site verification: (1) withhold independent check targets located **mid-span** between active GCPs; (2) inspect $10\text{ cm}$ cross-section slabs through walls and floors for doubling or thickness; (3) run repeat overlapping traverses along opposite paths; (4) audit `APE` (aligned vs. un-aligned) and `RPE` against a robotic total station tracking a prism on the scanner; and (5) log every loop closure's pre-closure jump against predicted odometry uncertainty.
+:::
+
+::: {.callout-tip title="Try It: Auditing Aligned vs. Un-Aligned Trajectories with evo"}
+Compare georeferenced absolute accuracy (no alignment) against internal SLAM consistency (`--align`) and $10\text{ m}$ segment drift (`evo_rpe`) using TUM-format trajectories (`timestamp tx ty tz qx qy qz qw`):
+
+```bash
+evo_ape tum truth.tum est.tum --pose_relation trans_part --plot_mode xz --save_results ape_abs.zip
+evo_ape tum truth.tum est.tum --align --pose_relation trans_part --save_results ape_rel.zip
+evo_rpe tum truth.tum est.tum --delta 10 --delta_unit m --pose_relation trans_part --save_results rpe10.zip
+evo_res ape_abs.zip ape_rel.zip rpe10.zip --use_filenames
+```
+
+A large gap between un-aligned `APE` (e.g., $25\text{ cm}$) and aligned `APE` ($2\text{ cm}$) isolates a georeferencing or datum error rather than front-end SLAM drift; spikes in `rpe10` pinpoint degenerate corridors or dynamic clutter.
+:::
+
+Document every SLAM-derived DEM with scanner, LiDAR, and IMU models; software version and parameters; loop-closure locations; control count, survey accuracy, and used vs. withheld residuals; georeferencing mode, CRS, and vertical datum; and separate relative and absolute accuracy statements (@sec-app-g, @sec-ch46).
+
+## Historical Evolution
+
+Modern SLAM unites mid-century optimal estimation, automated cartography, and planetary field robotics (full chronology in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis). Recursive state-space filtering began with Swerling (1958/1959) and @kalman1960approach `⟨H⟩`, whose Kalman–Schmidt Extended Kalman Filter propagated full state-covariance matrices in real time for aerospace navigation. In automated cartography, @fischler1981random introduced **RANSAC** at SRI International specifically to solve camera Perspective-3-Point pose estimation despite gross outliers, establishing the minimal-sample gatekeeper ($N_{\text{iter}} = \lceil\ln(1-p)/\ln(1-(1-\varepsilon)^s)\rceil$) still used in loop verification.
+
+Five years later at SRI, @smith1986representati `⟨H⟩` formalized spatial uncertainty operators ($\oplus, \ominus$) and proved that vehicle and landmark uncertainties are coupled through shared pose errors, launching stochastic mapping [@smith1990estimating] and `EKF-SLAM` [@dissanayake2001solution; @durrantwhyte2006simultaneous]. Field robotics simultaneously moved 3D terrain mapping into GNSS-denied hazards: NASA Ames's 1993 `VEVI` virtual-terrain teleoperation of the `TROV` robot beneath Antarctic sea ice (Hine et al., 1994; `⟨H⟩` [@schwehr2024gis]) and CMU's eight-legged *Dante II* robot descending Mount Spurr's volcanic crater in 1994 using `VEVI` teleoperation with a scanning laser rangefinder and stereo rig to build live $2\text{–}5\text{ cm}$ footfall DEMs [@fong1995operator; @bares1999dante].
+
+Three transitions scaled SLAM from sparse beacons to survey-grade mapping: @lu1997globally introduced globally consistent pose-graph scan alignment; @montemerlo2002fastslam factored trajectories via `FastSLAM`; and sparse factor graphs (`iSAM2` [@kaess2012isam2], `g2o` [@kummerle2011g2o], @dellaert2017factor) paired with @forster2017manifold's on-manifold IMU preintegration replaced brittle filters. Subsea multibeam submap SLAM [@roman2007self; @barkby2012bathymetric], real-time LiDAR odometry (`LOAM` [@zhang2014loam], `Cartographer` [@hess2016real], `LIO-SAM` [@shan2020lio], `FAST-LIO2` [@xu2022fast]), handheld scanners (`GeoSLAM ZEB`, 2013), and the DARPA Subterranean and Hilti Challenges [@helmberger2022hilti] brought centimeter-scale relative mapping into forestry, mining, and indoor twins—while leaving absolute georeferencing tied to external control.
+
+## Software Ecosystem
+
+Practitioners combine open-source research stacks with commercial survey-processing suites (full catalog in @sec-app-f):
+
+- **`GTSAM`, `Ceres Solver`, and `g2o` (C++/Python):** Sparse MAP factor-graph and manifold optimization back-ends (`iSAM2` Bayes tree, `ImuFactor`, `GPSFactor`, automatic differentiation, robust kernels). *Caveat:* Library tangent-space ordering differs (`GTSAM`/`Open3D` place rotation before translation; ROS messages place translation first)—unpermuted $6\times 6$ covariances scramble angular and metric weights.
+- **`LIO-SAM`, `FAST-LIO2`, `KISS-ICP`, and `Cartographer`:** Open-source LiDAR and LiDAR-inertial front-ends. *Caveat:* Research defaults are tuned for specific benchmarks (`KITTI`, `EuRoC`) and typically omit project georeferencing, requiring retuning of voxel sizes, deskewing flags, and loop thresholds.
+- **`ORB-SLAM3`, `VINS-Mono`, and `RTAB-Map`:** Open-source visual, visual-inertial, and RGB-D SLAM pipelines. *Caveat:* `ORB-SLAM3` carries a GPLv3 license restricting proprietary redistribution, and monocular modes exhibit unobservable scale drift.
+- **`Open3D`, `PCL`, `PDAL`, and `evo`:** Point-cloud ICP/GICP registration, multiway pose graphs, bare-earth gridding [@butler2021pdal], and `APE`/`RPE` trajectory auditing. *Caveat:* `Open3D`'s built-in `get_information_matrix_from_point_clouds` uses an isotropic point-to-point Jacobian rather than point-to-plane normals, masking planar/corridor degeneracy unless the exact $\mathbf{j}_k = [(\bar{\mathbf{p}}_k\times\mathbf{n}_k)^\top, \mathbf{n}_k^\top]$ Hessian is assembled.
+- **`MB-System` (`mbnavadjust`):** [@caress1996improved] Open-source subsea bathymetric swath submap cross-correlation and sparse least-squares adjustment. *Caveat:* Requires accurate sound-velocity profiles and dual-epoch motion compensation upstream so acoustic refraction curls are not absorbed as false trajectory shifts.
+- **Commercial suites (`FARO Connect` / `GeoSLAM`, `Emesent Aura`, `NavVis IVION`, `Leica Cyclone REGISTER 360`, `Kongsberg HUGIN TAN`):** Turnkey continuous-time trajectory solvers with automated target plates, mineshaft/BIM workflows, and SBET/PPK integration. *Caveat:* Vendors vary on whether control targets constrain the internal optimization spline or apply a post-hoc rigid transform—verify before contracting long corridors.
+
+## Standards and Guides
+
+SLAM-derived elevation and bathymetric deliverables are governed by output accuracy and metrology standards rather than algorithm-specific rules (master registry in @sec-app-d):
+
+- **Terrestrial Mapping:** **ASPRS Positional Accuracy Standards Edition 2** (2023; Version 2, June 2024) [@asprs2024pas] reports $\text{RMSE}_V$, $\text{RMSE}_H$, and $\text{RMSE}_{3D}$ directly with NVA/VVA land-cover strata and checkpoint uncertainty folded in quadrature (replacing Edition 1's $1.96\times$ NVA multiplier), alongside **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs] and **ASPRS LAS 1.4 R15** [@asprs2019las].
+- **Indoor and Built-Environment Documentation:** **USIBD Level of Accuracy (LOA) Specification v3.0** (LOA10–LOA50, $150\text{ mm}$ to $\le 1\text{ mm}$ at $95\%$ confidence; LOA20–LOA50 spans $50\text{ mm}$ to $\le 1\text{ mm}$), **ISO 17123-9:2018** field procedures adaptable to mobile laser scanners, and **ISO 19650** BIM information management.
+- **Hydrography and Subsea:** **IHO S-44 Edition 6.2.0** (October 2024) [@iho2024s44] defining Exclusive ($a=0.15\text{ m}, b=0.0075, \text{THU}_{\max}=1.0\text{ m}$), Special ($a=0.25\text{ m}, b=0.0075, \text{THU}_{\max}=2.0\text{ m}$), and Order 1a/1b ($a=0.50\text{ m}, b=0.013$) TVU/THU limits, **IHO S-102 Edition 3.0.0** (December 2024) [@iho2024s102] gridded bathymetry with uncertainty layers, and **NOAA NOS HSSD** [@noaa2025hssd].
+- **Statutory Mine Surveying and Benchmarks:** National mine-map accuracy codes (e.g., U.S. MSHA 30 CFR § 75.1200) and empirical evaluation protocols (`KITTI` [@geiger2012are], `TUM RGB-D` [@sturm2012benchmark], `EuRoC` [@burri2016euroc], and `Hilti` [@helmberger2022hilti]).
+
+## Common Pitfalls
+
+- **Quoting brochure relative precision as absolute accuracy** $\to$ "$1\text{–}3\text{ cm}$" excludes datum ties and $0.1\%\text{–}1\%$ open-loop drift $\to$ inject surveyed control into the graph and validate against withheld mid-span checkpoints.
+- **Walking 1D out-and-back corridors without cross-ties** $\to$ systematic pitch curvature $\kappa_\theta$ bows both passes together ($\frac{1}{8}|\kappa_\theta|L^2$) even when endpoints close $\to$ collect overlapping figure-8 or ladder loops with cross-ties every $50\text{–}100\text{ m}$ and interior GCPs [@gollob2020forest; @pierzchaa2018mapping].
+- **Applying a post-hoc rigid 6-DoF transform to a long SLAM cloud** $\to$ rigid rotation and translation leave internal quadratic $z$-bowing untouched $\to$ optimize GCP, PPK-GNSS, and pressure-depth factors *inside* the pose graph.
+- **Omitting per-point timestamps and IMU deskewing** $\to$ platform translation and turns shear $50\text{–}100\text{ ms}$ LiDAR sweeps and acoustic travel times into doubled walls and bowed floors $\to$ verify hardware timestamps and $200\text{–}1000\text{ Hz}$ IMU backward propagation.
+- **Running ICP in featureless corridors or flat plains without degeneracy checks** $\to$ zero eigenvalues of $\mathbf{H} = \mathbf{J}^\top\mathbf{J}$ cause axial or planar sliding $\to$ monitor $\lambda_{\min}(\mathbf{H})$, enable @zhang2016degeneracy subspace projection, and place targets or use wheel/DVL/barometric aiding.
+- **Accepting unverified loop closures in repetitive scenes** $\to$ perceptual aliasing across tunnel rings, orchard rows, or sand waves triggers $L_2$ trajectory folding $\to$ enforce $\chi^2$ odometry gating, `PCM` clique filtering, and `DCS`/`GNC` robust kernels.
+- **Registering against wind-swaying canopy, traffic, or swash bores** $\to$ moving surfaces violate the rigid-world assumption and drag the trajectory, splitting bare ground into double layers $\to$ filter by voxel planarity and segment rigid ground/stems before ICP [@zhang2016easy].
+- **Feeding unscaled $\mathbf{H}^{-1}$ or naive $\boldsymbol{\Sigma}_{\boldsymbol{\Theta}}$ as DEM uncertainty** $\to$ correlated matches and dense point counts make formal covariances optimistic by factors of $5\text{–}20\times$ $\to$ calibrate against withheld checkpoints, repeat passes, and reference surfaces.
+- **Crossing indoor–outdoor portals without bridging constraints** $\to$ multipath GNSS drops out at the threshold while doorway planes lack depth constraint, hinging the indoor map $\to$ scan exterior façades and interiors continuously with control targets on both sides.
+- **Differencing a SLAM DTM against airborne LiDAR without co-registration** $\to$ unmodeled datum shifts and tilt masquerade as geomorphic change $\to$ co-register on stable hard surfaces first [@nuth2011registration], then inspect low-frequency residual patterns for drift.
+
+## Key Takeaways
+
+- Graph SLAM is sparse non-linear least-squares network adjustment on $\text{SE}(3)$ with the map among the unknowns—algebraically identical to survey adjustment and bundle adjustment, operating online with preintegrated inertial priors.
+- SLAM accuracy is strictly **relative** until anchored to external control; unclosed trajectories drift super-linearly in elevation from gravity-tilt biases ($\delta\theta_0 s$), systematic pitch curvature ($\frac{1}{2}\kappa_\theta s^2$), and pitch random walk ($\propto s^{3/2}$).
+- Always inject GNSS fixes, surveyed GCPs, pressure-depth measurements, and prior-DEM constraints *inside* the factor-graph optimizer rather than applying post-hoc rigid transforms, cutting corridor bowing by $M_{\text{seg}}^2$.
+- Continuous-time IMU motion deskewing, dynamic clutter/foliage filtering, and @zhang2016degeneracy Hessian eigenvalue monitoring ($\lambda_{\min}(\mathbf{J}^\top\mathbf{J})$) are mandatory front-end prerequisites for crisp DEM breaklines.
+- Protect global topology against perceptual aliasing in repetitive terrain with $\chi^2$ innovation gates, `PCM` cycle consistency, and `DCS` or `GNC` robust back-ends.
+- Evaluate SLAM trajectories with both un-aligned `APE` (absolute geodetic accuracy), aligned `APE` (internal consistency), and `RPE` (local drift rate) against independent survey truth on the actual project site.
+- Treat formal factor-graph covariances as lower bounds on relative precision; publish empirical uncertainty calibrated from withheld mid-span checkpoints, repeat scans, and cross-section thickness audits.

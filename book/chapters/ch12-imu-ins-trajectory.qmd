@@ -1,3 +1,385 @@
 # Inertial Navigation, Motion Sensing, and Trajectory Estimation {#sec-ch12}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 3) -->
+*Part III continues from satellite positioning (@sec-ch11) to the inertial sensors, strapdown kinematics, and Kalman smoothers that supply high-rate platform attitude and bridge GNSS gaps across aerial, marine, terrestrial, and subsea surveys.*
+
+**In this chapter.** You will evaluate ring-laser, fiber-optic, and MEMS gyroscopes alongside force-balance and capacitive accelerometers through deterministic bias/scale models and five-slope Allan variance spectra. You will apply strapdown mechanization equations across inertial, Earth-fixed, local North–East–Down ($\text{NED}$), and body frames, convert safely among Euler angles, direction cosine matrices ($\text{DCM}$), and unit quaternions, and contrast the $84.4\text{-min}$ Schuler oscillation against the $9.5\text{-min}$ vertical-channel instability. You will design tightly coupled Error-State Extended Kalman Filters ($\text{ES-EKF}$) with Rauch–Tung–Striebel ($\text{RTS}$) backward smoothing ($\text{SBET}$), and budget GNSS-denied dead reckoning using odometers, zero-velocity updates ($\text{ZUPT}$), and Doppler velocity logs ($\text{DVL}$). Finally, you will calibrate lever arms, boresight angles, and hardware timing, account for marine heave, induced heave, squat, and settlement, and audit trajectory quality with overlap maps and sloped checkpoints.
+
+## Inertial Sensors, Error Models, and Allan Variance
+
+Carrier-phase GNSS (@sec-ch11) positions an antenna at $1\text{–}20\text{ Hz}$ under open sky, yet airborne LiDAR ($0.1\text{–}2\text{ MHz}$), multibeam echosounders ($\text{MBES}$, $1\text{–}50\text{ Hz}$), cameras, and mobile scanners also need $100\text{–}2000\text{ Hz}$ **3D orientation** (roll $\phi$, pitch $\theta$, heading $\psi$) and continuous translation across canopy, urban canyons, and water. An **inertial measurement unit ($\text{IMU}$)** houses three orthogonal gyroscopes measuring angular rate $\boldsymbol{\omega}_{ib}^b$ and three accelerometers measuring specific force $\mathbf{f}^b$ relative to inertial space ($i$-frame) in the body frame ($b$-frame); an **inertial navigation system ($\text{INS}$)** integrates those signals into position, velocity, and attitude [@groves2013principles; @titterton2004strapdown].
+
+### Gyroscope and Accelerometer Physics (RLG, FOG, MEMS)
+
+Modern mapping $\text{IMU}$s replace gimbaled mechanical flywheels with **strapdown** sensors bolted rigidly to the platform:
+
+- **Ring-Laser Gyroscopes ($\text{RLG}$):** Counter-propagating He-Ne laser beams ($\lambda \approx 632.8\text{ nm}$) inside a glass-ceramic cavity of area $A$ and perimeter $L_{\text{cav}}$ experience a Sagnac path shift $\Delta L = 4A\Omega/c_0$, splitting resonant frequencies by $\Delta\nu_{\text{RLG}} = 4A\Omega/(\lambda L_{\text{cav}})$ [@titterton2004strapdown]. $\text{RLG}$s deliver $< 1\text{ ppm}$ scale-factor linearity and $< 0.003^\circ\cdot\text{h}^{-1}$ bias stability, but mirror backscattering causes **laser lock-in** at low rates ($|\Omega| \lesssim 0.01^\circ\cdot\text{s}^{-1}$). A piezoelectric **mechanical dither** vibrates the cavity at $300\text{–}800\text{ Hz}$ to cross the deadband rapidly; dither vibration must be isolated from LiDAR encoders.
+- **Interferometric Fiber-Optic Gyroscopes ($\text{IFOG}$):** A passive interferometer injects broadband diode light into a quadrupole-wound coil of polarization-maintaining fiber ($L_{\text{fiber}} \approx 0.2\text{–}5\text{ km}$, diameter $D$), yielding phase shift $\Delta\phi_{\text{FOG}} = 2\pi L_{\text{fiber}} D\,\Omega/(\lambda c_0)$ [@ieeestd95219971998ieee; @ieee2020ieee]. $\text{IFOG}$s have **zero lock-in**, need **no dither**, and use symmetric quadrupole winding to cancel thermal **Shupe** phase errors.
+- **Coriolis Vibratory $\text{MEMS}$ Gyroscopes:** Etched silicon or quartz proof masses driven at velocity $\mathbf{v}_{\text{drive}}$ deflect capacitively under Coriolis force $\mathbf{F}_{\text{Coriolis}} = -2m(\boldsymbol{\Omega} \times \mathbf{v}_{\text{drive}})$ [@groves2013principles]. Lightweight ($< 100\text{ g}$) and shock-resistant for $\text{UAV}$s and handheld scanners, $\text{MEMS}$ units exhibit stronger thermal drift and turn-on bias scatter than optical gyros [@shin2005estimation; @woodman2007introduction].
+
+By Einstein's Equivalence Principle, accelerometers measure **specific force** $\mathbf{f} = \mathbf{a}_{\text{kin}} - \mathbf{g}_m$ rather than pure kinematic acceleration. Survey-grade units use **pendulous electromagnetic force-balance** or **vibrating quartz beam** sensors, whereas industrial/consumer units use capacitive $\text{MEMS}$ proof masses [@titterton2004strapdown].
+
+::: {.callout-warning title="Definitions That Bite: Body Frames, Lever-Arm Signs, and Specific Force"}
+This handbook uses a **right-handed Forward–Right–Down ($\text{FRD}$)** body frame ($+x_b$ forward/bow, $+y_b$ right/starboard, $+z_b$ down) with the marine/aerospace **North–East–Down ($\text{NED}$)** navigation frame, keeping **elevation** $z$ positive upward ($\uparrow$) and **bathymetric depth** $d = -z$ positive downward ($\downarrow$) ([Notation Reference](../front-matter/notation.qmd)). Positive roll $\phi$ drops starboard/right wing, positive pitch $\theta$ raises the bow/nose, and positive yaw $\psi$ turns clockwise from North. A stationary bench $\text{IMU}$ ($\mathbf{a}_{\text{kin}} = \mathbf{0}$) reads an **upward** specific force $f_z^b = -g \approx -9.81\text{ m}\cdot\text{s}^{-2}$ along $+z_b$. Many terrestrial mobile-mapping packages instead use **Right–Forward–Up ($\text{RFU}$)** and **East–North–Up ($\text{ENU}$)**, flipping roll/pitch signs and vertical lever arms.
+:::
+
+### Stochastic Error Models and Allan Variance
+
+Raw rates $\tilde{\boldsymbol{\omega}}_{ib}^b$ and specific forces $\tilde{\mathbf{f}}^b$ include scale factors, axis misalignments, turn-on and drifting in-run biases, and broadband noise (@eq-ch12-sensor-model) [@groves2013principles]. Integrating white angular-rate noise produces **angle random walk ($\text{ARW}$)** growing as $\sigma_\phi(t) = N_{\text{ARW}}\sqrt{t}$: a $0.1^\circ\cdot\text{h}^{-1/2}$ gyro drifts $0.013^\circ$ ($1\sigma$) in $1\text{ min}$ and $0.1^\circ$ in $1\text{ h}$.
+
+Because low-frequency flicker noise causes classical variance to diverge, multi-hour static logs are analyzed via **Allan variance** $\sigma_A^2(\tau)$ [@allan1966statistics; @elsheimy2008analysis; @ieee2020ieee]. On a log–log plot of Allan deviation $\sigma_A(\tau)$ against averaging time $\tau$, five slopes (@eq-ch12-allan) separate noise sources: **$-1$ quantization**; **$-1/2$ $\text{ARW}/\text{VRW}$** (read at $\tau = 1\text{ s}$, divided by $60$ to convert $^\circ\cdot\text{h}^{-1}\cdot\text{s}^{1/2}$ to $^\circ\cdot\text{h}^{-1/2}$); **$0$ bias instability** (valley $\sigma_{A,\min} \approx 0.664\,B$ near $\tau \approx 100\text{–}1000\text{ s}$, bounding Kalman bias estimation); **$+1/2$ rate random walk ($\text{RRW}$)**; and **$+1$ thermal rate ramp**.
+
+### IMU Performance Grades and Outer-Beam Amplification
+
+In swath mapping, an angular error $\delta\phi$ ($\text{rad}$) at slant range $r$ and nadir angle $\beta$ acts across $y = r\sin\beta = H\tan\beta$ to inject vertical error $\delta z_{\text{roll}} = y\,\delta\phi$ (@tbl-ch12-grades) [@glennie2007rigorous; @hare1995depth].
+
+| IMU Grade | Gyro / Accel Tech | Gyro Bias $B$ ($^\circ\cdot\text{h}^{-1}$) | Gyro ARW ($^\circ\cdot\text{h}^{-1/2}$) | Accel Bias ($\mu\text{g}$) | Aided $\sigma_{\phi,\theta}$ | Aided $\sigma_\psi$ | Outer-Beam $\sigma_{z,\text{roll}}$ ($H=100\text{ m}, \beta=60^\circ$) | Approx. Cost |
+| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Navigation / Marine** | RLG, high-end IFOG + Q-Flex / VB | $0.001\text{–}0.01$ | $\le 0.005$ | $5\text{–}25$ | $0.002^\circ\text{–}0.005^\circ$ | $0.008^\circ\text{–}0.015^\circ$ | $0.6\text{–}1.5\text{ cm}$ | US\$50–200k+ |
+| **Tactical (High-End)** | Compact IFOG, closed-loop MEMS | $0.05\text{–}0.5$ | $0.01\text{–}0.05$ | $25\text{–}100$ | $0.005^\circ\text{–}0.015^\circ$ | $0.015^\circ\text{–}0.040^\circ$ | $1.5\text{–}4.5\text{ cm}$ | US\$10–50k |
+| **Industrial / UAV** | Calibrated capacitive MEMS | $1.0\text{–}10.0$ | $0.08\text{–}0.30$ | $100\text{–}500$ | $0.015^\circ\text{–}0.040^\circ$ | $0.050^\circ\text{–}0.150^\circ$ | $4.5\text{–}12.1\text{ cm}$ | US\$0.5–5k |
+| **Consumer** | Uncompensated chip MEMS | $10\text{–}100+$ | $0.30\text{–}2.00$ | $500\text{–}5000$ | $0.100^\circ\text{–}0.500^\circ$ | $0.300^\circ\text{–}2.000^\circ$ | $30.2\text{–}151.1\text{ cm}$ | US\$1–100 |
+
+: Taxonomy of IMU grades, Allan specs, post-processed GNSS/INS attitude RMSE, and outer-beam vertical projection at $y = 100\tan 60^\circ = 173.2\text{ m}$ [@groves2013principles; @usgs2025lbs]. {#tbl-ch12-grades}
+
+Meeting USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs] inter-swath limits ($\text{RMSD}_z \le 0.08\text{ m}$) from $H_{\text{agl}} = 1200\text{ m}$ demands tactical $\text{FOG}/\text{RLG}$ accuracy ($\sigma_{\phi,\theta} \le 0.005^\circ\text{–}0.008^\circ$), whereas a $\text{UAV}$ at $60\text{ m}$ AGL meets similar bounds using industrial $\text{MEMS}$ ($\sigma_{\phi,\theta} \approx 0.025^\circ \implies 1.5\text{ cm}$ at $\beta = 30^\circ$). Offshore **IHO S-44 Edition 6.2.0** [@iho2024s44] Special ($a = 0.25\text{ m}, b = 0.0075$) and Exclusive ($a = 0.15\text{ m}, b = 0.0075$) orders out to $\beta = 65^\circ$ require navigation-grade marine motion units.
+
+## Strapdown Mechanization, Attitude, and Heading
+
+### Coordinate Frames, Attitude Representations, and Coning/Sculling
+
+Strapdown mechanization integrates across four frames (@sec-ch08): **Earth-Centered Inertial ($i$-frame)**, **Earth-Centered, Earth-Fixed ($e$-frame)** spinning at $\omega_\oplus = 7.292115 \times 10^{-5}\text{ rad}\cdot\text{s}^{-1}$ ($15.0411^\circ\cdot\text{h}^{-1}$), **Local $\text{NED}$ ($n$-frame)**, and **Body $\text{FRD}$ ($b$-frame)**. Near the poles ($\varphi \to \pm 90^\circ$), meridional convergence ($-v_E\tan\varphi/(N(\varphi)+h)$) diverges, requiring **wander-azimuth** or **$e$-frame** mechanization [@jekeli2001inertial].
+
+Software uses three attitude representations: **Euler angles ($\phi, \theta, \psi$)** (human-readable in $\text{SBET}$s, but singular at $\theta = \pm 90^\circ$ and order/sign-ambiguous across vendors), **$\text{DCM}$ ($\mathbf{R}_b^n \in \text{SO}(3)$)** (unambiguous for rigid-body transforms), and **unit quaternions** (singularity-free integration). Because 3D rotations do not commute, simple summation rectifies orthogonal vibration into false rotation (**coning**) and velocity (**sculling**); $\text{IMU}$ firmware samples at $1000\text{–}4000\text{ Hz}$ and applies Bortz rotation-vector coning/sculling corrections [@bortz1971mathematical; @part11998strapdown; @part21998strapdown] before emitting $100\text{–}400\text{ Hz}$ increments.
+
+### Earth Rotation, Transport Rate, and Schuler vs. Vertical Instability
+
+In $\text{NED}$ (@eq-ch12-mech), gyro rates subtract Earth rotation $\boldsymbol{\omega}_{ie}^n$ and local-level **transport rate** $\boldsymbol{\omega}_{en}^n$, while specific force adds **Coriolis/centripetal** terms $-(2\boldsymbol{\omega}_{ie}^n + \boldsymbol{\omega}_{en}^n) \times \mathbf{v}^n$ and **plumb-line gravity** $\mathbf{g}_l^n(\varphi, h)$. At $v_N = 100\text{ m}\cdot\text{s}^{-1}$ and $\varphi = 45^\circ\text{ N}$, horizontal Coriolis acceleration reaches $1051\,\mu\text{g}$, while the vertical **Eötvös effect** alters apparent gravity along east–west lines. Over steep topography or trenches, unmodeled **deflections of the vertical** $(\xi, \eta)$ of $5''\text{–}30''$ bias $\text{INS}$ tilt by $\delta\phi = \eta, \delta\theta = -\xi$ unless supplied from a global gravity model (@sec-ch07) [@jekeli2001inertial].
+
+Unaided error dynamics split sharply by axis (@eq-ch12-schuler):
+- **Horizontal Schuler Oscillation ($T_S \approx 84.4\text{ min}$):** Pitch error $\delta\theta$ couples gravity into $\delta\dot{v}_N = -g\,\delta\theta$, which feeds back negatively via transport rate $\delta\dot{\theta} = \delta v_N / R_\oplus$ to form a **Schuler pendulum** of period $T_S = 2\pi\sqrt{R_\oplus/g} \approx 84.4\text{ min}$ [@schuler1923storung]. Over $t \ll T_S$, outage position error grows as $\tfrac{1}{2}b_a t^2 + \tfrac{1}{6}g b_g t^3$ before Schuler tuning bounds it.
+- **Vertical Exponential Divergence ($\tau_{\text{vert}} \approx 9.5\text{ min}$):** Because normal gravity weakens with height ($\partial\gamma/\partial h \approx -2g/R_\oplus$), positive error $\delta h > 0$ underestimates gravity, creating positive feedback that doubles vertical error every $6.6\text{ min}$ ($\tau_{\text{vert}} = \sqrt{R_\oplus/(2g)} \approx 570\text{ s}$) [@groves2013principles]. Vertical damping via GNSS, barometer, or subsea pressure (@sec-ch13) is mandatory.
+
+### Heading Observability and Dynamic Alignment
+
+Gravity anchors roll and pitch, leaving **heading ($\psi$)** the weak axis:
+1. **Gyrocompassing:** Resolving $\omega_\oplus\cos\varphi$ gives true North without motion, but $0.05^\circ$ heading at $\varphi = 45^\circ$ demands gyro bias $< 0.009^\circ\cdot\text{h}^{-1}$ (navigation-grade only, failing near the poles).
+2. **Dual-Antenna GNSS vs. Course-Over-Ground:** Velocity heading differs from true heading under crosswind crab or ocean current. A **dual-antenna baseline** of $L\text{ m}$ measures true heading directly to $\sim 0.1^\circ / L$ independent of motion [@farrell2008aided].
+3. **Magnetometers:** Local ferrous distortion near hulls, cars, or $\text{UAV}$ motors corrupts magnetic heading by degrees—unusable for survey DEMs.
+4. **Dynamic Alignment:** Single-antenna filters observe heading through horizontal acceleration ($\mathbf{a}_h \times \boldsymbol{\psi}^n$); long straight lines let $z$-gyro bias drift unchecked.
+
+::: {.callout-tip title="Rule of Thumb: Attitude Error Amplification and Line-Turn Discipline"}
+Attitude error scales linearly with range: $0.01^\circ$ ($1.75 \times 10^{-4}\text{ rad}$) displaces points $1.7\text{ cm}$ at $100\text{ m}$ and $17\text{ cm}$ at $1\text{ km}$, appearing as swath-edge tilt ($y\,\delta\phi$). Bracket every single-antenna survey with $3\text{–}5\text{ min}$ **figure-8 or S-turn maneuvers** at start and end, and turn every $15\text{–}30\text{ min}$ (more often for $\text{MEMS}$) so forward and backward passes lock heading and gyro biases.
+:::
+
+## GNSS/INS Integration, Filtering, and Smoothing
+
+### Error-State Extended Kalman Filter and Coupling Architectures
+
+Survey engines propagate nonlinear strapdown kinematics at $100\text{–}1000\text{ Hz}$ and estimate linear perturbations in a closed-loop **Error-State Extended Kalman Filter ($\text{ES-EKF}$)** [@kalman1960approach; @farrell2008aided; @groves2013principles] with $15\text{–}24+$ states: $\delta\mathbf{p}^n$, $\delta\mathbf{v}^n$, attitude misalignment $\boldsymbol{\delta\theta}^n$, Gauss–Markov biases $(\mathbf{b}_a^b, \mathbf{b}_g^b)$, and optional scale factors, lever arms, and receiver clock states. Estimated corrections reset the mechanization at each update to preserve small-angle linearity (@fig-ch12-ins-ekf-rts).
+
+```{mermaid}
+%%| label: fig-ch12-ins-ekf-rts
+%%| fig-cap: "Loosely vs. tightly coupled GNSS/INS Error-State Extended Kalman Filter (ES-EKF) feeding a Rauch-Tung-Striebel (RTS) backward smoother to output 200 Hz SBET and SMRMSG files."
+flowchart LR
+    subgraph IMU["High-Rate IMU (200-2000 Hz)"]
+        RawIMU["Gyro and Accel Increments"] --> CS["Coning and Sculling Comp."]
+        CS --> Mech["Strapdown Mechanization"]
+    end
+
+    subgraph GNSS["Multi-Frequency GNSS (1-20 Hz)"]
+        Obs["Raw Phase, Code, Doppler"]
+        PVT["Standalone RTK/PPK (N_sat >= 4)"]
+    end
+
+    Obs -. "Loosely Coupled" .-> PVT
+    PVT -. "Position/Velocity" .-> EKF["Closed-Loop ES-EKF (15-24 States)"]
+    Obs == "Tightly Coupled (N_sat = 1, 2, 3+)" ==> EKF
+    Mech ==> EKF
+    EKF -- "Error and Bias Feedback" --> Mech
+
+    EKF ==> Fwd["Forward States and Covariances"]
+    Fwd ==> RTS["RTS Backward Smoother (t_N to t_0)"]
+    RTS ==> SBET["200 Hz SBET and SMRMSG"]
+```
+
+- **Loosely Coupled ($\text{LC}$):** Fuses solved GNSS positions/velocities. Cascading two filters correlates noise, and dropping below $N_{\text{sat}} < 4$ halts GNSS aiding completely.
+- **Tightly Coupled ($\text{TC}$):** Fuses raw double-differenced (or $\text{PPP-AR}$) carrier phases, pseudoranges, and Dopplers directly against $\text{INS}$-predicted satellite ranges [@groves2013principles]. Even $1\text{–}3$ satellites constrain drift along line-of-sight vectors, and centimeter-level $\text{INS}$ prediction across brief shadows ($\le \tfrac{1}{2}\lambda_{L1} \approx 9.5\text{ cm}$) enables single-epoch cycle-slip repair and instant ambiguity re-fix.
+- **Deeply Coupled:** Feeds $\text{INS}$ Doppler into receiver tracking loops; rare in civilian mapping.
+
+### Rauch–Tung–Striebel Smoothing and the SBET
+
+Causal forward filtering allows outage error to grow until GNSS re-acquisition snaps the trajectory back, creating a **sawtooth step** in mapped terrain. Offline post-processing applies the **Rauch–Tung–Striebel ($\text{RTS}$) backward smoother** [@rauch1965maximum] (@eq-ch12-ekf-rts) from final epoch $N$ to $0$, blending forward and backward dead reckoning to erase re-acquisition steps, move peak error to outage midpoint $\Delta t / 2$, and shrink peak position $\text{RMSE}$ by $4\times\text{–}8\times$ (@fig-ch12-adev-rts). Output files are the $100\text{–}200\text{ Hz}$ binary **$\text{SBET}$** ($17$ `float64` fields: GPS week seconds, $\varphi, \lambda, h, \mathbf{v}, \phi, \theta, \psi$, wander angle, $\mathbf{f}^b, \boldsymbol{\omega}_{ib}^b$) and $10\text{-field}$ **$\text{SMRMSG}$** ($1\sigma$ position, velocity, attitude uncertainties).
+
+```{python}
+#| label: fig-ch12-adev-rts
+#| fig-cap: "Simulated tactical-IMU Allan deviation and RTS smoothing (seed 42): (a) overlapping ADEV showing Angle Random Walk (slope -1/2), 0.14 deg/h bias floor, and Rate Random Walk upturn (slope +1/2); (b) 30 s GNSS outage comparing causal forward ES-EKF growth and re-acquisition jump (44.2 cm peak) against the 7.9 cm RTS bridge."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+# (a) 2 h static 10 Hz tactical IMU gyro (ARW + Gauss-Markov bias + RRW)
+fs, dt = 10.0, 0.1
+n_samples = int(2 * 3600 * fs)
+n_arw, b_inst, k_rrw = 0.03, 0.15, 0.50
+
+white_rate = rng.normal(0.0, n_arw * 60.0 * np.sqrt(fs), n_samples)
+gm_bias = np.zeros(n_samples)
+alpha_gm = np.exp(-dt / 120.0)
+noise_gm = rng.normal(0.0, b_inst * np.sqrt(1.0 - alpha_gm**2), n_samples)
+for k in range(1, n_samples):
+    gm_bias[k] = alpha_gm * gm_bias[k - 1] + noise_gm[k]
+rrw_bias = np.cumsum(rng.normal(0.0, k_rrw / np.sqrt(3600.0 * fs), n_samples))
+theta = np.concatenate(([0.0], np.cumsum(white_rate + gm_bias + rrw_bias) * (dt / 3600.0)))
+
+m_list = np.unique(np.append(np.logspace(0, 3.85, 32).astype(int), [10, 30]))
+taus, adevs = [], []
+for m in m_list:
+    if 2 * m >= len(theta):
+        break
+    tau = m * dt
+    diff2 = theta[2 * m:] - 2.0 * theta[m:-m] + theta[:-2 * m]
+    taus.append(tau)
+    adevs.append(np.sqrt(np.mean(diff2**2) / (2.0 * (tau / 3600.0)**2)))
+taus, adevs = np.array(taus), np.array(adevs)
+idx_min = int(np.argmin(adevs))
+
+# (b) 30 s GNSS outage: forward ES-EKF vs. RTS backward smoother
+T_out = 30.0
+t = np.linspace(0.0, T_out, 301)
+sigma_p0, g0 = 0.02, 9.80665
+b_a, b_g = 100e-6 * g0, np.deg2rad(0.05) / 3600.0
+sig_fwd = np.sqrt(sigma_p0**2 + (0.5 * b_a * t**2)**2 + ((1.0 / 6.0) * g0 * b_g * t**3)**2)
+sig_bwd = np.sqrt(sigma_p0**2 + (0.5 * b_a * (T_out - t)**2)**2 + ((1.0 / 6.0) * g0 * b_g * (T_out - t)**3)**2)
+sig_rts = 1.0 / np.sqrt(1.0 / sig_fwd**2 + 1.0 / sig_bwd**2)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.4, 4.1), dpi=150)
+ax1.loglog(taus, adevs, "o-", color="#1b4f72", ms=3.3, lw=1.8, label="Simulated tactical IMU")
+ax1.loglog([0.2, 20.0], (n_arw * 60.0) / np.sqrt(np.array([0.2, 20.0])), "--", color="#7f8c8d", lw=1.1, label="Slope -1/2 (ARW)")
+ax1.loglog([50.0, 2000.0], (k_rrw / 60.0) * np.sqrt(np.array([50.0, 2000.0]) / 3.0), ":", color="#b03a2e", lw=1.2, label="Slope +1/2 (RRW)")
+ax1.axhline(adevs[idx_min], color="#1e8449", ls="-.", lw=1.0, label=f"Bias floor ~ {adevs[idx_min]:.2f} deg/h")
+ax1.set_xlabel("Averaging Time tau (s)")
+ax1.set_ylabel("Allan Deviation sigma_A (deg/h)")
+ax1.set_title("(a) Overlapping Allan Deviation (2 h Static)", fontsize=10.0)
+ax1.legend(fontsize=7.3, loc="upper right")
+ax1.grid(True, which="both", alpha=0.25)
+
+ax2.plot(t, sig_fwd * 100.0, color="#b03a2e", lw=2.0, label="Forward ES-EKF (causal)")
+ax2.plot([T_out, T_out, 32.5], [sig_fwd[-1] * 100.0, 2.0, 2.0], color="#b03a2e", ls="--", lw=1.5)
+ax2.plot(np.append(t, 32.5), np.append(sig_rts * 100.0, 2.0), color="#1b4f72", lw=2.2, label="RTS Smoother (forward-backward)")
+ax2.fill_between(t, 0.0, sig_rts * 100.0, color="#1b4f72", alpha=0.14)
+ax2.axvline(T_out, color="#555555", ls=":", lw=1.0)
+ax2.text(T_out - 0.6, np.max(sig_fwd) * 86.0, "GNSS\nreacquired", ha="right", fontsize=7.5, color="#333333")
+ax2.set_xlabel("Elapsed Time in GNSS Outage (s)")
+ax2.set_ylabel("1-sigma Horizontal Position RMSE (cm)")
+ax2.set_title("(b) 30 s Outage: Forward Filter vs. RTS Smoother", fontsize=10.0)
+ax2.set_xlim(0.0, 32.5)
+ax2.set_ylim(0.0, np.max(sig_fwd) * 112.0)
+ax2.legend(fontsize=7.5, loc="upper left")
+ax2.grid(alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+### GNSS-Denied Bridging: Vehicles and Subsea Dead Reckoning
+
+- **Mobile Mapping Vans and Rail:** A wheel **distance measurement indicator ($\text{DMI}$)** plus **non-holonomic constraints ($\text{NHC}$)** ($v_y^b \approx 0, v_z^b \approx 0$) [@dissanayake2001aiding; @niu2007accurate] convert cubic time drift into $0.1\%\text{–}0.5\%$ of distance traveled for tactical $\text{IMU}$s. Periodic **zero-velocity updates ($\text{ZUPT}$)** at stops reset velocity and make biases observable [@shin2005estimation], while scan-matching $\text{SLAM}$ (@sec-ch14) closes loops.
+- **Autonomous Underwater Vehicles ($\text{AUV}$s / $\text{ROV}$s):** Navigation-grade $\text{INS}$ + four-beam **Doppler velocity log ($\text{DVL}$)** ($0.1\%\text{–}0.3\%$ velocity precision within $30\text{–}200\text{ m}$ of the bottom) + intermittent $\text{USBL}/\text{LBL}$ acoustic fixes (@sec-ch13) drift $0.05\%\text{–}0.2\%$ of distance traveled ($1\text{–}4\text{ m}$ per $2\text{ km}$), limited by heading ($0.1^\circ \implies 1.7\text{ m}\cdot\text{km}^{-1}$) and $\text{DVL}$ misalignment [@whitcomb1999advances; @jalving2004toolbox; @kinsey2006survey]. Quartz pressure gauges hold depth to $0.01\%\text{–}0.1\%$ ($0.1\text{–}1\text{ m}$ at $1000\text{ m}$), yielding crisp relative bathymetry with meter-level horizontal acoustic uncertainty [@eustice2007experimental].
+
+## Rigid-Body Calibration: Lever Arms, Boresight, and Latency
+
+### Lever Arms and Kinematic Observability
+
+The **lever arm** $\mathbf{l}_{\text{IMU}\to\text{target}}^b = [\Delta x, \Delta y, \Delta z]^\top$ ($\text{m}$, $\text{FRD}$) transfers position ($\mathbf{R}_b^n\mathbf{l}^b$) and induced velocity ($\mathbf{R}_b^n(\boldsymbol{\omega}_{eb}^b \times \mathbf{l}^b)$) from the $\text{IMU}$ center to the antenna or sensor (@sec-ch25). Surveyed to $1\text{–}5\text{ mm}$ by total station, an uncalibrated $5\text{ cm}$ horizontal error splits reciprocal lines by $10\text{ cm}$, while a $5\text{ cm}$ vertical error injects a constant $5\text{ cm}$ elevation bias. Straight constant-attitude flight makes $\delta\mathbf{l}_{\text{GNSS}}^b$ unobservable until turns excite $\boldsymbol{\omega}_{eb}^b \times \delta\mathbf{l}^b$.
+
+### Boresight Misalignment, Strip Adjustment, and Patch Tests
+
+The rigid rotation $\mathbf{R}_s^b(\delta\phi_b, \delta\theta_b, \delta\psi_b)$ between sensor and $\text{IMU}$ axes cannot be shimmed to $0.005^\circ$ mechanically and is solved in situ via LiDAR **strip adjustment** [@schenk2001modeling; @skaloud2006rigorous; @habib2010alternative; @glira2015rigorous] or the $\text{MBES}$ **patch test** [@godin1998calibration; @noaa2020fpm] (@tbl-ch12-patch). Always recalibrate after remounts or hard landings per @usgs2025lbs and @noaa2025hssd, and constrain time-varying strip splines with ground control so systematic drift is not absorbed invisibly.
+
+| Parameter | Diagnostic Swath Artifact | Decisive Calibration Pattern |
+| :--- | :--- | :--- |
+| **Roll ($\delta\phi_b$)** | Cross-track tilt ($\Delta z \approx y\,\delta\phi_b$); reciprocal split $\Delta z_{\text{recip}} = 2y\,\delta\phi_b$. | Reciprocal lines over a flat runway or flat seabed. |
+| **Pitch ($\delta\theta_b$)** | Along-track shift ($\Delta x \approx H\,\delta\theta_b$); vertical error $\Delta z \approx H\tan\alpha\,\delta\theta_b$ on slope $\alpha$. | Reciprocal lines at **identical speed** across a pitched roof, ridge, or wreck. |
+| **Yaw ($\delta\psi_b$)** | Swath rotation ($\Delta x = -y\,\delta\psi_b$, opposite signs port vs. starboard). | Two **parallel same-heading** lines straddling a steep slope or distinct target. |
+| **Latency ($\delta t_{\text{lat}}$)** | Speed-proportional shift ($v\,\delta t_{\text{lat}}$) and dynamic roll ripple ($y\,\dot{\phi}\,\delta t_{\text{lat}}$). | Same-direction lines over a steep slope at **two speeds** ($v_{\text{fast}} \approx 2v_{\text{slow}}$) or $\dot{\phi}$ regression. |
+
+: Diagnostic surface signatures separating boresight angles and synchronization latency [@godin1998calibration; @habib2010alternative; @noaa2020fpm]. {#tbl-ch12-patch}
+
+### Hardware Time Synchronization and Latency Signatures
+
+Clock skew $\delta t_{\text{lat}}$ shifts points along track by $v\,\delta t_{\text{lat}}$ and rotates beams by $\dot{\theta}\,\delta t_{\text{lat}}$ (@sec-ch06) [@furgale2013unified; @rehder2016extending]. Under $5^\circ\cdot\text{s}^{-1}$ roll at $1500\text{ m}$ range, $1\text{ ms}$ skew creates $0.005^\circ$ roll error ($13\text{ cm}$ outer-beam offset) plus $6\text{ cm}$ along-track shift at $60\text{ m}\cdot\text{s}^{-1}$. Whereas constant lag mimics pitch at fixed speed, variable OS serial/USB buffer jitter ($2\text{–}15\text{ ms}$) adds uncorrectable noise; deploy hardware **$1\text{-PPS}$ + $\ge 115\,200\text{ baud}$ NMEA `$GPZDA` + $\text{TTL}$ event marks** or PHY-level **$\text{IEEE 1588v2 PTP}$** ($< 100\text{ ns}$) [@ieeestd15882012020ieee].
+
+::: {.callout-caution title="Case File: Double-Compensated Induced Heave and the 5 ms Latency Washboard"}
+Two marine configuration errors generate deceptive roll-correlated artifacts. First, on a launch rolling $\phi_{\max} = 10^\circ$ at $6.0\text{ s}$ period ($\dot{\phi}_{\max} = 10.47^\circ\cdot\text{s}^{-1}$), a $5\text{ ms}$ RS-232 latency induces $0.052^\circ$ dynamic roll error, carving a $\pm 13.7\text{ cm}$ ($27.4\text{ cm}$ peak-to-trough) "washboard" ripple across a flat seafloor at $y = 150\text{ m}$ cross-track. Second, in a composite incident typical of field notes [@hughesclarke2003reassessment; @noaa2020fpm], a dual-head launch with its $\text{IMU}$ $1.8\text{ m}$ above the transducers passed a calm-water patch test yet showed $5\text{–}8\text{ cm}$ port/starboard splits in sea state: the $\text{MRU}$ induced-heave point was left at the $\text{IMU}$ while sonar acquisition *also* applied lever-arm compensation, applying induced heave twice. Inspect cross-line depth residuals against both $\phi(t)$ and $\dot{\phi}(t)$ in moderate seas.
+:::
+
+## Vessel Motion: Heave, Induced Heave, Squat, and Settlement
+
+### Reference Points, Real-Time Heave, and Settling Artifacts
+
+Marine **motion reference units ($\text{MRU}$s)** compute real-time **heave** by double-integrating vertical specific force through a **high-pass filter** ($10\text{–}20\text{ s}$ corner period) to reject drift [@hughesclarke2003dynamic]. Consequently, heave is strictly relative (zero mean over the filter window), passes swell exceeding the corner period as along-track seafloor waves, and exhibits a **$1\text{–}2\text{ min}$ settling bias** after turns or speed changes [@noaa2020fpm]. Extend line run-ins, crop unsettled starts, or process **delayed heave** with non-causal zero-phase filtering ($2\text{–}5\text{ cm}$ $1\sigma$).
+
+### Induced Heave, Squat, Settlement, and Ellipsoidally Referenced Surveying
+
+Define one **vessel reference point ($\text{RP}$)** and survey all sensors and draft marks to $\le 1\text{ cm}$ [@hughesclarke2003reassessment; @noaafpm2014field]. Roll and pitch about the $\text{IMU}$ create vertical transducer motion—**induced heave**—equal to the vertical component of $\mathbf{R}_b^n\mathbf{l}^b$ ($2.0\sin 5^\circ = 0.174\text{ m}$ for a transducer $2\text{ m}$ off centerline at $5^\circ$ roll); ensure induced heave is applied **at the transducer exactly once**.
+
+For tide-reduced vessels, dynamic hull **settlement** (Bernoulli sinkage) and **squat** (trim change) scale roughly as $v^2$ and amplify sharply in shallow water [@tuck1966shallow; @barrass2004ship], adding $2\text{–}20\text{ cm}$ alongside daily fuel/water burn ($2\text{–}10\text{ cm}$) requiring calibrated speed tables [@noaa2020fpm]. **Ellipsoidally Referenced Surveying ($\text{ERS}$)** [@dodd2012ellipsoidall; @mills2014ellipsoidall] instead projects $\text{PPK}$/$\text{RTK}$ antenna height through the attitude-rotated lever arm to a vertical separation model $\text{SEP}$ (@sec-ch09), absorbing heave settling, long-period swell, squat, settlement, and draft burn in one GNSS vertical budget.
+
+## Judging Trajectory Quality in Practice
+
+Audit every $\text{SBET}$ across four escalating tiers:
+
+1. **Formal Filter Statistics ($\text{SMRMSG}$):** Expect airborne $1\sigma$ values $\le 5\text{–}10\text{ cm}$ (position), $\le 0.005^\circ\text{–}0.010^\circ$ (roll/pitch), and $\le 0.01^\circ\text{–}0.02^\circ$ (heading); spikes mark resets, yet formal covariances cannot detect wrong lever arms, boresight drift, or base-station biases.
+2. **Internal Consistency:** Check forward–backward separation ($< 2\text{–}3\text{ cm}$ vertical healthy; $5\text{–}10\text{ cm}$ indicates false fixes), innovation $\chi^2$ statistics, satellite count, $\text{PDOP}$, and fixed-vs.-float history; compare real-time against delayed heave and $\text{ERS}$ across turns.
+3. **Overlap Geometry:** Map strip-to-strip elevation differences on flat hard surfaces (`RMSD_z <= 0.08 m` per @usgs2025lbs) to separate cross-track roll tilts from along-track lever-arm/pitch splits.
+4. **Independent Ground Control:** Survey checkpoints on both flat and $\ge 15^\circ\text{–}25^\circ$ sloped surfaces (@sec-ch46) so horizontal heading, pitch, and latency errors appear as $\Delta x\tan\alpha$.
+
+```bash
+# Rasterize overlapping class 2/11 returns, mask slopes > 5 deg, and check trajectory bias/RMS
+for s in strip_A strip_B; do
+  pdal translate "${s}.laz" "${s}.tif" range \
+    --filters.range.limits="Classification[2:2],Classification[11:11]" \
+    --writers.gdal.resolution=1.0 --writers.gdal.output_type=mean \
+    --writers.gdal.data_type=float32 --writers.gdal.nodata=-9999
+done
+gdal_calc.py --extent=intersect -A strip_A.tif -B strip_B.tif --outfile=dz.tif --calc="A-B" --NoDataValue=-9999
+gdaldem slope strip_A.tif slope.tif
+gdal_calc.py --extent=intersect -A dz.tif -B slope.tif --outfile=dz_flat.tif --calc="where(B<5.0, A, -9999)" --NoDataValue=-9999
+gdalinfo -stats dz_flat.tif | grep STATISTICS
+```
+
+## Mathematical Foundations
+
+Governing equations follow the [Notation Reference](../front-matter/notation.qmd) and @sec-app-b.
+
+### Sensor Error Model and Allan Variance
+
+Measured angular rate $\tilde{\boldsymbol{\omega}}_{ib}^b$ and specific force $\tilde{\mathbf{f}}^b$ include scale matrices $\mathbf{S}$, misalignments $\mathbf{M}$, biases $\mathbf{b}$, and white noise $\mathbf{n}$:
+$$
+\tilde{\boldsymbol{\omega}}_{ib}^b = (\mathbf{I}_3 + \mathbf{S}_g + \mathbf{M}_g)\,\boldsymbol{\omega}_{ib}^b + \mathbf{b}_g + \mathbf{n}_g, \qquad \tilde{\mathbf{f}}^b = (\mathbf{I}_3 + \mathbf{S}_a + \mathbf{M}_a)\,\mathbf{f}^b + \mathbf{b}_a + \mathbf{n}_a.
+$$ {#eq-ch12-sensor-model}
+From $M$ static cluster means $\bar{\Omega}_k(\tau)$ of duration $\tau$, Allan variance resolves five power-law regimes [@allan1966statistics; @ieee2020ieee]:
+$$
+\sigma_A^2(\tau) = \frac{1}{2(M-1)}\sum_{k=1}^{M-1}\big(\bar{\Omega}_{k+1}(\tau) - \bar{\Omega}_k(\tau)\big)^2 = \frac{3Q^2}{\tau^2} + \frac{N^2}{\tau} + \left(\frac{2\ln 2}{\pi}\right)B^2 + \frac{K^2\tau}{3} + \frac{R^2\tau^2}{2}.
+$$ {#eq-ch12-allan}
+
+### Continuous Strapdown Mechanization and Error Dynamics
+
+In $\text{NED}$ ($n$-frame) over ellipsoid radii $M(\varphi)$ and $N(\varphi)$, attitude $\mathbf{R}_b^n \in \text{SO}(3)$, velocity $\mathbf{v}^n = [v_N, v_E, v_D]^\top$, and geodetic position $(\varphi, \lambda, h)$ obey [@jekeli2001inertial; @groves2013principles]:
+$$
+\dot{\mathbf{R}}_b^n = \mathbf{R}_b^n[\boldsymbol{\omega}_{ib}^b]_\times - [\boldsymbol{\omega}_{ie}^n + \boldsymbol{\omega}_{en}^n]_\times\mathbf{R}_b^n, \qquad \dot{\mathbf{v}}^n = \mathbf{R}_b^n\mathbf{f}^b - \left(2\boldsymbol{\omega}_{ie}^n + \boldsymbol{\omega}_{en}^n\right)\times\mathbf{v}^n + \mathbf{g}_l^n(\varphi, h),
+$$ {#eq-ch12-mech}
+$$
+\dot{\varphi} = \frac{v_N}{M(\varphi)+h}, \qquad \dot{\lambda} = \frac{v_E}{\big(N(\varphi)+h\big)\cos\varphi}, \qquad \dot{h} = -v_D,
+$$
+with $\boldsymbol{\omega}_{ie}^n = [\omega_\oplus\cos\varphi, 0, -\omega_\oplus\sin\varphi]^\top$ and $\boldsymbol{\omega}_{en}^n = [v_E/(N(\varphi)+h),\; -v_N/(M(\varphi)+h),\; -v_E\tan\varphi/(N(\varphi)+h)]^\top$. Horizontal tilt $\delta\theta$ and vertical height error $\delta h$ satisfy:
+$$
+\delta\ddot{\theta} + \frac{g}{R_\oplus}\delta\theta = -\frac{\delta f_N}{R_\oplus} \;\left(T_S \approx 84.4\text{ min}\right), \qquad \delta\ddot{h} - \frac{2g}{R_\oplus}\delta h = \delta f_U \;\left(\tau_{\text{vert}} \approx 9.5\text{ min}\right).
+$$ {#eq-ch12-schuler}
+
+### Master 3D Direct Georeferencing and First-Order Error Jacobian
+
+For a cross-track beam ($\mathbf{r}_{\text{target}}^s = [0, r\sin\beta, r\cos\beta]^\top$), $\text{NED}$ target coordinates follow [@glennie2007rigorous]:
+$$
+\mathbf{p}_{\text{target}}^n(t) = \mathbf{p}_{\text{IMU}}^n(t + \delta t_{\text{lat}}) + \mathbf{R}_b^n\big(\phi(t + \delta t_{\text{lat}}),\theta(t + \delta t_{\text{lat}}),\psi(t + \delta t_{\text{lat}})\big)\left[\mathbf{l}_{\text{lever}}^b + \mathbf{R}_s^b(\delta\phi_b,\delta\theta_b,\delta\psi_b)\,\mathbf{r}_{\text{target}}^s(t)\right].
+$$ {#eq-ch12-georef}
+Perturbing $\boldsymbol{\Theta} = [(\mathbf{p}_{\text{IMU}}^n)^\top, (\boldsymbol{\theta}^b)^\top, (\boldsymbol{\theta}_{\text{bs}})^\top, (\mathbf{l}_{\text{lever}}^b)^\top, r, \beta, \delta t_{\text{lat}}]^\top$ with $\mathbf{r}^b = \mathbf{R}_s^b\mathbf{r}_{\text{target}}^s$ gives the $3 \times 15$ Jacobian $\mathbf{J}_{\text{georef}}$ and target covariance $\boldsymbol{\Sigma}_{\text{target}} = \mathbf{J}_{\text{georef}}\boldsymbol{\Sigma}_{\text{params}}\mathbf{J}_{\text{georef}}^\top$:
+$$
+\mathbf{J}_{\text{georef}} = \left[\; \mathbf{I}_3 \;\middle|\; -\mathbf{R}_b^n[\mathbf{l}_{\text{lever}}^b + \mathbf{r}^b]_\times \;\middle|\; -\mathbf{R}_b^n[\mathbf{r}^b]_\times \;\middle|\; \mathbf{R}_b^n \;\middle|\; \mathbf{R}_b^n\mathbf{R}_s^b \begin{bmatrix} 0 & 0 \\ \sin\beta & r\cos\beta \\ \cos\beta & -r\sin\beta \end{bmatrix} \;\middle|\; \mathbf{v}_{\text{IMU}}^n - \mathbf{R}_b^n[\mathbf{l}_{\text{lever}}^b + \mathbf{r}^b]_\times\boldsymbol{\omega}_{nb}^b \;\right],
+$$ {#eq-ch12-jacobian}
+whose third row (near-level $\phi,\theta \approx 0$) yields swath vertical variance ($\sigma_z^2 = \sigma_D^2 = \sigma_U^2$):
+$$
+\sigma_z^2 \approx \sigma_{z,\text{IMU}}^2 + (\cos\beta\,\sigma_r)^2 + (r\sin\beta\,\sigma_\beta)^2 + (r\sin\beta)^2\left(\sigma_\phi^2 + \sigma_{\phi_b}^2 + \dot{\phi}^2\sigma_{\delta t}^2\right) + (\Delta x\cos\theta + r\cos\beta\sin\theta)^2\sigma_\theta^2 + \sigma_{z,\text{lever}}^2.
+$$ {#eq-ch12-sigma-z}
+
+### Error-State EKF and RTS Backward Smoother
+
+With error state $\delta\mathbf{x}_k = [(\delta\mathbf{p}^n)^\top, (\delta\mathbf{v}^n)^\top, (\boldsymbol{\delta\theta}^n)^\top, (\mathbf{b}_a^b)^\top, (\mathbf{b}_g^b)^\top]_k^\top$, transition $\boldsymbol{\Phi}_{k-1,k}$, process covariance $\mathbf{Q}_{k-1}$, measurement matrix $\mathbf{H}_k$, and noise covariance $\mathbf{R}_k$, the forward $\text{ES-EKF}$ and backward $\text{RTS}$ smoother obey [@kalman1960approach; @rauch1965maximum]:
+$$
+\delta\hat{\mathbf{x}}_{k|k-1} = \boldsymbol{\Phi}_{k-1,k}\,\delta\hat{\mathbf{x}}_{k-1|k-1}, \qquad \mathbf{P}_{k|k-1} = \boldsymbol{\Phi}_{k-1,k}\,\mathbf{P}_{k-1|k-1}\,\boldsymbol{\Phi}_{k-1,k}^\top + \mathbf{Q}_{k-1},
+$$ {#eq-ch12-ekf-rts}
+$$
+\mathbf{K}_k = \mathbf{P}_{k|k-1}\mathbf{H}_k^\top\left(\mathbf{H}_k\mathbf{P}_{k|k-1}\mathbf{H}_k^\top + \mathbf{R}_k\right)^{-1}, \qquad \mathbf{P}_{k|k} = (\mathbf{I}_{15} - \mathbf{K}_k\mathbf{H}_k)\mathbf{P}_{k|k-1}(\mathbf{I}_{15} - \mathbf{K}_k\mathbf{H}_k)^\top + \mathbf{K}_k\mathbf{R}_k\mathbf{K}_k^\top,
+$$
+$$
+\mathbf{G}_k = \mathbf{P}_{k|k}\,\boldsymbol{\Phi}_{k,k+1}^\top\,\mathbf{P}_{k+1|k}^{-1}, \qquad \hat{\mathbf{x}}_{k|N} = \hat{\mathbf{x}}_{k|k} + \mathbf{G}_k\left(\hat{\mathbf{x}}_{k+1|N} - \hat{\mathbf{x}}_{k+1|k}\right), \qquad \mathbf{P}_{k|N} = \mathbf{P}_{k|k} + \mathbf{G}_k\left(\mathbf{P}_{k+1|N} - \mathbf{P}_{k+1|k}\right)\mathbf{G}_k^\top.
+$$
+
+## Validation, Error Budgets, and Uncertainty
+
+Trajectory uncertainties propagate through @eq-ch12-jacobian and @eq-ch12-sigma-z into every point coordinate; while random jitter averages down during gridding (@sec-ch31), systematic attitude tilts, lever-arm offsets, and heave settling ramps survive as strip steps. Verification follows five sequential gates: (1) bench Allan variance, checked lever-arm surveys, and $1\text{-PPS}$/$\text{PTP}$ diagnostics; (2) per-project boresight/patch calibration compared against historical baseline values; (3) $\text{SMRMSG}$, forward–backward separation, innovation $\chi^2$, and real-time-vs.-delayed heave checks; (4) spatial overlap maps on flat hard surfaces; and (5) independent checkpoints on both level and sloped terrain.
+
+::: {.callout-note title="Worked Example: Airborne Swath-Edge Error Budget on Flat vs. Sloped Terrain"}
+For a tactical-grade LiDAR at $H_{\text{agl}} = 1200\text{ m}$ and $\beta = 20^\circ$ ($r = 1277.0\text{ m}$, $y = 436.8\text{ m}$):
+- **Flat terrain ($1\sigma$):** $\text{PPK}$ vertical $3.0\text{ cm}$; roll $0.005^\circ$ $\to y\,\delta\phi = 3.8\text{ cm}$; vertical lever arm $1.0\text{ cm}$; laser range $2.0\text{ cm}$; timing $0.2\text{ ms}$ at $3^\circ\cdot\text{s}^{-1}$ $\to 0.5\text{ cm}$; refraction $< 1.0\text{ cm}$. Pitch ($0.005^\circ \to H_{\text{agl}}\,\delta\theta = 10.5\text{ cm}$ along-track, i.e., $10.47\text{ cm}$) and heading ($0.008^\circ \to 6.1\text{ cm}$ at edge) remain horizontal:
+  $$\sigma_{z,\text{flat}} = \sqrt{3.0^2 + 3.8^2 + 1.0^2 + 2.0^2 + 0.5^2 + 1.0^2} = 5.45\text{ cm} \quad (\text{vs. } 3.9\text{ cm at nadir}).$$
+- **On a $20^\circ$ slope ($\tan 20^\circ = 0.3640$):** Pitch and heading project vertically as $10.47 \times 0.3640 = 3.81\text{ cm}$ and $6.10 \times 0.3640 = 2.22\text{ cm}$, raising edge uncertainty to $\sigma_{z,\text{slope}} = \sqrt{5.45^2 + 3.81^2 + 2.22^2} = \mathbf{7.0\text{ cm}}$ ($\text{LE95} \approx 13.7\text{ cm}$).
+:::
+
+::: {.callout-important title="Uncertainty Budget: Moving-Platform Trajectory Contributions (1σ)"}
+Order-of-magnitude $1\sigma$ swath-edge vertical errors across three platforms (trajectory terms in **bold**):
+
+| Component ($1\sigma$) | Airborne LiDAR ($1200\text{ m}$, $20^\circ$) | MBES Launch ($30\text{ m}$ depth, $60^\circ$) | Mobile Van ($30\text{ m}$ range) |
+| :--- | :---: | :---: | :---: |
+| **GNSS Vertical ($\text{PPK}$ / $\text{ERS}$)** | **$3.0\text{ cm}$** | **$3.0\text{ cm}$ ($\text{ERS}$) / $5\text{–}10\text{ cm}$ tide** | **$3.0\text{ cm}$ open / $10\text{–}30\text{ cm}$ urban** |
+| **Roll / Pitch (aided IMU)** | **$3.8\text{ cm}$ ($0.005^\circ$)** | **$1.8\text{ cm}$ ($0.020^\circ$)** | **$0.3\text{ cm}$ ($0.010^\circ$)** |
+| **Heading (on $20^\circ$ slope)** | **$1\text{–}2\text{ cm}$ ($0.010^\circ$)** | **$< 1\text{ cm}$ ($0.050^\circ$)** | **$< 1\text{ cm}$ ($0.050^\circ$)** |
+| **Lever Arm / Boresight** | **$1\text{–}2\text{ cm}$** | **$1\text{–}2\text{ cm}$** | **$1.0\text{ cm}$** |
+| **Timing Skew ($0.5\text{ ms}$)** | **$1.0\text{ cm}$** | **$< 1.0\text{ cm}$** | **$1\text{–}2\text{ cm}$** |
+| **Heave / Induced Heave** | — | **$2\text{–}5\text{ cm}$ (settled)** | — |
+| Range / Sound Speed | $2\text{–}3\text{ cm}$ | $6\text{–}15\text{ cm}$ ($0.2\%\text{–}0.5\%\,d$) | $1.0\text{ cm}$ |
+| **Total Vertical ($\text{RSS}$, $1\sigma$)** | **$\approx 6\text{ cm}$** | **$\approx 8\text{–}18\text{ cm}$** | **$\approx 4\text{ cm}$ open / $10\text{–}30\text{ cm}$ urban** |
+
+Trajectories govern airborne LiDAR, compete with sound-speed refraction in deep-swath $\text{MBES}$ (at $d = 100\text{ m}, \beta = 65^\circ$ from a $0.15\text{ m}$ $1\sigma$ baseline, $\text{TVU}_{95\%} = 0.294\text{ m}$, an uncalibrated $5\text{ ms}$ lag under $10^\circ\cdot\text{s}^{-1}$ peak roll rate adds $18.7\text{ cm}$ peak oscillation, or $\sigma_{\text{sine}} = 0.187/\sqrt{2} = 0.132\text{ m}$ RMS, pushing $\text{TVU}_{95\%} = 1.96\sqrt{0.15^2 + 0.132^2} = 0.39\text{ m}$—and $0.294 + 0.187 = 0.481\text{ m}$ worst-case peak—against the IHO S-44 Ed. 6.2.0 Special Order limit $\text{TVU}_{\max}(100\text{ m}) = 0.79\text{ m}$ [@iho2024s44]), and bow to GNSS outages in mobile mapping.
+:::
+
+## Historical Evolution
+
+Inertial navigation evolved from mechanical gyroscopes to digital strapdown smoothers over a century (full timeline in @sec-app-c; `⟨H⟩` marks items from @schwehr2024gis). Anschütz (1908) and Sperry (1911) fielded true-north marine gyrocompasses, and Maximilian Schuler (1923) proved $84.4\text{-min}$ horizontal tuning [@schuler1923storung]. Gimbaled platforms—from the V-2 LEV-3 (1942 `⟨H⟩`) to Draper's Apollo guidance computer—paired with @kalman1960approach (1960 `⟨H⟩`) and @rauch1965maximum (1965) established modern filtering and smoothing.
+
+Between the late 1970s and 1990s, optical Sagnac $\text{RLG}$/$\text{IFOG}$ sensors and high-speed coning/sculling algorithms [@bortz1971mathematical; @part11998strapdown] eliminated mechanical gimbals, while commercial GNSS/INS systems (Applanix POS/AV and POS MV, mid-1990s) enabled direct georeferencing of LiDAR and multibeam bathymetry. Since 2000, IEEE @allan1966statistics variance standards [@ieee2020ieee], tactical $\text{MEMS}$ [@shin2005estimation; @woodman2007introduction], $\text{PPP-AR}$ trajectories, and factor-graph $\text{IMU}$ preintegration [@forster2017manifold] brought centimeter trajectories to $\text{UAV}$s, mobile vans, and $\text{AUV}$s.
+
+## Software Ecosystem
+
+Practitioners combine open-source diagnostics and commercial post-processors (full catalog in @sec-app-f):
+
+- **`allantools` (Python):** Computes overlapping Allan deviation from static rate logs. *Caveat:* Needs multi-hour thermally stable records to expose bias-instability floors.
+- **`Kalibr` [@furgale2013unified; @rehder2016extending]:** Continuous-time camera–$\text{IMU}$ spatial and temporal calibration. *Caveat:* Requires full six-degree-of-freedom excitation.
+- **`ROS 2 robot_localization` [@moore2016generalized]:** Real-time causal $\text{EKF}/\text{UKF}$ for robotics. *Caveat:* Lacks $\text{RTS}$ smoothing, tightly coupled GNSS, and ellipsoid/gravity mechanization.
+- **`GTSAM` [@dellaert2017factor; @forster2017manifold]:** Factor-graph optimization with on-manifold $\text{IMU}$ preintegration. *Caveat:* Needs external geodetic GNSS coupling for $\text{SBET}$ production.
+- **`RTKLIB` [@takasu2009development] & `PDAL` [@butler2021pdal]:** $\text{PPK}$ GNSS baselines and overlap raster auditing. *Caveat:* `RTKLIB` solves GNSS only without inertial fusion.
+- **Commercial $\text{SBET}$ Suites (`Applanix POSPac MMS`, `NovAtel Inertial Explorer`, `SBG Qinertia`, `Exail Delph INS`, `Kongsberg NavLab`, `Sonardyne SPRINT`):** Tightly coupled $\text{PPK}$/$\text{PPP-AR}$ and $\text{INS}$+$\text{DVL}$ $\text{RTS}$ smoothers. *Caveat:* $\text{SMRMSG}$ values are optimistic formal covariances blind to static calibration mistakes.
+- **Strip Adjustment & Patch-Test Tools (`TerraMatch`, `RiPRECISION`, `StripAlign`, `OPALS`, `CARIS HIPS`, `Qimera`, `MB-System` [@caress1996improved]):** Solve boresight angles and trajectory splines from overlap. *Caveat:* Unconstrained splines can warp terrain to absorb systematic drift.
+
+## Standards and Guides
+
+Key specifications governing inertial sensors and kinematic trajectories (master registry in @sec-app-d):
+
+- **Inertial & Timing:** IEEE Std 952-2020 ($\text{IFOG}$ & Allan variance) [@ieee2020ieee]; IEEE Std 647-2006 ($\text{RLG}$); IEEE Std 1293-2018 (accelerometers); IEEE Std 1554-2005 (withdrawn 2022); IEEE Std 1588-2019 ($\text{PTP}$) [@ieeestd15882012020ieee].
+- **Airborne & Terrestrial:** USGS *Lidar Base Specification* 2025 rev. A [@usgs2025lbs] ($\text{SBET}$/$\text{SMRMSG}$, boresight report, inter-swath $\text{RMSD}_z \le 0.08\text{ m}$); ASPRS *Positional Accuracy Standards* Ed. 2 (2023; v2 June 2024) [@asprs2024pas]; ASPRS LAS 1.4 R15 [@asprs2019las].
+- **Hydrography & Axes:** IHO S-44 Ed. 6.2.0 (October 2024) [@iho2024s44]; NOAA *Field Procedures Manual* [@noaafpm2014field; @noaa2020fpm]; NOAA *HSSD* (v2025.0.00+) [@noaa2025hssd]; ISO 8855:2011 (vehicle axes).
+
+## Common Pitfalls
+
+- **Vendor lever-arm or attitude sign swaps** $\to$ mixing $\text{FRD}$/$\text{NED}$ with $\text{RFU}$/$\text{ENU}$ or inverting $\text{IMU}$-to-sensor vectors doubles offsets and tilts $\to$ sketch an explicit body-axis diagram and verify via reciprocal lines.
+- **Treating $\text{SMRMSG}$ formal $\sigma$ as true accuracy** $\to$ covariances ignore lever-arm, boresight, and base-coordinate errors $\to$ audit overlap maps and independent sloped checkpoints.
+- **Long straight lines without turns** $\to$ absent horizontal acceleration decouples heading from GNSS velocity, letting $z$-gyro bias drift $\to$ bracket flights with figure-8 maneuvers or use dual-antenna GNSS heading.
+- **Magnetometer heading near metal or motors** $\to$ local magnetic anomalies bias yaw by degrees $\to$ reserve magnetometers for hobby drones and use dual-antenna GNSS, gyrocompassing, or dynamic alignment.
+- **Causal heave settling bias at line starts** $\to$ high-pass filters take $1\text{–}2\text{ min}$ to re-converge after turns $\to$ extend run-ins, crop unsettled starts, or process delayed heave / $\text{ERS}$.
+- **Double-compensated or misplaced induced heave** $\to$ applying lever-arm heave in both $\text{MRU}$ and sonar software creates roll-correlated splits in waves $\to$ enable compensation in one place at the transducer and verify in sea state.
+- **OS serial/USB arrival timestamping** $\to$ $2\text{–}15\text{ ms}$ jitter imprints roll-rate washboard artifacts $\to$ enforce hardware $1\text{-PPS}$ + $\text{TTL}$ event marks or PHY-level $\text{PTP}$.
+- **Flat-ground-only checkpoints** $\to$ pitch, heading, and timing shifts vanish vertically on level pavement $\to$ include $\ge 15^\circ\text{–}25^\circ$ slopes and gabled features.
+- **Skipping boresight checks after remounts** $\to$ $0.01^\circ\text{–}0.05^\circ$ mount shifts cause decimeter edge steps $\to$ recalibrate after any sensor disturbance.
+- **Stale squat/settlement tables or mismatched GNSS epochs** $\to$ loading/speed changes shift hull sinkage ($v^2$), while mixing $\text{ITRF2020}$ and $\text{NAD83(2011)}$ offsets $\text{SBET}$s by $1\text{–}2\text{ m}$ $\to$ re-survey settlement curves (or use $\text{ERS}$) and lock frame/epoch metadata.
+
+## Key Takeaways
+
+- Attitude errors scale with cross-track distance ($y\,\delta\phi = r\sin\beta\,\delta\phi$): $0.01^\circ$ equals $17\text{ cm}$ at $1\text{ km}$, making $\text{IMU}$ grade and calibration the primary accuracy driver on moving platforms.
+- Five-slope Allan deviation isolates $\text{ARW}$ ($-1/2$), bias instability floor ($0.664\,B$ at $0$), and $\text{RRW}$ ($+1/2$), setting both filter noise models and $\tfrac{1}{2}b_a t^2 + \tfrac{1}{6}g b_g t^3$ outage growth.
+- Strapdown $\text{INS}$ shows bounded $84.4\text{-min}$ horizontal Schuler oscillation yet exponentially unstable ($9.5\text{-min}$) vertical divergence, demanding continuous external height aiding.
+- **Tightly coupled** $\text{ES-EKF}$ fusion (retaining aiding with $1\text{–}3$ satellites) plus **$\text{RTS}$ backward smoothing** ($\text{SBET}$) eliminates re-acquisition jumps and cuts peak outage error $4\times\text{–}8\times$.
+- Heading is the weakest inertial axis; stabilize it with dual-antenna GNSS, gyrocompassing, or figure-8 dynamics—never magnetometers near metal.
+- Lever arms, boresight angles, and latency exhibit distinct geometric signatures separated cleanly by reciprocal lines, parallel swaths, and two-speed patch tests.
+- Marine heave is band-limited and relative with post-turn settling lags; induced heave belongs at the transducer exactly once, while $\text{ERS}$ absorbs heave, tides, squat, and settlement into GNSS vertical.
+- Always pair $\text{SMRMSG}$ checks with forward–backward separation, flat-surface overlap maps, and sloped independent control.

@@ -1,3 +1,352 @@
 # History of Positioning and GNSS for Elevation Mapping {#sec-ch11}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 3) -->
+*Part III opens by tracing how positioning evolved from plumb lines, chronometers, and hyperbolic radio chains to multi-constellation carrier-phase GNSS, establishing both the legacy error envelopes embedded in archival elevation data and the atmospheric, geometric, and procedural limits of modern satellite heights.*
+
+**In this chapter.** Every elevation dataset is pinned to Earth by a positioning system, and each generation's state-of-the-art later became a systematic bias. You will decode historical positioning methods (optical triangulation, celestial chronometry, Decca, LORAN-C, Transit Doppler, and early code GPS) to assign realistic horizontal error priors to archival DEMs and soundings and propagate horizontal uncertainty into slope-induced vertical error. You will analyze multi-GNSS observables (code, carrier phase, Doppler) and dual-frequency linear combinations ($\text{IF}$, wide-lane, narrow-lane), prove via 2D/3D trilateration and the topocentric design matrix why $\text{VDOP}$ exceeds $\text{HDOP}$ by $1.5\text{–}3\times$, and budget orbit, ionospheric, tropospheric ($\text{ZHD}/\text{ZWD}$), multipath, and ANTEX `igs20.atx` phase-center errors. Finally, you will choose among $\text{SPP}$, $\text{SBAS}$, $\text{RTK}/\text{NRTK}$, $\text{PPK}$, and $\text{PPP-AR}$ for control, checkpoints, and moving platforms while preventing antenna-height, datum-epoch, and false-fix blunders.
+
+## Legacy Positioning Systems and Archival Error Envelopes
+
+Elevation compilations routinely merge modern LiDAR or multibeam sonar with twentieth-century contours, smooth sheets, and soundings (@sec-ch43, @sec-ch48). Because horizontal error $\sigma_H$ on slope $\alpha$ creates vertical error $\sigma_z \approx \sigma_H \tan\alpha$, reading archival surfaces requires knowing how each era positioned its sensors and what systematic bias it missed.
+
+### Gravity Verticals, Triangulation, and Longitude as Time
+
+Classical surveying began with the **local gravity vertical**: Egyptian **plumb bobs** (c. 2600 BC) aligned planes to downward nadir $\hat{\mathbf{d}}_{\text{plumb}} = +\nabla W / \|\nabla W\|$, and spirit levels still deviate from the ellipsoid normal by the deflection of the vertical ($\xi, \eta \sim 5''\text{–}60''$ near mountains; @sec-ch07). Optical instruments evolved from Foullon's **plane table** (1551) and Digges and Habermel's **theodolite** (1576) to Ramsden's $1''$ theodolite (1787) and Brunton's **pocket transit** (1894).
+
+Because Gunter's $66\text{-ft}$ ($20.1168\text{ m}$) chain (1620) gave only parts-per-thousand precision, national triangulations—*Carte de Cassini*, Britain's **Principal Triangulation** [@owen1992ordnance], the **U.S. Survey of the Coast** [@theberge1989coast; @noaangs2007buttermilk], Gauss's least-squares Hanover net, and India's **Great Trigonometrical Survey** [@keay2000great]—carried scale across triangle chains from sparse invar baselines. Unmodeled vertical deflection, sea-level baseline reduction, and piecemeal adjustments warped classical datums: **NAD27** deviates from geocentric frames by $10\text{–}40\text{ m}$ in eastern North America and $80\text{–}100\text{ m}$ in the west (@sec-ch08), biases inherited directly by digitized USGS $1{:}24\,000$ contour DEMs. Microwave EDM—exemplified by Wadley's $3\text{ GHz}$ **Tellurometer** ($1.5\text{ cm} + 3\text{ ppm}$ over $30\text{–}50\text{ km}$, 1957) [@wadley1958electronic]—shifted surveying to trilateration and exposed wet-air refractivity [@essen1951refractive; @smith1953constants].
+
+At sea, Hadley's **octant** (1731) and Campbell's **sextant** (1757) gave latitude, while nearshore surveys used three-point horizontal sextant fixes (see @hawley1928hydrographic; vulnerable to the **danger circle**). Oceanic longitude remained a **clock problem**: at mean solar rate $\omega_{\text{UT}} = 2\pi / 86\,400\text{ s}$, $1\text{ s}$ of clock error shifts longitude by $463.8\cos\varphi\text{ m}$. Huygens's pendulum clock (1656) failed at sea because $T = 2\pi\sqrt{L/g}$ senses ship acceleration and latitude gravity, though Rømer's Io eclipses (1676) fixed finite light speed $c_0$. Harrison's **H4 chronometer** (1761; $5.1\text{ s}$ over $81\text{ days}$, $\sim 1.3'$) solved marine longitude [@sobel1995longitude], and the **1884 Meridian Conference** replaced Paris ($2^\circ\,20'\,14''\text{ E}$) and Ferro ($17^\circ\,40'\text{ W}$) prime meridians with Greenwich, leading to **nautical time zones** (1917), **UT** (1928), and $^{133}\text{Cs}$ atomic **$\text{UTC}$** [@essen1955atomic] (see @sec-ch06).
+
+### Hyperbolic Radio, Transit Doppler, and Subsea Acoustics
+
+World War II introduced **hyperbolic radio navigation** via $\text{TDOA}$ or phase difference between Master and Secondary stations, whose accuracy degrades along baseline extensions ($\propto \csc(\beta_{MS}/2)$). **Gee** and **LORAN-A** (1940–1942) [@pierce1948loran] gave kilometer fixes; **Decca** ($70\text{–}130\text{ kHz}$ phase lanes) gave $10\text{–}50\text{ m}$ repeatability on European shelves; **LORAN-C** ($100\text{ kHz}$, civil 1974) [@umbach1976hydrographic] and **CHAYKA** tracked the third-cycle zero crossing ($30\text{ }\mu\text{s}$) ahead of skywaves ($20\text{–}90\text{ m}$ repeatable, $\sim 460\text{ m}$ absolute); and VLF **Omega** ($10\text{–}14\text{ kHz}$) gave $2\text{–}4\text{ nmi}$ global fixes. Parallel advances in **V-2 inertial guidance** (1942) and **Kalman filtering** (1960) [@kalman1960approach] created the GNSS/INS fusion engine of @sec-ch12.
+
+::: {.callout-caution title="Case File: LORAN-C Additional Secondary Factor (ASF) and Slope-Coupled Depth Artifacts"}
+Most 1970s–1980s shelf bathymetry in NOAA NCEI and GEBCO used LORAN-C or Decca. While LORAN-C achieved $15\text{–}30\text{ m}$ repeatability, $100\text{ kHz}$ groundwaves crossing resistive land ($\sigma_{\text{land}} \sim 10^{-3}\text{ S}\cdot\text{m}^{-1}$) before seawater ($\sigma_{\text{sea}} \approx 4\text{ S}\cdot\text{m}^{-1}$) suffer an **Additional Secondary Factor ($\text{ASF}$)** lag of $0.2\text{–}1.5\text{ }\mu\text{s}$ [@williams2000mapping]. A $0.60\text{ }\mu\text{s}$ bias at a $60^\circ$ crossing angle shifts positions by $\sim 180\text{ m}$; differenced against modern $\text{RTK}$ multibeam across a $10^\circ$ canyon wall ($\tan 10^\circ = 0.176$), that horizontal shift creates a $31.7\text{ m}$ apparent depth error (@sec-ch36).
+:::
+
+Satellite navigation began with **Sputnik 1** Doppler tracking (1957) [@guier1960satellite; @guier1998genesis], inverted into the U.S. Navy **Transit** constellation (1964–1996). Using $150/400\text{ MHz}$ Doppler passes, Transit yielded $100\text{–}200\text{ m}$ ship fixes ($\sim 400\text{ m}$ per knot of uncompensated along-track velocity) and multi-day static ties for **WGS 72/84** [@seeber2003satellite]. Subsea, acoustics mirrored these geometries via seafloor **$\text{LBL}$**, vessel **$\text{SBL}/\text{USBL}$** ($0.1\%\text{–}0.5\%$ of slant range), and **$\text{DVL}$-aided $\text{INS}$** [@milne1983underwater] (see also @sec-ch13).
+
+| Positioning Vintage | Observable | $\sigma_H$ ($1\sigma$) | Dominant Unseen Bias | Induced $\sigma_z$ ($5^\circ$) |
+| :--- | :--- | :---: | :--- | :---: |
+| Sextant 3-point (pre-1940) | Visual shore angles | $20\text{–}100\text{ m}$ | Shore datum; danger circle | $1.7\text{–}8.7\text{ m}$ |
+| Sextant + chronometer | Celestial altitude + $\text{UT}$ | $1\,000\text{–}5\,000\text{ m}$ | Chronometer drift ($\omega_{\text{UT}}\delta t$) | $87\text{–}437\text{ m}$ |
+| Decca / Raydist (1950s–1980s) | CW phase lanes | $10\text{–}50\text{ m}$ | Chain spheroid & skywave | $0.9\text{–}4.4\text{ m}$ |
+| LORAN-C (1974–2010) | $100\text{ kHz}$ $\text{TDOA}$ | $100\text{–}460\text{ m}$ | Overland $\text{ASF}$ lag | $8.7\text{–}40.2\text{ m}$ |
+| Transit (1967–1996) | $150/400\text{ MHz}$ Doppler | $100\text{–}200\text{ m}$ | Ship velocity & DR | $8.7\text{–}17.5\text{ m}$ |
+| GPS w/ $\text{SA}$ (1990–2000) | Dithered $\text{L1 C/A}$ | $25\text{–}50\text{ m}$ | Selective Availability | $2.2\text{–}4.4\text{ m}$ |
+| $\text{DGPS}$ / $\text{SBAS}$ (1996–) | Differential code | $0.5\text{–}2.0\text{ m}$ | Baseline / iono grid | $0.04\text{–}0.17\text{ m}$ |
+| $\text{RTK}/\text{PPK}/\text{PPP-AR}$ | Fixed carrier phase | $0.01\text{–}0.03\text{ m}$ | False fix, $\text{ZWD}$, $\text{PCO}$ | $0.001\text{–}0.003\text{ m}$ |
+
+## GNSS Constellations, Signals, and Trilateration Geometry
+
+Modern **GNSS** anchor six-degree-of-freedom kinematic trajectories—paired with inertial sensors (@sec-ch12)—using orbital atomic clocks on L-band carriers [@kaplan2017understandin; @teunissen2017springer].
+
+### Multi-GNSS Constellations and Signal Observables
+
+Following GPS (1978), GLONASS (1982), the deactivation of **Selective Availability ($\text{SA}$)** on **May 2, 2000** (cutting standalone civil horizontal error from $\sim 100\text{ m}$ to $\sim 10\text{ m}$), BeiDou-3 (global 2020), and Galileo (2011/2016), mid-latitude receivers track **$25\text{–}40$ satellites** above $10^\circ$ elevation, versus $7\text{–}10$ for GPS alone in 2000.
+
+| System | Orbit & Count | Civil Carriers ($\text{MHz}$, $\lambda = c_0/f$) | DEM Acquisition Role |
+| :--- | :--- | :--- | :--- |
+| **GPS** | $\sim 31$ MEO ($55^\circ$) | `L1` $1575.42$ ($19.0\text{ cm}$), `L2` $1227.60$, `L5` $1176.45$ | Wideband `L5` ($10.23\text{ MChip/s}$) suppresses code multipath |
+| **GLONASS** | $24$ MEO ($64.8^\circ$) | `G1` $\sim 1602$, `G2` $\sim 1246$ (FDMA), `G3` $1202.025$ | High inclination aids polar surveys; FDMA biases hinder fixing |
+| **Galileo** | $\sim 28$ MEO ($56^\circ$) | `E1` $1575.42$, `E5a` $1176.45$, `E5b` $1207.14$, `E6` $1278.75$ | `E5` AltBOC ($<5\text{ cm}$ code noise); free **HAS** PPP (`E6`), **OSNMA** |
+| **BeiDou-3** | $30$ (MEO/IGSO/GEO) | `B1C` $1575.42$, `B2a` $1176.45$, `B1I` $1561.098$, `B3I` $1268.52$ | Interoperable `B1C/B2a`; IGSO/GEO boost Asia–Pacific zenith; `PPP-B2b` |
+| **QZSS / NavIC** | $4\text{–}7$ IGSO/GEO | QZSS `L1/L2/L5/L6`; NavIC `L1/L5` + `S` $2492.028$ | QZSS `L6` **CLAS** broadcasts cm-level $\text{PPP-RTK}$ SSR; NavIC `L5/S` probes TEC |
+
+Each signal yields three observables [@hofmannwellenh2008gnssa; @leick2015gps]: (1) **code pseudorange ($P_{r,f}^s$, $\text{m}$)**, unambiguous PRN transit time $\times c_0$ with $0.1\text{–}3.0\text{ m}$ ($1\sigma$) noise; (2) **carrier phase ($\Phi_{r,f}^s$, $\text{m}$)**, tracked to $\sim 1\%$ of a cycle ($\sigma_\Phi \approx 1\text{–}2\text{ mm}$) but offset by an unknown **integer ambiguity** $N_{r,f}^s \in \mathbb{Z}$ and vulnerable to **cycle slips** under canopy, turns, or scintillation; and (3) **Doppler shift**, giving velocity to $\text{cm}\cdot\text{s}^{-1}$ for slip repair and GNSS/INS coupling. Dual-frequency combinations (@eq-ch11-combos) include the **Ionosphere-Free ($\text{IF}$)** blend (removes the first-order ($f^{-2}$) ionosphere ($>99.9\%$ of total ionospheric delay), amplifies noise $2.98\times$ on `L1/L2`, and destroys integer ambiguities), **Wide-Lane ($\text{WL}$)** ($\lambda_{\text{WL}} = 86.19\text{ cm}$ on `L1/L2`; $9.77\text{ m}$ on `E5a/E5b`, paired with code in **Melbourne–Wübbena** fixing), and **Narrow-Lane ($\text{NL}$)** ($\lambda_{\text{NL}} = 10.70\text{ cm}$).
+
+### 2D/3D Trilateration and Why VDOP Exceeds HDOP
+
+One range sphere constrains position to a surface, two to a circle, three to two points, and a **fourth satellite** resolves receiver clock offset $c_0\,\delta t_r$ alongside $(X_r, Y_r, Z_r)$. Linearizing in local **$\text{ENU}$** ([Notation Reference](../front-matter/notation.qmd)) produces design matrix $\mathbf{G}$ and cofactor $\mathbf{Q}_{\text{ENU},t} = (\mathbf{G}^\top\mathbf{G})^{-1}$ (@eq-ch11-dop-matrix).
+
+Vertical uncertainty is systematically **$1.5\text{–}3.0\times$ worse than horizontal** in every GNSS mode. Full $360^\circ$ azimuthal coverage keeps $\Delta E$ and $\Delta N$ orthogonal to clock offset $\mathbf{g}_t = \mathbf{1}$, whereas the opaque Earth blocks negative elevations ($E_s > 0^\circ$), making every entry of the Up column $-\sin E_s$ negative and collinear with $\mathbf{g}_t$. By the Schur complement (@eq-ch11-vdop-schur), **$\text{VDOP} = 1/\sqrt{\sum_{s=1}^m (\sin E_s - \overline{\sin E})^2}$** depends strictly on the spread of $\sin E_s$ [@santerre1991impact]. Raising an obstruction mask clips low satellites and collapses $\operatorname{Var}(\sin E_s)$, spiking $\text{VDOP}$ far faster than $\text{HDOP}$ (@fig-ch11-trilateration-dop); co-estimating $\text{ZWD}$ ($m_w(E) \approx 1/\sin E$) amplifies $\text{VDOP}$ further via $-0.9$ height–ZWD correlation [@rothacher2002estimation].
+
+```{python}
+#| label: fig-ch11-trilateration-dop
+#| fig-cap: "2D/3D GNSS trilateration geometry and VDOP vs. HDOP behavior (seed 42): (a) upper-hemisphere satellite visibility in a vertical (x, z) slice creates clock–height collinearity that elongates vertical uncertainty relative to horizontal; (b) raising the elevation obstruction mask degrades VDOP far faster than HDOP, particularly for GPS-only tracking or when co-estimating tropospheric ZWD."
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.patches import Ellipse
+
+rng = np.random.default_rng(42)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.4), dpi=150)
+
+ax1.axhspan(-3.2, 0.0, color="#eaecee", alpha=0.85, zorder=0)
+ax1.axhline(0.0, color="#2c3e50", lw=1.4, zorder=1)
+ax1.text(-3.7, -0.85, "Opaque Earth\n(no satellites\nbelow horizon)", fontsize=7.6, color="#566573",
+         bbox=dict(facecolor="#eaecee", alpha=0.8, edgecolor="none", pad=1.0))
+
+el_a = np.deg2rad([18.0, 75.0, 160.0])
+cols = ["#1b4f72", "#117864", "#7d3c98"]
+t_ln = np.linspace(-2.6, 2.6, 200)
+for ang, c in zip(el_a, cols):
+    ux, uz = np.cos(ang), np.sin(ang)
+    ax1.annotate("", xy=(3.1 * ux, 3.1 * uz), xytext=(0, 0), arrowprops=dict(arrowstyle="-|>", color=c, lw=1.4, alpha=0.9))
+    ax1.scatter([3.1 * ux], [3.1 * uz], color=c, s=38, zorder=5)
+    for s in (1.0, -1.0):
+        ax1.plot(s * 0.28 * ux - t_ln * uz, s * 0.28 * uz + t_ln * ux, color=c, lw=0.9, ls="--", alpha=0.55)
+
+ax1.text(2.45, 1.20, "Sat 1\n(E = 18 deg)", fontsize=7.5, color=cols[0], ha="center")
+ax1.text(0.88, 3.23, "Sat 2 (E = 75 deg)", fontsize=7.5, color=cols[1], ha="center")
+ax1.text(-2.65, 1.28, "Sat 3\n(E = 20 deg)", fontsize=7.5, color=cols[2], ha="center")
+
+G2 = np.column_stack([-np.cos(el_a), -np.sin(el_a), np.ones(3)])
+vals, vecs = np.linalg.eigh(np.linalg.inv(G2.T @ G2)[:2, :2] * (0.28 ** 2))
+ell = Ellipse((0, 0), 2 * np.sqrt(vals[1]), 2 * np.sqrt(vals[0]), angle=np.degrees(np.arctan2(vecs[1, 1], vecs[0, 1])),
+              facecolor="#e74c3c", alpha=0.28, edgecolor="#c0392b", lw=1.8, zorder=4, label="1-sigma (x, z) uncertainty\nwith clock state c*dt_r")
+ax1.add_patch(ell)
+ax1.scatter([0], [0], color="#111111", s=28, zorder=6)
+ax1.annotate("Clock / ZWD\nshift elongates\nvertical error", xy=(0.0, -0.78), xytext=(1.25, -2.15),
+             arrowprops=dict(arrowstyle="->", color="#c0392b", lw=1.2), fontsize=7.7, color="#922b21")
+ax1.set(xlim=(-3.9, 3.9), ylim=(-2.9, 3.7), aspect="equal", xlabel="Horizontal Cross-Section x (scaled)",
+        ylabel="Vertical z (scaled)", title="(a) Upper-Hemisphere Trilateration Geometry")
+ax1.legend(fontsize=7.3, loc="lower left")
+ax1.grid(alpha=0.2)
+
+def compute_dops(az_deg, el_deg, zwd=False):
+    az, el = np.deg2rad(az_deg), np.deg2rad(el_deg)
+    G = np.column_stack([-np.cos(el) * np.sin(az), -np.cos(el) * np.cos(az), -np.sin(el), np.ones(len(el))]
+                        + ([1.0 / np.sin(el)] if zwd else []))
+    Q = np.linalg.inv(G.T @ G)
+    return np.sqrt(Q[0, 0] + Q[1, 1]), np.sqrt(Q[2, 2])
+
+az_m = rng.uniform(0.0, 360.0, 30)
+el_m = np.degrees(np.arcsin(rng.uniform(np.sin(np.deg2rad(5.0)), 1.0, 30)))
+az_g = np.array([18, 65, 118, 162, 212, 255, 302, 344], float)
+el_g = np.array([14, 48, 22, 71, 19, 55, 36, 62], float)
+
+masks = np.linspace(5.0, 35.0, 31)
+hm, vm, vmz, hg, vg = [], [], [], [], []
+for m in masks:
+    km, kg = el_m >= m, el_g >= m
+    h1, v1 = compute_dops(az_m[km], el_m[km])
+    _, v2 = compute_dops(az_m[km], el_m[km], True)
+    h3, v3 = compute_dops(az_g[kg], el_g[kg]) if kg.sum() >= 5 else (np.nan, np.nan)
+    hm.append(h1); vm.append(v1); vmz.append(v2); hg.append(h3); vg.append(v3)
+
+ax2.plot(masks, vg, "#922b21", ls="--", lw=1.8, label="VDOP (8-sat GPS-only, 4-state)")
+ax2.plot(masks, hg, "#d98880", ls="--", lw=1.6, label="HDOP (8-sat GPS-only, 4-state)")
+ax2.plot(masks, vmz, "#7d3c98", ls="-.", lw=2.0, label="VDOP (30-sat Multi-GNSS + ZWD)")
+ax2.plot(masks, vm, "#1b4f72", lw=2.2, label="VDOP (30-sat Multi-GNSS, 4-state)")
+ax2.plot(masks, hm, "#1e8449", lw=2.2, label="HDOP (30-sat Multi-GNSS, 4-state)")
+ax2.axvline(15.0, color="#555555", ls=":", lw=1.1)
+ax2.text(15.4, 5.5, "Standard 15 deg\nsurvey mask", fontsize=7.5, color="#333333",
+         bbox=dict(facecolor="white", alpha=0.85, edgecolor="none", pad=1.0))
+ax2.set(xlabel="Elevation Mask Angle (deg)", ylabel="Dilution of Precision (DOP)", ylim=(0.3, 9.2),
+        title="(b) VDOP vs. HDOP Across Obstruction Masks")
+ax2.legend(fontsize=7.0, loc="upper left", framealpha=0.92)
+ax2.grid(alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+At a $15^\circ$ survey mask in @fig-ch11-trilateration-dop, 30-satellite multi-GNSS achieves $\text{HDOP} = 0.54$ and $\text{VDOP} = 1.01$ ($\text{VDOP}/\text{HDOP} = 1.87$) versus $\text{HDOP} = 1.23$ and $\text{VDOP} = 1.97$ for GPS-only; adding $\text{ZWD}$ pushes $\text{VDOP}$ to $3.03$, and a $30^\circ$ mask drives 5-state $\text{VDOP}$ past $11.0$.
+
+## Error Sources: Orbits, Atmosphere, Multipath, and Antennas
+
+Raw GNSS ranges contain five physical error mechanisms that project disproportionately into vertical height $h$ unless mitigated [@misra2011global; @teunissen2017springer].
+
+| Error Source | Unmitigated Magnitude ($1\sigma$ / Range) | Mitigated Residual | Primary Mitigation Strategy |
+| :--- | :---: | :---: | :--- |
+| Satellite orbit (broadcast) | $0.5\text{–}1.5\text{ m}$ | $1.5\text{–}2.5\text{ cm}$ ($\text{IGS}$ Rapid/Final) | $\text{IGS}$ `.sp3` orbits; cancels in short baselines ($\le \frac{B}{R_{\text{sat}}}\delta r_{\text{orb}}$) |
+| Satellite clock (broadcast) | $0.5\text{–}1.5\text{ m}$ | $0.6\text{–}2.0\text{ cm}$ ($\text{IGS}$ `.clk`, $<20\text{ ps}$) | $\text{IGS}$/$\text{SSR}$ clocks; exact cancellation in differencing |
+| Ionosphere ($I_{r,f}^s$) | $2\text{–}15\text{ m}$ quiet; $>50\text{ m}$ storms | $\text{mm–cm}$ ($\Phi_{\text{IF}}$, $3\times$ noise) | Dual-frequency $\Phi_{\text{IF}}$; baselines $<10\text{–}20\text{ km}$; $\text{NRTK}$ grids |
+| Troposphere ($T_r^s$) | $\text{ZHD} \approx 2.3\text{ m}$; $\text{ZWD} \approx 0.02\text{–}0.40\text{ m}$ | $1\text{–}3\text{ cm}$ $\text{ZTD}$ ($\Delta h \approx -3\Delta\text{ZWD}$) | Saastamoinen $\text{ZHD}$ + $\text{VMF3}/\text{GMF}$ + stochastic $\text{ZWD}$ state |
+| Multipath ($M_P, M_\Phi$) | Code $0.5\text{–}5\text{ m}$; phase $\le \lambda/4$ ($4.8\text{ cm}$ `L1`) | $0.2\text{–}1.0\text{ cm}$ phase | Choke-ring $\text{RHCP}$ antennas, siting, $\sin^2 E$ weighting; does *not* difference out |
+| Antenna $\text{PCO}/\text{PCV}$ | $1\text{–}10\text{ cm}$ vertical bias | $1\text{–}3\text{ mm}$ | Absolute $\text{IGS}$ `igs20.atx` calibrations + exact radome code [@schmid2007generation] |
+| Earth tides & ocean loading | Up to $40\text{ cm}$ (solid) / $10\text{ cm}$ (coast) | $<2\text{ mm}$ | $\text{IERS}$ 2010 models & `FES2014b` loading (cancel on short baselines) [@petit2010iers] |
+
+**Orbits and clocks.** Over short baselines ($B < 10\text{ km}$), $1\text{ m}$ broadcast orbit error induces $<0.5\text{ mm}$ error. Long-baseline $\text{PPK}$ and $\text{PPP}$ use **$\text{IGS}$** products [@dow2009internationa; @rebischung2016igs]: **Ultra-Rapid** ($\sim 5\text{ cm}$ orbit, $\sim 3\text{ ns}$ clock), **Rapid** ($17\text{–}41\text{ h}$, $\sim 2.5\text{ cm}$, $\sim 75\text{ ps}$), or **Final** ($12\text{–}18\text{ days}$, $<1.5\text{–}2.5\text{ cm}$, $<20\text{–}75\text{ ps}$).
+
+**Ionospheric delay and scintillation.** Free electrons ($60\text{–}1\,000\text{ km}$) retard code ($+I_{r,f}^s$) and advance phase ($-I_{r,f}^s$) by $I_f \approx (40.308 / f^2)\,\text{STEC}$ ($0.1624\text{ m}$ on `L1` per $\text{TECU} = 10^{16}\text{ el}\cdot\text{m}^{-2}$). Dual-frequency $\Phi_{\text{IF}}$ cancels the $f^{-2}$ term, leaving centimeter $f^{-3}$ residuals near the geomagnetic equator. Solar-maximum **scintillation** (Cycle 25's 2024–2026 peak) triggers cycle slips that break $\text{RTK}$ fixing; conversely, @smith2024mapping aggregated dual-frequency observations from $>40\text{ million}$ Android phones to map global $\text{STEC}$ irregularities.
+
+**Tropospheric wet delay ($1{:}3$ height amplification).** Below $\sim 50\text{ km}$, neutral air is non-dispersive under $15\text{ GHz}$, so multi-frequency combinations cannot remove $T_r^s$. Dry **$\text{ZHD}$ ($\approx 2.30\text{ m}$)** is modeled to $1\text{–}2\text{ mm}$ via @saastamoinen1972atmospheric, while **$\text{ZWD}$** is estimated using **$\text{GMF}$** [@boehm2006global] or **$\text{VMF3}/\text{GPT3}$** [@landskron2018vmf3]. Because $-\sin E$ and $m_w(E) \approx 1/\sin E$ co-vary, unmodeled $\Delta\text{ZWD}$ projects into height at **$\Delta h \approx -2.8\text{ to }-3.5\,\Delta\text{ZWD}$** [@davis1985geodesy; @rothacher2002estimation]. A valley base ($200\text{ m}$) controlling an aircraft ($2\,200\text{ m}$) leaves $5\text{–}25\text{ cm}$ vertical scale bias unless relative $\Delta\text{ZWD}$ is modeled.
+
+**Multipath, ANTEX, and ellipsoidal heights.** Specular reflections bound single-frequency phase multipath at $\pm\lambda/4$ ($4.8\text{ cm}$ on `L1`, $\sim 3\times$ larger in $\Phi_{\text{IF}}$), suppressed via choke-ring $\text{RHCP}$ antennas and $\sin^2 E$ weighting; multipath never cancels in differencing. Ranges terminate at the frequency-dependent **$\text{APC}$**, not the mechanical **$\text{ARP}$**; omitting `igs20.atx` $\text{PCO}/\text{PCV}$ tables and radome codes [@schmid2007generation; @rothacher2010antex]—or measuring slant bumper heights—injects $6\text{–}14\text{ cm}$ height bias. GNSS yields **ellipsoidal height ($h$)**; converting to orthometric ($H = h - N$, @sec-ch07, @sec-ch09) adds $1\text{–}5\text{ cm}$ geoid error, while marine **$\text{ERS}$** computes $z_{\text{bed,ellip}}(t) = h_{\text{APC}}(t) - \Delta z_{\text{lever}}(\phi,\theta,\psi,t) - d_{\text{acoustic}}(t)$ [@dodd2012ellipsoidall; @mills2014ellipsoidall].
+
+## Differential and Precise GNSS Modes, Infrastructure, and Field Practice
+
+Selecting the right GNSS processing architecture (@fig-ch11-gnss-modes) matches baseline geometry, communications, and platform dynamics to project accuracy specifications.
+
+```{mermaid}
+%%| label: fig-ch11-gnss-modes
+%%| fig-cap: "GNSS error modeling and positioning architectures from multi-constellation observables through differential (RTK/NRTK/PPK) and state-space (PPP/PPP-AR) solvers to terrestrial orthometric and marine ERS elevation products."
+flowchart LR
+    OBS["Multi-GNSS Observables (Code P, Phase Phi, Doppler)"] --> MOD["Physical Models (IGS Orbits/Clocks, Iono IF, Tropo ZHD/ZWD, igs20.atx)"]
+    MOD --> MODE{"Solver Architecture"}
+    MODE -->|"Single-Rec Code"| SPP["SPP / SBAS (0.5-5 m, Nav Only)"]
+    MODE -->|"Base + Rover DD Phase"| RTK["RTK / NRTK / PPK (LAMBDA Integer Fix, 1-3 cm)"]
+    MODE -->|"Single-Rec + SSR OSBs"| PPP["PPP / PPP-AR (Global, 2-4 cm after Convergence)"]
+    SPP & RTK & PPP --> OUT["Ellipsoidal Height h(t) in ITRF2020 or Plate Frame"]
+    OUT -->|"Land: H = h - N"| DTM["Terrestrial Orthometric DEM (+z up)"]
+    OUT -->|"Marine ERS: h_APC - dz_lever - d"| BATHY["Chart-Datum Bathymetry via SEP (+d down)"]
+```
+
+| Mode | Architecture & Corrections | Typical $\sigma_H$ ($1\sigma$) | Typical $\sigma_V$ ($1\sigma$) | Range & Convergence | Elevation Mapping Role |
+| :--- | :--- | :---: | :---: | :--- | :--- |
+| **$\text{SPP}$** | Broadcast orbits/clocks + Klobuchar/NeQuick | $1.0\text{–}2.5\text{ m}$ | $2.0\text{–}5.0\text{ m}$ | Global; $<1\text{ s}$ | Navigation only; never use for DEM control |
+| **$\text{SBAS}$** (`WAAS`/`EGNOS`) | Geostationary clock, orbit & iono grid | $0.4\text{–}0.8\text{ m}$ | $0.8\text{–}1.5\text{ m}$ | Continental; $<1\text{ min}$ | Reconnaissance hydrography (IHO Order 2) |
+| **Single-Base $\text{RTK}$** | Real-time $\nabla\Delta\Phi$ + $\text{LAMBDA}$ fix | $8\text{ mm}+1\text{ ppm}$ | $15\text{ mm}+1.2\text{ ppm}$ | $<15\text{–}20\text{ km}$; $5\text{–}60\text{ s}$ | Checkpoints, control ties, real-time grading |
+| **Network $\text{RTK}$** (`VRS`/`MAC`) | $\text{CORS}$ network atmospheric model ($\text{NTRIP}$) | $10\text{–}15\text{ mm}$ | $20\text{–}30\text{ mm}$ | $\le 70\text{ km}$ footprint; $10\text{–}30\text{ s}$ | Corridor mobile mapping, UAV, checkpoints |
+| **$\text{PPK}$** | Forward–backward smoothed $\nabla\Delta\Phi$ + $\text{IGS}$ | $5\text{ mm}+0.5\text{ ppm}$ | $10\text{ mm}+1.0\text{ ppm}$ | $<30\text{–}50\text{ km}$; office ($0\text{ s}$) | **Gold standard** for airborne LiDAR, UAV, $\text{ERS}$ |
+| **$\text{PPP}$ / $\text{PPP-AR}$** | Single receiver + $\text{IGS}/\text{SSR}$ + phase $\text{OSB}$s | $10\text{–}20\text{ mm}$ | $20\text{–}40\text{ mm}$ | Global; $10\text{–}30\text{ min}$ (AR) | Offshore $\text{ERS}$ ($>50\text{ km}$), remote LiDAR |
+
+**Ambiguity resolution and false fixes.** Double-differencing in $\text{RTK}/\text{NRTK}/\text{PPK}$ removes clock and hardware biases, restoring integer ambiguities $\nabla\Delta N \in \mathbb{Z}$. Teunissen's **$\text{LAMBDA}$** method [@teunissen1995least] decorrelates float ambiguities via unimodular $\mathbf{Z}$ and validates the integer fix via a ratio test ($\ge 2.0\text{–}3.0$). A **false fix** injects decimeter errors under centimeter formal $\sigma$; only re-initialization or cross-line overlap exposes it. In **$\text{PPP}$** [@zumberge1997precise; @kouba2001precise], float solutions converge over $20\text{–}60\text{ min}$, whereas **$\text{PPP-AR}$** ingests satellite **$\text{OSB}$s** (via IGS, commercial $\text{SSR}$, or Galileo $\text{HAS}$) to fix integers in $10\text{–}20\text{ min}$ globally, and **$\text{PPP-RTK}$** (such as QZSS $\text{CLAS}$) adds regional atmospheric corrections to shorten convergence to minutes.
+
+::: {.callout-warning title="Definitions That Bite: Datasheet 1-Sigma Claims vs. Realized 95% Accuracy"}
+A specification reading "$1\text{ cm} + 1\text{ ppm}$" states a horizontal $1\sigma$ figure for open-sky, short-baseline fixed $\text{RTK}$. Vertical precision is $1.5\text{–}2\times$ worse, and datasheets omit base coordinate error, antenna-height error, multipath, geoid error, and false fixes. Realized $95\%$ checkpoint vertical uncertainty is $3\text{–}5\text{ cm}$, and formal software $\sigma$ values are optimistic by $2\text{–}5\times$.
+:::
+
+**Infrastructure and field execution.** Geodetic control relies on **$\text{CORS}$** networks [@snay2008continuously] and online processors (**$\text{OPUS}$** [@soler2006accuracy], **$\text{CSRS-PPP}$**, **$\text{AUSPOS}$**) tying bases to `ITRF2020`, `NAD83(2011)`, or `NATRF2022`. Observations use **$\text{RINEX}$** [@gurtner1990receiver], real-time corrections use **$\text{RTCM 10403.x}$** over **$\text{NTRIP}$** [@weber2005networked], and legacy navigation logs use **$\text{NMEA 0183}$** [@nmea2002nmea] (`$GPGGA` quality `4` indicates `RTK Fixed` but cannot catch false fixes or datum errors). Per **NGS-58/59** [@zilkoski1997guidelines; @zilkoski2008guidelines], single-base/NRTK guidelines [@henning2011user], and **ASPRS Edition 2 Addendum II** [@asprs2024pas], fix bases statically against $\text{CORS}$ (never autonomous "here" coordinates), use fixed-height poles, photograph vertical $\text{ARP}$ checks, occupy $\text{RTK}$ checkpoints twice with re-initialization ($\le 2\text{–}3\text{ cm}$ spread), and keep checkpoint accuracy $\ge 3\times$ tighter than the tested DEM. Moving platforms log raw phase for forward–backward **$\text{PPK}$** ($\le 30\text{–}50\text{ km}$ baselines per @usgs2025lbs and @noaa2025hssd) with sub-millisecond event tagging (@sec-ch06) and $<2\text{–}3\text{ cm}$ forward–backward vertical separation.
+
+**Hard environments and low-cost receivers.** **Jamming** and **spoofing** [@humphreys2008assessing] are countered via multi-constellation checks, Galileo $\text{OSNMA}$, inertial coasting, and swath overlaps (@sec-ch59). **Urban canyons** cause $\text{NLOS}$ biases mitigated by **shadow matching** [@groves2011shadow], while **forest canopy** ($>20\text{ dB}$ loss) requires total-station traverses from clearings (@sec-ch13). Low-cost dual-frequency boards (`ZED-F9P`, US\$100–500) reach $1\text{–}3\text{ cm}$ horizontal and $2\text{–}5\text{ cm}$ vertical $\text{RTK}$ with calibrated antennas [@odolinski2017low], whereas smartphones [@paziewski2020recent] yield $2\text{–}5\text{ m}$ horizontal / $5\text{–}10\text{ m}$ vertical and must never serve as DEM checkpoints.
+
+## Mathematical Foundations
+
+All equations follow the right-handed geodetic conventions in the [Notation Reference](../front-matter/notation.qmd) and @sec-app-b.
+
+### Historical Chronometry, Hyperbolic TDOA, and Slope Coupling
+
+Marine chronometer longitude error $\delta x_{\text{lon}}$ at latitude $\varphi$ and hyperbolic $\text{TDOA}$ line-of-position error $\sigma_{\text{LOP}}$ for crossing angle $\beta_{MS}$ and effective propagation index $n_{\text{eff}}$ obey:
+
+$$
+\delta x_{\text{lon}} = R_\oplus \cos\varphi\,\omega_{\text{UT}}\,\delta t_{\text{chron}}, \qquad \Delta R_{MS} = \frac{c_0}{n_{\text{eff}}}(\Delta\tau_{MS} - \tau_{\text{code}}), \qquad \sigma_{\text{LOP}} = \frac{c_0\,\sigma_{\Delta\tau}}{2\,n_{\text{eff}}\sin(\beta_{MS}/2)}.
+$$ {#eq-ch11-historical}
+
+On terrain with local slope angle $\alpha = \arctan\|\nabla z\|_2$, horizontal positioning uncertainty $\sigma_H$ maps directly into total vertical variance:
+
+$$
+\sigma_{z,\text{total}}^2 = \sigma_{z,0}^2 + \sigma_H^2 \tan^2\alpha = \left(\frac{\text{TVU}_{95\%}}{1.9600}\right)^2 + \left(\frac{\text{THU}_{95\%}}{2.4477}\right)^2 \tan^2\alpha.
+$$ {#eq-ch11-slope-coupling}
+
+### Undifferenced GNSS Observables and Linear Combinations
+
+For receiver $r$ and satellite $s$ on frequency $f$ ($\lambda_f = c_0/f$), code pseudorange $P_{r,f}^s$ and carrier phase $\Phi_{r,f}^s$ (both in $\text{m}$, including Sagnac and eccentricity relativity terms inside $\rho_r^s$ and $\delta t^s$; @sec-ch06) are:
+
+$$
+P_{r,f}^s = \rho_r^s + c_0(\delta t_r - \delta t^s) + T_r^s + I_{r,f}^s + c_0(b_{r,f} - b_f^s) + M_{P,f} + \epsilon_{P,f},
+$$ {#eq-ch11-code}
+
+$$
+\Phi_{r,f}^s = \rho_r^s + c_0(\delta t_r - \delta t^s) + T_r^s - I_{r,f}^s + \lambda_f(N_{r,f}^s + \varphi_{r,f} - \varphi_f^s + w_r^s) + M_{\Phi,f} + \epsilon_{\Phi,f},
+$$ {#eq-ch11-phase}
+
+where $I_{r,f}^s \approx (40.308 / f^2)\,\text{STEC}$ and $w_r^s$ is antenna phase wind-up in cycles. For dual frequencies $f_1 > f_2$, the **Ionosphere-Free ($\text{IF}$)**, **Wide-Lane ($\text{WL}$)**, and **Narrow-Lane ($\text{NL}$)** combinations are:
+
+$$
+\Phi_{\text{IF}} = \frac{f_1^2\Phi_1 - f_2^2\Phi_2}{f_1^2 - f_2^2}, \qquad \Phi_{\text{WL}} = \frac{f_1\Phi_1 - f_2\Phi_2}{f_1 - f_2}\;\left(\lambda_{\text{WL}} = \frac{c_0}{f_1 - f_2}\right), \qquad \Phi_{\text{NL}} = \frac{f_1\Phi_1 + f_2\Phi_2}{f_1 + f_2}\;\left(\lambda_{\text{NL}} = \frac{c_0}{f_1 + f_2}\right).
+$$ {#eq-ch11-combos}
+
+### Topocentric Design Matrix, VDOP Schur Complement, and Propagation Errors
+
+For $m$ satellites at elevation $E_s$ and azimuth $\alpha_s$ in the local $\text{ENU}$ frame, linearizing ranges around the receiver position yields $\delta\mathbf{y} = \mathbf{G}\,\delta\mathbf{x} + \boldsymbol{\epsilon}$ with $\delta\mathbf{x} = [\Delta E, \Delta N, \Delta U, c_0\,\delta t_r]^\top$, $\mathbf{Q}_{\text{ENU},t} = (\mathbf{G}^\top\mathbf{G})^{-1}$, and covariance $\boldsymbol{\Sigma}_{\hat{x}} = \sigma_{\text{UERE}}^2 \mathbf{Q}_{\text{ENU},t}$:
+
+$$
+\mathbf{G} = \begin{bmatrix} -\cos E_1\sin\alpha_1 & -\cos E_1\cos\alpha_1 & -\sin E_1 & 1 \\ \vdots & \vdots & \vdots & \vdots \\ -\cos E_m\sin\alpha_m & -\cos E_m\cos\alpha_m & -\sin E_m & 1 \end{bmatrix}, \qquad \text{HDOP} = \sqrt{q_{EE}+q_{NN}}, \quad \text{VDOP} = \sqrt{q_{UU}}.
+$$ {#eq-ch11-dop-matrix}
+
+Under azimuthally symmetric sky coverage, inverting the lower $2 \times 2$ $(\Delta U, c_0\,\delta t_r)$ block via the Schur complement gives:
+
+$$
+\text{HDOP} = \frac{2}{\sqrt{\sum_{s=1}^m \cos^2 E_s}}, \qquad \text{VDOP} = \frac{1}{\sqrt{\sum_{s=1}^m \left(\sin E_s - \overline{\sin E}\right)^2}} = \frac{1}{\sqrt{m\,\operatorname{Var}(\sin E_s)}}.
+$$ {#eq-ch11-vdop-schur}
+
+Tropospheric delay $T_r^s$ (with horizontal azimuthal gradients $G_N, G_E$ and gradient mapping $m_g(E)$ at azimuth $\alpha_s$) and single-reflector carrier-phase multipath $M_\Phi$ (for antenna height $H_{\text{ant}}$ above a horizontal reflector with reflection ratio $\alpha \in (0, 1)$) follow [@saastamoinen1972atmospheric; @landskron2018vmf3]:
+
+$$
+T_r^s = m_h(E)\,\text{ZHD} + m_w(E)\,\text{ZWD} + m_g(E)\left[G_N\cos\alpha_s + G_E\sin\alpha_s\right], \qquad \text{ZHD} = \frac{0.0022768\,P_0}{1 - 0.00266\cos(2\varphi) - 0.00028\,h_{\text{km}}},
+$$ {#eq-ch11-tropo}
+
+$$
+M_\Phi = \frac{\lambda}{2\pi}\arctan\left(\frac{\alpha\sin\psi}{1 + \alpha\cos\psi}\right), \qquad \psi = \frac{4\pi H_{\text{ant}}\sin E}{\lambda}, \qquad |M_{\Phi,\max}| \le \frac{\lambda}{4}.
+$$ {#eq-ch11-multipath}
+
+### Double Differencing and LAMBDA Integer Ambiguity Resolution
+
+Differencing between base $A$, rover $B$, pivot satellite $j$, and satellite $k$ removes all clock and hardware biases, preserving integer $\nabla\Delta N_{AB,f}^{jk} \in \mathbb{Z}$ with $2\sigma_\Phi$ noise amplification:
+
+$$
+\nabla\Delta\Phi_{AB,f}^{jk} = (\Phi_{B,f}^k - \Phi_{A,f}^k) - (\Phi_{B,f}^j - \Phi_{A,f}^j) = \nabla\Delta\rho_{AB}^{jk} + \nabla\Delta T_{AB}^{jk} - \nabla\Delta I_{AB,f}^{jk} + \lambda_f\nabla\Delta N_{AB,f}^{jk} + \epsilon_{\nabla\Delta\Phi}.
+$$ {#eq-ch11-dd}
+
+In @teunissen1995least's $\text{LAMBDA}$ mixed-integer model $\mathbf{y} = \mathbf{A}\mathbf{a} + \mathbf{B}\mathbf{b} + \mathbf{e}$ ($\mathbf{a} \in \mathbb{Z}^n$, $\mathbf{b} \in \mathbb{R}^p$), unimodular decorrelation $\mathbf{z} = \mathbf{Z}^\top\mathbf{a}$ ($\det\mathbf{Z} = \pm 1$) precedes an ellipsoidal integer search and ratio-test validation ($\|\hat{\mathbf{z}}-\check{\mathbf{z}}_2\|_{\mathbf{Q}_{\hat{z}\hat{z}}}^2 / \|\hat{\mathbf{z}}-\check{\mathbf{z}}_1\|_{\mathbf{Q}_{\hat{z}\hat{z}}}^2 \ge \mu \in [2.0, 3.0]$), conditioning the fixed baseline vector $\check{\mathbf{b}}$ on $\check{\mathbf{a}} = \mathbf{Z}^{-\top}\check{\mathbf{z}}_1$:
+
+$$
+\check{\mathbf{b}} = \hat{\mathbf{b}} - \mathbf{Q}_{\hat{b}\hat{a}}\mathbf{Q}_{\hat{a}\hat{a}}^{-1}(\hat{\mathbf{a}} - \check{\mathbf{a}}), \qquad \mathbf{Q}_{\check{b}\check{b}} = \mathbf{Q}_{\hat{b}\hat{b}} - \mathbf{Q}_{\hat{b}\hat{a}}\mathbf{Q}_{\hat{a}\hat{a}}^{-1}\mathbf{Q}_{\hat{a}\hat{b}}.
+$$ {#eq-ch11-lambda}
+
+## Validation, Error Budgets, and Uncertainty
+
+GNSS positioning failures manifest in elevation models as three distinct spatial signatures: (1) a **constant vertical bias** across an entire block (wrong base coordinate, "here" base initialization, $\text{ARP}$/slant height blunder, `igs20.atx` mismatch, or geoid/datum-epoch mismatch); (2) a **smoothly drifting bias** along flight lines or between sessions (unmodeled differential $\text{ZWD}$ over steep relief, excessive $\text{PPK}$ baselines, or float ambiguities); and (3) **step discontinuities** between swaths or occupations (cycle slips, false ambiguity fixes, or re-initializations).
+
+**Verification protocol.** Before production surveying, occupy a published $\text{CORS}$ or national benchmark with the exact field pole and antenna to verify $h$ within a few centimeters, immediately exposing antenna-height, radome, or datum errors. Require independent repeat occupations separated in time with full re-initialization for checkpoints (rejecting vertical spreads $>3\text{ cm}$), and never trust receiver-reported formal $\sigma$ values, which understate real errors by $2\text{–}5\times$. For moving platforms, audit forward–backward $\text{PPK}$ separation ($<2\text{–}3\text{ cm}$ vertical), multi-base differences, and swath/cross-line overlaps (@sec-ch25, @sec-ch46, @sec-app-g). Always archive raw $\text{RINEX}$ observations: final coordinates freeze the orbits and frames of their era, whereas raw carrier-phase files can be reprocessed decades later to centimeter fidelity.
+
+::: {.callout-note title="Worked Example: Archival Slope Coupling and NRTK Checkpoint Heights"}
+**Part A (1968 Raydist vs. Modern RTK on a Channel Slope).** A 1968 estuarine hydrographic sheet positioned by medium-frequency Raydist ($\sigma_H \approx 20\text{ m}$ absolute) is compared at nominal coordinates against a 2024 $\text{RTK}$ multibeam survey ($\sigma_H \approx 0.02\text{ m}$) across a $1{:}20$ ($2.86^\circ$) dredged channel wall. By @eq-ch11-slope-coupling, the $20\text{ m}$ horizontal uncertainty projects into $\sigma_{z,\text{induced}} = 20 \times \tan 2.86^\circ = \mathbf{1.00\text{ m}}$ ($1\sigma$, or $1.96\text{ m}$ at $95\%$)—swamping real sub-decimeter shoaling unless features are co-registered first (@sec-ch36).
+
+**Part B (Dual-Occupation NRTK Checkpoint Height).** A DEM checkpoint on open ground is observed via $\text{NRTK}$ on a $2.000\text{ m}$ fixed-height pole with two $30\text{ s}$ occupations separated by $20\text{ min}$ (re-initialized; observed discrepancy $1.4\text{ cm}$). Combining $1\sigma$ components—rover fixed precision ($1.5\text{ cm}$), residual $\text{NRTK}$ atmosphere ($1.0\text{ cm}$), network realization ($0.5\text{ cm}$), pole plumbing ($0.3\text{ cm}$), $\text{ANTEX}$ residual ($0.3\text{ cm}$), and open-field multipath ($0.5\text{ cm}$)—gives $\sigma_h = \sqrt{1.5^2+1.0^2+0.5^2+0.3^2+0.3^2+0.5^2} = \mathbf{1.98\text{ cm}}$ per occupation. Averaging two independent occupations reduces uncorrelated noise (rover precision and multipath) to $\sigma_h = 1.64\text{ cm}$ ($\mathbf{3.2\text{ cm}}$ at $95\%$ in $h$); adding regional hybrid geoid uncertainty ($1.5\text{ cm}$, $1\sigma$) yields $\sigma_H = \mathbf{2.2\text{ cm}}$ $\text{RMSE}$ ($4.4\text{ cm}$ at $95\%$) in orthometric height—so the checkpoint $\text{RMSE}$ ($\sigma_H \approx 2.2\text{ cm}$) satisfies @asprs2024pas's $3\times$ rule against $10\text{ cm}/3 = 3.3\text{ cm}$ $\text{RMSE}_V$, while exceeding the $5\text{ cm}/3 = 1.7\text{ cm}$ threshold for a $5\text{ cm}$ specification.
+:::
+
+::: {.callout-important title="Uncertainty Budget: Airborne PPK Trajectory ($30\text{ km}$ Baseline) vs. NRTK Checkpoint"}
+Representative $1\sigma$ vertical ellipsoidal-height ($h$) error budget for an open-sky multi-GNSS airborne $\text{PPK}$ trajectory ($\text{VDOP} = 1.5$, $\sigma_{\Phi,\text{DD}} = 5\text{ mm}$, $B = 30\text{ km}$) contrasted with a dual-occupation $\text{NRTK}$ checkpoint:
+
+| Error Component | Airborne $\text{PPK}$ ($1\sigma$, $\text{cm}$) | $\text{NRTK}$ Checkpoint ($1\sigma$, $\text{cm}$) | Character |
+| :--- | :---: | :---: | :--- |
+| Fixed double-difference phase ($\text{VDOP}\cdot\sigma_{\Phi,\text{DD}}$) | $0.75$ | $1.06$ (2-occ. mean) | Random |
+| Baseline atmospheric decorrelation ($1\text{ ppm} \times 30\text{ km}$) | $3.00$ | $1.00$ ($\text{NRTK}$ cell) | Spatially correlated |
+| Base/network frame realization & $\text{ANTEX}$ residual | $0.60$ | $0.58$ | Block systematic |
+| Lever-arm / pole height & plumbing | $0.50$ | $0.30$ | Systematic per platform/setup |
+| Residual site/airframe multipath | $0.50$ | $0.35$ (2-occ. mean) | Time-correlated |
+| **Total Ellipsoidal Vertical ($\sigma_h$, RSS)** | **$3.2\text{ cm}$** | **$1.6\text{ cm}$** | $\text{TVU}_{95\%}(h): 6.3\text{ cm} \;/\; 3.2\text{ cm}$ |
+| Hybrid geoid conversion ($H = h - N$, $1.5\text{ cm}$ $1\sigma$) | $1.50$ | $1.50$ | Spatially correlated |
+| **Total Orthometric Vertical ($\sigma_H$, RSS)** | **$3.6\text{ cm}$** | **$2.2\text{ cm}$** | Meets @usgs2025lbs / @iho2024s44 $\text{ERS}$ |
+:::
+
+## Historical Evolution
+
+Positioning advanced by roughly an order of magnitude per technological era (full chronological table in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis). The Egyptian **plumb bob** (c. 2600 BC `⟨H⟩`) defined local gravity verticals, while Hipparchus (c. 140 BC `⟨H⟩`) introduced chord tables, a systematic latitude–longitude grid, and eclipse-based longitude timing, alongside Chinese lodestone compasses (206 BC; maritime use 11th century `⟨H⟩`) and the **Antikythera mechanism** (1st century BC `⟨H⟩`) [@needham1962science; @freeth2006decoding]. Mercator's 1569 projection (`⟨H⟩`) linearized rhumb lines, while Foullon's plane table (1551), Digges and Habermel's theodolite (1576), and Gunter's chain (1620) enabled national triangulation networks—including Britain's **Principal Triangulation** (1791–1853 `⟨H⟩`), the **U.S. Survey of the Coast** (1807 `⟨H⟩`; 1833 Buttermilk marks `⟨H⟩`), and the **USGS** (1879 `⟨H⟩`).
+
+Solving oceanic longitude required Huygens's pendulum clock (1656 `⟨H⟩`), Rømer's finite speed of light (1676), Hadley and Campbell's octant/sextant (1731/1757), Harrison's **H4 chronometer** (1761 `⟨H⟩`), the 1884 Greenwich **International Meridian Conference** (`⟨H⟩`), **nautical time zones** (1917 `⟨H⟩`), **Universal Time** (1928 `⟨H⟩`), and $^{133}\text{Cs}$ atomic **UTC** (1955/1960 `⟨H⟩`). Wartime **Gee** (1940), **LORAN**, **Decca**, and **V-2 inertial guidance** (1942 `⟨H⟩`) converged with Wadley's **Tellurometer** (`⟨H⟩`) and **Sputnik 1** Doppler tracking (1957 `⟨H⟩`), Kálmán's filter (1960 `⟨H⟩`), and **Transit** (1964) before **LORAN-C** opened to civil navigation (1974 `⟨H⟩`). **GPS Block I** (1978 `⟨H⟩`), **GLONASS** (1982 `⟨H⟩`), **NMEA 0183** (1984 `⟨H⟩`), **RINEX** (1989 `⟨H⟩`), **IGS/CORS** (1994), **USCG DGPS** (1996 `⟨H⟩`), **PPP** (1997), **SA deactivation** (`SA=0`, 2000 `⟨H⟩`), **BeiDou-1** and **wardriving** (2000 `⟨H⟩`), **GPSBabel** (2002), **WAAS** (2003 `⟨H⟩`), **Galileo** (2011/2016 `⟨H⟩`), and 2024 smartphone ionospheric mapping (`⟨H⟩`) [@smith2024mapping] transformed positioning into a ubiquitous centimeter-to-decimeter utility.
+
+## Software Ecosystem
+
+Practitioners combine open-source engines, national online processors, and commercial trajectory suites (full catalog in @sec-app-f):
+
+- **`RTKLIB` (and `rtklibexplorer/demo5`):** Open-source $\text{SPP}$, $\text{DGNSS}$, $\text{RTK}/\text{PPK}$, and $\text{PPP}$ processor [@takasu2009development]. *Caveat:* Default configuration parameters are not survey-grade, and `demo5` handles multi-constellation $\text{LAMBDA}$ fixing far better than unpatched upstream 2.4.2.
+- **`PRIDE PPP-AR`, `Ginan`, and `gLAB`:** Open-source $\text{PPP-AR}$ and educational GNSS engines [@geng2019pride]. *Caveat:* Require matching IGS `igs20.atx` ANTEX and $\text{OSB}$ bias files from the same analysis center to preserve integer consistency.
+- **`GAMIT/GLOBK`, `Bernese`, and `GipsyX`:** Research-grade geodetic network and $\text{PPP}$ suites for reference-frame work. *Caveat:* Steep configuration overhead and academic/commercial licensing restrictions.
+- **Online Services (NGS `OPUS`, NRCan `CSRS-PPP`, `AUSPOS`):** Automated static and kinematic ($\text{CSRS-PPP}$) RINEX processing [@soler2006accuracy]. *Caveat:* Formal uncertainties underestimate real vertical error by $2\text{–}5\times$, and output height $H$ depends on the embedded regional geoid model.
+- **`PROJ` / `pyproj`, `GPSBabel`, and `MB-System` (`mbnavadjust`):** Frame/epoch pipelines, NMEA-to-GPX track conversion, and swath crossover adjustment for legacy radio/Transit bathymetry. *Caveat:* Reprocessing improves positions only when raw RINEX or navigation offsets—not merely final coordinates—were archived.
+- **Commercial Suites (`Applanix POSPac MMS`, `NovAtel Inertial Explorer` / `GrafNav`, `Trimble Business Center`, `Leica Infinity`):** Tightly coupled $\text{PPK}/\text{PPP-AR}$ and GNSS/INS `SBET` solvers. *Caveat:* "Site calibration" tools can hide datum or scale discrepancies inside undocumented local adjustments unless constrained and logged.
+
+## Standards and Guides
+
+GNSS and positioning specifications for elevation data follow active international and national registries (master registry in @sec-app-d):
+
+- **GNSS Formats & Real-Time Protocols:** IGS **RINEX 3.05 / 4.02** [@gurtner1990receiver] and **ANTEX v1.4** (`igs20.atx`) [@rothacher2010antex]; **RTCM SC-104 v3** (`10403.x` MSM/SSR) and **NTRIP v2** [@weber2005networked]; **NMEA 0183** v4.11 [@nmea2002nmea]; **IERS Conventions (2010)** [@petit2010iers].
+- **Geodetic Control & Checkpoint Guidelines:** **NGS-58** (ellipsoidal heights; @zilkoski1997guidelines), **NGS-59** (orthometric heights; @zilkoski2008guidelines), NGS **Real-Time & Single-Base GNSS Guidelines** [@henning2011user], and NGS **Modernized NSRS** (`NATRF2022`, `PATRF2022`, `CATRF2022`, `MATRF2022`, `NAPGD2022`, `GEOID2022`, `SPCS2022`; final beta September 15, 2026; legacy submission deadline January 13, 2027; projected official FGCS release 2027; @ngs2019blueprint).
+- **DEM & Bathymetric Accuracy Standards:** **ASPRS Positional Accuracy Standards, Edition 2, Version 2** (2024, Addendum II; reporting $\text{RMSE}_V$ and $\text{RMSE}_H$ with checkpoint uncertainty folded in quadrature; @asprs2024pas), **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs], **IHO S-44 Edition 6.2.0** (October 2024; @iho2024s44), **IHO S-57/S-101 CATZOC**, **IHO S-102 Edition 3.0.0** (December 2024; @iho2024s102), and **NOAA HSSD / FPM** [@noaa2025hssd; @noaa2020fpm].
+
+## Common Pitfalls
+
+- **Treating archival charts or contour DEMs as GNSS-accurate** $\to$ modern rendering masks $20\text{–}500\text{ m}$ sextant, Decca, LORAN-C $\text{ASF}$, Transit, or pre-2000 $\text{SA}$ horizontal errors that become vertical errors on slopes $\to$ inspect source diagrams and CATZOC and propagate $\sigma_H \tan\alpha$ before differencing.
+- **Accepting survey closures or "$1\text{ cm}$" datasheets as absolute 95% accuracy** $\to$ internal closures and open-sky $1\sigma$ specs ignore datum shifts, false fixes, and $2\text{–}5\times$ formal optimism $\to$ verify on independent control and repeat occupations.
+- **Measuring antenna height to the wrong mark or slant edge** $\to$ mixing $\text{ARP}$, bumper notch, and $\text{APC}$—or omitting `igs20.atx` radomes—injects $5\text{–}150\text{ cm}$ vertical bias $\to$ measure vertically to the $\text{ARP}$ twice, photograph, and check on a benchmark.
+- **Initializing an RTK/PPK base with an autonomous "here" coordinate** $\to$ shifts the entire survey by $1\text{–}5\text{ m}$ silently $\to$ occupy published control or run static $\text{OPUS}/\text{CSRS-PPP}$ in the project frame and epoch.
+- **Mixing ellipsoidal ($h$) and orthometric ($H$) heights or geoid versions** $\to$ creates smooth $20\text{–}60\text{ cm}$ or decameter vertical biases $\to$ store $h$, $N$, geoid name, and $H$ explicitly and verify `ITRF2020` vs. `NAD83(2011)`/`NATRF2022` alignment.
+- **Running single-base PPK beyond $30\text{–}50\text{ km}$ or large elevation relief** $\to$ differential ionosphere and $\text{ZWD}$ prevent integer fixing and bias heights by $\sim 3\,\Delta\text{ZWD}$ $\to$ add bases, estimate relative $\text{ZWD}$ with $\text{VMF3}$, or check against $\text{PPP-AR}$.
+- **Accepting single RTK fixes under canopy or in urban canyons** $\to$ attenuation and $\text{NLOS}$ multipath trigger false fixes reported with centimeter precision $\to$ require two re-initialized occupations or traverse in by total station.
+- **Ignoring CORS frame shifts, coordinate epochs, or leap-second offsets** $\to$ mixing `ITRF2020` survey-epoch orbits with plate-fixed `NAD83(2011)` (`2010.00`)—without a Helmert transformation—or $\text{UTC}$ NMEA with $\text{GPST}$ introduces a $\sim 1.0\text{–}1.5\text{ m}$ static origin shift plus $\text{cm}\cdot\text{yr}^{-1}$ drift, or $18\text{ s}$ trajectory shifts $\to$ transform frames, propagate epochs, and verify timestamps (@sec-ch06, @sec-ch08).
+- **Using smartphones or uncalibrated patch antennas for DEM checkpoints** $\to$ uncalibrated $\text{PCV}$, duty cycling, and multipath yield meter-level vertical noise $\to$ reserve checkpoints for calibrated dual-frequency receivers tested on control.
+- **Discarding raw RINEX logs after processing** $\to$ prevents reprocessing with `IGS Final` orbits, updated `igs20.atx` models, or `NATRF2022` $\to$ archive raw multi-GNSS observations alongside metadata (@sec-ch44).
+
+## Key Takeaways
+
+- Each positioning era improved horizontal accuracy roughly tenfold—from kilometers (chronometers, radio) to meters (Transit, code GPS) to centimeters ($\text{RTK}/\text{PPK}/\text{PPP-AR}$)—while exposing systematic biases invisible to earlier internal checks.
+- Horizontal uncertainty couples directly into vertical DEM error on slopes ($\sigma_{z,\text{total}}^2 = \sigma_{z,0}^2 + \sigma_H^2 \tan^2\alpha$), requiring positioning vintage priors and co-registration in multi-era comparisons.
+- Multi-constellation tracking ($25\text{–}40$ satellites) and dual/triple-frequency combinations ($\text{IF}$, wide-lane, narrow-lane) speed $\text{LAMBDA}$ fixing, yet **$\text{VDOP}$ remains $1.5\text{–}3\times$ larger than $\text{HDOP}$** because Earth blocks negative elevations and couples height with clock and $\text{ZWD}$ ($\Delta h \approx -3\,\Delta\text{ZWD}$).
+- Model `igs20.atx` antenna $\text{PCO}/\text{PCV}$ with exact radome codes, measure vertically to the $\text{ARP}$, and never double-apply phase-center offsets.
+- Select $\text{PPK}$ (forward–backward smoothed) for moving trajectories, $\text{PPP-AR}$ beyond $50\text{ km}$ offshore, and repeated $\text{RTK}/\text{NRTK}$ or static ties for control and checkpoints.
+- GNSS outputs ellipsoidal height ($h$); converting to orthometric ($H = h - N$) or seabed elevation ($z_{\text{bed}} = h_{\text{APC}} - \Delta z_{\text{lever}} - d_{\text{acoustic}}$ via $\text{SEP}$) adds geoid/separation uncertainty and demands strict frame/epoch consistency.
+- Validate setups on published control before surveying, treat formal $\sigma$ values as $2\text{–}5\times$ optimistic, guard against solar-maximum scintillation and jamming/spoofing, and archive raw $\text{RINEX}$ data.

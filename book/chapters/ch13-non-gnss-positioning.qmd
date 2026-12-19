@@ -1,3 +1,381 @@
 # Positioning Beyond GNSS: Acoustic, Terrain-Aided, Radio, and Barometric {#sec-ch13}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 3) -->
+*Part III moves beyond satellite navigation (@sec-ch11) and inertial integration (@sec-ch12) to the acoustic, terrain-aided, radio, optical, and pressure methods that position mapping sensors underwater, under canopy, indoors, and under jamming—and quantifies what each injects into an elevation budget.*
+
+**In this chapter.** Every positioning method outside open-sky GNSS grows its error with time, grows its error with range, or inherits a prior map's error. You will compute electromagnetic skin depth in seawater ($\approx 6\text{–}13\text{ mm}$ at L-band) and trade off long-baseline (LBL), sparse-LBL one-way travel time, short-baseline (SBL), ultra-short-baseline (USBL), and inverted USBL (iUSBL) underwater acoustics. You will pair strapdown INS with four-beam Janus and sound-speed-invariant phased-array Doppler velocity logs (DVLs), trace rays through stratified sound-speed profiles, and convert Paroscientific Digiquartz pressure to depth via Saunders–Fofonoff / EOS-80 / TEOS-10 without $45\text{–}130\text{ m}$ decibar biases. You will budget terrain-relative navigation (TERCOM, AUV TRN/BAN, Mars 2020 LVS), visual-inertial odometry, terrestrial radio (eLoran, UWB, WiFi/BLE, 5G NR), total stations and leveling, barometric altimetry (including why drone "AGL" is not ground clearance), and GNSS reflectometry (GNSS-R / GNSS-IR).
+
+## Why GNSS Fails and How Alternatives Fail Differently
+
+GNSS fails under centimeters of seawater, underground, beneath dense canopy, indoors, in urban canyons, and under jamming (@sec-ch11). Unlike open-sky GNSS, whose errors stay bounded, alternative positioning obeys three error-growth laws:
+
+1. **Growth with time or distance:** Inertial dead reckoning (@sec-ch12), visual-inertial odometry (VIO), and unreferenced barometers integrate sensor drift or weather changes until an external fix resets them.
+2. **Growth with range:** USBL acoustic angles, uncalibrated sound speeds, terrestrial refraction, and unmapped radio delays map small angular or medium errors into range-proportional offsets.
+3. **Inheritance from a map:** Terrain-relative navigation (TRN), map matching, 3D shadow matching, and WiFi/BLE databases inherit the internal geometry, resolution limits, and datum errors of the reference surface.
+
+All frames follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is **positive upward ($\uparrow$)**, **depth** ($d$) is **positive downward ($\downarrow$)** with $z = -d$ on a shared datum, terrestrial local frames use **East–North–Up ($\text{ENU}$)**, and marine/aerospace vehicles use **North–East–Down ($\text{NED}$)** with **Forward–Right–Down ($\text{FRD}$)** body axes.
+
+### Why Electromagnetic Waves Fail Underwater
+
+Abyssal mapping ($d = 3{,}000\text{–}6{,}000\text{ m}$) at sub-meter horizontal resolution requires flying multibeam sonar $10\text{–}100\text{ m}$ above the seabed on an Autonomous Underwater Vehicle (AUV), ROV, or deep-towed sled, because surface-ship beam footprints expand linearly with depth ($w \approx 2d\tan(\Delta\theta/2)$; @sec-ch19). Yet seawater ($\sigma_{\text{sea}} \approx 3.2\text{–}5.5\text{ S}\cdot\text{m}^{-1}$, mean $4.0\text{ S}\cdot\text{m}^{-1}$, vs. $10^{-3}\text{–}10^{-2}\text{ S}\cdot\text{m}^{-1}$ in freshwater lakes) blocks GNSS upon submergence. At GPS L1 ($1.57542\text{ GHz}$), the good-conductor skin depth (@eq-ch13-em-skin) is $\delta_{\text{EM}} \approx 6.3\text{ mm}$; including displacement currents and Debye dipolar relaxation yields $\delta_{\text{EM}} \approx 1.3\text{ cm}$. Within $5\text{–}10\text{ cm}$ ($\sim 8$ skin depths), L-band signals attenuate by $\sim 70\text{ dB}$; even in freshwater lakes, dipolar water absorption limits penetration to decimeters.
+
+Subsea navigation therefore substitutes **acoustic waves** ($f_{\text{ac}} = 10\text{–}300\text{ kHz}$; seawater absorption $\sim 1\text{ dB}\cdot\text{km}^{-1}$ at $12\text{ kHz}$ to $\sim 60\text{ dB}\cdot\text{km}^{-1}$ at $300\text{ kHz}$) fused with strapdown INS, DVL velocity, and pressure depth [@milne1983underwater; @kinsey2006survey; @paull2014auv]. Slowing propagation five orders of magnitude ($\sim 2\times 10^5$) from $c_0$ to $c \approx 1{,}450\text{–}1{,}550\text{ m}\cdot\text{s}^{-1}$ alters positioning fundamentally:
+
+- **Motion during transit:** A two-way ping at $4{,}500\text{ m}$ slant range takes $\sim 6.0\text{ s}$, during which a $2.0\text{ m}\cdot\text{s}^{-1}$ AUV travels $12.0\text{ m}$; filters must model asynchronous transit epochs.
+- **Refraction:** Sound speed varies by $3\text{–}5\%$ across thermoclines and deep channels, strongly curving oblique rays.
+- **Inverted observability:** Unlike GNSS, where vertical precision lags horizontal by $1.5\text{–}3\times$, hydrostatic pressure bounds subsea depth $d$ to decimeters, leaving **horizontal drift ($E, N$)** as the dominant DEM error (@fig-ch13-subsea-arch).
+
+```{mermaid}
+%%| label: fig-ch13-subsea-arch
+%%| fig-cap: "Subsea georeferencing pipeline linking surface GNSS-referenced acoustics through a stratified water column to AUV dead reckoning and delayed-state smoothing."
+flowchart TD
+    subgraph Surface["Sea Surface (GNSS Frame)"]
+        GNSS["Vessel RTK/PPP-AR GNSS + MRU"] --> USBL["Hull USBL or SBL Head"]
+        GNSS --> Cal["Box-In Calibration"]
+    end
+    subgraph Water["Stratified Water Column c(z, T, S, p)"]
+        USBL <-->|"Slant Range R and Phase"| AUV["AUV Strapdown FOG/RLG INS"]
+        Cal -.->|"Georeferencing"| LBL["Seafloor LBL / Sparse-LBL"]
+    end
+    subgraph Subsea["Subsea Vehicle Sensors and Fusion"]
+        LBL <-->|"TWTT or OWTT Ranges"| AUV
+        DVL["Phased-Array Janus DVL"] -->|"3D Velocity"| AUV
+        Press["Paroscientific Digiquartz (dbar)"] -->|"Saunders-Fofonoff Depth"| AUV
+        AUV --> EKF["Delayed-State EKF / RTS Smoother"]
+        EKF --> MBES["Swath Georeferencing (THU/TVU)"]
+    end
+```
+
+## Underwater Acoustic Positioning: LBL, SBL, USBL, and iUSBL
+
+Acoustic positioning measures travel times or arrival angles between **transponders** (replying after calibrated turnaround delay $\tau_{\text{turn}}$), **beacons/pingers** (scheduled transmissions), and **transceivers**, classified by baseline $B$ relative to slant range $R$ [@milne1983underwater; @vickery2002acoustic].
+
+| Architecture | Baseline $B$ | Frequency | Observables | $\text{THU}_{1\sigma}$ | Trade-Offs |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **LBL** | $100\text{ m}\text{–}10\text{ km}$ | $8\text{–}40$ / $50\text{–}300\text{ kHz}$ | $\ge 3$ spherical or hyperbolic ranges | $0.05\text{–}1.0\text{ m}$ (depth-independent) | Highest deep accuracy; costly seabed deployment and box-in |
+| **Sparse-LBL (OWTT)** | $1\text{–}2$ beacons or USV | $12\text{–}35\text{ kHz}$ | Asynchronous $R_1(t)$ into INS/DVL | $0.2\text{–}1.5\text{ m}$ (filtered) | Minimal hardware; needs CSAC clocks and vehicle motion |
+| **SBL** | $5\text{–}50\text{ m}$ (hull) | $12\text{–}60\text{ kHz}$ | Hull hydrophone TDOA $\Delta t_{ij}$ | $0.1\text{–}0.5\%$ of $R$ | Requires dry-dock hull survey and flex compensation |
+| **USBL / SSBL** | $0.05\text{–}0.30\text{ m}$ | $10\text{–}300\text{ kHz}$ | Range $R$ + phase angles $\Delta\psi_{x,y}$ | $0.05\text{–}0.3\%$ of $R$ | Single hull pole; linear $R$ scaling; MRU-heading limited |
+| **iUSBL** | $0.05\text{–}0.30\text{ m}$ (AUV) | $15\text{–}50\text{ kHz}$ | Range + angles measured at vehicle | $0.1\text{–}0.5\%$ of $R$ | Eliminates acoustic telemetry lag; feeds INS directly |
+
+### Long Baseline (LBL) and Sparse-LBL One-Way Travel Time
+
+**Long Baseline (LBL)** arrays moor $M \ge 3$ (typically $4\text{–}8$) transponders on the seafloor. In **spherical LBL**, vehicle interrogations yield two-way travel times $\Delta t_i$ converted via $\tau_{\text{turn},i}$ and ray-traced sound speed $\bar{c}_{\text{eff},i}$ into slant ranges (@eq-ch13-lbl); because pressure depth constrains $Z$, two non-collinear ranges solve $(E, N)$ and extra beacons give least-squares residuals. In **hyperbolic LBL**, synchronized beacons transmit together and the vehicle differences arrival times $\Delta t_{ij}$, canceling clock bias $\delta t_{\text{clock}}$ onto hyperboloids. Sitting near the seabed makes **LBL repeatability ($0.1\text{–}1\text{ m}$) depth-independent** even at $6{,}000\text{ m}$. Absolute accuracy ($1\text{–}5\text{ m}$ deep) comes from the surface **box-in**—steaming symmetric cloverleafs or circles ($r \approx 1.0\text{–}1.5\times$ depth) plus overhead crossings under PPP-AR/RTK GNSS, tightened by direct inter-beacon baseline ranging $B_{ij}$. Low-frequency ($8\text{–}16\text{ kHz}$) arrays reach $5\text{–}10\text{ km}$; $300\text{ kHz}$ mini-LBL reaches centimeters over tens of meters.
+
+**Sparse-LBL / One-Way Travel Time (OWTT)** replaces full arrays with one seabed beacon or a surface gateway buoy holding a **Chip-Scale Atomic Clock (CSAC)** ($\delta f/f_0 \sim 10^{-11}\text{–}10^{-10}$, $< 1\text{ ms}$ or $< 1.5\text{ m}$ drift over $24\text{ h}$) [@eustice2007experimental]. Passive AUVs carrying synchronized CSACs decode broadcast transmit times $t_{\text{tx}}$ and fuse one-way ranges $R_1(t_{\text{rx}})$ into an INS/DVL filter; vehicle motion creates a **synthetic aperture** that observes both $(E, N)$ and residual clock bias while saving AUV battery power.
+
+### Short Baseline (SBL), Ultra-Short Baseline (USBL), and Inverted USBL (iUSBL)
+
+**SBL** separates $3\text{–}4$ hull hydrophones by $5\text{–}50\text{ m}$ and solves direction from TDOA; dry-dock surveys and hull flexing limit it to specialized ships. **USBL (SSBL)** packs $8\text{–}64$ elements into a single $10\text{–}30\text{ cm}$ head on a hull gate or pole, pairing two-way range $R$ with **phase interferometry** (@eq-ch13-usbl). Inner element spacing $d \le \lambda/2$ (e.g., $\le 3.0\text{ cm}$ at $25\text{ kHz}, 1{,}500\text{ m}\cdot\text{s}^{-1}$) resolves $2\pi$ cycle ambiguity while outer pairs ($2\lambda\text{–}5\lambda$) refine angular precision ($\sigma_{\theta,\text{ac}} \approx 0.05^\circ\text{–}0.2^\circ$). Calibrated USBL achieves $0.05\text{–}0.3\%$ of slant range ($1.5\text{–}9\text{ m}$ at $3{,}000\text{ m}$), and **horizontal error scales linearly with $R$**: a $0.1^\circ$ vessel MRU heading error adds **$5.24\text{ m}$** at $3{,}000\text{ m}$, demanding airborne-LiDAR-grade inertial heading. **Inverted USBL (iUSBL)** places the transceiver array on the AUV nose/fin listening to a surface or seabed beacon, feeding fixes directly into the vehicle INS without acoustic-modem telemetry lag.
+
+### Sound-Speed Profiles, Ray Bending, and Dynamic Calibration
+
+Seawater sound speed ($c \approx 1{,}450\text{–}1{,}550\text{ m}\cdot\text{s}^{-1}$, nominal $1{,}500\text{ m}\cdot\text{s}^{-1}$) varies by $+4.0\text{ m}\cdot\text{s}^{-1}\cdot{^\circ\text{C}}^{-1}$, $+1.3\text{ m}\cdot\text{s}^{-1}\cdot\text{PSU}^{-1}$, and $+0.017\text{ m}\cdot\text{s}^{-1}\cdot\text{dbar}^{-1}$ [@delgrosso1974equation; @chen1977speed]. A $1\%$ mean sound-speed error biases a $3\text{ km}$ range by $30\text{ m}$; furthermore, USBL beamforming needs live transducer-face sound speed $c_{\text{head}}$ (@eq-ch13-usbl), and oblique rays refract under **Snell's law** (@eq-ch13-raytrace). Acoustic positioning without a daily Sound Velocity Profile (SVP; @sec-ch19) and head velocimeter injects meter-scale biases. Installations also require a **dynamic spin and box-in calibration** [@imca2017s017] over a stationary seabed beacon (reciprocal lines plus a $360^\circ$ station spin) to solve 3D head-to-IMU boresight angles, lever arms, and latency.
+
+::: {.callout-warning title="Definitions That Bite: USBL Time-of-Flight Latency and Dynamic Boresight"}
+A $0.2^\circ$ head-to-IMU misalignment shifts a $3{,}000\text{ m}$ fix by **$10.5\text{ m}$**. Equally critical is transit latency: at $4{,}000\text{ m}$ slant range, two-way travel time exceeds $5.3\text{ s}$. Applying a USBL fix to the vehicle state at receipt $t_{\text{rx}}$ rather than bounce epoch $t_{\text{bounce}} = t_{\text{tx}} + \Delta t_{\text{owtt}}$ injects an along-track lag of $5\text{–}10\text{ m}$ that flips sign between reciprocal lines.
+:::
+
+## Subsea Dead Reckoning, Doppler Velocity Logs, and Pressure Depth
+
+### Strapdown INS and Phased-Array Janus DVLs
+
+Unaided FOG/RLG INS units drift $\sim 1.5\text{ km}\cdot\text{h}^{-1}$ under accelerometer biases and the $84.4\text{ min}$ Schuler cycle (@sec-ch12). Bottom-lock **DVL** velocity aiding ($150\text{–}1{,}200\text{ kHz}$ within $5\text{–}200\text{ m}$ altitude; water-track mode during mid-water descent) bounds drift to **$0.02\%\text{–}0.2\%$ of distance traveled** [@whitcomb1999advances; @jalving2004toolbox; @kinsey2006survey]. Standard **4-beam Janus DVLs** angle opposing fore/aft and port/starboard beams at depression $\beta \approx 60^\circ$ ($30^\circ$ off nadir); differencing opposing beams cancels heave and first-order tilt, while summing all four yields vertical speed $v_z$ and redundant **error velocity** $e_v$ (@eq-ch13-dvl) to reject dropouts over cliffs or fish schools.
+
+Flat-face **phased-array DVLs** steer beams electronically from fixed ceramic spacing $\Lambda_{\text{array}}$ via Snell's law: $\cos\beta = c_{\text{head}}/(f_0\Lambda_{\text{array}})$. Substituting into @eq-ch13-dvl cancels $c_{\text{head}}$ and $f_0$ identically in $(v_x, v_y)$, giving **zero horizontal scale error** across thermoclines or hydrothermal plumes. Drift is then dominated by DVL-to-IMU yaw misalignment $\delta\psi_{\text{DVL}}$ ($0.05^\circ = 0.87\text{ mrad} \implies 0.87\text{ m}\cdot\text{km}^{-1}$ cross-track).
+
+### Quartz Pressure Depth and Saunders–Fofonoff / TEOS-10 Conversion
+
+Subsea vehicles stabilize the unstable vertical INS channel using **Paroscientific Digiquartz** quartz resonator gauges—$0.01\%$ full-scale repeatability: $\pm 0.3\text{ dbar}$ ($1\sigma$) on $3{,}000\text{ m}$ sensors, $\pm 0.6\text{ m}$ ($1\sigma$) on $6{,}000\text{ m}$ sensors, and sub-centimeter short-term resolution. Recovering positive-down depth $d$ from raw pressure $P_{\text{abs}}$ requires three corrections:
+
+1. **Atmospheric tare ($P_{\text{atm}}$):** Subtract contemporaneous surface barometric pressure ($\sim 10.1325\text{ dbar}$; a $20\text{ hPa}$ storm drop shifts uncorrected depth by $0.20\text{ m}$).
+2. **Bernoulli flow ($\Delta p_{\text{dyn}} = \frac{1}{2}C_p\rho U^2$):** Calibrate hull speed sensitivity or place ports at stagnation-neutral locations.
+3. **Saunders–Fofonoff / EOS-80 / TEOS-10 integration (@eq-ch13-saunders):** Integrate seawater compressibility, latitude gravity $\gamma(\varphi)$, vertical gradient $\gamma_z$, and CTD dynamic height anomaly $\Delta D$ [@saunders1976conversion; @fofonoff1983algorithms; @ioc2010teos].
+
+Equating $1\text{ dbar} = 1\text{ m}$ at $\varphi = 45^\circ$ overestimates depth by **$45.39\text{ m}$ at $3{,}000\text{ dbar}$** ($2{,}954.61\text{ m}$) and **$130.49\text{ m}$ at $6{,}000\text{ dbar}$** ($5{,}869.51\text{ m}$; UNESCO check at $10{,}000\text{ dbar}, 30^\circ$: $9{,}712.653\text{ m}$), while latitude gravity alone shifts $3{,}000\text{ dbar}$ by **$13.8\text{ m}$** between $0^\circ$ and $70^\circ$ (@fig-ch13-subsea-errors).
+
+### Delayed-State Filtering and Post-Processed Smoothing
+
+Because acoustic ranges span $t_{\text{tx}}, t_{\text{bounce}}, t_{\text{rx}}$ and forward filters jump when delayed fixes arrive, survey pipelines clone historical poses inside a **delayed-state EKF** or **factor graph** [@eustice2007experimental; @dellaert2017factor; @paull2014auv] and run post-mission **Rauch–Tung–Striebel (RTS) backward smoothing** [@rauch1965maximum] to distribute corrections smoothly across the INS/DVL trajectory before gridding.
+
+```{python}
+#| label: fig-ch13-subsea-errors
+#| fig-cap: "Subsea vertical and horizontal scaling: (a) systematic overestimate (p_dbar - d_std) when equating 1 dbar to 1 m instead of Saunders-Fofonoff / EOS-80 across 0 to 6,000 dbar and 0 to 70 deg latitude; (b) 1-sigma per-axis horizontal error vs. slant range for raw USBL, RTS-smoothed INS/DVL + USBL/Sparse-LBL, and calibrated LBL."
+import numpy as np
+import matplotlib.pyplot as plt
+
+def saunders_fofonoff(p_dbar, lat_deg):
+    phi = np.radians(lat_deg)
+    sin2 = np.sin(phi) ** 2
+    gamma = 9.780318 * (1.0 + (5.2788e-3 + 2.36e-5 * sin2) * sin2)
+    c1, c2, c3, c4 = 9.72659, -2.2512e-5, 2.279e-10, -1.82e-15
+    num = ((c4 * p_dbar + c3) * p_dbar + c2) * p_dbar + c1
+    return (num * p_dbar) / (gamma + 1.092e-6 * p_dbar)
+
+p = np.linspace(0.0, 6000.0, 300)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.4, 4.1))
+
+for lat, col, ls in [(0.0, "#D95F02", "--"), (45.0, "#1B9E77", "-"), (70.0, "#2B4C6F", ":")]:
+    ax1.plot(p, p - saunders_fofonoff(p, lat), color=col, ls=ls, lw=2.0, label=rf"$\varphi = {int(lat)}^\circ$")
+
+b3000 = 3000.0 - saunders_fofonoff(3000.0, 45.0)
+b6000 = 6000.0 - saunders_fofonoff(6000.0, 45.0)
+ax1.scatter([3000.0, 6000.0], [b3000, b6000], color="#1B9E77", zorder=5, s=28)
+ax1.annotate(f"{b3000:.1f} m @ 3,000 dbar", xy=(3000.0, b3000), xytext=(1050.0, 62.0),
+             arrowprops=dict(arrowstyle="->", color="#1B9E77"), fontsize=8.5, color="#1B9E77")
+ax1.annotate(f"{b6000:.1f} m @ 6,000 dbar", xy=(6000.0, b6000), xytext=(3150.0, 122.0),
+             arrowprops=dict(arrowstyle="->", color="#1B9E77"), fontsize=8.5, color="#1B9E77")
+ax1.set(xlabel="Pressure $p$ (dbar)", ylabel=r"Raw Decibar Bias $p - d_{\mathrm{std}}$ (m)",
+        title="(a) Saunders-Fofonoff Depth Bias")
+ax1.grid(True, alpha=0.3)
+ax1.legend(loc="upper left", fontsize=8.5, frameon=True)
+
+R = np.linspace(100.0, 6000.0, 300)
+ax2.loglog(R, R * np.radians(0.30), color="#D95F02", lw=1.8, ls="--", label=r"Raw USBL ($0.30^\circ\ 1\sigma$)")
+ax2.loglog(R, R * np.radians(0.15), color="#E7298A", lw=2.0, label=r"Raw USBL ($0.15^\circ\ 1\sigma$)")
+ax2.loglog(R, R * np.radians(0.05), color="#7570B3", lw=1.6, ls="-.", label=r"High-End USBL ($0.05^\circ\ 1\sigma$)")
+ax2.loglog(R, np.hypot(0.35, 0.00035 * R), color="#1B9E77", lw=2.2, label="RTS INS/DVL + USBL/Sparse-LBL")
+ax2.loglog(R, np.full_like(R, 0.25), color="#2B4C6F", lw=2.0, ls=":", label=r"Calibrated LBL ($\approx 0.25$ m)")
+ax2.set(xlabel="Slant Range / Depth $R$ (m)", ylabel=r"Horizontal $1\sigma$ Per-Axis Error (m)",
+        title="(b) Subsea Horizontal Uncertainty Scaling")
+ax2.grid(True, which="both", alpha=0.25)
+ax2.legend(loc="upper left", fontsize=8.0, frameon=True)
+plt.tight_layout()
+plt.show()
+```
+
+## Terrain-Aided, Bathymetric, Visual-Inertial, and Map-Matched Navigation
+
+### TERCOM, Bathymetric Navigation (BAN/TRN), and Planetary TRN
+
+**TERCOM** [@golden1980terrain; @hostetler1983nonlinear] subtracts radar-altimeter ground clearance from barometric altitude and correlates the profile against a stored DEM strip, resolving roughly one DEM cell in rugged relief while failing over flat plains or water. Underwater, submarines and AUVs run **Bathymetric Navigation (BAN)** / **Terrain-Relative Navigation (TRN)** [@nygren2005terrain; @meduna2010closed], matching multibeam or DVL depths to a prior grid via particle or point-mass filters (@eq-ch13-trn) to bound INS/DVL drift within $1\text{–}3$ cells without acoustic beacons. Without a prior grid, correlating self-intersecting swaths becomes **bathymetric SLAM** (@sec-ch14; see @roman2007self; @barkby2012bathymetric).
+
+::: {.callout-caution title="Case File: Mars 2020 Lander Vision System and Map-Relative Frames"}
+During *Perseverance*'s 18 February 2021 descent into Jezero crater, NASA's **Lander Vision System (LVS)** matched descent imagery against an orbital HiRISE/CTX base map and DEM starting near $4{,}200\text{ m}$ altitude, converging within seconds to a map-relative fix at tens-of-meters precision ($\sim 40\text{ m}$) for Safe Target Selection [@johnson2008overview; @johnson2022mars]. Because hazards were mapped in the HiRISE frame, map-relative accuracy sufficed. Conversely, an AUV running TRN against a legacy $50\text{ m}$ LORAN-positioned grid silently inherits that grid's $100\text{–}500\text{ m}$ absolute offsets and datum; feeding TRN-positioned data back into the same compilation without full provenance (@sec-ch44, @sec-ch47) propagates the bias indefinitely.
+:::
+
+### Visual-Inertial Odometry and Map Matching
+
+**Visual Odometry (VO)** [@scaramuzza2011visual] and **Visual-Inertial Odometry (VIO)** [@qin2018vins] fuse tracked image features with IMU preintegration to recover metric scale and attitude, drifting **$0.5\%\text{–}2\%$ of distance traveled** in textured scenes and failing in darkness, turbid water, or dynamic crowds; VIO underpins GNSS-denied drones, handheld scanners, SLAM (@sec-ch14), and SfM trajectories (@sec-ch20). **Map matching** snaps dead reckoning onto road centerlines, lane maps, or floor plans—removing cross-track error while leaving along-track error—while **3D-mapping-aided GNSS shadow matching** [@groves2011shadow] predicts satellite blockages from urban building DSMs (@sec-ch11, @sec-ch54).
+
+## Radio, Terrestrial Optical, and Celestial Positioning
+
+### Terrestrial Radio: eLoran, UWB, WiFi/BLE, and 5G NR
+
+- **eLoran:** High-power $100\text{ kHz}$ ground waves synchronized to UTC reach **$8\text{–}20\text{ m}$ ($95\%$)** in coastal zones once **Additional Secondary Factors (ASFs)** from land-sea conductivity contrasts are mapped and broadcast [@pierce1948loran; @williams2000mapping; @offermans2015eloran]. Its operational role is GNSS-jam-resistant navigation and **$50\text{–}100\text{ ns}$** timing holdover.
+- **Ultra-Wideband (UWB):** Nanosecond GHz-bandwidth pulses range to **$5\text{–}30\text{ cm}$** over tens of meters indoors [@zafari2019survey], though blocked sightlines inject strictly positive non-line-of-sight (NLOS) biases and coplanar ceiling anchors create weak vertical VDOP.
+- **WiFi, BLE, and Cellular:** Fingerprinting and WiFi RTT (IEEE 802.11mc/az) deliver $2\text{–}10\text{ m}$, dense BLE $1\text{–}5\text{ m}$, and cellular cell-ID/TA $50\text{ m}\text{–}1\text{ km}$, with no direct elevation beyond floor inference; the FCC E911 $3\text{ m}$ ($80\%$) z-axis mandate relies on phone barometers.
+- **5G NR:** 3GPP Releases 16–18 define DL-TDOA, multi-cell RTT, and AoA/AoD positioning signals targeting meter-scale outdoor and sub-meter indoor industrial deployments [@ref3gpp2024305], dependent on gNodeB synchronization and multipath.
+
+### Total Stations, Laser Trackers, Traverses, and Differential Leveling
+
+Classical optical instruments remain the highest-accuracy short-range positioning tools: **total stations** achieve $1\text{ mm} + 1\text{–}2\text{ ppm}$ prism EDM and $0.5''\text{–}5''$ angles ($2\text{–}10\text{ mm}$ at $\le 500\text{ m}$ [@rueger1996electronic]), while **robotic total stations** track drone-mounted prisms to **$1\text{–}2\text{ cm}$** under canopy or inside structures. Reflectorless EDM adds surface biases, and low sightlines bend under terrestrial refraction ($k \approx 0.13$, swinging $-1$ to $+1$ near warm ground). **Laser trackers** reach **$10\text{–}50\text{ }\mu\text{m}$** for ship/sensor offset metrology (@sec-ch25). Closed under-canopy **traverses** tie GNSS clearings to centimeters over $1\text{ km}$, and **differential leveling** closes at **$0.5\text{–}1\text{ mm}/\sqrt{\text{km}}$** (first-order) or **$3\text{ mm}/\sqrt{\text{km}}$** (engineering), transferring gravity-referenced heights—yet every traverse inherits any error in its starting control.
+
+### Celestial and Stellar-Inertial Backup
+
+Marine sextant sights yield $1\text{–}2\text{ nmi}$ ($2\text{–}4\text{ km}$; $1'\approx 1\text{ nmi}$) limited by horizon and refraction [@bowditch2019american]. Automated **stellar-inertial** trackers aid aircraft INS to hundreds of meters and spacecraft attitude to arcseconds; celestial training returned to the U.S. Naval Academy in 2015 as GNSS-denial insurance.
+
+## Barometric Altimetry, Standard Atmospheres, and Drone "AGL"
+
+Barometers convert static pressure via the **International Standard Atmosphere (ISA)** ($1{,}013.25\text{ hPa}$, $15^\circ\text{C}$, $6.5\text{ K}\cdot\text{km}^{-1}$ [@icao1993manual]; @eq-ch13-baro) using four distinct zero settings: **QNH** (reads airfield MSL elevation), **QFE** (reads height above airfield), **standard $1{,}013.25\text{ hPa}$** (pressure altitude / flight levels), and **drone launch-zeroed QFE** (pressure height above take-off).
+
+Regulatory limits (`14 CFR Part 107` $400\text{ ft} \approx 120\text{ m}$; EASA `(EU) 2019/947` $120\text{ m}$ [@euasa2019commission]) govern true height **Above Ground Level (AGL)** beneath the aircraft—which a barometer cannot measure. Flight planners offering "terrain following" read a coarse DEM (often $30\text{ m}$ SRTM DTM) and command barometric targets relative to launch, compounding DEM errors, missing forest canopy, and synoptic pressure drift (@fig-ch13-baro-agl).
+
+By @eq-ch13-baro, pressure sensitivity is **$-8.3\text{ m}\cdot\text{hPa}^{-1}$** at sea level (**$-11.3\text{ m}\cdot\text{hPa}^{-1}$** at $3{,}000\text{ m}$), and column-temperature departures scale vertical intervals by **$\approx 0.35\%\cdot\text{K}^{-1}$** ($+12\text{ K}$ makes a true $125.0\text{ m}$ interval read $120.0\text{ m}$). Frontal pressure swings ($1\text{–}3\text{ hPa}\cdot\text{h}^{-1}$; $20\text{–}40\text{ hPa}$ across systems) drift unreferenced barometers **$10\text{–}30\text{ m}$ per day**. Because MEMS sensors resolve $0.01\text{–}0.1\text{ hPa}$ ($\sim 0.1\text{–}1\text{ m}$) with $\sim 0.1\text{ m}$ short-term repeatability, differencing against a static base barometer achieves $1\text{–}3\text{ m}$ vertically, whereas smartphone barometric–GNSS crowdsourcing carries **$5\text{–}15\text{ m}$** weather-correlated uncertainty (@sec-ch47).
+
+::: {.callout-tip title="Rule of Thumb: Barometric Drift and Drone Terrain Following"}
+Near sea level, **$1\text{ hPa} \approx 8.3\text{ m}$** and **$+10\text{ K}$** warmth stretches true height by **$+3.5\%$**. A launch-zeroed drone barometer exhibits typical unreferenced weather drift of **$\pm 1\text{ m}$ ($1\sigma$) over $10\text{ min}$**, **$\pm 3\text{ m}$ ($1\sigma$) over $1\text{ h}$**, and **$\pm 10\text{–}30\text{ m}$ ($1\sigma$) across a day** unless tied to PPK GNSS or a reference barometer. Never fly tight terrain-following over forested ridges on a $30\text{ m}$ DTM without canopy and pressure margins.
+:::
+
+```{python}
+#| label: fig-ch13-baro-agl
+#| fig-cap: "Cross-section of a drone flight planned at '120 m AGL' over a 30 m bare-earth DEM across a forested ridge during a 3.6 hPa pressure drop. Falling ambient pressure mimics climb, causing the autopilot to descend 30 m and shrink canopy clearance to 37.6 m."
+import numpy as np
+import matplotlib.pyplot as plt
+
+x_km = np.linspace(0.0, 4.0, 400)
+z_ground = 120.0 + 180.0 * np.exp(-((x_km - 2.1) / 0.65) ** 2) + 12.0 * np.sin(5.0 * x_km)
+z_canopy = z_ground + 28.0 * np.exp(-((x_km - 2.05) / 0.85) ** 2) + 4.0
+z_dem = 120.0 + 162.0 * np.exp(-((x_km - 2.25) / 0.78) ** 2) - 5.0
+z_planned = z_dem + 120.0
+z_actual = z_planned - 8.3 * (3.6 * (x_km / 4.0))
+idx_min = int(np.argmin(z_actual - z_canopy))
+min_clr = float(z_actual[idx_min] - z_canopy[idx_min])
+
+fig, ax = plt.subplots(figsize=(9.8, 4.1))
+ax.fill_between(x_km, 80.0, z_ground, color="#8C6D46", alpha=0.35, label="True Bare-Earth Ground")
+ax.fill_between(x_km, z_ground, z_canopy, color="#2E8B57", alpha=0.45, label="Forest Canopy (up to 32 m)")
+ax.plot(x_km, z_dem, color="#555555", ls="--", lw=1.6, label="Coarse 30 m Planning DEM")
+ax.plot(x_km, z_planned, color="#2B4C6F", ls=":", lw=2.0, label="Commanded '120 m AGL' Path")
+ax.plot(x_km, z_actual, color="#D95F02", lw=2.3, label="Actual Path (-3.6 hPa Drop)")
+ax.plot([x_km[idx_min], x_km[idx_min]], [z_canopy[idx_min], z_actual[idx_min]], color="#D95F02", ls="-.", lw=1.5)
+ax.annotate(f"Min clearance: {min_clr:.1f} m", xy=(x_km[idx_min], 0.5 * (z_canopy[idx_min] + z_actual[idx_min])),
+            xytext=(0.35, 345.0), arrowprops=dict(arrowstyle="->", color="#D95F02"), fontsize=8.5, color="#D95F02")
+ax.set(xlabel="Flight Distance (km)", ylabel="Elevation (m)", ylim=(90, 485),
+       title="Drone '120 m AGL' Terrain Following on Coarse DEM Under Falling Pressure")
+ax.grid(True, alpha=0.3)
+ax.legend(loc="upper left", fontsize=8.2, frameon=True, ncol=2)
+plt.tight_layout()
+plt.show()
+```
+
+## Signals of Opportunity and GNSS Reflectometry (GNSS-R / GNSS-IR)
+
+**Signals of Opportunity (SoOP)** track Doppler or arrival times of TV, cellular, Iridium, or Starlink transmissions against known ephemerides, achieving tens-of-meters positioning as a jammed fallback. **Spaceborne/airborne GNSS-R** (e.g., NASA's CYGNSS [@ruf2016ocean; @cardellach2011gnss]) maps surface roughness, soil moisture, inundation, and decimeter-to-meter sea/ice altimetry over kilometer footprints—denser but coarser than radar altimetry (@sec-ch21). Most usefully for elevation control, **ground-based GNSS Interferometric Reflectometry (GNSS-IR)** extracts the sinusoidal SNR multipath oscillation versus satellite elevation angle $E$ (@eq-ch13-gnssir) to recover vertical reflector height $H_{\text{refl}}$ to a few centimeters—converting coastal and alpine CORS monuments into datum-tied **tide gauges** and **snow-depth sensors** [@larson2009can; @larson2013accidental; @larson2024gnssrefl] (@sec-ch09, @sec-ch10).
+
+## Mathematical Foundations
+
+**Electromagnetic skin depth in seawater.** For frequency $f = \omega/(2\pi)$, $\mu_0 = 4\pi\times 10^{-7}\text{ H}\cdot\text{m}^{-1}$, permittivity $\epsilon = \epsilon' - i\epsilon''$, and effective conductivity $\sigma_{\text{eff}} = \sigma_{\text{sea}} + \omega\epsilon''$:
+
+$$
+\delta_{\text{EM}} \approx \frac{1}{\sqrt{\pi f \mu_0 \sigma_{\text{sea}}}}, \qquad \alpha_{\text{EM}} = \omega\sqrt{\frac{\mu_0 \epsilon'}{2}\left[\sqrt{1 + \left(\frac{\sigma_{\text{eff}}}{\omega\epsilon'}\right)^2} - 1\right]}, \qquad \delta_{\text{EM,exact}} = \frac{1}{\alpha_{\text{EM}}}.
+$$ {#eq-ch13-em-skin}
+
+**LBL spherical and hyperbolic ranges.** For turnaround delay $\tau_{\text{turn},i}$ and ray-traced sound speed $\bar{c}_{\text{eff},i}$ between vehicle $\mathbf{p}$ and transponder $\mathbf{p}_i$:
+
+$$
+R_i = \bar{c}_{\text{eff},i}\left(\frac{\Delta t_i - \tau_{\text{turn},i}}{2}\right) = \|\mathbf{p} - \mathbf{p}_i\|_2 + \epsilon_{R,i}, \qquad \Delta R_{ij} = \bar{c}_{\text{eff},i}t_{\text{rx},i} - \bar{c}_{\text{eff},j}t_{\text{rx},j} = \|\mathbf{p} - \mathbf{p}_i\|_2 - \|\mathbf{p} - \mathbf{p}_j\|_2 + \epsilon_{\Delta R,ij}.
+$$ {#eq-ch13-lbl}
+
+**USBL phase interferometry and cross-range propagation.** For spacing $d$, frequency $f_0$, head sound speed $c_{\text{head}}$, direction vector $\mathbf{r}_{\text{USBL}}^{\text{head}} = R\,[\sin\theta_x, \sin\theta_y, \sqrt{1 - \sin^2\theta_x - \sin^2\theta_y}]^\top$, boresight $\mathbf{R}_{\text{head}}^b$, and vessel attitude $\mathbf{R}_b^{\text{nav}}$ [@milne1983underwater; @groves2013principles]:
+
+$$
+\sin\theta_x = \frac{c_{\text{head}}\,\Delta\psi_x}{2\pi f_0 d}, \qquad \mathbf{p}_{\text{AUV}}^{\text{nav}}(t) = \mathbf{p}_{\text{vessel}}^{\text{nav}}(t) + \mathbf{R}_b^{\text{nav}}(\phi,\theta,\psi)\left[\mathbf{l}_{\text{USBL}}^b + \mathbf{R}_{\text{head}}^b(\delta\phi,\delta\theta,\delta\psi)\,\mathbf{r}_{\text{USBL}}^{\text{head}}(t)\right],
+$$ {#eq-ch13-usbl}
+
+giving cross-range uncertainty $\sigma_{\text{pos,cross}} \approx R\sqrt{\sigma_{\theta,\text{ac}}^2 + \sigma_{\text{IMU}}^2 + \sigma_{\text{boresight}}^2 + \sigma_{\text{ray}}^2}$.
+
+**Phased-array Janus DVL cancellation.** With depression angle $\beta$ steered by array wavelength $\Lambda_{\text{array}}$ ($\cos\beta = c_{\text{head}}/(f_0\Lambda_{\text{array}})$), horizontal velocities $(v_x, v_y)$ eliminate $c_{\text{head}}$, while four-beam sum yields error velocity $e_v$:
+
+$$
+v_x = \frac{c_{\text{head}}(\Delta f_{D,1} - \Delta f_{D,2})}{4 f_0 \cos\beta} = \frac{\Lambda_{\text{array}}}{4}(\Delta f_{D,1} - \Delta f_{D,2}), \qquad v_y = \frac{\Lambda_{\text{array}}}{4}(\Delta f_{D,4} - \Delta f_{D,3}), \qquad e_v = \frac{c_{\text{head}}\left[(\Delta f_{D,1} + \Delta f_{D,2}) - (\Delta f_{D,3} + \Delta f_{D,4})\right]}{8 f_0 \sin\beta}.
+$$ {#eq-ch13-dvl}
+
+**Saunders–Fofonoff / EOS-80 depth conversion.** From gauge pressure $p = P_{\text{abs}} - P_{\text{atm}} - \Delta p_{\text{dyn}}$ ($\text{dbar}$), latitude $\varphi$, and CTD dynamic height anomaly $\Delta D$ ($\text{m}^2\cdot\text{s}^{-2}$) [@saunders1976conversion; @fofonoff1983algorithms]:
+
+$$
+d(p, \varphi, \Delta D) = \frac{C_1 p + C_2 p^2 + C_3 p^3 + C_4 p^4}{\gamma(\varphi) + \frac{1}{2}\gamma_z p} + \frac{\Delta D}{9.8}, \qquad \gamma(\varphi) = 9.780318\left(1 + 5.2788\times 10^{-3}\sin^2\varphi + 2.36\times 10^{-5}\sin^4\varphi\right),
+$$ {#eq-ch13-saunders}
+
+with $C_1 = 9.72659$, $C_2 = -2.2512\times 10^{-5}$, $C_3 = 2.279\times 10^{-10}$, $C_4 = -1.82\times 10^{-15}$, and $\gamma_z = 2.184\times 10^{-6}\text{ m}\cdot\text{s}^{-2}\cdot\text{dbar}^{-1}$.
+
+**Constant-gradient acoustic ray tracing.** In layer $k$ with gradient $g_k = (c_k - c_{k-1})/(d_k - d_{k-1})$ and Snell invariant $p_{\text{ray}} = \cos\theta_g(d)/c(d)$, where $\theta_g(d) = \pi/2 - \theta_i(d)$ is the grazing angle measured from the horizontal:
+
+$$
+\Delta X_k = \frac{\sin\theta_{g,k-1} - \sin\theta_{g,k}}{p_{\text{ray}}\,g_k}, \qquad \Delta T_k = \frac{1}{g_k}\ln\left(\frac{c_k(1 + \sin\theta_{g,k-1})}{c_{k-1}(1 + \sin\theta_{g,k})}\right).
+$$ {#eq-ch13-raytrace}
+
+**Barometric hypsometric equation.** Under ISA ($L = 0.0065\text{ K}\cdot\text{m}^{-1}$, $R_d = 287.05\text{ J}\cdot\text{kg}^{-1}\cdot\text{K}^{-1}$, $g_0 = 9.80665\text{ m}\cdot\text{s}^{-2}$, $T_0 = 288.15\text{ K}$, $R_d L/g_0 = 0.1903$) [@icao1993manual]:
+
+$$
+z_{\text{ISA}}(p, p_0) = \frac{T_0}{L}\left[1 - \left(\frac{p}{p_0}\right)^{\frac{R_d L}{g_0}}\right], \qquad \frac{\partial z_{\text{ISA}}}{\partial p} = -\frac{R_d T}{g_0\,p}, \qquad \Delta z_{\text{true}} \approx \Delta z_{\text{ISA}}\frac{\bar{T}}{\bar{T}_{\text{ISA}}}.
+$$ {#eq-ch13-baro}
+
+**Terrain-matching likelihood and Cramér–Rao bound.** For map $m(\mathbf{x})$, offsets $\mathbf{d}_i$, observations $z_i$ (noise $\sigma$, $n$ samples, RMS slope $s$), and datum bias $b$:
+
+$$
+p(\mathbf{z}\mid\mathbf{x}) \propto \exp\!\left[-\frac{1}{2\sigma^2}\sum_{i=1}^{n}\big(z_i - m(\mathbf{x}+\mathbf{d}_i) - b\big)^2\right], \qquad \sigma_x \gtrsim \frac{\sigma}{s\sqrt{n}}.
+$$ {#eq-ch13-trn}
+
+**GNSS-IR reflector height.** For GNSS wavelength $\lambda$, satellite elevation $E$, and multipath SNR spectral peak $f_{\sin E}$ in $\sin E$ [@larson2013accidental]:
+
+$$
+\delta\text{SNR}(E) = A(E)\cos\!\left(\frac{4\pi H_{\text{refl}}}{\lambda}\sin E + \phi_0\right), \qquad H_{\text{refl}} = \frac{\lambda\,f_{\sin E}}{2}.
+$$ {#eq-ch13-gnssir}
+
+## Validation, Error Budgets, and Uncertainty
+
+Verification targets each modality's dominant failure mode:
+
+- **Acoustics:** Inspect box-in residuals [@imca2017s017], repeat seabed-beacon fixes across headings, USBL–INS/DVL innovation whiteness, and crosslines against surface multibeam bathymetry (horizontal offset $\Delta x$ appears as slope-dependent bias $\Delta d = \Delta x \tan\alpha$; @sec-ch36).
+- **Terrain-aided navigation:** Hold out map strips, simulate known offsets over the actual DEM, track posterior covariance width over flat terrain, and archive map version and datum (@sec-ch44).
+- **Radio & UWB:** Walk tags along total-station trajectories to map NLOS zones; stagger anchor heights vertically.
+- **Barometry & terrestrial optical:** Difference against static reference barometers, check drone logs against PPK GNSS, audit planning DEMs, and enforce traverse/leveling loop closures [@fgcc1984standards].
+
+::: {.callout-important title="Uncertainty Budget: Deep-Water AUV Mapping at 3,000 m Depth"}
+A survey AUV maps a $3{,}050\text{ m}$ seabed at $50\text{ m}$ altitude ($\varphi = 45^\circ\text{ N}$, slant range $R = 3{,}100\text{ m}$) using a FOG INS, $300\text{ kHz}$ phased-array DVL, $4{,}000\text{ dbar}$ Digiquartz gauge ($p = 3{,}046.26\text{ dbar}$, $\Delta D = 1.47\text{ m}^2\cdot\text{s}^{-2}$), surface USBL ($\sigma_\alpha = 0.15^\circ$), and one sparse-LBL transponder:
+
+- **Depth (@eq-ch13-saunders):** $\gamma(45^\circ) = 9.80619\text{ m}\cdot\text{s}^{-2}$; standard ocean $2{,}999.85\text{ m}$ + steric $0.15\text{ m}$ gives **$d_{\text{AUV}} = 3{,}000.00\text{ m}$**.
+- **$\text{TVU}_{95\%}$:** Combining Digiquartz ($0.40\text{ m}$), barometric tare ($0.05\text{ m}$), CTD steric ($\Delta D$: $0.12\text{ m}$), GNSS/tide datum ($0.10\text{ m}$), and AUV sonar ($0.05\text{ m}$) gives $\sigma_z = 0.435\text{ m}$, or **$\text{TVU}_{95\%} = 1.96\,\sigma_z = 0.85\text{ m}$** (IHO S-44 Ed. 6.2.0 Order 1a max: $39.65\text{ m}$ [@iho2024s44]).
+- **$\text{THU}_{95\%}$:** Single-ping USBL scatter is $8.12\text{ m}$ per axis ($11.48\text{ m}$ 2D DRMS). RTS-smoothing $10\text{ min}$ of USBL with INS/DVL ($0.1\%$ drift) and sparse-LBL yields $\sigma_{\text{pos,1D}} = 1.15\text{ m}$; adding vessel GNSS ($0.05\text{ m}$) and sonar ($0.08\text{ m}$) gives $\sigma_{\text{1D,total}} = 1.154\text{ m}$ ($1.632\text{ m}$ 2D DRMS), or Rayleigh **$\text{THU}_{95\%} = 2.4477\,\sigma_{\text{1D,total}} = 2.82\text{ m}$** (Order 1a max: $157.5\text{ m}$).
+
+| Error Source ($d = 3{,}050\text{ m}$, $h_{\text{alt}} = 50\text{ m}$) | Vertical $1\sigma$ ($\text{m}$) | Horiz. Per-Axis $1\sigma$ ($\text{m}$) | Mechanism & Mitigation |
+| :--- | :---: | :---: | :--- |
+| Digiquartz pressure ($4{,}000\text{ dbar}$ FS) | $0.40$ | — | $0.01\%$ FS repeatability; pre/post-dive tare |
+| Atmospheric tare ($P_{\text{atm}}$) + CTD ($\Delta D$) | $0.13$ *(RSS)* | — | Ship barometer + full-depth CTD cast |
+| Surface GNSS & tidal datum transfer | $0.10$ | $0.05$ | Vessel PPP-AR GNSS + hydrodynamic model |
+| Raw USBL ping ($R = 3{,}100\text{ m}, 0.15^\circ$) | — | *(8.12 unfiltered)* | Vessel MRU, head boresight, ray bending |
+| INS/DVL + USBL + Sparse-LBL (RTS) | — | $1.15$ | Delayed-state EKF + RTS smoother |
+| AUV multibeam ($50\text{ m}$ alt., $60^\circ$) | $0.05$ | $0.08$ | Short slant range limits roll growth |
+| **Combined RSS ($1\sigma$ / $95\%$)** | **$0.44$ / $0.85$** | **$1.15$ / $2.82$** | **Passes IHO S-44 Ed. 6.2.0 Order 1a** |
+:::
+
+| Method | Typical $1\sigma$ | Growth Law | Dominant Error |
+| :--- | :--- | :--- | :--- |
+| Calibrated LBL array (deep) | $0.1\text{–}1\text{ m}$ rep.; $1\text{–}5\text{ m}$ abs. | Bounded in array | Box-in calibration, SVP |
+| USBL (calibrated, single ping) | $0.05\text{–}0.3\%$ of $R$ | Linear in $R$ | MRU heading, boresight, SVP |
+| INS + phased-array DVL | $0.02\text{–}0.2\%$ of distance | Distance | DVL yaw boresight |
+| Bathymetric / Planetary TRN | $1\text{–}3$ cells + map error | Map quality | Map registration, flat relief |
+| Visual-inertial odometry | $0.5\text{–}2\%$ of distance | Distance | Low texture, lighting |
+| eLoran (ASF-corrected) | $8\text{–}20\text{ m}$ ($95\%$ coastal) | Distance from monitor | Ground ASFs, geometry |
+| UWB (surveyed anchors) | $0.10\text{–}0.30\text{ m}$ ($z$ worse) | NLOS blockage | Multipath NLOS, coplanar anchors |
+| WiFi / BLE / Cellular | $2\text{–}10\text{ m}$ / $1\text{–}5\text{ m}$ / $50\text{ m}\text{–}1\text{ km}$ | Database | Stale AP map, zero vertical |
+| Total station ($\le 500\text{ m}$) | $2\text{–}10\text{ mm}$ | Range & setups | Control error, refraction |
+| Differential leveling (vert.) | $0.5\text{–}3\text{ mm}/\sqrt{\text{km}}$ | $\sqrt{\text{distance}}$ | Rod plumbing, refraction |
+| Celestial sextant | $1\text{–}2\text{ nmi}$ | Bounded | Horizon, refraction |
+| Barometric altimetry (vert.) | $\pm 1\text{ m}$ ($1\sigma$, $10\text{ min}$); $\pm 10\text{–}30\text{ m}$ ($1\sigma$, day) | Time (weather) | Synoptic pressure, temperature |
+| Ground GNSS-IR (vert.) | $0.02\text{–}0.05\text{ m}$ | Bounded at antenna | Surf state, slope, mask |
+
+**What to report.** Log active positioning mode per mission segment; calibration dates and reference inputs (SVP, DEM version, anchor survey, base barometer); range- or time-dependent uncertainties; and the explicit vertical datum (ellipsoid, Saunders–Fofonoff depth with tare, barometric zero, or TRN map datum).
+
+## Historical Evolution
+
+Non-GNSS methods evolved independently before merging in modern smoothers (@sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis):
+
+- **Underwater:** Sextant lead lines (1930s) $\to$ radio positioning (Decca, LORAN, Raydist, 1940s–1980s) $\to$ LBL arrays (1960s–1970s) $\to$ USBL (1980s) $\to$ AUV INS+DVL (2000s) $\to$ CSAC OWTT, iUSBL, and TRN (2010s–2020s), cutting deep-water horizontal errors from kilometers to meters.
+- **Terrain-aided, radio & optical:** TERCOM (1970s) [@golden1980terrain] and submarine TRN led to Mars 2020 LVS (2021) [@johnson2022mars]. Gee/LORAN/Decca `⟨H⟩` retired (1997–2010) before eLoran revived (South Korea 2021); WiFi wardriving (`2000 ⟨H⟩`) evolved through BLE/UWB to 5G NR Rel. 16–18. EDM (`1957 ⟨H⟩`) became robotic total stations and laser trackers (1990s).
+- **Barometric, celestial & GNSS-IR:** Aneroid barometers and ISA tables shrank to MEMS silicon (2010s) with unchanged weather physics; U.S. Naval Academy celestial training returned in 2015; Larson's GNSS-IR (2009–2013) turned CORS sites into tide and snow gauges [@larson2013accidental].
+
+## Software Ecosystem
+
+Relevant tools include (full index in @sec-app-f):
+
+- **PX4 & ArduPilot:** `EKF2`/`EKF3` sensor fusion; `.ulg`/`.bin` logs audit barometric-versus-GNSS divergence. *Caveat:* Default planners terrain-follow over coarse global DTMs unless custom DSMs are supplied.
+- **ROS 2 (`robot_localization`) & `gtsam`:** Open-source EKF and factor-graph fusion [@moore2016generalized; @dellaert2017factor]. *Caveat:* Stamping acoustic ranges at receipt instead of bounce time injects along-track lag.
+- **MB-System (`mbnavadjust`):** Swath-overlap navigation adjustment [@caress1996improved]. *Caveat:* Unconstrained solves can absorb sound-speed refraction into fake track shifts.
+- **`gnssrefl` & `gsw`:** Python GNSS-IR inversion [@larson2024gnssrefl] and TEOS-10 depth conversion [@ioc2010teos]. *Caveat:* GNSS-IR degrades over steep terrain or breaking surf.
+- **Commercial suites:** **Sonardyne** (Ranger 2, Fusion 2, SPRINT-Nav), **Kongsberg** (HiPAP/APOS, cNODE), **Exail** (Gaps, Delph), **EvoLogics**, **Teledyne RDI / Nortek** DVLs, **Greensea IQ** TRN, **Leica / Trimble / Topcon** robotic total stations, **Hexagon / API / FARO** laser trackers, and **Qorvo / Pozyx** UWB. *Caveat:* Vendor USBL ratings assume calibrated boresights and valid SVPs.
+
+## Standards and Guides
+
+Key authorities (master registry in @sec-app-d):
+
+- **IHO S-44 Ed. 6.2.0 (Oct 2024):** [@iho2024s44] Binding THU/TVU limits across all underwater and surface positioning modes.
+- **IMCA S 017 / M 244 Rev. 1 (2017; Rev. 1.1 2024):** [@imca2017s017] Vessel USBL integration, MRU pairing, and spin/box-in calibration practice.
+- **NOAA HSSD (2025+) & FPM:** [@noaa2025hssd; @noaa2020fpm] AUV positioning budgets and SVP requirements.
+- **UNESCO EOS-80 (1983) & IOC TEOS-10 (2010):** [@fofonoff1983algorithms; @ioc2010teos] Governing seawater pressure-to-depth standards.
+- **ICAO Doc 7488/3, FAA Part 107, & EASA (EU) 2019/947:** [@icao1993manual; @euasa2019commission] ISA atmosphere, QNH/QFE, and $120\text{ m}$ ($400\text{ ft}$) AGL rules.
+- **3GPP TS 38.305 (Rel. 18, 2024), IEEE 802.11az / 802.15.4z, & ITU-R M.589:** [@ref3gpp2024305] 5G NR, WiFi RTT, UWB, and eLoran specifications.
+- **FGCS (1984) & ASPRS PAS Ed. 2 v2 (2024):** [@fgcc1984standards; @asprs2024pas] Traverse/leveling closures and quadrature accuracy reporting.
+
+## Common Pitfalls
+
+- **Equating decibars directly to meters ($1\text{ dbar} = 1\text{ m}$)** $\to$ omits density, latitude gravity, and compressibility, injecting $45.4\text{ m}$ ($3{,}000\text{ dbar}$) to $130.5\text{ m}$ ($6{,}000\text{ dbar}$) bias $\to$ apply Saunders–Fofonoff / TEOS-10 with CTD $\Delta D$ and atmospheric tare.
+- **Operating USBL without an SVP or head velocimeter** $\to$ ray bending and wavelength errors bias fixes by meters $\to$ collect daily SVPs, supply live $c_{\text{head}}$, and check against a seabed beacon.
+- **Timestamping USBL fixes at receipt $t_{\text{rx}}$** $\to$ introduces $5\text{–}10\text{ m}$ alternating line lag at $4{,}000\text{ m}$ range $\to$ use delayed-state pose cloning at $t_{\text{bounce}}$ and RTS smoothing.
+- **Undersizing vessel MRU heading for deep USBL** $\to$ $0.1^\circ$ heading error equals $5.2\text{ m}$ at $3{,}000\text{ m}$ $\to$ pair deep USBL with survey-grade dual-antenna GNSS/INS and run spin/box-in calibration in representative seas.
+- **Unreferenced barometric drift over a survey day** $\to$ a $3\text{ hPa}$ drop shifts zeroed heights $\sim 25\text{ m}$ $\to$ difference against a static base barometer or tie flights to PPK GNSS.
+- **Flying drone "400 ft AGL" terrain following on coarse DTMs** $\to$ smoothed ridges, omitted tree canopy, and weather drift shrink true clearance $\to$ supply high-resolution DSMs and audit PPK-vs-barometer logs.
+- **Treating TRN output as datum-independent truth** $\to$ inherits reference DEM registration, resolution, and datum flaws $\to$ log map lineage and prevent circular self-updates.
+- **Coplanar ceiling UWB anchors indoors** $\to$ degenerate VDOP yields meter-scale $z$ errors $\to$ stagger anchor elevations and verify with a total station.
+- **Traversing from unverified control or shooting reflectorless edges** $\to$ errors propagate silently or bias on foliage $\to$ verify two starting monuments, close loops, and use prisms for checkpoints.
+- **Treating phone "altitude" as orthometric elevation** $\to$ blends barometric drift with unknown geoids $\to$ treat crowdsourced heights as $5\text{–}15\text{ m}$ weather-biased estimates.
+
+## Key Takeaways
+
+- Non-GNSS positioning fails by **time/distance drift** (INS, VIO, barometer), **range scaling** (USBL, refraction), or **map inheritance** (TRN, map matching).
+- Seawater ($\delta_{\text{EM}} \approx 6\text{–}13\text{ mm}$) reverses GNSS error anisotropy: Digiquartz pressure bounds depth to decimeters ($\text{TVU}_{95\%} < 1\text{ m}$ at $3{,}000\text{ m}$), leaving horizontal accuracy ($\text{THU}_{95\%}$) to acoustic-inertial-DVL fusion.
+- Calibrated LBL delivers depth-independent $0.1\text{–}1\text{ m}$ repeatability; USBL scales with slant range and MRU heading; and phased-array Janus DVLs cancel horizontal sound-speed scale errors, leaving DVL yaw boresight as the primary drift term.
+- Always apply atmospheric tare, flow calibration, Saunders–Fofonoff / TEOS-10 depth conversion, and delayed-state RTS backward smoothing before gridding AUV bathymetry.
+- TRN turns the DEM into the sensor: it requires terrain relief and inherits every datum and registration error of the reference map.
+- Barometers excel at short-term height differences yet drift $10\text{–}30\text{ m}$ daily ($\sim 8.3\text{ m}\cdot\text{hPa}^{-1}$) and scale $0.35\%\cdot\text{K}^{-1}$ with temperature; drone "AGL" is launch-relative unless driven by a verified DSM.
+- Total stations, robotic prism tracking, and differential leveling remain the gold standard ($1\text{–}20\text{ mm}$) under canopy and indoors, while ground-based GNSS-IR turns CORS stations into centimeter-level tide and snow sensors.
