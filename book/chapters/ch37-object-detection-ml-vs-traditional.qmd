@@ -1,3 +1,366 @@
 # Object Detection, Semantics, and Traditional vs. Machine-Learning Methods {#sec-ch37}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 8) -->
+*Part VIII bridges geomorphic change detection (@sec-ch36) and spatial resolution theory (@sec-ch38) by examining how semantic labels and discrete objects are extracted from elevation data, and when learned models should supplement or yield to classical metrology.*
+
+**In this chapter.** Raw point clouds and digital surface models (DSMs) carry geometry without meaning; every bare-earth digital terrain model (DTM), hydro-flattened surface, obstacle database, and nautical chart depends on accurate point labels and object boundaries. You will reconcile incompatible vocabularies across ASPRS LAS 1.4 R15, CityGML 3.0, OpenStreetMap, land-cover grids, and IHO S-57/S-101 catalogues. You will apply multi-scale geometric features and deterministic detectors—RANSAC primitives, multi-scale Bathymetric Position Index (BPI), and IHO S-44 shoalest-neighborhood obstruction flagging—alongside 3D networks (`PointNet++`, `KPConv`, `RandLA-Net`, `Point Transformer`, `MinkowskiEngine`) and 2D/foundation models (`Mask R-CNN`, `SAM`, `TorchGeo`, `Clay 1.0`). You will judge labels by asymmetric DTM error, design bounded hybrid pipelines, enforce spatial cross-validation and Area of Applicability (AoA) maps, verify calibrated uncertainty, and document provenance with OGC `TrainingDML-AI`, datasheets, and model cards.
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is **positive upward ($\uparrow$)** and **depth** ($d$) is **positive downward ($\downarrow$)**, with $z = -d$ on a shared datum; terrestrial scenes use **$\text{ENU}$** frames and marine/aerial kinematics use **$\text{NED}$** and **$\text{FRD}$**.
+
+## Semantic Label Schemes and Ontological Mismatches
+
+A **label scheme** pairs a finite class vocabulary with assignment rules. Elevation workflows routinely cross five community vocabularies, and most integration errors begin at the translation boundary between them.
+
+### Point Classes, 3D Objects, and Areal Cover
+
+Airborne and mobile LiDAR deliverables rely on **ASPRS LAS Specification 1.4 – R15** [@asprs2019las], whose point data record formats (PDRF) 6–10 separate an $8\text{-bit}$ class field (`0–63` standard, `64–255` user-defined) from orthogonal bit flags (`Synthetic`, `Key-point`, `Withheld`, `Overlap`). As detailed in @sec-ch30, `Class 2` (ground), `3–5` (vegetation), `6` (building), `9` (water), LAS 1.4 classes `13–18` (`13–16` wires, towers, connectors; `17` bridge deck; `18` high noise), and R14/R15 codes `19–22` (`19` overhead structure, `20` ignored ground near breaklines, `21` snow, `22` temporal exclusion) govern DTM versus DSM membership, while the Topo-Bathy Domain Profile (`40–45`; [@asprs2013las]) bridges subaerial and subaqueous surfaces. Because LAS specifies *codes* rather than classification algorithms, two compliant vendors can still disagree on retaining walls, culvert headwalls, or rail ballast.
+
+By contrast, **OGC CityGML 3.0** [@kolbe2021ogc] represents volumetric *objects* across Levels of Detail (`LoD0` footprints, `LoD1` blocks, `LoD2` roof planes, `LoD3` façades and openings; [@biljecki2016improved]). Converting `Class 6` points to `LoD2` solids requires geometric reconstruction, whereas rasterizing back loses instance identity. **OpenStreetMap (OSM)** tags provide useful priors but no geometric tolerance or epoch guarantee. **Land-cover grids** (CORINE, NLCD, ESA WorldCover, $10\text{ m}$ **Dynamic World** [@brown2022dynamic]) assign the *dominant areal cover* of a pixel—a "built" $10\text{ m}$ cell mixes roofs, pavement, cars, and trees—so scoring point classifications against areal cover confuses ontologies. Hydrographic **IHO S-57** [@iho2000iho] and **S-100 / S-101** catalogues encode chart features (`WRECKS`, `OBSTRN`, `UWTROC`, `SBDARE`, `DEPARE`) governed by deterministic safety-of-navigation thresholds rather than per-point accuracy.
+
+::: {.callout-warning title="Definitions That Bite: When Bridge, Ground, and Water Disagree"}
+Across elevation schemes, *bridge* names four distinct entities: in LAS 1.4 R15, `Class 17` is the *deck only*; in a bare-earth DTM (@sec-ch32), bridges are removed and the channel beneath is interpolated; in CityGML 3.0, a `Bridge` is one multi-part object including piers and abutments; and in IHO S-101, a bridge over navigable water carries vertical clearance above high water. Scoring a model trained on one definition against another invents ontological "errors," and classifying piers as `Class 17` punches holes in a DTM. Author an explicit schema-mapping table before labelling training data.
+:::
+
+## Geometric Features, Classical Detectors, and Hydrographic Shoal Flagging
+
+### Multi-Scale Point and Raster Descriptors
+
+For point clouds, **height above ground (HAG)**—point elevation minus a provisional bare-earth surface (@sec-ch30)—drives vertical separation of low vegetation, canopy, and roofs, though HAG alone cannot separate a $4\text{ m}$ hedge from a $4\text{ m}$ shed. Return ratios distinguish penetrable foliage (multiple returns) from solid roofs (single returns); range- and incidence-corrected **intensity** or sonar backscatter (@sec-ch23) separates pavement, grass, and calm water; and **scan angle** governs wall visibility.
+
+Local 3D geometry is captured by the $3\times 3$ covariance eigenvalues $\lambda_1 \ge \lambda_2 \ge \lambda_3 \ge 0$ of a neighborhood $\mathcal{N}$ [@weinmann2015semantic], separating linear wires ($\lambda_1 \gg \lambda_2 \approx \lambda_3$), planar roofs/roads ($\lambda_1 \approx \lambda_2 \gg \lambda_3$), and spherical foliage ($\lambda_1 \approx \lambda_2 \approx \lambda_3$). Two design choices control transferability: (1) **scale**—features must span multiple radii or select the per-point $k^*$ minimizing eigenentropy $E_\lambda$ [@weinmann2015semantic] so roofs stay planar while hedges look volumetric; and (2) **density sensitivity**—$k$-NN neighborhoods shrink physically as point density rises, whereas fixed-radius neighborhoods transfer better across densities down to the sparsity floor ($\sim 6\text{–}8$ points).
+
+Co-registered rasters add the **normalized DSM** ($\text{nDSM} = z_{\text{DSM}} - z_{\text{DTM}}$), slope $\alpha$, curvature, **Sky-View Factor (SVF)** [@zaksek2011sky], multi-azimuth hillshades, and multispectral indices ($\text{NDVI}$, $\text{NDWI}$). Spectral bands must be sampled from a **true orthophoto** rectified on the DSM (@sec-ch20); otherwise relief displacement $h_{\text{obj}}\tan\theta_{\text{view}}$ mislabels roof edges.
+
+### Classical Detectors: RANSAC, BPI, and Forests
+
+Classical pipelines pair explicit estimators with transparent parameters (@sec-ch30 details ground filters PTD [@axelsson2000generation], PMF [@zhang2003progressive], SMRF [@pingel2013improved], CSF [@zhang2016easy], and the ISPRS comparison [@sithole2004experimental]):
+
+- **RANSAC Primitive Fitting:** Random Sample Consensus [@fischler1981random] repeatedly samples minimal point subsets (3 points for planes, 5 for cylinders) to isolate roof facets, retaining walls, pipelines, and tunnel rings with $>50\%$ outlier breakdown resilience; overly wide residual tolerances produce phantom planes through canopy.
+- **Connected Components on $\text{nDSM}$ and Multi-Scale BPI:** Thresholding $\text{nDSM} > h_{\min}$ isolates buildings and stockpiles, while inverted watershed segmentation on smoothed canopy height models delineates tree crowns (`lidR`; [@roussel2020lidr]). On the seafloor, the **Bathymetric Position Index (BPI)** [@lundblad2006benthic] contrasts local elevation against a surrounding annulus $(r_{\text{in}}, r_{\text{out}})$ to isolate coral bioherms, seabed mounds, pockmarks, and spoil heaps.
+- **Random Forests and CRF Smoothing:** Random forests [@breiman2001random] and boosted trees on $20\text{–}60$ multi-scale eigen-, height-, return-, and spectral features achieve high-$80\%$ to low-$90\%$ overall accuracy on urban ALS benchmarks [@niemeyer2014contextual; @weinmann2015semantic]. Pairwise **conditional random fields (CRFs)** smooth salt-and-pepper noise across neighbors [@niemeyer2014contextual], provided smoothing weights stay below the minimum required object size.
+
+A production PDAL [@butler2021pdal] feature-extraction pipeline precedes rule assignment or forest inference:
+
+```json
+{
+  "pipeline": [
+    "tile_raw.copc.laz",
+    {"type": "filters.smrf", "slope": 0.2, "window": 18.0, "threshold": 0.45, "cell": 1.0},
+    {"type": "filters.hag_nn", "count": 6},
+    {"type": "filters.normal", "knn": 16},
+    {"type": "filters.covariancefeatures", "knn": 16, "threads": 4,
+     "feature_set": "Dimensionality,Verticality,Omnivariance,Eigenentropy"},
+    {"type": "writers.copc", "filename": "tile_features.copc.laz", "extra_dims": "all"}
+  ]
+}
+```
+
+### Hydrographic Shoal Flagging Under IHO S-44
+
+Safety-of-navigation surveys cannot rely on statistical detectors lacking analytical false-negative bounds. Under **IHO S-44 Edition 6.2.0** (October 2024; [@iho2024s44]), surveys must satisfy $\text{TVU}_{\max}(d) = \sqrt{a^2 + (bd)^2}$ and $\text{THU}_{\max}$ limits—**Exclusive** ($a=0.15\text{ m}, b=0.0075, \text{THU}_{\max}=1.0\text{ m}$), **Special** ($a=0.25\text{ m}, b=0.0075, \text{THU}_{\max}=2.0\text{ m}$), **Order 1a/1b** ($a=0.50\text{ m}, b=0.013, \text{THU}_{\max}=5.0\text{ m}+0.05d$), and **Order 2** ($a=1.00\text{ m}, b=0.023, \text{THU}_{\max}=20.0\text{ m}+0.10d$)—plus explicit **cubic feature-detection** rules: $\ge 0.5\text{ m}$ (Exclusive), $\ge 1.0\text{ m}$ (Special), and $\ge 2.0\text{ m}$ for $d \le 40\text{ m}$ or $0.10\,d$ ($10\%$ of depth) for $d > 40\text{ m}$ (Order 1a, distinct from the $0.05\,d$ THU term).
+
+To preserve pinnacles and wrecks without smoothing them out during CUBE gridding [@calder2003automatic; @hughesclarke2018impact], hydrographic QC tools (`HydrOffice QC Tools` *Flier Finder*, `CARIS` *Find Wrecks and Obstructions*, NOAA HSSD [@noaa2025hssd]) compare unsmoothed soundings against a smoothed regional surface. Any shoal peak $\Delta d_{\text{shoal}} = d_{\text{regional}} - d_{\min} \ge h_{\text{cube}}$ backed by $\ge N_{\min}$ independent beams is verified and elevated to a **Designated Sounding** (`ASPRS Class 44` [@asprs2013las] or `BAG` Tracking List override [@onswg2022bathymetric]), controlling downstream **IHO S-102 Edition 3.0.0** [@iho2024s102] surfaces and **S-101** charts.
+
+## Deep Learning, Instance Extraction, and Foundation Models
+
+### 3D Point-Cloud and Spatiotemporal Architectures
+
+Four 3D network families dominate semantic point segmentation:
+
+- **Point-MLP Hierarchies:** **PointNet** [@qi2017pointnet] aggregates per-point MLPs via global max-pooling; **PointNet++** [@qi2017pointneta] adds hierarchical farthest-point sampling and ball grouping, serving as the standard ALS baseline.
+- **Continuous Kernel Convolutions (`KPConv`):** **KPConv** [@thomas2019kpconv] learns deformable 3D Euclidean kernel weights, consistently ranking near the top on DALES and OpenGF.
+- **Large-Scale Sampling and Attention:** **RandLA-Net** [@hu2020randla] ingests $\sim 10^6$ points per pass via random subsampling and local spatial aggregation; **Point Transformer** [@zhao2021point] applies local vector self-attention and leads current 3D leaderboards.
+- **Sparse Voxel Convolutions (`MinkowskiEngine`):** Discretizing clouds into sparse $n$-D voxels enables 3D and 4D $(x,y,z,t)$ spatiotemporal convolutions (**MinkowskiEngine**; [@choy2019spatio]) for dense mobile mapping and multi-epoch change clouds.
+
+All 3D networks internalize the point spacing of their training set: a `KPConv` network trained at $50\text{ pts}\cdot\text{m}^{-2}$ degrades sharply on $2\text{ pts}\cdot\text{m}^{-2}$ surveys unless resampled or fine-tuned.
+
+### 2D Raster Segmentation, `Mask R-CNN`, and `TorchGeo`
+
+Because airborne clouds are nearly 2.5D, rasterizing height, intensity, and return channels for **U-Net**, **DeepLabv3+**, **SegFormer**, or **Mask R-CNN** [@he2017mask] achieves competitive accuracy at low compute, failing mainly on multi-valued overhangs and bridges (@sec-ch34). Feeding illumination-invariant terrain tensors—`[multi-azimuth hillshade / SVF, slope α, curvature, nDSM, calibrated intensity or MBES backscatter]`—into **Mask R-CNN** [@he2017mask] extracts discrete landslide scars, thermokarst thaw slumps, shipwreck hulls, and buildings. In Python, **TorchGeo** [@stewart2022torchgeo] handles CRS-aligned raster dataloading; avoid its default `RandomGeoSampler` across contiguous mosaics, as overlapping random patches leak train/test context unless explicitly partitioned into spatial blocks.
+
+### Geospatial Foundation Models and Failure Modes
+
+Promptable vision models like **SAM** [@kirillov2023segment] and Earth-observation Vision Transformers—NASA–IBM **Prithvi** and open-source **Clay 1.0** (2024) [@tuia2025artificial]—accelerate few-shot masking inside `TorchGeo` and `segment-geospatial`, while **Dynamic World** [@brown2022dynamic] provides $10\text{ m}$ Sentinel-2 probabilities (`water`, `crops`, `snow_and_ice`, `built`, `trees`) to mask seasonal phenology before change detection (@sec-ch35; @sec-ch36). On elevation data, foundation models suffer four specific failures: `SAM` cuts roofs along shadow/color seams on orthophotos and shifts masks with illumination azimuth on single hillshades; `Prithvi` and `Clay 1.0` were pretrained on multispectral reflectance, making raw elevation channels out-of-distribution without fine-tuning; and none emit calibrated uncertainty. Use them as proposal generators for human review, not unverified classifiers.
+
+### Object Extraction and Public Benchmarks
+
+Roof-first building reconstruction segments `Class 6` facets via RANSAC and intersects ridges to build `LoD2` models, whereas footprint-first extraction regularizes `Mask R-CNN` masks. Continental satellite footprints—Google **Open Buildings** v3 [@sirko2021continental] ($\sim 1.8\text{ billion}$ polygons) and Microsoft Building Footprints—offer strong priors, but carry uncalibrated scores, off-nadir shifts, and stale epochs; never mask bare ground from external footprints without geometric checks. Individual tree crowns (`lidR`; [@roussel2020lidr]) exceed $90\%$ recall in open conifers while under-counting clustered deciduous crowns by $30\%\text{–}50\%$ (@sec-ch55). Vehicles bias `Class 11` roads upward by $+0.1\text{–}0.3\text{ m}$ (`Class 22`), ships fuse SAR detections with AIS (@sec-ch27), overhead conductors fit catenaries ($L_\lambda \to 1$; @sec-ch32), and mine stockpiles require custom classes (`64–255`) with toe-lines (@sec-ch55).
+
+Public benchmarks (@tbl-ch37-benchmarks; @sec-app-h) skew heavily toward temperate European/North American towns, omit legacy $0.5\text{–}2\text{ pts}\cdot\text{m}^{-2}$ densities, and often split adjacent tiles across train and test; public bathymetric benchmarks remain scarce.
+
+| Benchmark | Year | Sensor & Scene | Approx. Size | Classes | Primary Caveat |
+| :--- | :---: | :--- | :--- | :---: | :--- |
+| ISPRS Vaihingen 3D [@niemeyer2014contextual] | 2012 | ALS, German town ($\sim 4\text{–}8\text{ pts}\cdot\text{m}^{-2}$) | $1.2\times 10^6$ pts | 9 | Tiny extent; heavily over-studied |
+| Semantic3D [@hackel2017semantic3d] | 2017 | TLS, Swiss urban/rural | $4\times 10^9$ pts | 8 | Terrestrial scan geometry only |
+| US3D / DFC2019 [@bosch2019semantic; @lesaux20192019] | 2019 | WorldView-3 stereo + ALS (US) | $\sim 100\text{ km}^2$ | 5 + height | Two US cities; stereo height lags semantic IoU |
+| DALES [@varney2020dales] | 2020 | ALS, Surrey BC ($\sim 50\text{ pts}\cdot\text{m}^{-2}$) | $5.05\times 10^8$ pts | 8 | High-density North American suburbs only |
+| OpenGF [@qin2021opengf] | 2021 | ALS, 9 terrain types, 4 countries | $5.42\times 10^8$ pts | 2 | Ground/non-ground only; steep-slope variance remains high |
+| SensatUrban [@hu2021towards] | 2021 | UAV photogrammetry, 3 UK cities | $3\times 10^9$ pts | 13 | Adjacent-tile splits leak local appearance |
+| Hessigheim 3D [@kolle2021hessigheim] | 2021 | UAV LiDAR + mesh, German village | $>10^8$ pts | 11 | Single temperate village across epochs |
+
+: Major 3D semantic and object-detection benchmarks for elevation data, highlighting domain and transfer constraints. {#tbl-ch37-benchmarks}
+
+## Traditional vs. Machine-Learning Methods: Scorecard, Global DEMs, and Hybrids
+
+### Defining "Traditional" vs. Learned Methods
+
+Traditional elevation methods span four families [@breiman2001statistical]: **physics forward models** (LiDAR range equations, sonar ray tracing, radiative transfer), **geometric estimators** (PTD, RANSAC, ICP), **geostatistics** (kriging; [@matheron1963principles]), and **robust estimators** (M-estimators, CUBE). Their defining strength is **explicit assumptions** and **analytical error propagation** (@sec-ch05) yielding auditable Total Propagated Uncertainty (TPU). Machine learning adds a **learned nonlinear prior** where equations are intractable, at four recurring costs: hidden training priors, silent dataset shift, overconfident uncalibrated outputs [@guo2017calibration], and plausible terrain hallucination. @tbl-ch37-scorecard summarizes where each paradigm excels.
+
+| Elevation Task | Best Classical Baseline | Typical In-Domain ML Gain | Transfer Risk | Operational Recommendation |
+| :--- | :--- | :--- | :--- | :--- |
+| Ground filtering (@sec-ch30) | Tuned PTD / SMRF / CSF | $+2\text{–}5\%$ accuracy (OpenGF); larger in dense cities | High across density & terrain | Learned filter + classical fallback + DTM spike audit |
+| Building extraction | $\text{nDSM}$ + planarity rules; RANSAC roofs | $+5\text{–}15\text{ IoU}$ points | Moderate–high across roof styles | ML (`KPConv` / `Mask R-CNN`) + boundary F-score |
+| Hydrographic shoal flagging | S-44 residual scan + CUBE | Small–moderate as QC prior | Moderate | Deterministic S-44 flagging mandatory |
+| Global DEM bias correction | Land-cover-stratified bias subtraction | Halves MAE inside trained strata | High outside training regions | ML with per-stratum validation & AoA raster |
+| Satellite-derived bathymetry (@sec-ch22) | Stumpf log-ratio & radiative inversion | Moderate in turbid/mixed benthos | High across water optical types | Hybrid: physics forward model + learned correction |
+| Void filling (@sec-ch34) | Delta-surface fill, kriging, spline | Visually sharp; geometrically unproven | Very high (hallucination) | Classical geostatistics with variance map |
+| Super-resolution (@sec-ch38) | Bicubic, tension spline, kriging | High perceptual PSNR; unverified truth | Very high | Avoid for measurement/engineering products |
+| SfM tie-point matching (@sec-ch20) | SIFT + RANSAC | Large in low texture & wide baselines | Low–moderate | Learned matchers inside classical bundle adjustment |
+| Geomorphic change (@sec-ch36) | Co-registered DoD + FIS, M3C2 | Moderate for semantic class; small for $\Delta z$ | Moderate | Classical `DoD`/`M3C2` for $\Delta V$; ML for masking |
+
+: Cross-cutting operational scorecard comparing classical baselines and machine-learning methods across DEM tasks. {#tbl-ch37-scorecard}
+
+### ML-Corrected Global DEMs: Achievements and Blind Spots
+
+ML-corrected global DTMs strip vegetation and building bias from radar/optical DSMs. **CoastalDEM** [@kulp2018coastaldem; @kulp2019triple] used neural networks trained on US and Australian LiDAR to correct SRTM 1″ below $20\text{ m}$, halving in-country RMSE. **FABDEM** [@hawker2022global] trained random forests on LiDAR from 12 countries to correct Copernicus GLO-30, cutting forest MAE from $5.15\text{ m}$ to $2.88\text{ m}$ and urban MAE from $1.61\text{ m}$ to $1.12\text{ m}$; however, **DEMIX** and morphological assessments [@bielski2024demix; @guth2024ranking] showed FABDEM occasionally degrading slope and curvature along flat stratum boundaries. **DiluviumDEM** [@dusseau2023diluviumdem] (LightGBM up to $80\text{ m}$), **DeltaDTM** [@pronk2024deltadtm] (Copernicus + globally distributed ICESat-2/GEDI below $10\text{ m}$, reporting $\sim 0.45\text{ m}$ coastal MAE), **FathomDEM** [@uhe2025fathomdem], and **GEDTM30** [@ho2025gedtm30] ($\sim 30\text{ billion}$ spaceborne LiDAR points) extend this family. Yet global RMSE blends well-sampled cropland with unrepresented tropical deltas, and learned step filters risk erasing real levees, terraces, and raised roads (@sec-ch48).
+
+::: {.callout-caution title="Case File: US3D Semantic-Geometric Divergence and DeltaDTM Under Canopy"}
+In the **2019 IEEE GRSS Data Fusion Contest (US3D)** [@lesaux20192019], top multimodal models achieved high-$70\%$ to low-$80\%$ semantic mean IoU on WorldView-3 imagery while stereo DSM height errors concentrated directly on building eaves and canopy edges—confirming that semantic accuracy never guarantees elevation accuracy. Similarly, when @pronk2024deltadtm tested global coastal DTMs against independent airborne LiDAR, all products agreed within decimetres on open cropland, whereas under tree cover only $\sim 42\%$ of FABDEM and $\sim 49\%$ of CoastalDEM elevations fell within $1.0\text{ m}$ of truth (versus $60\%$ for DiluviumDEM and $87\%$ for DeltaDTM). Global averages hide severe stratum-specific failure.
+:::
+
+### Hybrid Architectures and When Classical Algorithms Win
+
+Best-practice workflows keep ML **bounded** inside classical metrology (@fig-ch37-hybrid): (1) **semantic masking** (`Dynamic World` or point networks filtering snow, crops, and vehicles prior to rigid Nuth & Kääb alignment [@nuth2011registration] and `DoD`/`M3C2` differencing [@wheaton2010accounting; @lague2013accurate]); (2) **physics-guided learning** [@reichstein2019deep] estimating bounded canopy height or optical water parameters rather than unconstrained elevation; (3) **Bayesian priors**, fusing an ML depth surface carrying variance $\sigma_{\text{prior}}^2$ with sparse sonar soundings, analogous to gravity-predicted bathymetry [@smith1997global]; and (4) **ML QC flagging** feeding deterministic review.
+
+```{mermaid}
+%%| label: fig-ch37-hybrid
+%%| fig-cap: "Staged hybrid architecture confining machine learning to semantic masking, candidate flagging, and bounded physical priors while reserving co-registration, shoal preservation, and uncertainty propagation for classical metrology."
+flowchart LR
+    Inputs["Multi-Epoch Point Clouds, Grids, and Imagery"] --> Mask["ML Semantic Masking (Dynamic World, PointNet++, Mask R-CNN)"]
+    Inputs --> Align["Classical 3D Alignment (Nuth and Kaab / ICP Covariance)"]
+    Mask -->|"Exclude transient snow, crops, vehicles"| Align
+    Align --> Change["Physical Differencing (DoD FIS, M3C2, S-44 Shoal Scan)"]
+    Change -->|"Unbiased dZ, dV, and shoalest peaks"| HybridFuse["Bounded Fusion (Bayesian Prior + ML QC Flags)"]
+    HybridFuse --> Out["Traceable Product (DTM / S-102 + TPU + AoA Raster)"]
+```
+
+Select a **20-year-old classical algorithm** over ML whenever: (1) legal or navigational liability requires traceable TPU; (2) the governing physics is known and data suffice; (3) deployment lies outside the training AoA without local reference labels; (4) thin engineered features (levees, culverts) cannot risk smoothing or hallucination; or (5) the budget excludes spatial cross-validation and calibration testing.
+
+## Governance: Spatial Validation, Area of Applicability, Provenance, and Documentation
+
+### Spatial Cross-Validation vs. Random-Split Optimism
+
+Because elevation errors are spatially autocorrelated, random $K$-fold CV places near-twins in both training and test folds, rewarding interpolation rather than out-of-sample prediction [@roberts2017cross]. @ploton2020spatial showed a tropical biomass model dropping from $R^2 = 0.5\text{–}0.7$ (random CV) to $R^2 \approx 0$ (spatial blocks), and @meyer2019importance demonstrated how coordinate predictors (`lat`, `lon`) inflate random CV via location memorization. Valid evaluation uses **spatial block CV** (`blockCV`; [@valavi2019blockcv]) with blocks larger than the residual variogram range $a$, **buffered leave-one-out**, **leave-location-out** splits, or **nearest-neighbor distance matching (NNDM)** [@mila2022nearest]. Where an independent *probability sample* exists (@sec-ch46), design-based estimation provides unbiased map accuracy directly [@wadoux2021spatial]; otherwise spatial blocking is mandatory.
+
+### Area of Applicability (AoA)
+
+Spatial CV measures accuracy *where reference data exist*; **Area of Applicability (AoA)** [@meyer2021predicting; @meyer2022machine] maps *where those CV estimates apply*. Standardized, importance-weighted predictor distance defines a **Dissimilarity Index (DI)** from every prediction cell to its nearest training sample; cells exceeding the CV upper-whisker $\mathrm{DI}$ lie outside the AoA, where errors become unbounded (@fig-ch37-spatial-cv-aoa).
+
+```{python}
+#| label: fig-ch37-spatial-cv-aoa
+#| fig-cap: "Synthetic demonstration of spatial cross-validation optimism and Area of Applicability (AoA): (a) random K-fold CV understates deployment RMSE by more than a factor of three when coordinates are used as predictors, whereas spatial block CV exposes generalization error; (b) absolute error rises sharply once the Dissimilarity Index (DI) exceeds the CV AoA threshold."
+import numpy as np
+from scipy.spatial.distance import cdist
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+n_train = 600
+centers_x = rng.uniform(0.6, 6.5, 12)
+centers_y = rng.uniform(0.6, 9.4, 12)
+cluster_id = np.repeat(np.arange(12), n_train // 12)
+x_tr = np.clip(centers_x[cluster_id] + rng.normal(0, 0.35, n_train), 0, 10)
+y_tr = np.clip(centers_y[cluster_id] + rng.normal(0, 0.35, n_train), 0, 10)
+h_tr = np.clip(8.0 + 0.5 * x_tr + rng.normal(0, 3.0, n_train), 0, 35)
+
+def true_bias(x, y, h):
+    field = 1.6 * np.sin(x / 1.1) * np.cos(y / 1.3) + 0.8 * np.cos((x + y) / 1.6)
+    return 0.45 * h + 0.012 * h**2 + field
+
+y_obs = true_bias(x_tr, y_tr, h_tr) + rng.normal(0, 0.55, n_train)
+
+def knn_predict(X_tr, y_tr, X_te, k=12):
+    mu, sd = X_tr.mean(axis=0), np.maximum(X_tr.std(axis=0), 1e-6)
+    Z_tr, Z_te = (X_tr - mu) / sd, (X_te - mu) / sd
+    D = cdist(Z_te, Z_tr)
+    idx = np.argpartition(D, k, axis=1)[:, :k]
+    w = 1.0 / (np.take_along_axis(D, idx, axis=1) + 0.05)
+    w /= w.sum(axis=1, keepdims=True)
+    return np.sum(w * y_tr[idx], axis=1), D.min(axis=1) / np.mean(cdist(Z_tr, Z_tr))
+
+perm = rng.permutation(n_train)
+rand_folds, spat_groups = np.array_split(perm, 6), cluster_id // 2
+X_coords, X_phys = np.c_[h_tr, x_tr, y_tr], np.c_[h_tr]
+cv_stats = {}
+for label, X_all in [("coords", X_coords), ("phys", X_phys)]:
+    pr, ps, di_cv = np.zeros(n_train), np.zeros(n_train), np.zeros(n_train)
+    for f in rand_folds:
+        m = np.ones(n_train, dtype=bool); m[f] = False
+        pr[f], _ = knn_predict(X_all[m], y_obs[m], X_all[f])
+    for g in range(6):
+        m = spat_groups != g
+        ps[~m], di_cv[~m] = knn_predict(X_all[m], y_obs[m], X_all[~m])
+    cv_stats[label] = (np.sqrt(np.mean((y_obs - pr) ** 2)), np.sqrt(np.mean((y_obs - ps) ** 2)), di_cv)
+
+gx, gy = np.meshgrid(np.linspace(0.2, 9.8, 35), np.linspace(0.2, 9.8, 35))
+gx, gy = gx.ravel(), gy.ravel()
+gh = np.clip(8.0 + 1.2 * gx + rng.normal(0, 3.0, gx.size), 0, 42)
+pred_c, di_c = knn_predict(X_coords, y_obs, np.c_[gh, gx, gy])
+pred_p, _ = knn_predict(X_phys, y_obs, np.c_[gh])
+err_c, err_p = np.abs(true_bias(gx, gy, gh) - pred_c), np.abs(true_bias(gx, gy, gh) - pred_p)
+q1, q3 = np.percentile(cv_stats["coords"][2], [25, 75])
+di_thresh = q3 + 1.5 * (q3 - q1)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.2), constrained_layout=True)
+x_pos = np.arange(3)
+ax1.bar(x_pos - 0.18, [cv_stats["coords"][0], cv_stats["coords"][1], np.sqrt(np.mean(err_c ** 2))],
+        0.34, label="Predictors: (h_c, x, y)", color="#1f77b4")
+ax1.bar(x_pos + 0.18, [cv_stats["phys"][0], cv_stats["phys"][1], np.sqrt(np.mean(err_p ** 2))],
+        0.34, label="Predictor: h_c only", color="#ff7f0e")
+ax1.set_xticks(x_pos); ax1.set_xticklabels(["Random CV", "Spatial Block CV", "Deployment"])
+ax1.set_ylabel("RMSE (m)"); ax1.set_title("(a) Random CV Optimism vs. Deployment")
+ax1.legend(frameon=False); ax1.grid(axis="y", alpha=0.3)
+
+inside = di_c <= di_thresh
+ax2.scatter(di_c[inside], err_c[inside], s=14, alpha=0.55, color="#2ca02c",
+            label=f"Inside AoA (MAE = {err_c[inside].mean():.2f} m)")
+ax2.scatter(di_c[~inside], err_c[~inside], s=14, alpha=0.55, color="#d62728",
+            label=f"Outside AoA (MAE = {err_c[~inside].mean():.2f} m)")
+ax2.axvline(di_thresh, color="k", ls="--", lw=1.2, label=f"AoA threshold (DI = {di_thresh:.2f})")
+ax2.set_xlabel("Dissimilarity Index (DI)"); ax2.set_ylabel("Absolute DEM Bias Error (m)")
+ax2.set_title("(b) Error Growth Outside Area of Applicability")
+ax2.legend(frameon=False, fontsize=8.5); ax2.grid(alpha=0.3)
+plt.show()
+```
+
+### Provenance, TrainingDML-AI, Datasheets, Model Cards, and QA/QC
+
+Reproducibility requires pinning input product releases by hash (e.g., Copernicus DEM `2021_1` vs. `2023_1`), preprocessing kernels, block splits, and model weights (@sec-ch44):
+
+- **OGC TrainingDML-AI (`OGC 23-008r3`, 2023):** Standardizes machine-readable training metadata—label definitions, spatial/temporal scope, provenance, quality, and licenses [@ogc2023trainingdml].
+- **Datasheets and Model Cards:** Combine **Datasheets for Datasets** [@gebru2021datasheets] with **Model Cards** [@mitchell2019cards] extended to report out-of-scope terrain, stratified accuracy, uncertainty calibration, and the AoA raster.
+- **License Contamination and Circular Training:** Non-commercial or share-alike training DTMs (`CC BY-NC-SA`, `ODbL`) propagate license restrictions into models and products (e.g., FABDEM's `CC BY-NC-SA 4.0`). Training on an ML-corrected DEM (`FABDEM`) rather than measured ground truth copies model errors and breaks validation independence (@sec-ch59).
+- **Human-in-the-Loop QA/QC:** Flag-and-review workflows target low confidence, multi-model disagreement, and $>1\text{ m}$ DTM spikes, cutting manual effort by $70\%\text{–}90\%$. Final acceptance requires **stratified random sampling** on independent reference labels [@olofsson2014good]—not reviewing only edited tiles (bounding $1\%$ ground commission within $\pm 0.5\%$ at $95\%$ confidence takes $n \approx 1{,}520$ sampled non-ground points).
+
+## Mathematical Foundations
+
+**Covariance Eigenfeatures.** From the $3\times 3$ neighborhood covariance eigenvalues $\lambda_1 \ge \lambda_2 \ge \lambda_3 \ge 0$, normalized values $e_i = \lambda_i / \sum_j \lambda_j$, and normal $\mathbf{e}_3$ [@weinmann2015semantic]:
+
+$$
+L_\lambda = \frac{\lambda_1 - \lambda_2}{\lambda_1}, \qquad
+P_\lambda = \frac{\lambda_2 - \lambda_3}{\lambda_1}, \qquad
+S_\lambda = \frac{\lambda_3}{\lambda_1}, \qquad
+E_\lambda = -\sum_{i=1}^{3} e_i \ln e_i, \qquad
+V = 1 - |\langle \mathbf{e}_3, \hat{\mathbf{z}} \rangle|
+$$ {#eq-ch37-eigenfeatures}
+
+where $L_\lambda + P_\lambda + S_\lambda = 1$ (linearity, planarity, sphericity), $E_\lambda$ is minimized across candidate scales $k$ to pick $k^*$, and $V$ is verticality.
+
+**Multi-Scale BPI.** On positive-up elevation $z = -d$ over annulus $(r_{\text{in}}, r_{\text{out}})$ [@lundblad2006benthic]:
+
+$$
+\text{BPI}(r_{\text{in}}, r_{\text{out}}) = z(x, y) - \bar{z}_{\text{annulus}}(r_{\text{in}}, r_{\text{out}})
+$$ {#eq-ch37-bpi}
+
+**IoU and CRF Smoothing.** For confusion matrix $C_{ij}$ with row sums $r_i = \sum_j C_{ij}$, column sums $c_j = \sum_i C_{ij}$, and $N = \sum_{ij} C_{ij}$ [@niemeyer2014contextual]:
+
+$$
+\mathrm{OA} = \frac{\sum_i C_{ii}}{N}, \qquad
+\mathrm{IoU}_i = \frac{C_{ii}}{r_i + c_i - C_{ii}}, \qquad
+E(\mathbf{y}) = \sum_i -\ln P(y_i \mid \mathbf{x}_i) + \mu \sum_{(i,j)\in\mathcal{E}} [y_i \ne y_j]\exp\!\left(-\frac{\|\mathbf{x}_i - \mathbf{x}_j\|^2}{2\sigma^2}\right)
+$$ {#eq-ch37-iou}
+
+**Stratified QA/QC Accuracy.** For strata $h$ with weights $W_h = N_h/N$ and sample accuracies $\hat{p}_h$ across $n_h$ checkpoints [@olofsson2014good]:
+
+$$
+\hat{\mathrm{OA}} = \sum_h W_h \hat{p}_h, \qquad
+\mathrm{SE}(\hat{\mathrm{OA}}) = \sqrt{\sum_h W_h^2 \frac{\hat{p}_h(1 - \hat{p}_h)}{n_h - 1}}
+$$ {#eq-ch37-stratified-qa}
+
+**Dissimilarity Index and AoA.** With importance-weighted standardized predictors $w_k x_{ik}$ and mean training pairwise distance $\bar{d}_{\text{train}}$ [@meyer2021predicting]:
+
+$$
+\mathrm{DI}_p = \frac{\min_j \sqrt{\sum_k w_k^2(x_{pk} - x_{jk})^2}}{\bar{d}_{\text{train}}}
+$$ {#eq-ch37-di-aoa}
+
+**CRPS and Split Conformal Intervals.** For predictive CDF $F$ and scaled calibration residuals $s_i = |y_i - \hat{y}_i|/\hat{\sigma}(\mathbf{x}_i)$ [@gneiting2007strictly; @vovk2005algorithmic; @angelopoulos2023conformal]:
+
+$$
+\mathrm{CRPS}(F, y) = \int_{-\infty}^{\infty}\!\big(F(z) - \mathbf{1}[z \ge y]\big)^2\,dz, \qquad
+I_{1-\alpha}(\mathbf{x}) = \hat{y}(\mathbf{x}) \pm \hat{q}_{1-\alpha}\,\hat{\sigma}(\mathbf{x})
+$$ {#eq-ch37-conformal}
+
+where $\hat{q}_{1-\alpha}$ is the $\lceil(n+1)(1-\alpha)\rceil$-th smallest calibration score, requiring spatial blocking to approximate exchangeability.
+
+## Validation, Error Budgets, and Uncertainty
+
+Audit five distinct error sources: **definitional** (schema mismatch), **feature** (misregistration, density-shifted $k$-NN), **in-domain model**, **domain shift**, and **reference inter-annotator error**. When emitting ML uncertainties via **deep ensembles** [@lakshminarayan2017simple], **MC dropout** [@gal2016dropout], **quantile regression** [@koenker1978regression], or **conformal prediction** [@angelopoulos2023conformal], test empirical coverage per stratum and score distributions with CRPS [@gneiting2007strictly]. Softmax confidence and ensemble spread quantify *internal model disagreement*, not shared bias under dataset shift [@guo2017calibration]; uncalibrated spread must be labelled *model confidence*, never *uncertainty*.
+
+Validate products against **independent reference data** using **spatial block CV** or **design-based probability samples**, publish an **AoA raster**, stratify bias, RMSE, MAE, NMAD, and $n$ by slope and land cover under **ASPRS Edition 2** [@asprs2024pas] and **USGS LBS 2025 rev. A** [@usgs2025lbs] (reporting $\text{RMSE}_V$/$\text{RMSE}_H$ directly across NVA/VVA strata rather than Edition 1's $1.96\times\text{RMSE}_V$), and verify semantic classifiers via **DTM differencing** and spike counts.
+
+::: {.callout-note title="Worked Example: Asymmetric DTM Cost of Building Commission vs. Omission"}
+A $1\text{ km}^2$ urban tile holds $8\times 10^6$ points, with $25\%$ ($2\times 10^6$) on roofs at mean height $h_r = 8\text{ m}$. At $99.5\%$ building recall ($10{,}000$ missed points), suppose $1{,}000$ points are misclassified as `Class 2` ground (**commission**). On a $1\text{ m}$ TIN-linear DTM, each false ground point lifts $\sim 6$ cells by mean error $\approx h_r/3 \approx 2.67\text{ m}$, corrupting $6{,}000$ cells ($0.6\%$ of the tile) and adding $\sqrt{0.006\times 2.67^2} \approx 0.21\text{ m}$ to tile $\text{RMSE}_V$—violating a $0.10\text{ m}$ spec despite "99.5% recall." Dropping $1{,}000$ true ground points (**omission**) removes $0.017\%$ of ground samples and shifts the surface by centimetres.
+:::
+
+::: {.callout-important title="Uncertainty Budget: Labelling and ML-Correction Contributions to a 1 m DTM"}
+| Error Component | Typical Magnitude | Spatial Signature | Primary Mitigation |
+| :--- | :--- | :--- | :--- |
+| Building commission into `Class 2` | $2\text{–}10\text{ m}$ spikes ($0.1\text{–}0.3\text{ m}$ $\text{RMSE}_V$) | Near roof eaves & sheds | Second-pass filter + $5\times 5$ median check |
+| Low scrub / marsh commission | $+0.10\text{–}0.50\text{ m}$ positive bias | Patchy, tracks cover | VVA stratification; intensity & return priors |
+| Steep/terraced slope omission | $0.5\text{–}3\text{ m}$ smoothing | Along breaklines & terraces | Tuned PTD/SMRF slope + breaklines |
+| Bridge / culvert schema mismatch | $2\text{–}15\text{ m}$ over structure | Transport/stream corridors | Pre-labelling schema mapping table |
+| Residual ML canopy bias (global DTMs) | $0.5\text{–}3\text{ m}$ (up to $8\text{ m}$ in forest) | Follows canopy strata | Per-stratum conformal quantiles + AoA |
+| Outside-AoA extrapolation | Unbounded | Unsampled deltas & climates | Publish AoA raster; classical fallback |
+:::
+
+::: {.callout-tip title="Rule of Thumb: Asymmetric Operating Points and Bounded Learning"}
+Weight false-ground commission roughly tenfold over ground omission when tuning DTM classifiers—except in sparse surveys ($<1\text{ pt}\cdot\text{m}^{-2}$) or narrow levee crests where omission deletes the only samples. Never deploy an unbounded ML elevation layer as a measurement of record without spatial CV, stratified coverage checks, and an AoA raster.
+:::
+
+## Historical Evolution
+
+- **Manual stereoplotter compilation ⟨H⟩:** From the 1930s to the 1990s, operators placed floating marks directly on bare earth and traced breaklines by eye, embedding semantic interpretation in human skill.
+- **Morphological and adaptive TIN filters (1990s–2004):** LiDAR drove automated ground filters—PTD [@axelsson2000generation] and PMF [@zhang2003progressive]—benchmarked by @sithole2004experimental.
+- **ASPRS LAS class growth ⟨H⟩:** LAS 1.0 (2003) defined classes `0–12`; LAS 1.4 (2011) added wires (`13–16`), bridge deck (`17`), and high noise (`18`); R14/R15 (2019) added `19–22` [@asprs2019las].
+- **Eigenfeatures and random forests (2005–2017):** Multi-scale covariance features with CRF smoothing [@niemeyer2014contextual; @weinmann2015semantic] standardized urban multi-class point labelling.
+- **3D deep learning and global ML DEMs (2017–2024):** `PointNet++` [@qi2017pointneta], `KPConv` [@thomas2019kpconv], `Point Transformer` [@zhao2021point], `DALES` [@varney2020dales], and `OpenGF` [@qin2021opengf] scaled 3D benchmarks while CoastalDEM, FABDEM, and DeltaDTM applied ML to global DEM correction.
+- **Spatial validation and governance (2017–present):** Spatial CV [@roberts2017cross; @ploton2020spatial], AoA [@meyer2021predicting], conformal prediction [@angelopoulos2023conformal], `SAM`/`Clay 1.0` [@kirillov2023segment; @tuia2025artificial], and OGC `TrainingDML-AI` [@ogc2023trainingdml] formalized validation and lineage.
+
+See @sec-app-c for the full chronological timeline.
+
+## Software Ecosystem
+
+- **Open-Source Classical & Point Tools:** **PDAL** [@butler2021pdal] (`smrf`/`pmf`/`csf`, `covariancefeatures`, `hag_*`; no native deep networks), **lidR** [@roussel2020lidr] (R; CHM and tree crowns; needs chunked catalog processing), **CloudCompare** (`CANUPO`, `CSF`, `M3C2`; interactive UI, limited batch scripting), **HydrOffice QC Tools** (open S-44 *Flier/Holiday Finder*; requires hydrographic grid workflows).
+- **Open-Source ML & Validation:** **PyTorch** / **TorchGeo** [@stewart2022torchgeo] (CRS-aware geospatial dataloaders; `RandomGeoSampler` leaks overlapping patches unless spatially blocked), **Open3D-ML** / **Pointcept** (`PointNet++`, `KPConv`, `RandLA-Net`, `Point Transformer`; fast-moving APIs requiring GPUs), **MinkowskiEngine** [@choy2019spatio] (sparse 3D/4D convnets; strict CUDA build constraints), **scikit-learn** / **LightGBM** / **XGBoost** (fast tabular baselines), **blockCV** [@valavi2019blockcv] and **CAST** (R; spatial CV, NNDM, AoA), **MAPIE** (Python conformal intervals), **xdem** [@glaciohack2024xdem] and **GSTools** [@muller2022gstools] (co-registration and geostatistics; not ML frameworks).
+- **Commercial & Closed Tools:** **TerraScan** (macro + learned airborne classification; proprietary licensing), **CARIS HIPS and SIPS** (S-44 shoal flagging and `S-102`/`BAG`; closed enterprise suite), **LP360 AI** / **Trimble eCognition** / **ArcGIS Pro 3D Basemaps** (integrated OBIA and pretrained deep models whose training domains and AoA bounds are rarely disclosed).
+
+See @sec-app-f for the complete catalog.
+
+## Standards and Guides
+
+- **ASPRS LAS 1.4 – R15 (2019)** [@asprs2019las] and **Topo-Bathy Profile** [@asprs2013las]: classes `0–255`, flags, and codes `40–45`.
+- **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs] and **ASPRS Positional Accuracy Standards Ed. 2 (v2, 2024)** [@asprs2024pas]: 3DEP minimum classes, `Class 20`/`21` policy, and direct $\text{RMSE}_V$/$\text{RMSE}_H$ reporting across NVA/VVA strata.
+- **IHO S-44 Ed. 6.2.0 (2024)** [@iho2024s44], **S-100 Ed. 5.2.0 (2024)** [@iho2024s100], **S-102 Ed. 3.0.0 (2024)** [@iho2024s102], **S-158:102 Ed. 1.0.0 (2025)** [@iho2025s158], and **S-57** [@iho2000iho]: bathymetric cube thresholds, TVU/THU, and chart catalogues.
+- **OGC CityGML 3.0 (2021)** [@kolbe2021ogc] and **OGC TrainingDML-AI Part 1 (`23-008r3`, 2023)** [@ogc2023trainingdml]: 3D semantic objects and AI training metadata.
+- **Methodological Guides:** @olofsson2014good (stratified QA/QC), @roberts2017cross and @meyer2021predicting (spatial CV & AoA), @gebru2021datasheets (Datasheets), and @mitchell2019cards (Model Cards).
+
+See @sec-app-d for the master standards registry.
+
+## Common Pitfalls
+
+- **Training at one point density and deploying at another** $\to$ $k$-NN neighborhoods and 3D receptive fields change physical scale $\to$ normalize density, prefer fixed-radius multi-scale eigenfeatures, and test across native densities.
+- **Using random CV or `(x, y)` coordinates on spatial DEMs** $\to$ autocorrelation lets models memorize locations and inflate accuracy $\to$ drop coordinate proxies and apply spatial block CV sized to the residual variogram range.
+- **Trusting global RMSE on ML-corrected DEMs** $\to$ open cropland masks multi-metre forest and delta errors $\to$ stratify metrics by land cover and slope and ship an AoA raster.
+- **Scoring DTM classifiers solely by IoU** $\to$ $99.5\%$ building recall still leaves roof spikes that ruin $\text{RMSE}_V$ $\to$ grid DTMs from predicted vs. reference labels and audit elevation differences.
+- **Applying `SAM` or `Clay 1.0` directly to hillshades or raw DSMs** $\to$ azimuth shadows and color seams fragment objects $\to$ use azimuth-invariant terrain tensors, fine-tune locally, and treat masks as proposals.
+- **Mixing LAS 1.4, CityGML, OSM, and land-cover ontologies** $\to$ conflicting definitions of *bridge* or *built* create artificial errors $\to$ publish a schema-mapping table before labelling.
+- **Replacing S-44 shoal flagging with statistical ML filters** $\to$ learned detectors lack analytical false-negative guarantees $\to$ keep deterministic shoal scans and `Designated Soundings`.
+- **Treating OSM or ML-corrected DEMs as ground truth** $\to$ stale epochs, circular errors, and `NC-SA` licenses propagate silently $\to$ validate on independent measured truth and track licenses in `TrainingDML-AI`.
+- **Reporting ensemble spread as calibrated uncertainty** $\to$ shifted models agree confidently on wrong predictions $\to$ test per-stratum empirical coverage and CRPS on spatially independent checkpoints.
+
+## Key Takeaways
+
+- Reconcile `ASPRS LAS 1.4 R15`, `CityGML 3.0`, `OSM`, and `S-57/S-101` definitions in a written mapping table before labelling or training.
+- Multi-scale covariance eigenfeatures, return ratios, and HAG explain geometric separability, while deterministic `RANSAC`, `BPI`, and IHO S-44 shoal flagging provide analytical guarantees required in structural and charting workflows.
+- Deep 3D models (`PointNet++`, `KPConv`, `RandLA-Net`, `Point Transformer`, `MinkowskiEngine`) and 2D/foundation models (`Mask R-CNN`, `TorchGeo`, `SAM`, `Clay 1.0`) win at in-domain recognition but degrade under density, sensor, and regional shifts.
+- Evaluate bare-earth semantics by DTM differencing and spike counts, weighting false-ground commission roughly tenfold over ground omission.
+- Keep machine learning bounded inside classical metrology for semantic masking, candidate flagging, and constrained priors while preserving analytical co-registration and TPU propagation.
+- Validate spatial ML with spatial block CV, publish an Area of Applicability (AoA) raster, verify per-stratum uncertainty calibration, and record lineage using OGC `TrainingDML-AI`, datasheets, and model cards.

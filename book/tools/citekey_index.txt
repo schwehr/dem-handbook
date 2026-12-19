@@ -1484,3 +1484,6 @@ fofonoff1983algorithms | UNESCO 1983 (EOS-80) technical paper defining seawater 
 ioc2010teos | IOC/SCOR/IAPSO 2010 TEOS-10 thermodynamic equation of seawater manual.
 imca2017s017 | IMCA recommended practice for vessel USBL integration, MRU pairing, and dynamic spin/box-in calibration.
 scus1935borax | U.S. Supreme Court decision establishing Mean High Water over the 18.6-year lunar nodal cycle as the federal legal boundary between upland and state-owned tidelands.
+he2017mask | Mask R-CNN instance segmentation paper (He et al., ICCV 2017).
+ogc2023trainingdml | OGC TrainingDML-AI Part 1 Conceptual Model Standard (2023).
+hackel2017semantic3d | Hackel et al. (2017) Semantic3D.net large-scale terrestrial laser scanning point cloud classification benchmark (ISPRS Annals IV-1/W1, pp. 91-98).

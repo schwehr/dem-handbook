@@ -1,3 +1,423 @@
 # Geostatistical Error Simulation and Downstream Uncertainty Propagation {#sec-ch39}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 8) -->
+*Part VIII concludes by replacing scalar error summaries with spatially correlated, slope-coupled stochastic terrain ensembles that propagate DEM uncertainty through non-linear physical and engineering models.*
+
+**In this chapter.** You will diagnose why independent white-noise perturbations corrupt terrain gradients, drainage routing, and volumetric error budgets, and instead model elevation errors with nested multi-scale semivariograms, geometric track anisotropy, and slope-coupled heteroscedastic variance. You will compare Kriging estimation against conditional stochastic simulation and implement three core simulation engines: Sequential Gaussian Simulation (SGS), Matheron's Turning Bands method, and $O(N\log N)$ Fast Fourier Transform (FFT) circulant embedding with Dual Kriging conditioning—verified by an executable Python spectral synthesis and directional variogram audit. You will propagate equiprobable DEM ensembles through non-linear operators to compute probabilistic flood inundation and levee overtopping maps, fuzzy viewsheds, river channel avulsion probabilities, infinite-slope landslide failure rates, hydrographic under-keel clearance risks, and geostatistical volume-variance confidence bounds.
+
+## Spatial Autocorrelation and Heteroscedastic Error Fields
+
+Treating a published accuracy metric—such as $\text{RMSE}_z = 0.10\text{ m}$ or an IHO S-44 compliance claim—as independent, identically distributed (i.i.d.) pixel noise violates sensor physics. When an airborne LiDAR swath carries a $0.05\text{ m}$ residual roll bias or multibeam sonar tracks an unmodeled sound-speed gradient, adjacent cells share nearly identical errors. Realistic uncertainty propagation therefore decomposes error into a **local amplitude** $\sigma_z(\mathbf{x})$ and a **stationary unit-variance correlated field** $z_{\text{stat}}(\mathbf{x})$ governed by multi-scale semivariograms and track anisotropy [@heuvelink1998error; @hugonnet2022uncertainty].
+
+### Failure of Independent White-Noise Perturbations
+
+Adding uncorrelated noise $e(\mathbf{x}) \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, \sigma_z^2)$ to spacing $\Delta x$ fails along three mechanisms:
+
+1. **Slope-gradient explosion.** Under central differences (@sec-ch05, @eq-ch05-slope-var), white noise produces directional slope variance $\sigma_{p,\text{ZT}}^2 = \sigma_z^2 / (2\Delta x^2)$ [@hunter1997modeling; @oksanen2005error]. On a $1\text{ m}$ grid with $\sigma_z = 0.10\text{ m}$, uncorrelated noise injects $\sqrt{2}\,\sigma_{p,\text{ZT}} = 10\%$ random slopes across flat terrain.
+2. **Hydrological pit trapping.** Flow routers (D8, D-infinity) follow steepest descent; $0.10\text{ m}$ white noise injects spurious sinks in every valley floor, trapping runoff and stalling flood waves [@wechsler2006quantifying].
+3. **Collapse of volume uncertainty.** Integrating change over area $A_\Omega = N \Delta x \Delta y$ averages independent errors by $1/\sqrt{N}$: on a $10\text{ km}^2$ basin ($N = 10^7$ at $1\text{ m}$, $\sigma_z = 0.10\text{ m}$), white noise yields $\sigma_{V,\text{white}} = A_\Omega \sigma_z / \sqrt{N} = 316\text{ m}^3$. With a spherical correlation range $r_1 = 600\text{ m}$, only $N_{\text{eff}} \approx 5 A_\Omega / (\pi r_1^2) \approx 44$ independent patches exist [@rolstad2009spatially; @hugonnet2022uncertainty], inflating true uncertainty to $\sigma_V \approx 150{,}400\text{ m}^3$—a $476\times$ understatement.
+
+### Multi-Scale Nested Semivariograms
+
+Per the [Notation Reference](../front-matter/notation.qmd), let residual elevation error at reference location $\mathbf{x}_i = [x_i, y_i]^\top$ be $e(\mathbf{x}_i) = \hat{z}(\mathbf{x}_i) - z_{\text{ref}}(\mathbf{x}_i)$ in positive-up ($+z \uparrow$) coordinates (or $d(\mathbf{x}_i) - d_{\text{ref}}(\mathbf{x}_i)$ in positive-down $+d \downarrow$ hydrographic coordinates). Under second-order stationarity, spatial continuity is measured by the empirical semivariogram over $N(\mathbf{h})$ pairs at lag $\mathbf{h}$, $\hat{\gamma}(\mathbf{h}) = \frac{1}{2|N(\mathbf{h})|}\sum_{(i,j)\in N(\mathbf{h})}(e(\mathbf{x}_i) - e(\mathbf{x}_j))^2$. Real DEM error variograms stack **nested positive-definite structures** [@hugonnet2022uncertainty; @shortridge2011spatial] combining a zero-lag **nugget** $c_0^{\text{nug}}$ with short-, medium-, and long-range **partial sills** $c_k$:
+
+| Correlation Regime | Typical Range $r_k$ | Physical Sensor and Processing Origin | Dominant Downstream Impact |
+| :--- | :--- | :--- | :--- |
+| **Nugget ($c_0^{\text{nug}}$)** | $0\text{ m}$ (uncorrelated) | Photon timing jitter, acoustic phase noise, integer quantization | Amplifies finite-difference slope and curvature ($\propto 1/\Delta x$) |
+| **Short range ($r_1$)** | $5\text{–}40\text{ m}$ | Laser footprint overlap, stereo matching window, TIN/IDW smoothing | Perturbs micro-topography, pit filling, and levee-crest saddles |
+| **Medium range ($r_2$)** | $150\text{–}1{,}500\text{ m}$ | LiDAR/sonar swath width, roll/pitch boresight, sound-speed refraction | Dominates reach-scale flood routing and earthwork volume budgets |
+| **Long range ($r_3$)** | $5\text{–}50\text{ km}$ | Tropospheric delay, GNSS baseline drift, geoid $N$, co-tidal $\text{SEP}$ errors | Tilts regional watersheds and drives glacier/basin mass budgets |
+
+Common positive-definite basis kernels include the **Spherical** model (reaching exact sill at $h = r_1$), the **Exponential** model ($1 - e^{-3h/r_2}$, reaching $95\%$ of partial sill $c_2$ at practical range $r_2$), and the **Gaussian** model ($1 - e^{-3h^2/r_3^2}$, whose parabolic origin $\gamma(h) \propto h^2$ captures smooth orbital, atmospheric, or geoid tilts). Note that in Python `gstools` [@muller2022gstools], the `len_scale` parameter corresponds to the integral/characteristic length $\ell$, so practical $95\%$-sill ranges require setting `len_scale = r_2 / 3.0` for `Exponential` or `rescale = np.sqrt(3.0)` for `Gaussian`.
+
+### Geometric Anisotropy Along Survey Tracks
+
+Airborne LiDAR, photogrammetric corridors (@sec-ch17, @sec-ch20), and multibeam sonar lines (@sec-ch19) advance along parallel survey tracks of azimuth $\psi_{\text{track}}$ (clockwise from North). Trajectory drift (IMU gyro bias, GNSS wander, dynamic heave) persists along track ($a_{\text{along}} \approx 2\text{–}10\text{ km}$), whereas scan-angle errors and outer-beam refraction decorrelate across swath ($a_{\text{across}} \approx 50\text{–}250\text{ m}$), yielding anisotropy ratios $a_{\text{along}} / a_{\text{across}} \approx 10{:}1\text{–}50{:}1$. Evaluating isotropic kernels on the quadratic metric $h_{\text{aniso}}(\mathbf{h}) = \sqrt{\mathbf{h}^\top \mathbf{M}_{\text{aniso}} \mathbf{h}}$ (@eq-ch39-aniso-var) reproduces realistic track striping.
+
+### Slope-Coupled Heteroscedastic Scaling
+
+Elevation variance is strongly **heteroscedastic**: flat pavement exhibits centimeter scatter, whereas steep vegetated cliffs amplify horizontal drift into vertical error. Expanding horizontal error $(\delta x, \delta y)$ (single-axis standard deviation $\sigma_H$) and vertical sensor noise $\delta z_0$ ($\sigma_{z,0}$) over terrain gradient $\nabla z$ ($\|\nabla z\|_2 = \tan\alpha$) yields the slope-coupled envelope (@eq-ch39-slope-coupling):
+$$
+\sigma_{z,\text{total}}(\mathbf{x}) = \sqrt{\sigma_{z,0}^2(\mathbf{x}) + \sigma_H^2(\mathbf{x})\,\tan^2\alpha(\mathbf{x}) + \sigma_{\text{cover}}^2(\mathbf{x})}.
+$$
+At $\alpha = 0^\circ$, horizontal uncertainty vanishes vertically; at $\alpha = 45^\circ$, $100\%$ of horizontal error transfers vertically; and on a $60^\circ$ wall ($\tan^2 60^\circ = 3$), $\sigma_{z,0} = 0.05\text{ m}$ with $\sigma_H = 0.30\text{ m}$ yields $\sigma_{z,\text{total}} = 0.522\text{ m}$—over $10\times$ flat-ground precision.
+
+::: {.callout-warning title="Definitions That Bite: Confidence Scaling Before Slope Coupling"}
+International standards mix $1\sigma$ and $95\%$ confidence bounds across axes. In hydrographic **IHO S-44 Ed. 6.2.0** [@iho2024s44] and **IHO S-102** [@iho2024s102] / **BAG** [@onswg2022bathymetric] grids, Total Vertical Uncertainty ($\text{TVU}_{95\%}$) is a **1D $95\%$ linear bound** ($1.9600\,\sigma_{z,0}$), whereas Total Horizontal Uncertainty ($\text{THU}_{95\%}$, or $\text{CE95}$) is a **2D $95\%$ circular Rayleigh radius** ($2.4477\,\sigma_H = 1.7308\,\text{RMSE}_r$; @sec-ch05, @eq-ch05-rayleigh). Inserting $\text{THU}_{95\%}$ directly or dividing by $1.9600$ instead of $2.4477$ overstates horizontal-to-vertical variance by $(2.4477/1.9600)^2 = 1.56\times$. Always convert both bands to $1\sigma$—and mask BAG/S-102 nodata sentinels (`1000000.0`)—prior to slope coupling (@eq-ch39-slope-coupling) or stochastic simulation.
+:::
+
+When dense ground checkpoints are absent—as in multi-temporal satellite or cryospheric DEM differencing—heteroscedasticity is inferred empirically on stable terrain by binning residuals across slope, curvature, point density, or InSAR coherence using $\text{NMAD}$ [@hugonnet2022uncertainty]. Residuals are standardized as $z_{\text{std}}(\mathbf{x}) = e(\mathbf{x}) / \sigma_{z,\text{total}}(\mathbf{x})$, a stationary nested variogram is fitted to $z_{\text{std}}$, and each unit-variance realization $z_{\text{stat}}^{(m)}(\mathbf{x})$ is rescaled back by $\sigma_{z,\text{total}}(\mathbf{x})$ (@fig-ch39-pipeline).
+
+```{mermaid}
+%%| label: fig-ch39-pipeline
+%%| fig-cap: "End-to-end geostatistical error inference, heteroscedastic standardization, stochastic ensemble synthesis, and downstream non-linear risk propagation."
+flowchart TD
+    Obs["Input DEM z(x) + Checkpoints or Stable Terrain"] --> Het["1. Infer Heteroscedastic Spread sigma_z(x)\n(Slope tan(alpha), Land Cover, Sensor TVU/THU)"]
+    Obs --> Std["2. Standardize Residuals:\nz_std = e(x) / sigma_z(x)"]
+    Het --> Std
+    Std --> Var["3. Fit Nested Anisotropic Variogram gamma(h)\n(Nugget + Short/Swath/Regional + Track Azimuth)"]
+    Var --> Sim["4. Generate M Stationary Realizations z_stat^(m)(x)\n(SGS, Turning Bands, or Padded FFT + Dual Kriging)"]
+    Sim --> Scale["5. Rescale & Add to Baseline:\nz^(m)(x) = z(x) + sigma_z(x) * z_stat^(m)(x)"]
+    Het --> Scale
+    Scale --> Model["6. Evaluate Non-Linear Operator M(z^(m))\n(2D Flood, Viewshed, D8 Avulsion, FS, UKC)"]
+    Model --> Risk["7. Summarize Ensemble Risk:\nExceedance Probability P(x), Quantiles, and sigma_V"]
+```
+
+## Conditional Geostatistical Simulation Algorithms
+
+Once the covariance structure and heteroscedastic envelope $\sigma_z(\mathbf{x})$ are specified, the practitioner must synthesize an ensemble of $M$ equiprobable realizations $\mathcal{Z} = \{z^{(1)}(\mathbf{x}), \dots, z^{(M)}(\mathbf{x})\}$ satisfying two criteria: **spatial fidelity** (reproducing the full target variance and semivariogram $\gamma(\mathbf{h})$ across all lags) and **conditioning** (honoring higher-accuracy checkpoints or surveyed soundings where known).
+
+### Estimation Smoothing vs. Stochastic Texture
+
+Kriging (@sec-ch31, @eq-ch31-ok) computes the Best Linear Unbiased Estimator (BLUE) $z_{\text{Krig}}(\mathbf{x})$ minimizing local error variance, acting as a low-pass smoothing filter: $\operatorname{Var}(z_{\text{Krig}}) < \operatorname{Var}(z_{\text{true}})$, with variance deficit equal to the Kriging variance $\sigma_K^2(\mathbf{x})$ away from control points [@matheron1963principles; @chiles2012geostatistic]. Consequently, Kriged DEMs shave levee crests, fill narrow channels, and flatten isolated shoals, causing deterministic flood or clearance models to under-predict threshold breaches. Conditional simulation restores $\sigma_K^2(\mathbf{x})$ with exact spatial covariance so every realization preserves realistic roughness [@deutsch1998gslib; @temme2009geostatistic].
+
+### Sequential Gaussian Simulation
+
+**Sequential Gaussian Simulation (SGS)** [@deutsch1998gslib; @pebesma2004multivariabl] samples the joint multivariate Gaussian field directly via the chain rule of conditional probability:
+
+1. **Normal-score transform:** Map residuals $e(\mathbf{x}_i)$ at $n_c$ conditioning points to standard normal scores $y_i = \Phi^{-1}(F_e(e_i))$ using the empirical CDF $F_e$.
+2. **Randomized path and sequential draw:** Visit all $N$ grid nodes along a random permutation (preventing directional streaks). At node $\mathbf{x}_k$, gather the $K_{\text{nn}}$ nearest conditioning values (original checkpoints plus previously simulated nodes), solve Simple Kriging for conditional mean $\mu_k = \mathbf{c}_k^\top \mathbf{C}^{-1}\mathbf{y}_{\text{cond}}$ and variance $\sigma_k^2 = C(\mathbf{0}) - \mathbf{c}_k^\top \mathbf{C}^{-1}\mathbf{c}_k$, draw $y^{(m)}(\mathbf{x}_k) \sim \mathcal{N}(\mu_k, \sigma_k^2)$, and append it to the conditioning pool.
+3. **Back-transformation:** Invert the normal scores via $e^{(m)}(\mathbf{x}) = F_e^{-1}(\Phi(y^{(m)}(\mathbf{x})))$.
+
+Because SGS solves a $K_{\text{nn}} \times K_{\text{nn}}$ system at every node, runtime scales as $O(M \cdot N \cdot K_{\text{nn}}^3)$. Packages such as `gstat` [@pebesma2004multivariabl] and Stanford GSLIB `sgsim` [@deutsch1998gslib] remain standard for non-Gaussian marginals or conditioned grids under $N \approx 10^6$ cells, but become prohibitive for multi-million-pixel LiDAR ensembles.
+
+### Turning Bands Method
+
+Formulated by @matheron1973intrinsic, the **Turning Bands Method** bypasses $O(N^3)$ Cholesky matrix factorization by summing $L$ independent one-dimensional stochastic processes $X_\ell(t)$ simulated along quasi-uniformly distributed unit vectors $\hat{\mathbf{u}}_\ell$:
+$$
+z_{\text{uncond}}(\mathbf{x}) = \frac{1}{\sqrt{L}} \sum_{\ell=1}^L X_\ell(\mathbf{x} \cdot \hat{\mathbf{u}}_\ell).
+$$
+Whereas 3D turning bands invert the simple derivative relation $C_{\text{1D}}(u) = \frac{d}{du}[u\,C_{\text{3D}}(u)]$, 2D planar DEM simulation requires solving Matheron's Abel integral equation (@eq-ch39-turning-bands) linking 1D line covariance $C_{\text{1D}}$ to target 2D planar covariance $C_{\text{2D}}(h)$. Executing in $O(M \cdot N \cdot L)$ operations without periodic FFT padding, Turning Bands parallelizes cleanly across out-of-core raster tiles, though choosing too few bands ($L < 100$) imprints faint star-like radial streaks across flat surfaces [@chiles2012geostatistic].
+
+### FFT Circulant Embedding and Dual Kriging
+
+For $10^6\text{–}10^8$-cell grids, **FFT Circulant Embedding** [@dietrich1993fast] with **Dual Kriging conditioning** [@chiles2012geostatistic; @holmes2000error] runs in $O(N \log N)$ time. Multiplying the 2D real FFT of white noise $\widehat{W} = \mathcal{F}_{\text{2D}}\{W\}$ by the real square-root spectrum $\sqrt{\mathcal{F}_{\text{2D}}\{C_d\}}$ ensures `irfft2` returns a strictly real field with **exact unit variance** (@eq-ch39-fft-circulant); by contrast, taking $\operatorname{Re}(\cdot)$ of filtered complex noise silently halves variance unless scaled by $\sqrt{2}$.
+
+::: {.callout-important title="Toroidal Wrap-Around in FFT Spectral Simulation"}
+The 2D Discrete Fourier Transform treats a finite $N_y \times N_x$ raster as a periodic torus: without padding, simulated errors along the northern boundary correlate spuriously with the southern boundary (and east with west). In production **Circulant Embedding** [@dietrich1993fast], always pad the computational grid by at least one full practical correlation range $r_{\max}$ along each axis ($N_x^{\text{pad}} \ge N_x + \lceil r_{\max}/\Delta x\rceil$, and verify all discrete FFT eigenvalues $\widehat{C}_d[u,v] \ge 0$), synthesize $z_{\text{stat}}$ on the padded array, and crop back to $N_y \times N_x$ before heteroscedastic scaling.
+:::
+
+When conditioning spectral or Turning Bands fields to $n_c$ surveyed checkpoints $\mathbf{x}_i$, **Dual Kriging** restores exact values in a single linear superposition (@eq-ch39-dual-kriging):
+$$
+z_{\text{cond}}^{(m)}(\mathbf{x}) = z_{\text{Krig}}(\mathbf{x}) + \Big(z_{\text{uncond}}^{(m)}(\mathbf{x}) - z_{\text{uncond,Krig}}^{(m)}(\mathbf{x})\Big),
+$$
+where $z_{\text{Krig}}$ interpolates the true observations and $z_{\text{uncond,Krig}}^{(m)}$ Kriges the unconditional realization sampled at those exact checkpoint coordinates $\mathbf{x}_i$. Because Kriging is an exact interpolator at $\mathbf{x}_i$, the bracket vanishes at every checkpoint ($z_{\text{cond}}^{(m)}(\mathbf{x}_i) = z_{\text{true}}(\mathbf{x}_i)$), while far from checkpoints the Kriging terms decay to the regional mean and preserve the full unconditional covariance structure [@holmes2000error].
+
+@fig-ch39-fft-variogram executes this exact padded 2D `rfft2`/`irfft2` circulant-embedding workflow for an anisotropic nested error model ($\sigma_z = 0.10\text{ m}$, $c_0^{\text{nug}} = 0.0010\text{ m}^2$, $c_1 = 0.0090\text{ m}^2$, $a_{\text{along}} = 250\text{ m}$ at track azimuth $30^\circ$, $a_{\text{across}} = 60\text{ m}$) across $M = 30$ realizations and verifies that empirical directional semivariograms recover both theoretical curves without wrap-around bias.
+
+```{python}
+#| label: fig-ch39-fft-variogram
+#| fig-cap: "Verification of padded 2D FFT circulant-embedding synthesis (seed 42, 1 km x 1 km domain at 5 m spacing, padded to 512 x 512). (a) Single realization showing 30° along-track error striping (a_along = 250 m vs. a_across = 60 m, total sigma = 0.10 m). (b) Directional empirical semivariograms (+/- 10° cones) across M = 30 realizations (mean dashed lines and 10th-90th percentile bands) tracking the theoretical anisotropic exponential-plus-nugget curves."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+nx, ny = 200, 200
+dx = 5.0
+pad_x, pad_y = 512, 512
+
+c0 = 0.0010      # m^2 nugget (sigma_nug = 0.0316 m)
+c1 = 0.0090      # m^2 structured sill (total variance = 0.0100 m^2, sigma = 0.10 m)
+a_along = 250.0  # m practical 95% range along flight track
+a_across = 60.0  # m practical 95% range across swath
+az_rad = np.radians(30.0)
+tx, ty = np.sin(az_rad), np.cos(az_rad)
+nx_perp, ny_perp = np.cos(az_rad), -np.sin(az_rad)
+
+# Periodic wrapped lag coordinates on the padded torus
+kx = np.fft.fftfreq(pad_x, d=1.0 / pad_x) * dx
+ky = np.fft.fftfreq(pad_y, d=1.0 / pad_y) * dx
+KX, KY = np.meshgrid(kx, ky)
+r_eff = np.sqrt(((KX * tx + KY * ty) / a_along) ** 2 + ((KX * nx_perp + KY * ny_perp) / a_across) ** 2)
+
+C_struct = c1 * np.exp(-3.0 * r_eff)
+C_spec = np.maximum(np.fft.rfft2(C_struct).real, 0.0)
+amp = np.sqrt(C_spec)
+
+def synthesize_error_field():
+    w = rng.standard_normal((pad_y, pad_x))
+    z_struct = np.fft.irfft2(np.fft.rfft2(w) * amp, s=(pad_y, pad_x))
+    z_nug = np.sqrt(c0) * rng.standard_normal((pad_y, pad_x))
+    return (z_struct + z_nug)[:ny, :nx]
+
+n_real = 30
+fields = np.array([synthesize_error_field() for _ in range(n_real)])
+
+# Sample 1,600 grid locations to compute directional empirical semivariograms
+n_pts = 1600
+ix = rng.integers(0, nx, size=n_pts)
+iy = rng.integers(0, ny, size=n_pts)
+px, py = ix * dx, iy * dx
+iu, ju = np.triu_indices(n_pts, k=1)
+dpx = px[iu] - px[ju]
+dpy = py[iu] - py[ju]
+dist_u = np.hypot(dpx, dpy)
+cos_tol = np.cos(np.radians(10.0))
+mask_al = (dist_u > 0) & (np.abs(dpx * tx + dpy * ty) / np.maximum(dist_u, 1e-9) >= cos_tol)
+mask_ac = (dist_u > 0) & (np.abs(dpx * nx_perp + dpy * ny_perp) / np.maximum(dist_u, 1e-9) >= cos_tol)
+
+bin_edges = np.arange(5.0, 326.0, 20.0)
+lags = 0.5 * (bin_edges[:-1] + bin_edges[1:])
+g_al = np.zeros((n_real, len(lags)))
+g_ac = np.zeros((n_real, len(lags)))
+
+for m in range(n_real):
+    vals = fields[m, iy, ix]
+    sq_half = 0.5 * (vals[iu] - vals[ju]) ** 2
+    for k, (lo, hi) in enumerate(zip(bin_edges[:-1], bin_edges[1:])):
+        in_bin = (dist_u >= lo) & (dist_u < hi)
+        g_al[m, k] = sq_half[in_bin & mask_al].mean()
+        g_ac[m, k] = sq_half[in_bin & mask_ac].mean()
+
+h_smooth = np.linspace(0.0, 320.0, 200)
+theo_al = np.where(h_smooth > 0, c0 + c1 * (1.0 - np.exp(-3.0 * h_smooth / a_along)), 0.0)
+theo_ac = np.where(h_smooth > 0, c0 + c1 * (1.0 - np.exp(-3.0 * h_smooth / a_across)), 0.0)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.2), dpi=150)
+
+im = ax1.imshow(
+    fields[0],
+    origin="lower",
+    extent=[0.0, nx * dx, 0.0, ny * dx],
+    cmap="RdBu_r",
+    vmin=-0.30,
+    vmax=0.30,
+)
+ax1.annotate(
+    "",
+    xy=(180 + 180 * tx, 180 + 180 * ty),
+    xytext=(180, 180),
+    arrowprops=dict(arrowstyle="->", lw=2.0, color="#111111"),
+)
+ax1.text(
+    180 + 185 * tx,
+    180 + 185 * ty,
+    "Track 30°",
+    fontsize=8.5,
+    fontweight="bold",
+    color="#111111",
+    bbox=dict(boxstyle="round,pad=0.2", fc="white", ec="none", alpha=0.8),
+)
+cbar = fig.colorbar(im, ax=ax1, fraction=0.046, pad=0.04)
+cbar.set_label("Simulated vertical error e (m)")
+ax1.set_xlabel("Easting x (m)")
+ax1.set_ylabel("Northing y (m)")
+ax1.set_title("(a) FFT Circulant-Embedding Error Realization")
+
+ax2.plot(h_smooth, theo_ac * 1e4, color="#d95f02", lw=2.0, label="Theory across-track (a = 60 m)")
+ax2.plot(h_smooth, theo_al * 1e4, color="#1b9e77", lw=2.0, label="Theory along-track (a = 250 m)")
+ax2.fill_between(
+    lags,
+    np.percentile(g_ac, 10, axis=0) * 1e4,
+    np.percentile(g_ac, 90, axis=0) * 1e4,
+    color="#d95f02",
+    alpha=0.18,
+)
+ax2.fill_between(
+    lags,
+    np.percentile(g_al, 10, axis=0) * 1e4,
+    np.percentile(g_al, 90, axis=0) * 1e4,
+    color="#1b9e77",
+    alpha=0.18,
+)
+ax2.plot(lags, g_ac.mean(axis=0) * 1e4, "o--", ms=4.5, lw=1.2, color="#d95f02", label="Empirical mean across (M = 30)")
+ax2.plot(lags, g_al.mean(axis=0) * 1e4, "s--", ms=4.5, lw=1.2, color="#1b9e77", label="Empirical mean along (M = 30)")
+ax2.axhline((c0 + c1) * 1e4, color="#444444", ls=":", lw=1.1, label="Total sill (100 cm^2)")
+ax2.set_xlim(0, 325)
+ax2.set_ylim(0, 125)
+ax2.set_xlabel("Lag distance h (m)")
+ax2.set_ylabel("Semivariance gamma(h) (cm^2)")
+ax2.set_title("(b) Directional Empirical vs. Theoretical Variograms")
+ax2.legend(fontsize=7.8, loc="lower right")
+ax2.grid(True, alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+| Method / Implementation | Scaling ($M$ Realizations) | Conditioning Mechanism | Anisotropy & Multi-Scale | Optimal Operational Regime |
+| :--- | :--- | :--- | :--- | :--- |
+| **Sequential Gaussian Sim (`gstat`, `SGeMS`)** | $O(M \cdot N \cdot K_{\text{nn}}^3)$ | Direct local Kriging | Full 2D/3D ellipsoidal | Moderate grids ($N < 10^6$), non-Gaussian scores, dense checkpoints |
+| **Turning Bands (`GSTools`, `Isatis.neo`)** | $O(M \cdot N \cdot L)$ | Dual Kriging superposition | Multi-component nested | Large 2D/3D chunked rasters without FFT padding overhead |
+| **FFT Circulant Embedding (`GSTools`, custom)** | $O(M \cdot N \log N)$ | Dual Kriging superposition | 2D spectral metric tensor | High-speed large raster ensembles ($N = 10^6\text{–}10^8$) |
+| **Spatial Moving Cone (`GRASS r.random.surface`)** | $O(M \cdot N \cdot W^2)$ | Unconditional | Isotropic filter kernel | Rapid GRASS sensitivity loops (`r.viewshed`, `r.watershed`) |
+
+## Downstream Propagation Through Non-Linear Models
+
+In applied modeling, DEMs serve as boundary conditions for shallow-water flood engines, ray-tracing visibility operators, flow routers, and slope-stability equations.
+
+### Jensen's Inequality and Ensemble Sizing
+
+By **Jensen's inequality**, for any non-linear operator $\mathcal{M}(z)$, $\mathbb{E}[\mathcal{M}(z)] \ne \mathcal{M}(\mathbb{E}[z])$ [@heuvelink1998error]. First-order Taylor propagation $\boldsymbol{\Sigma}_y = \mathbf{J}\boldsymbol{\Sigma}_z\mathbf{J}^\top$ (@sec-ch05, @eq-ch05-jacobian; JCGM 100 [@jcgm2008jcgm]) suffices for linear integrals or smooth derivatives [@hunter1997modeling; @oksanen2005error], whereas **Monte Carlo ensembles** (JCGM 101 [@jcgm2008jcgma]) are mandatory across step thresholds, flow switches, and free-surface boundaries. By @eq-ch39-mc-size, bounding a $p = 0.10$ exceedance probability to $1\sigma$ precision $\sigma_{\hat{p}} = 0.01$ requires $M \ge 0.10 \times 0.90 / 0.01^2 = 900$ realizations ($M = 225$ for $\sigma_{\hat{p}} = 0.02$).
+
+### Probabilistic Flood Inundation and Levee Overtopping
+
+Deterministic flood maps draw binary wet/dry boundaries that fail across low-relief plains [@nrc2007floodplain; @bates2010simple; @hawker2018perspectives]. If an earthen levee with nominal crest $z_{\text{levee}} = 10.00\text{ m}$ faces a $9.85\text{ m}$ flood stage, a deterministic DEM reports $+0.15\text{ m}$ freeboard and zero flooding; under correlated error $\sigma_z = 0.20\text{ m}$ ($r = 200\text{ m}$), local dips drop below $9.85\text{ m}$ in $\sim 30\%$ of realizations, breaching the basin. Evaluating $\{z^{(1)}, \dots, z^{(M)}\}$ through 2D shallow-water solvers (`LISFLOOD-FP` [@bates2010simple]) or 8-connected overtopping flood-fills yields exceedance probability $P_{\text{flood}}(\mathbf{x}) = \frac{1}{M}\sum_{m=1}^M \mathbb{I}(h_{\text{water}}^{(m)}(\mathbf{x}) \ge h_{\text{crit}})$ and percentile depths without falsely flooding disconnected inland pits:
+
+```python
+import numpy as np
+import gstools as gs
+from scipy.ndimage import label
+
+def probabilistic_connected_inundation(
+    dem, sigma_z, ocean_seed_mask, surge_level_m, dx=2.0, corr_range_m=300.0, n_real=200
+):
+    """Hydrologically 8-connected coastal flood probability over M correlated DEMs."""
+    ny, nx = dem.shape
+    x_c, y_c = np.arange(nx) * dx, np.arange(ny) * dx
+    model = gs.Gaussian(dim=2, var=1.0, len_scale=corr_range_m, rescale=np.sqrt(3.0))
+    struct_8 = np.ones((3, 3), dtype=int)
+    wet_hits = np.zeros((ny, nx), dtype=np.int32)
+
+    for m in range(n_real):
+        srf = gs.SRF(model, mode_no=1500, seed=1000 + m)
+        z_sim = dem + sigma_z * srf.structured([x_c, y_c]).T
+        comp, _ = label((z_sim < surge_level_m) | ocean_seed_mask, structure=struct_8)
+        seed_ids = np.unique(comp[ocean_seed_mask])
+        connected_wet = np.isin(comp, seed_ids[seed_ids > 0])
+        wet_hits += connected_wet.astype(np.int32)
+
+    return wet_hits / float(n_real)
+```
+
+### Fuzzy Viewsheds and Drainage Avulsion
+
+Binary line-of-sight $V(\mathbf{x}) \in \{0, 1\}$ is a step function of ray clearance [@fisher1991first; @fisher1993algorithm]: a $0.10\text{ m}$ ridge spike can blind an entire downstream valley. Ensemble evaluation yields the **fuzzy viewshed** $P_{\text{visible}}(\mathbf{x}) = \frac{1}{M}\sum_{m=1}^M V^{(m)}(\mathbf{x})$, separating robust links ($P_{\text{visible}} \ge 0.95$) from volatile marginal zones ($P_{\text{visible}} \approx 0.50$). Likewise, on low-gradient alluvial deltas ($< 0.05\%$) perched on natural levees, $0.20\text{ m}$ correlated bank perturbations bifurcate D8 flow paths and map channel avulsion probability $P_{\text{avulsion}}(\mathbf{x})$ [@holmes2000error; @wechsler2006quantifying].
+
+### Geotechnical Slope Stability and Hydrographic Keel Clearance
+
+In landslide hazard mapping, the infinite-slope **Factor of Safety** ($FS$) depends non-linearly on slope angle $\alpha = \arctan\|\nabla z\|_2$ via $\cos^2\alpha$ and $\sin\alpha\cos\alpha$:
+$$
+FS(\mathbf{x}) = \frac{c' + \big(\gamma_{\text{soil}} D - \gamma_w D_w\big)\cos^2\alpha(\mathbf{x})\,\tan\phi'}{\gamma_{\text{soil}} D \sin\alpha(\mathbf{x})\cos\alpha(\mathbf{x})},
+$$
+where $c'$ is effective cohesion, $\phi'$ is friction angle, $\gamma_{\text{soil}}$ and $\gamma_w$ are unit weights, and $D, D_w$ are soil and phreatic water thicknesses. Near $\alpha \approx 30^\circ\text{–}40^\circ$, a correlated elevation error steepening a hollow by $2^\circ$ can drop $FS$ from $1.15$ to $0.92$ (failure), while horizontal-to-vertical slope coupling ($\sigma_H\tan\alpha$) simultaneously amplifies elevation uncertainty. Ensemble evaluation produces failure probability $P_{\text{failure}}(\mathbf{x}) = \frac{1}{M}\sum_{m=1}^M \mathbb{I}(FS^{(m)}(\mathbf{x}) < 1.0)$.
+
+Below the waterline, vessels transiting channels charted in **BAG** [@onswg2022bathymetric] or **IHO S-102** [@iho2024s102] surfaces face grounding whenever instantaneous **Under-Keel Clearance** $\text{UKC}^{(m)}(\mathbf{x}, t) = d^{(m)}(\mathbf{x}) + z_{\text{tide}}(t) - T_{\text{draft}}(t)$ (positive-down depth $d = -z$, water level $z_{\text{tide}}$, dynamic draft $T_{\text{draft}}$ incorporating squat and wave heave) falls below $\text{UKC}_{\min}$ anywhere inside the swept hull footprint [@calder2006uncertainty]. Simulating correlated seabed realizations $\{d^{(m)}\}$ from the S-102 `Uncertainty` layer ($\sigma_d = \text{TVU}_{95\%}/1.9600$) quantifies whole-transit grounding risk $P\big(\min_{\mathbf{x}\in\text{path}}\text{UKC}^{(m)} < \text{UKC}_{\min}\big)$—a spatial minimum problem that cannot be solved by cell-wise normal tail probabilities alone when bathymetric errors are spatially correlated.
+
+### Regional Volume Variance and Effective Sample Size
+
+For earthwork cut-and-fill, beach nourishment, coastal erosion (@sec-ch36), and glacier mass balance (@sec-ch57), integrating elevation difference $\Delta z(\mathbf{x})$ over area $A_\Omega$ gives volume $V = \iint_\Omega \Delta z(\mathbf{x})\,d\mathbf{x} = A_\Omega \overline{\Delta z}$ with exact variance governed by double integration of the error covariance $C(\mathbf{x}-\mathbf{x}')$ (@sec-ch05, @eq-ch05-rolstad; [Notation Reference](../front-matter/notation.qmd), @eq-notation-vol-var). For a nested isotropic spherical model with $K$ correlation ranges $r_k \le R_\Omega$ ($r_k \ll 2 R_\Omega$) over equivalent circular disk radius $R_\Omega = \sqrt{A_\Omega / \pi}$ [@rolstad2009spatially; @hugonnet2022uncertainty], @eq-ch39-vol-var yields the effective independent sample count $N_{\text{eff}}$ directly from the fitted variogram (see @eq-ch36-vol-var for the piecewise small-domain form when $R_\Omega < r_k$)—eliminating the need to run Monte Carlo ensembles for purely linear spatial integrals.
+
+## Mathematical Foundations
+
+Following the [Notation Reference](../front-matter/notation.qmd) and @sec-ch05, planar coordinates are $\mathbf{x} = [x, y]^\top$, elevation $z$ is positive upward ($+z \uparrow$), depth $d = -z$ is positive downward ($+d \downarrow$), and terrain slope satisfies $\tan\alpha = \|\nabla z\|_2 = \sqrt{z_x^2 + z_y^2}$.
+
+**Nested anisotropic semivariogram.** For track azimuth $\psi_{\text{track}}$ (clockwise from North), unit vectors $\hat{\mathbf{t}} = [\sin\psi_{\text{track}}, \cos\psi_{\text{track}}]^\top$ and $\hat{\mathbf{n}}_\perp = [\cos\psi_{\text{track}}, -\sin\psi_{\text{track}}]^\top$, and $K$ isotropic basis kernels $g_k$ with unit ranges $a_{\text{along},k}$ and $a_{\text{across},k}$:
+$$
+\gamma(\mathbf{h}) = c_0^{\text{nug}}\,\mathbb{I}(\|\mathbf{h}\|_2 > 0) + \sum_{k=1}^K c_k\,g_k\!\left(\sqrt{\mathbf{h}^\top \mathbf{M}_k \mathbf{h}}\right), \qquad \mathbf{M}_k = \frac{\hat{\mathbf{t}}\hat{\mathbf{t}}^\top}{a_{\text{along},k}^2} + \frac{\hat{\mathbf{n}}_\perp\hat{\mathbf{n}}_\perp^\top}{a_{\text{across},k}^2}.
+$$ {#eq-ch39-aniso-var}
+
+**Discrete 2D FFT circulant embedding.** On a padded $N_y^{\text{pad}} \times N_x^{\text{pad}}$ grid ($N_x^{\text{pad}} \ge N_x + \lceil r_{\max}/\Delta x\rceil$) with wrapped unit-variance correlation kernel $C_d$ ($\widehat{C}_d = \mathcal{F}_{\text{2D}}\{C_d\} \ge 0$) and real white noise $W \stackrel{\text{i.i.d.}}{\sim} \mathcal{N}(0, 1)$, Hermitian-symmetric frequency scaling preserves exact unit variance by Parseval's theorem:
+$$
+z_{\text{stat}}[m, n] = \mathcal{F}_{\text{2D}}^{-1}\!\left\{\sqrt{\mathcal{F}_{\text{2D}}\{C_d\}[u, v]} \cdot \mathcal{F}_{\text{2D}}\{W\}[u, v]\right\}, \qquad \mathbb{E}\big[z_{\text{stat}}^2[m, n]\big] = C_d[0, 0] = 1.
+$$ {#eq-ch39-fft-circulant}
+
+**Dual Kriging conditioning identity.** Given exact interpolator $z_{\text{Krig}}(\mathbf{x})$ of true checkpoints $\{(\mathbf{x}_i, z_{\text{true}}(\mathbf{x}_i))\}_{i=1}^{n_c}$ and $z_{\text{uncond,Krig}}^{(m)}(\mathbf{x})$ of the unconditional realization sampled at those same $\mathbf{x}_i$:
+$$
+z_{\text{cond}}^{(m)}(\mathbf{x}) = z_{\text{Krig}}(\mathbf{x}) + \Big(z_{\text{uncond}}^{(m)}(\mathbf{x}) - z_{\text{uncond,Krig}}^{(m)}(\mathbf{x})\Big) \implies z_{\text{cond}}^{(m)}(\mathbf{x}_i) = z_{\text{true}}(\mathbf{x}_i).
+$$ {#eq-ch39-dual-kriging}
+
+**Turning Bands dimension projection.** For 1D line covariance $C_{\text{1D}}(u)$, averaging uniformly over azimuth in 2D vs. solid angle in 3D satisfies [@matheron1973intrinsic]:
+$$
+C_{\text{2D}}(h) = \frac{2}{\pi} \int_0^h \frac{C_{\text{1D}}(u)}{\sqrt{h^2 - u^2}}\,du, \qquad C_{\text{1D}}^{\text{3D}}(u) = \frac{d}{du}\big[u\,C_{\text{3D}}(u)\big].
+$$ {#eq-ch39-turning-bands}
+
+**Coupled THU–TVU slope variance.** Accounting for $95\%$ confidence definitions ($\text{TVU}_{95\%} = 1.9600\,\sigma_{z,0}$, $\text{THU}_{95\%} = 2.4477\,\sigma_H$), horizontal drift couples into vertical error variance through $\tan^2\alpha$:
+$$
+\sigma_{z,\text{total}}^2(\mathbf{x}) = \sigma_{z,0}^2(\mathbf{x}) + \sigma_H^2(\mathbf{x})\,\tan^2\alpha(\mathbf{x}) + \sigma_{\text{cover}}^2(\mathbf{x}) = \left(\frac{\text{TVU}_{95\%}(\mathbf{x})}{1.9600}\right)^2 + \tan^2\alpha(\mathbf{x})\left(\frac{\text{THU}_{95\%}(\mathbf{x})}{2.4477}\right)^2 + \sigma_{\text{cover}}^2(\mathbf{x}).
+$$ {#eq-ch39-slope-coupling}
+
+**Gradient variance under spatial correlation.** For centered finite difference $\hat{p} = (z(x+\Delta x, y) - z(x-\Delta x, y))/(2\Delta x)$ on a stationary error field with $\gamma(h) = \sigma_z^2(1 - \rho(h))$, smooth Gaussian correlation ($\rho(h) = e^{-h^2/a^2}$, $a \gg \Delta x$) bounds gradient variance independently of $\Delta x$, unlike white noise:
+$$
+\sigma_{\hat{p}}^2 = \frac{\gamma(2\Delta x)}{2\Delta x^2} = \frac{\sigma_z^2\big(1 - \rho(2\Delta x)\big)}{2\Delta x^2} \xrightarrow{\text{Gaussian},\,\Delta x \ll a} \frac{2\sigma_z^2}{a^2}.
+$$ {#eq-ch39-grad-var}
+
+**Areal volume variance and effective sample size.** Integrating a nested variogram $\gamma(h) = c_0^{\text{nug}} + \sum_{k=1}^K c_k\,\gamma_{\text{sph}}(h/r_k)$ over domain $\Omega$ of area $A_\Omega = N\Delta x\Delta y$ and equivalent radius $R_\Omega = \sqrt{A_\Omega/\pi}$ [@rolstad2009spatially; @hugonnet2022uncertainty]:
+$$
+\sigma_V^2 = A_\Omega^2\,\sigma_{\bar{e}}^2 = A_\Omega^2\,\frac{\sigma_e^2}{N_{\text{eff}}}, \qquad \sigma_{\bar{e}}^2 \approx \frac{c_0^{\text{nug}}}{N} + \sum_{k=1}^K c_k\,\frac{\pi r_k^2}{5 A_\Omega} \quad (r_k \le R_\Omega).
+$$ {#eq-ch39-vol-var}
+
+**Monte Carlo ensemble size for probability precision.** Bounding the $1\sigma$ Binomial standard error $\sigma_{\hat{p}}$ of an ensemble exceedance frequency $\hat{p} = \frac{1}{M}\sum_{m=1}^M \mathbb{I}_m$ requires:
+$$
+M \ge \frac{p(1 - p)}{\sigma_{\hat{p}}^2}, \qquad \text{with } M_{\max} = \frac{0.25}{\sigma_{\hat{p}}^2} \text{ worst-case at } p = 0.50.
+$$ {#eq-ch39-mc-size}
+
+## Validation, Error Budgets, and Uncertainty
+
+Both the spatial error model and the propagated downstream ensemble require empirical verification before decisions rely on them (@sec-ch05, @sec-ch46).
+
+**Validating the error model.** First, test **standardized residuals** $z_i = e_i / \sigma_{z,\text{total}}(\mathbf{x}_i)$ on withheld checkpoints or independent stable terrain [@hugonnet2022uncertainty]: a calibrated heteroscedastic model yields $\operatorname{std}(z_i) \approx 1.0$, $\approx 95\%$ empirical containment within $|z_i| \le 1.9600$, and bin-averaged $\text{NMAD}(e)$ tracking predicted $\sigma_{z,\text{total}}$ along a $1{:}1$ reliability curve across slope and land-cover strata. Second, compute empirical **directional variograms** along and across survey tracks (@fig-ch39-fft-variogram) to verify that simulated realizations reproduce the target nugget, anisotropy ratio, and multi-range sills without periodic wrap-around artifacts. Third, verify **Monte Carlo convergence** by splitting the ensemble into independent halves or doubling $M$: by @eq-ch39-mc-size, halving sampling noise $\sigma_{\hat{p}}$ requires $4\times M$.
+
+::: {.callout-important title="Uncertainty Budget: Nested Variogram Volume Variance vs. White Noise"}
+Consider a coastal sediment budget differencing two $1\text{ m}$ topo-bathymetric LiDAR DEMs over a $A_\Omega = 4.0\text{ km}^2$ ($2\text{ km} \times 2\text{ km}$, $N = 4 \times 10^6$ cells, $R_\Omega = 1{,}128.4\text{ m}$) nourished beach zone, yielding mean elevation gain $\overline{\Delta z} = +0.18\text{ m}$ ($V = +720{,}000\text{ m}^3$). Stable-pavement variography measures $\sigma_e = 0.080\text{ m}$ ($\sigma_e^2 = 0.0064\text{ m}^2$) split into a short-range gridding structure ($c_1 = 0.0024\text{ m}^2, r_1 = 20\text{ m}$) and a flight-swath structure ($c_2 = 0.0040\text{ m}^2, r_2 = 600\text{ m}$):
+
+| Propagation Assumption | $\sigma_{\bar{e}}$ ($\text{m}$) | $N_{\text{eff}}$ | Volume $1\sigma$ $\sigma_V$ ($\text{m}^3$) | $95\%$ CI ($1.96\,\sigma_V$) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Naive i.i.d. white noise** | $4.0 \times 10^{-5}$ | $4.0 \times 10^6$ | $\pm 160$ | $\pm 314$ ($\pm 0.04\%$) |
+| **Short-range term only ($c_1, r_1=20\text{ m}$)** | $3.88 \times 10^{-4}$ | $15{,}915$ | $\pm 1{,}553$ | $\pm 3{,}044$ ($\pm 0.42\%$) |
+| **Full nested variogram (@eq-ch39-vol-var)** | **$0.01504$** | **$28.3$** | **$\pm 60{,}180$** | **$\pm 117{,}950$ ($\pm 16.4\%$)** |
+
+The $600\text{ m}$ swath-correlation component accounts for $99.9\%$ of total variance; white noise underestimates contract volume uncertainty by **$376\times$**. Here the short-range row reports that component's own effective sample count $N_{\text{eff},1} = 5 A_\Omega / (\pi r_1^2) = c_1 / \sigma_{\bar{e},1}^2 = 15{,}915$ (or $\sigma_e^2 / \sigma_{\bar{e},1}^2 = 42{,}441$ relative to total variance $\sigma_e^2 = 0.0064\text{ m}^2$), whereas the full nested row reports $N_{\text{eff}} = \sigma_e^2 / \sigma_{\bar{e}}^2 = 28.3$.
+:::
+
+**Validating downstream risk ensembles.** Because true flooded areas or landslide inventories are rarely observed across all possible storm events, validate ensemble predictions via **leave-one-survey-out** or split-sample testing on historical events, checking **Brier scores** and reliability diagrams (observed failure frequency vs. predicted $P_{\text{flood}}$ or $P_{\text{failure}}$). Never compare an ensemble mean depth $\mathbb{E}[h_{\text{water}}^{(m)}]$ against a single-DEM run and mistake agreement in smooth zones for safety near thresholds.
+
+::: {.callout-note title="Worked Example: Levee Freeboard vs. Steep-Slope Survey Budgets"}
+Two decision budgets illustrate how correlated uncertainty and slope coupling dominate engineering choices (@sec-ch52, @sec-ch53):
+
+1. *Levee overtopping:* A LiDAR-surveyed levee crest at $7.40\text{ m}$ NAVD88 ($\sigma_{\text{DEM}} = 0.08\text{ m}$, including checkpoint and geoid terms) faces a design stage of $6.80\text{ m}$ ($\sigma_{\text{hyd}} = 0.25\text{ m}$ from hydraulic modeling). Nominal freeboard is $0.60\text{ m}$ with combined uncertainty $\sqrt{0.08^2 + 0.25^2} = 0.26\text{ m}$, giving point exceedance $\Phi(-0.60/0.26) = 1.1\%$. The DEM contributes only $9\%$ of variance (buying denser LiDAR barely reduces risk), *unless* along-crest correlation lets a $200\text{ m}$ reach dip coherently—requiring full 2D connected simulation across the levee alignment.
+2. *Steep cliff monitoring:* On a $60^\circ$ rockwall ($\tan^2 60^\circ = 3$), UAV photogrammetry with vertical precision $\sigma_{z,0} = 0.05\text{ m}$ and horizontal RTK/SfM drift $\sigma_H = 0.30\text{ m}$ yields $\sigma_{z,\text{total}} = \sqrt{0.05^2 + 3(0.30)^2} = 0.522\text{ m}$ ($10.4\times$ flat-ground uncertainty). Improving vertical precision without tightening horizontal georeferencing leaves $99\%$ of cliff uncertainty intact.
+:::
+
+## Historical Evolution
+
+Spatial error simulation grew out of South African mining valuation, French mathematical geology, and GIS uncertainty theory (full chronology in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis). In 1951, mining engineer Danie G. Krige [@cressie1993statistics; @schwehr2024gis] demonstrated that Witwatersrand gold ore grades exhibited spatial autocorrelation and support-volume variance effects. At Fontainebleau, @matheron1963principles `⟨H⟩` formalized Regionalized Variable theory, semivariograms, and Kriging, before @matheron1973intrinsic introduced **Turning Bands** to overcome Kriging's variance-smoothing bias in stochastic simulation. Although @mandelbrot1967how popularized scale-free fractional Brownian surfaces for natural terrain, empirical survey audits established that DEM *measurement errors* follow bounded-sill nested variograms governed by finite swath widths and control spacing.
+
+During the 1990s, geostatistical simulation entered digital elevation modeling. @fisher1991first and @fisher1993algorithm pioneered **fuzzy viewsheds**, proving that correlated DEM errors alter visibility dramatically relative to white noise. @deutsch1998gslib released Stanford **GSLIB** (`sgsim`), making Sequential Gaussian Simulation broadly accessible, while @dietrich1993fast formulated $O(N\log N)$ **FFT circulant embedding**. Simultaneously, @hunter1997modeling quantified derivative slope uncertainty and @heuvelink1998error unified Taylor-series propagation and conditional Monte Carlo simulation for GIS models.
+
+Open-source computing and hydrographic standards operationalized these methods after 2000. Alongside **R 1.0** (`⟨H⟩`), @pebesma2004multivariabl integrated `gstat` into R, and @holmes2000error applied conditional SGS to USGS $30\text{ m}$ DEMs, followed by @wechsler2006quantifying and @temme2009geostatistic in hydrology and geomorphometry. In marine mapping, @jakobsson2002effect propagated compilation errors by Monte Carlo, and CUBE [@calder2003automatic] plus **BAG** [@onswg2022bathymetric] and **IHO S-102** [@iho2024s102] mandated per-cell bathymetric uncertainty bands. Finally, @rolstad2009spatially, @hugonnet2021accelerated, and @hugonnet2022uncertainty (`xdem`) coupled stable-terrain heteroscedasticity with multi-range $N_{\text{eff}}$ integration at planetary scale, complemented by `GSTools` [@muller2022gstools] and probabilistic flood initiatives [@bates2010simple; @hawker2018perspectives].
+
+## Software Ecosystem
+
+Practitioners build variography, spectral synthesis, and ensemble propagation pipelines using open-source libraries and commercial suites (full catalog in @sec-app-f):
+
+- **`GSTools` (Python):** [@muller2022gstools] Fast Cython-backed spectral, Turning Bands, and Kriging-conditioned random fields with geometric anisotropy. *Caveat:* Uses integral length scale rather than $95\%$ practical range, and axis-ordering `.T` transposition is required to match NumPy `(ny, nx)` raster arrays.
+- **`xdem` and `scikit-gstat` (Python):** [@glaciohack2024xdem] Infers slope/curvature heteroscedasticity (`infer_heteroscedasticity_from_stable`), fits nested multi-range variograms, and integrates $N_{\text{eff}}$ across polygons. *Caveat:* Unmasked dynamic terrain (snow, vegetation, landslides) inside the stable-terrain mask inflates variogram sills.
+- **`gstat` (R) and `SGeMS`:** [@pebesma2004multivariabl; @deutsch1998gslib] Reference implementations of normal-score SGS (`nsim`), directional variograms, and multivariable co-simulation. *Caveat:* Sequential conditional simulation becomes slow above $\sim 10^6$ cells unless search neighborhoods are tightly bounded.
+- **`GRASS GIS` (`r.random.surface`, `r.viewshed`, `r.watershed`):** [@neteler2012grass] Scriptable isotropic spatially correlated surface generator coupled directly to viewshed and watershed solvers. *Caveat:* `r.random.surface` is unconditional and isotropic, omitting track anisotropy and checkpoint conditioning.
+- **`LISFLOOD-FP` and `SciPy` (`scipy.ndimage.label`):** [@bates2010simple] Efficient 2D inertial shallow-water flood routing and topological 8-connected inundation labeling for Monte Carlo ensembles. *Caveat:* Connected flood-fill captures static inundation extent but ignores flood-wave timing, volume attenuation, and roughness drag.
+- **Commercial suites (`Geovariances Isatis.neo`, `Esri ArcGIS Geostatistical Analyst`):** Turning Bands, Local Anisotropy Kriging along curved channels, Empirical Bayesian Kriging (EBK), and Gaussian Geostatistical Simulations. *Caveat:* Default wizard settings often assume homoscedastic isotropic variance unless local stratification or EBK subsets are configured explicitly.
+
+## Standards and Guides
+
+Geostatistical uncertainty modeling and downstream propagation interface with metrology, terrestrial accuracy, flood-mapping, and hydrographic standards (master registry in @sec-app-d):
+
+- **JCGM 100:2008 (GUM) and JCGM 101:2008 (Supplement 1) [@jcgm2008jcgm; @jcgm2008jcgma]:** Governing metrology guides separating analytical Jacobian propagation from Monte Carlo distribution propagation for non-linear models.
+- **ISO 19157-1:2023 [@iso2023iso]:** Defines spatial data quality elements, quantitative positional accuracy reporting, and uncertainty lineage metadata.
+- **ASPRS Positional Accuracy Standards Edition 2, Version 2 (2024) [@asprs2024pas; @abdullah2023asprs] and USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs]:** Mandates direct $\text{RMSE}_V$, $\text{RMSE}_H$, and $\text{RMSE}_{3D}$ reporting by land-cover stratum with checkpoint uncertainty folded in quadrature (retiring Edition 1's $1.96\times$ NVA multiplier and VVA pass/fail threshold).
+- **FGDC-STD-007.3-1998 (NSSDA) [@fgdc1998geospatial]:** Legacy $95\%$ linear ($1.9600\,\text{RMSE}_z$) and circular ($1.7308\,\text{RMSE}_r$) multipliers referenced in archival datasets.
+- **IHO S-44 Ed. 6.2.0 (2024) [@iho2024s44], IHO S-102 Ed. 3.0.0 (2024) [@iho2024s102], IHO S-158:102 Ed. 1.0.0 (2025) [@iho2025s158], NOAA HSSD [@noaa2025hssd], and ONS BAG v2.0.1 [@onswg2022bathymetric]:** Mandates per-sounding TPU modeling and co-registered $95\%$ `Uncertainty` grids alongside positive-up ($+z$) bathymetry.
+- **FEMA Guidance No. 47 (2022) [@fema2022guidelines] and NRC (2007) [@nrc2007floodplain]:** Operational floodplain elevation standards supporting ensemble flood-risk mapping.
+
+## Common Pitfalls
+
+- **Perturbing DEMs with i.i.d. white noise** $\to$ uncorrelated pixel scatter blows up gradients by $1/\Delta x$, chokes D8 streams with artificial sinks, and collapses volume variance by $\sqrt{N}$ $\to$ fit a nested empirical variogram and simulate correlated realizations.
+- **Running flood or slope-stability models on a Kriged DEM** $\to$ Kriging minimizes local variance and smooths away narrow levee dips, channels, and shoals $\to$ use conditional stochastic simulation ensembles instead of deterministic BLUE surfaces for threshold risk.
+- **Modeling flight-line or sonar errors as isotropic** $\to$ trajectory drift persists for kilometers along track while swath noise decorrelates within tens of meters $\to$ fit a geometric anisotropy tensor aligned with survey heading $\psi_{\text{track}}$.
+- **Assuming homoscedastic $\sigma_z$ in steep terrain** $\to$ horizontal drift $\sigma_H$ projects vertically via $\sigma_H \tan\alpha$, raising cliff error by an order of magnitude $\to$ scale stationary realizations by slope-coupled $\sigma_{z,\text{total}}(\mathbf{x})$ (@eq-ch39-slope-coupling).
+- **Mixing $\text{THU}_{95\%}$ ($2.4477\,\sigma_H$) and $\text{TVU}_{95\%}$ ($1.9600\,\sigma_z$) without $1\sigma$ conversion** $\to$ treating circular $95\%$ bounds as linear $1\sigma$ inflates slope-coupled horizontal variance by $1.56\times$ $\to$ convert both axes to $1\sigma$ before quadrature.
+- **Running FFT spectral simulation without periodic padding** $\to$ DFT toroidal wrap-around correlates northern and southern map borders $\to$ pad the FFT grid by $\ge r_{\max}$ along each axis and crop after `irfft2`.
+- **Discarding the imaginary half of complex filtered FFT noise** $\to$ `Re(ifft2(...))` on complex white noise drops $50\%$ of field variance $\to$ use real `rfft2`/`irfft2` with Hermitian-symmetric spectral amplitudes (@eq-ch39-fft-circulant).
+- **Using disconnected bathtub thresholding for probabilistic inundation** $\to$ `z < surge` floods dry inland quarries behind intact levees $\to$ propagate through 2D shallow-water solvers or enforce 8-connected hydrological pathways from water seeds.
+- **Applying Jensen's inequality backwards ($\mathcal{M}(\mathbb{E}[z])$)** $\to$ evaluating a non-linear solver on a single mean DEM misses tipping points $\to$ compute probabilities and expectations across the ensemble outputs $\{\mathcal{M}(z^{(m)})\}$.
+- **Undersizing Monte Carlo ensembles for rare tail hazards** $\to$ $M = 20$ yields $\pm 6.7\%$ ($1\sigma$) Binomial noise at $p = 0.10$ $\to$ size $M \ge p(1-p)/\sigma_{\hat{p}}^2$ (@eq-ch39-mc-size) and verify split-half convergence.
+
+## Key Takeaways
+
+- Elevation errors are spatially autocorrelated across nugget, footprint, swath, and regional scales, anisotropic along survey tracks, and heteroscedastic with slope ($\sigma_{z,\text{total}}^2 = \sigma_{z,0}^2 + \sigma_H^2\tan^2\alpha + \sigma_{\text{cover}}^2$) and land cover.
+- Never perturb DEMs with i.i.d. white noise: it creates artificial drainage sinks, blows up fine-grid slope noise, and underestimates regional volume uncertainty by orders of magnitude.
+- Kriging is an optimal minimum-variance estimator that smooths extremes; conditional simulation (SGS, Turning Bands, or padded FFT circulant embedding with Dual Kriging) preserves realistic roughness while honoring checkpoints.
+- Convert $95\%$ bounds ($\text{TVU}_{95\%}/1.9600$ and $\text{THU}_{95\%}/2.4477$) to $1\sigma$ before slope-coupled propagation, and pad FFT circulant-embedding grids by at least $r_{\max}$ to prevent toroidal wrap-around.
+- Propagate ensembles $\{z^{(m)}\}$ through non-linear flood, viewshed, avulsion, slope-stability, and under-keel clearance models to respect Jensen's inequality and replace binary hazard lines with exceedance probabilities.
+- For linear spatial integrals such as earthwork or glacier volume budgets, integrate the nested variogram to obtain $N_{\text{eff}}$ (@eq-ch39-vol-var); for threshold-driven hazards, size $M$ by Binomial precision (@eq-ch39-mc-size).
+- Validate both error models and ensembles by testing standardized residuals ($e/\sigma_z$), directional empirical variograms, split-half Monte Carlo convergence, and out-of-sample reliability curves.

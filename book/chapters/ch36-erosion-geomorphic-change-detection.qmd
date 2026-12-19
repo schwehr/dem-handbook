@@ -1,3 +1,396 @@
 # Erosion, Geomorphic Change, Co-Registration, and Change Detection {#sec-ch36}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 8) -->
+*Part VII moves from temporal cadence and seasonal cycles (@sec-ch35) to quantifying permanent and episodic reshaping of land and seabed, before turning to semantic object detection (@sec-ch37), resolution effects (@sec-ch38), and geostatistical error simulation (@sec-ch39).*
+
+**In this chapter.** You will govern surface evolution with the Exner mass-continuity equation, compare natural and anthropogenic process rates across seven orders of magnitude, and decide whether an epoch pair can resolve a target change. You will co-register elevation models over stable terrain via **Nuth and Kääb** aspect-slope fitting, ICP, and half-pixel audits. You will build **DEMs of Difference (DoD)** with spatially variable uncertainty using **Wheaton Fuzzy Inference Systems (FIS)** and empirical terrain models, threshold at $\text{LoD}_{95\%}$, and propagate nested spatial correlation ($N_{\text{eff}}$) into gross and net sediment budgets. For cliffs, landslides, and time series, you will apply **M3C2** 3D normal differencing, **M3C2-EP**, **4D objects-by-change**, InSAR, optical correlation, and repeat multibeam bathymetry. Finally, you will separate semantic from geometric change, compute **Minimum Detectable Change (MDC)** via statistical power, and audit spurious confounds.
+
+## Geomorphic Fluxes, Processes, and Rates
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): subaerial **elevation** ($z$, $h$, $H$) is **positive upward ($\uparrow$)**, **bathymetric depth** ($d$) is **positive downward ($\downarrow$)** ($z = -d$ on a common vertical datum), and local tangent frames distinguish terrestrial $\text{ENU}$ from marine/aerospace $\text{NED}$. Whether driven by water, wind, ice, gravity, or heavy machinery, elevation change obeys the **Exner sediment and mass continuity equation**:
+
+$$
+\frac{\partial z_{\text{bed}}(x, y, t)}{\partial t} = -\frac{1}{1 - \lambda_p}\nabla \cdot \mathbf{q}_s(x, y, t) + \dot{S}_{\text{anthro}}(x, y, t) + \dot{w}_{\text{tect/comp}}(x, y, t)
+$$ {#eq-ch36-exner}
+
+where $z_{\text{bed}}$ is solid-earth bed elevation ($\text{m}$, $+z \uparrow$), $\lambda_p \in [0.25, 0.55]$ is bulk sediment porosity, $\mathbf{q}_s = [q_{s,x}, q_{s,y}]^\top$ is volumetric sediment flux per unit width ($\text{m}^2\cdot\text{s}^{-1}$), $\dot{S}_{\text{anthro}}$ represents human excavation, dredging, construction, or waste tipping ($\text{m}\cdot\text{s}^{-1}$), and $\dot{w}_{\text{tect/comp}}$ captures crustal deformation, glacial isostasy, or subsurface consolidation (@sec-ch10).
+
+Geomorphic rates span seven orders of magnitude vertically and spatially (@tbl-ch36-rates). Three principles govern observability. First, rare events perform most geomorphic work [@wolman1960magnitude]: a river transports more bedload in one major flood and a beach erodes more in one storm cluster than in decades of quiescent weather, so a two-epoch difference measures that interval's event history rather than a timeless landscape constant. Second, slow secular processes (soil creep, bedrock incision) lie below the detection limit of sub-decadal DEM pairs and require cosmogenic dating or benchmark geodesy. Third, human earthmoving—shifting $30\text{–}35\text{ Gt}\cdot\text{yr}^{-1}$ deliberately [@hooke2000history] and accelerating agricultural soil loss to $\sim 75\text{ Gt}\cdot\text{yr}^{-1}$ [@wilkinson2007impact]—exceeds all natural river sediment delivery combined, making semantic separation mandatory on inhabited terrain.
+
+| Process | Vertical / lateral rate | Spatial scale | Style | Primary observation method |
+| :--- | :--- | :--- | :--- | :--- |
+| Soil creep, diffusion | $0.1\text{–}10\text{ mm}\cdot\text{yr}^{-1}$ | $10\text{–}500\text{ m}$ | Secular | Decadal LiDAR; cosmogenic dating |
+| Bedrock fluvial incision | $0.01\text{–}10\text{ mm}\cdot\text{yr}^{-1}$ | Channel reach | Secular/episodic | Dated terraces; not short-term DoD |
+| Alluvial scour / bar fill | $0.1\text{–}5\text{ m}$ per flood | $10^2\text{–}10^4\text{ m}$ | Episodic | Repeat ALS, UAV SfM, MBES |
+| Bank erosion / avulsion | $0.1\text{–}100\text{ m}\cdot\text{yr}^{-1}$ lateral | Reach / valley | Episodic | Repeat ALS/SfM, orthoimagery |
+| Coastal cliff retreat | $0.5\text{–}2\text{ m}\cdot\text{yr}^{-1}$ (soft rock) | $\text{km}$ of coast | Discrete slips | TLS, M3C2, repeat ALS |
+| Beach / foredune storms | $\pm 1\text{–}6\text{ m}$ per storm | $10^2\text{–}10^4\text{ m}$ | Episodic/seasonal | Repeat ALS, RTK-GNSS profiles |
+| Submarine sand waves | $2\text{–}12\text{ m}$ tall; $10\text{–}60\text{ m}\cdot\text{yr}^{-1}$ | Shelf / estuary | Migrating bedform | Repeat MBES crest tracking |
+| Canyon turbidity currents | $10\text{–}50\text{ m}$ scour / fill | Submarine canyon | Catastrophic | Pre/post MBES; cable breaks |
+| Post-fire debris flows | $1\text{–}6\text{ m}$ scour; $1\text{–}5\text{ m}$ fan | $10^2\text{–}10^4\text{ m}$ | Convective storm | Post-fire / post-storm ALS |
+| Glacier thinning | $0.1\text{–}15\text{ m}\cdot\text{yr}^{-1}$ | $\text{km}^2$ to ice sheet | Secular/seasonal | Stereo DEM stacks, altimetry |
+| Landfills & open-pit mines | $0.5\text{–}40\text{ m}\cdot\text{yr}^{-1}$ | $0.1\text{–}10\text{ km}^2$ | Fill/cut/settle | Weekly UAV SfM/ALS, InSAR |
+
+: Characteristic rates, spatial scales, and observational strategies across geomorphic regimes. {#tbl-ch36-rates}
+
+### Fluvial, Reservoir, and Post-Fire Change
+
+Rivers evolve vertically on beds, laterally on banks, and across planform braids. Daily multibeam tracks sand-bed dunes to estimate bedload flux. In gravel-bed braided rivers (such as New Zealand's Waimakariri and Scotland's Feshie [@lane2003estimation; @brasington2003methodologic]), floods plug active threads and trigger overnight avulsions; because NIR LiDAR reflects off water surfaces and SfM suffers refraction bias, wetted channels remain masked unless bathymetric LiDAR (@sec-ch18) or sonar (@sec-ch19) penetrates the flow.
+
+Downstream of dams, sediment starvation drives decadal incision and armoring; upstream, reservoirs lose roughly $0.5\%\text{–}1\%\text{ yr}^{-1}$ of capacity globally. Reservoir audits (USACE EM 1110-2-4000) difference modern multibeam surveys against pre-impoundment contour maps [@james2012geomorphic], where legacy half-contour accuracy ($\pm 0.75\text{–}1.5\text{ m}$) and local datum reconciliation (@sec-ch09) dominate the error budget over modern sonar ($0.05\text{–}0.15\text{ m}$).
+
+Severe wildfires trigger a two-stage signature (@sec-ch52): burning canopy and $5\text{–}25\text{ cm}$ of duff drops the DSM by $10\text{–}35\text{ m}$ while increasing ground laser penetration and condensing a **hydrophobic soil crust** $2\text{–}6\text{ cm}$ deep; the first intense convective rain ($I_{15\min} > 20\text{–}40\text{ mm}\cdot\text{h}^{-1}$) then scours steep canyons $1\text{–}6\text{ m}$ to bedrock and deposits $1\text{–}5\text{ m}$ alluvial-fan lobes (e.g., January 2018 Montecito after the Thomas Fire).
+
+### Coastal, Submarine Sand-Wave, and Turbidity-Current Change
+
+Coastal monitoring spans three traditions (@sec-ch56). Horizontal **shoreline analysis** in the USGS Digital Shoreline Analysis System (**DSAS**) [@himmelstoss2021shoreline] casts shore-normal transects across multi-date shorelines to compute linear-regression rates, yet depends critically on consistent **shoreline proxies**. Volumetric **beach and dune budgets** from storm-triggered LiDAR resolve $10^5\text{–}10^6\text{ m}^3\cdot\text{km}^{-1}$ overwash shifts when epochs match seasonally (@sec-ch35).
+
+Submarine shelves and canyons often outpace subaerial terrain. Where spring tidal currents exceed $1.0\text{–}2.5\text{ m}\cdot\text{s}^{-1}$ (Southern North Sea, Dover Strait, Torres Strait, Columbia River Bar), asymmetric **submarine sand waves** ($2\text{–}12\text{ m}$ tall, $50\text{–}400\text{ m}$ wavelength) migrate at $10\text{–}60\text{ m}\cdot\text{yr}^{-1}$ [@knaapen2005sandwave], shoaling shipping channels by meters within months while trough scour exposes subsea cables in free spans. On continental slopes and delta fronts, earthquakes or sediment loading trigger **turbidity currents** racing at $15\text{–}20\text{ m}\cdot\text{s}^{-1}$—proven after the 1929 Grand Banks earthquake [@heezen1952turbidity; @piper19881929]—incising canyons by $10\text{–}50\text{ m}$ [@mountjoy2018earthquakes] and severing seabed cables hundreds of kilometers downslope.
+
+::: {.callout-caution title="Case File: The Shoreline Proxy–Datum Bias"}
+Mixing historical aerial-photo **high-water lines (HWL)** (wet/dry sand boundary) with modern LiDAR **Mean High Water (MHW)** contours in DSAS creates an artificial landward step at the switch. Because wave runup pushes HWL seaward of MHW by meters to $\sim 20\text{ m}$ on low-slope energetic beaches, @ruggiero2009improving derived per-transect proxy–datum bias corrections now standard in national assessments [@morton2005national]. Whenever a time series changes sensor, surface definition, or proxy, audit the transition before claiming accelerated erosion.
+:::
+
+### Landslides, Glaciers, Anthropogenic Earthworks, and Morphometric Scale
+
+Catastrophic failures—such as the 2021 Chamoli rock-ice avalanche [@shugar2021massive] and 2014 Oso landslide [@keaton2014march; @iverson2015landslide]—require 3D normal-direction differencing on steep walls. On glaciers (@sec-ch57), DEM differencing yields **geodetic mass balance** via an integrated density assumption ($850 \pm 60\text{ kg}\cdot\text{m}^{-3}$ at $1\sigma$ [@huss2013density]; global loss $267 \pm 16\text{ Gt}\cdot\text{yr}^{-1}$ during 2000–2019 [@hugonnet2021accelerated]), though C/X-band radar DEMs suffer $1\text{–}10\text{ m}$ **microwave penetration** into dry snow and firn [@dehecq2016changes; @berthier2023measuring], producing false thinning against optical/LiDAR baselines unless corrected.
+
+Open-pit mines lower benches $15\text{–}40\text{ m}\cdot\text{yr}^{-1}$ while tailings dams require millimeter-scale InSAR creep monitoring [@gama2020deformations; @robertson2019report]. Sealed municipal landfills (`MSW`) (@sec-ch55) shift from rapid lifts ($0.5\text{–}3.0\text{ m}\cdot\text{month}^{-1}$) to decades of **anaerobic biodegradation and creep settlement** [@sowers1973settlement] reaching $-6\text{ to }-12\text{ m}$ on $40\text{ m}$ waste cells, reversing cap drainage grades.
+
+Finally, **morphometric indices**—slope–area thresholds, hypsometry, roughness, drainage density, and $\chi$-space knickpoints [@schwanghart2014topotoolbox; @mudd2014statistical]—depend systematically on grid spacing $\Delta x$ and derivative stencil [@zhang1994grid; @passalacqua2015analyzing]. Mean slope, channel density, and roughness decrease as grids coarsen from $1\text{ m}$ to $30\text{ m}$, so cross-site comparisons must hold both resolution (@sec-ch38) and stencil [@horn1981hill; @zevenbergen1987quantitative] fixed.
+
+## 3D Co-Registration Before Comparison
+
+Two elevation datasets rarely share an identical realized coordinate frame, even with matching EPSG codes. Trajectory drift, GCP geometry, orbital error, datum shifts, or a half-pixel `PixelIsArea` versus `PixelIsPoint` mismatch (@sec-ch31) leave rigid or weakly non-rigid offsets of decimeters to tens of meters. Differencing unaligned DEMs projects horizontal shifts onto terrain slope, manufacturing opposing erosion and deposition on opposite hillsides.
+
+```{mermaid}
+%%| label: fig-ch36-gcd-workflow
+%%| fig-cap: "End-to-end geomorphic change detection workflow from datum/definition checks and stable-terrain co-registration through geometry-appropriate differencing, LoD/MDC testing, and correlated budgeting."
+flowchart TD
+    A["1. Epoch, Datum, and Definition Audit (CRS / VDatum / DSM vs. DTM / Season)"] --> B["2. Stable-Terrain Mask (Bedrock / Paved; Exclude Canopy, Water, Active Zone)"]
+    B --> C["3. 3D Co-Registration (Nuth-Kaab Cosine Fit / ICP / Tilt and Jitter Removal)"]
+    C --> D{"Terrain Slope and Overhangs?"}
+    D -->|"Moderate Relief (2.5D)"| E["4a. Raster DoD (dz = z2 - z1, +z up)"]
+    D -->|"Cliffs, Undercuts, 3D"| F["4b. Point-Cloud M3C2 / M3C2-EP (Along Local Normal n_i)"]
+    E --> G["5a. Spatially Variable sigma_dz (Wheaton FIS or Empirical Model)"]
+    F --> H["5b. Per-Point Cylinder LoD95 (Roughness, n1/n2, reg or Covariance)"]
+    G --> I["6. Thresholding, MDC Power Check, and Semantic Class Segregation"]
+    H --> I
+    I --> J["7. Correlated Budget (Nested Variograms, N_eff, Gross and Net +/- 95% CI)"]
+```
+
+### Nuth and Kääb Aspect–Slope Co-Registration
+
+For horizontal shift $\Delta\mathbf{x} = [\delta_E, \delta_N]^\top$ (magnitude $a = \|\Delta\mathbf{x}\|_2$, azimuth $b = \operatorname{atan2}(\delta_E, \delta_N)$) and vertical offset $\delta_Z$, @nuth2011registration showed that $dh = z_{\text{mov}} - z_{\text{ref}}$ over terrain of slope $\alpha$ and downslope aspect $\psi_{\text{aspect}}$ (@eq-ch36-nuth-kaab) maps into a cosine wave when divided by $\tan\alpha$. Binning $dh / \tan\alpha$ by aspect, fitting the robust cosine curve, shifting the moving DEM by $(-\delta_E, -\delta_N, -\delta_Z)$, and iterating $2\text{–}5$ times removes sub-pixel offsets below $0.05\text{–}0.10$ cells (@fig-ch36-coreg-power-vol).
+
+Residual planar tilts, elevation-dependent scale biases, or along-track satellite jitter (e.g., ASTER's multi-kilometer oscillations corrected by MMASTER [@girod2017mmaster]) are then fitted and removed over the stable mask. Because flat floodplains ($\tan\alpha \to 0$) carry zero horizontal observability, Nuth and Kääb alignment requires sufficient slope and aspect diversity in the stable terrain.
+
+### Iterative Closest Point (ICP) and Feature-Based Matching
+
+On ungridded clouds and cliffs where 2.5D differencing fails, **Iterative Closest Point (ICP)** [@besl1992method] solves for 6-DOF rigid rotation $\mathbf{R} \in \text{SO}(3)$ and translation $\mathbf{t}$. Its **point-to-plane** [@chen1992object] and **Generalized-ICP** [@segal2009generalized] variants minimize normal distances, converging faster and resisting spacing mismatches. Because ICP converges only locally and degrades under vegetation or planar degeneracy, initialize coarsely with 3D keypoints or hillshade features [@shean2016automated] before ICP refinement.
+
+::: {.callout-warning title="Definitions That Bite: What Counts as Stable Terrain?"}
+"Stable terrain" denotes surfaces unchanged between epochs at the comparison's precision. Exposed bedrock and undisturbed pavement qualify over decades; forests (growth, phenology, LiDAR penetration), croplands (tillage), active floodplains, solifluction slopes, and unconsolidated seabed do not. If changing surfaces leak into the stable mask, co-registration shifts the entire DoD, distorting gross erosion and deposition inversely while leaving net volume superficially plausible. Inspect post-alignment residuals against distance from active zones, land cover, slope, and aspect.
+:::
+
+## Geomorphic Change Detection: 2.5D DoD and Volumetric Budgets
+
+Once co-registered, **Geomorphic Change Detection (GCD)** [@brasington2003methodologic; @lane2003estimation; @wheaton2010accounting] computes the **DEM of Difference (`DoD`)**, $\Delta z(x, y) = z_{t_2}(x, y) - z_{t_1}(x, y)$ ($+z \uparrow$, so $\Delta z > 0$ denotes deposition/uplift and $\Delta z < 0$ denotes erosion/subsidence; in positive-down depths $d = -z$, $\Delta d > 0$ denotes scour).
+
+### Spatially Variable Uncertainty: Wheaton FIS vs. Empirical Inference
+
+One survey-wide $\sigma_z$ misrepresents real terrain: $10\text{ pt}\cdot\text{m}^{-2}$ LiDAR achieves $\sigma_z \approx 0.03\text{–}0.05\text{ m}$ on bare gravel bars, $0.15\text{–}0.35\text{ m}$ on $35^\circ$ vegetated banks, and undefined accuracy in wetted channels. @wheaton2010accounting introduced a Mamdani **Fuzzy Inference System (`FIS`)** mapping slope, point density, roughness, and point quality into per-cell $\sigma_{z,1}$ and $\sigma_{z,2}$, yielding propagated $\sigma_{\Delta z} = \sqrt{\sigma_{z,1}^2 + \sigma_{z,2}^2}$ and $\text{LoD}_{95\%} = 1.9600\,\sigma_{\Delta z}$ (@eq-ch36-dod). Empirical heteroscedastic modeling [@hugonnet2022uncertainty] bins stable-terrain residuals by slope and maximum curvature (`xdem`) to fit $\hat{\sigma}_{\Delta z}(\alpha, \kappa_{\max})$ directly from observed $\text{NMAD}$ without subjective rule tuning.
+
+### Thresholding, Gross vs. Net Budgets, and Spatial Correlation ($N_{\text{eff}}$)
+
+Hard thresholding ($|\Delta z| < \text{LoD}_{95\%}$) removes speckle yet truncates thin, spatially extensive deposits (e.g., $8\text{ cm}$ floodplain silt). @wheaton2010accounting introduced **probabilistic thresholding** and **Bayesian spatial coherence**, weighting cell probabilities by consistent neighboring changes.
+
+Two budgeting rules prevent common errors:
+
+1. **Report gross terms separately.** Eroding $50\,000\text{ m}^3$ and depositing $48\,000\text{ m}^3$ yields $-2\,000\text{ m}^3$ net—smaller than its uncertainty—while flood scour-and-fill leaves near-zero net change. Report erosion, deposition, and net volumes separately with $95\%$ CIs, state wetted masks, and include the $10\%\text{–}20\%$ uncertainty in bulk density ($1.6\text{–}2.0\text{ t}\cdot\text{m}^{-3}$ sand/gravel; $1.0\text{–}1.4\text{ t}\cdot\text{m}^{-3}$ fines).
+2. **Use $N_{\text{eff}}$, not cell count.** White-noise scaling ($\sigma_{\Delta z}\sqrt{M}$) ignores spatial autocorrelation across swaths, flight lines, and control. Integrating nested stable-terrain semivariograms [@rolstad2009spatially; @hugonnet2022uncertainty] (@sec-ch05, @sec-ch39) replaces $M$ with **effective sample size $N_{\text{eff}}$** (@eq-ch36-vol-var), increasing $\sigma_V$ by $10\text{–}200\times$ (@fig-ch36-coreg-power-vol c).
+
+```{python}
+#| label: fig-ch36-coreg-power-vol
+#| fig-cap: "Change-detection diagnostics (seed 42). (a) Nuth and Kääb (2011) aspect–slope alignment on synthetic 5 m terrain (shift dE = +1.80 m, dN = -1.20 m, dZ = +0.25 m) cuts stable-terrain NMAD from 0.669 m to 0.042 m in four iterations. (b) Statistical power showing LoD95 (1.96 sigma) yields 50.0% power whereas 80% power requires MDC = 2.80 sigma. (c) Volumetric 95% uncertainty (1 m cells) for nested correlated errors (r1 = 25 m, r2 = 400 m, bias 0.005 m) vs. white noise: at 1 km^2, correlated uncertainty (+/- 26,821 m^3) exceeds white noise (+/- 141 m^3) by 190x."
+import numpy as np
+from scipy.ndimage import gaussian_filter, shift
+from scipy.optimize import curve_fit
+from scipy.stats import norm
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+dx = 5.0
+raw = rng.normal(0.0, 1.0, (160, 160))
+z_ref = 120.0 * gaussian_filter(raw, sigma=6.0) + 25.0 * gaussian_filter(raw, sigma=2.2)
+dE_true, dN_true, dZ_true = 1.80, -1.20, 0.25
+z_mov = shift(z_ref, shift=(dN_true / dx, dE_true / dx), order=3, mode="nearest") + dZ_true
+dz_dy, dz_dx = np.gradient(z_ref, dx, dx)
+tan_a = np.hypot(dz_dx, dz_dy)
+alpha = np.arctan(tan_a)
+psi = (np.degrees(np.arctan2(-dz_dx, -dz_dy)) + 360.0) % 360.0
+z_mov_noisy = z_mov + rng.normal(0.0, np.sqrt(0.04**2 + (0.08 * tan_a)**2))
+
+mask = np.degrees(alpha) > 6.0
+mask[:10, :] = mask[-10:, :] = mask[:, :10] = mask[:, -10:] = False
+bins = np.arange(0, 361, 15)
+bin_c = 0.5 * (bins[:-1] + bins[1:])
+
+def nk_model(p_deg, a, b_deg, c):
+    return a * np.cos(np.radians(b_deg - p_deg)) + c
+
+dh0 = z_mov_noisy - z_ref
+med_before = np.array([
+    np.median((dh0 / tan_a)[mask & (psi >= bins[i]) & (psi < bins[i + 1])])
+    for i in range(len(bin_c))
+])
+p0_fit, _ = curve_fit(nk_model, bin_c, med_before, p0=[2.0, 120.0, 0.0])
+
+z_corr = z_mov_noisy.copy()
+for _ in range(4):
+    dh_it = z_corr - z_ref
+    med_it = np.array([
+        np.median((dh_it / tan_a)[mask & (psi >= bins[i]) & (psi < bins[i + 1])])
+        for i in range(len(bin_c))
+    ])
+    a_it, b_it, c_it = curve_fit(nk_model, bin_c, med_it, p0=[0.5, 90.0, 0.0])[0]
+    z_corr = shift(
+        z_corr - c_it * np.median(tan_a[mask]),
+        shift=(-a_it * np.cos(np.radians(b_it)) / dx, -a_it * np.sin(np.radians(b_it)) / dx),
+        order=3,
+        mode="nearest",
+    )
+
+dh_after = z_corr - z_ref
+med_after = np.array([
+    np.median((dh_after / tan_a)[mask & (psi >= bins[i]) & (psi < bins[i + 1])])
+    for i in range(len(bin_c))
+])
+nmad_0 = 1.4826 * np.median(np.abs(dh0[mask] - np.median(dh0[mask])))
+nmad_1 = 1.4826 * np.median(np.abs(dh_after[mask] - np.median(dh_after[mask])))
+
+d_norm = np.linspace(0.0, 4.5, 250)
+pwr95 = 1.0 - norm.cdf(1.9600 - d_norm) + norm.cdf(-1.9600 - d_norm)
+pwr99 = 1.0 - norm.cdf(2.5758 - d_norm) + norm.cdf(-2.5758 - d_norm)
+
+areas = np.logspace(2, 7, 121)
+R_dom = np.sqrt(areas / np.pi)
+def rolstad_f(R, r):
+    return np.where(R >= r, (r**2) / (5.0 * R**2), 1.0 - R / r + 0.2 * (R / r)**3)
+
+c1, r1 = 0.06**2, 25.0
+c2, r2 = 0.04**2, 400.0
+sig_bias = 0.005
+sigV_naive95 = 1.96 * areas * np.sqrt(c1 + c2) / np.sqrt(areas)
+sigV_corr95 = 1.96 * areas * np.sqrt(c1 * rolstad_f(R_dom, r1) + c2 * rolstad_f(R_dom, r2) + sig_bias**2)
+
+fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(13.2, 4.1), dpi=150)
+
+psi_grid = np.linspace(0, 360, 200)
+ax1.scatter(bin_c, med_before, s=22, color="#c0392b", label=f"Before (NMAD={nmad_0:.3f} m)")
+ax1.plot(psi_grid, nk_model(psi_grid, *p0_fit), color="#c0392b", lw=1.6, label="Nuth–Kääb fit")
+ax1.scatter(bin_c, med_after, s=20, color="#1b9e77", marker="s", label=f"After 4 iters (NMAD={nmad_1:.3f} m)")
+ax1.axhline(0.0, color="#444444", lw=0.9, ls=":")
+ax1.set_xlim(0, 360); ax1.set_xticks([0, 90, 180, 270, 360])
+ax1.set_xlabel("Terrain aspect $\\psi$ ($^\\circ$)")
+ax1.set_ylabel("$dh / \\tan\\alpha$ (m)")
+ax1.set_title("(a) Nuth & Kääb Co-Registration")
+ax1.legend(fontsize=7.3, loc="upper right"); ax1.grid(alpha=0.25)
+
+ax2.plot(d_norm, pwr95 * 100.0, color="#2b5c8f", lw=2.0, label="$\\alpha=0.05$ ($\\mathrm{LoD}_{95}=1.96\\sigma$)")
+ax2.plot(d_norm, pwr99 * 100.0, color="#d95f02", lw=1.8, ls="--", label="$\\alpha=0.01$ ($\\mathrm{LoD}_{99}=2.58\\sigma$)")
+ax2.axvline(1.9600, color="#2b5c8f", lw=1.0, ls=":")
+ax2.axvline(2.8016, color="#1b9e77", lw=1.3, ls="-.")
+ax2.scatter([1.9600, 2.8016], [50.0, 80.0], color="#111111", s=26, zorder=5)
+ax2.annotate("$\\mathrm{LoD}_{95}$: 50% power", xy=(1.96, 50.0), xytext=(0.20, 62.0),
+             arrowprops=dict(arrowstyle="->", color="#2b5c8f"), fontsize=8.0)
+ax2.annotate("$\\mathrm{MDC}_{95\\%,80\\%}$\n$=2.80\\sigma$", xy=(2.80, 80.0), xytext=(2.88, 46.0),
+             arrowprops=dict(arrowstyle="->", color="#1b9e77"), fontsize=8.0)
+ax2.set_xlabel("Normalized true change $|\\delta| / \\sigma_{\\Delta z}$")
+ax2.set_ylabel("Detection power $1 - \\beta$ (%)")
+ax2.set_title("(b) LoD vs. Minimum Detectable Change")
+ax2.set_ylim(0, 103); ax2.legend(fontsize=7.3, loc="lower right"); ax2.grid(alpha=0.25)
+
+idx_1km2 = np.argmin(np.abs(areas - 1e6))
+ax3.loglog(areas, sigV_corr95, color="#c0392b", lw=2.1, label="Nested variogram + bias (95%)")
+ax3.loglog(areas, sigV_naive95, color="#2b5c8f", lw=1.9, ls="--", label="Naive white noise (95%)")
+ax3.scatter([1e6, 1e6], [sigV_naive95[idx_1km2], sigV_corr95[idx_1km2]], color="#111111", s=24, zorder=5)
+ax3.annotate("190x at 1 km$^2$", xy=(1e6, sigV_corr95[idx_1km2]), xytext=(2.5e3, 1.2e5),
+             arrowprops=dict(arrowstyle="->", color="#111111"), fontsize=8.0)
+ax3.set_xlabel("Domain area $A_\\Omega$ (m$^2$)")
+ax3.set_ylabel("95% Volume uncertainty (m$^3$)")
+ax3.set_title("(c) Correlated Volume Budget ($\\Delta x=1$ m)")
+ax3.legend(fontsize=7.3, loc="upper left"); ax3.grid(True, which="both", alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+## 3D Point-Cloud, InSAR, Image, and Bathymetric Change
+
+Point-cloud, radar, optical, and acoustic methods extend differencing where vertical grids fail—on steep cliffs and overhangs ($d_\perp / \cos\alpha \to \infty$; @sec-ch34), slow millimeter creep, horizontal flow, and submerged beds.
+
+### Point-Cloud Comparison: C2C, C2M, M3C2, M3C2-EP, and 4D-OBC
+
+- **Cloud-to-Cloud (`C2C`) and Cloud-to-Mesh (`C2M`):** `C2C` nearest-neighbor distances [@qin2016change; @okyay2019airborne] are unsigned and spacing-biased (useful only for outlier screening); `C2M` measures signed mesh-normal distance but suffers triangulation smoothing and bridging across rough occlusions.
+- **`M3C2`:** @lague2013accurate eliminated meshing by selecting **core points** $\{\mathbf{p}_i\}$ on $\mathcal{C}_1$, estimating a PCA unit normal $\hat{\mathbf{n}}_i$ at **normal scale $D \ge 20\text{–}25\times$ local roughness**, and projecting a cylinder of diameter $d$ along $\hat{\mathbf{n}}_i$ through both clouds (@eq-ch36-m3c2). The normal-mean difference $\mu_2 - \mu_1$ carries a per-point $\text{LoD}_{95\%}$ combining local roughness/counts ($s_1, s_2, n_1, n_2$) with registration uncertainty $\text{reg}$.
+- **`M3C2-EP` and Plane-Based M3C2:** @winiwarter2021m3c2 propagated full 3D sensor and alignment covariances ($\hat{\mathbf{n}}_i^\top \mathbf{C}\,\hat{\mathbf{n}}_i$) to tighten $\text{LoD}_{95\%}$ near scanners while inflating it at long range; correspondence-driven plane matching [@zahs2022corresponden] further lowers roughness noise on planar faces.
+- **4D Objects-by-Change (`4D-OBC`):** Permanent TLS stations [@vos2017coastscan; @williams2018optimising] log thousands of epochs; @anders2020objects and @anders2021fully segment per-core-point time series into discrete space–time event objects (rockfalls, bar shifts) rather than redundant maps.
+
+### InSAR Time Series, Optical Image Correlation, and Repeat Bathymetry
+
+- **InSAR Time Series (PS & SBAS):** Differential InSAR (@sec-ch21) resolves $1\text{–}2\text{ mm}\cdot\text{yr}^{-1}$ line-of-sight (`LOS`) motion via **Persistent Scatterers** [@ferretti2001permanent] and **Small-Baseline Subsets** [@berardino2002algorithm; @yunjun2019small], exposing slow landslide creep and tailings deformation. Limits are rigid: vegetation/snow or rapid ($>0.5\,\lambda_{\text{SAR}}$) erosion causes **decorrelation**; tropospheric water vapor adds centimeter patterns; **$2\pi$ unwrapping jumps** create false steps ($2.8\text{ cm}$ at C-band); single-track **LOS** misses north–south motion and mixes vertical with east–west slip; and velocities depend on a GNSS-tied reference point (@sec-ch10).
+- **Optical Image Correlation:** `COSI-Corr` [@leprince2007automatic], `MicMac` [@rupnik2017micmac], and `autoRIFT` [@gardner2018increased] track horizontal motion ($\sim 0.05\text{–}0.10$ pixel) on glaciers, dunes, and fault ruptures, limited by orthorectification DEM error and pushbroom jitter.
+- **Repeat Multibeam Bathymetry:** Seabed DoDs are governed by water-column and motion reductions (@sec-ch19): tide/separation offsets ($5\text{–}20\text{ cm}$), sound-speed smiles/frowns ($0.1\%\text{–}0.5\%$ of depth), and motion-timing residuals. Under **IHO S-44 Edition 6.2.0** [@iho2024s44] Order 1a ($\text{TVU}_{\max} = \sqrt{0.50^2 + (0.013\,d)^2}\text{ m}$ at $95\%$), $10\text{–}40\text{ m}$ depth pairs carry $\text{LoD}_{95\%} \approx 0.75\text{–}1.0\text{ m}$ unless Special or Exclusive Order calibration pushes single-survey uncertainty toward $0.10\text{–}0.20\text{ m}$—explaining disputes in $0.5\text{ m}$ dredge audits. Cross-correlating grids tracks sand-wave migration [@knaapen2005sandwave] with minimal tide sensitivity.
+
+## Semantic vs. Geometric Change and Minimum Detectable Change
+
+A $+12\text{ m}$ difference has no operational meaning without **semantics** (@sec-ch37). In urban and vegetated scenes, $80\%\text{–}95\%$ of above-LoD cells in raw DSM differences reflect construction, canopy growth, vehicles (@sec-ch27), or seasonal crops (@sec-ch35). **Classification-aware differencing** [@qin2016change] pairs height shifts with class transitions: ground-to-building flags construction, vegetation-to-vegetation separates canopy growth from sediment budgets, and ground-to-ground isolates true terrain change. Deep-learning masks (`Dynamic World` [@brown2022dynamic], `Mask R-CNN`, 3D point nets) should segment transients and semantics (@sec-ch37), reserving co-registration, differencing, and volumetric budgets strictly for physical metrology.
+
+### Minimum Detectable Change (MDC) and Statistical Power
+
+The $\text{LoD}_{1-\alpha} = z_{1-\alpha/2}\,\sigma_\Delta$ is a post-hoc **false-alarm ($\alpha$) threshold**; **Minimum Detectable Change (`MDC`)** is a pre-survey **design bound** specifying the smallest true change $\delta$ detectable at **power** $1 - \beta$ [@kay1998fundamentals] (@eq-ch36-mdc):
+
+$$
+\text{MDC}_{1-\alpha,\,1-\beta} = \big(z_{1-\alpha/2} + z_{1-\beta}\big)\,\sigma_\Delta \implies \text{MDC}_{95\%,\,80\%} = (1.9600 + 0.8416)\,\sigma_\Delta = 2.8016\,\sigma_\Delta
+$$ {#eq-ch36-mdc}
+
+A true change equal to $\text{LoD}_{95\%}$ is detected only **$50.0\%$ of the time** (@fig-ch36-coreg-power-vol b); $80\%$ power requires $2.80\,\sigma_\Delta$ per cell (or $2.80\,\sigma_\Delta / \sqrt{N_{\text{eff}}}$ for domain means). Across $M = 10^6$ cells under $H_0$, $\alpha = 0.05$ yields $50\,000$ false positives, requiring spatial-coherence or false-discovery-rate control. For $\ge 3$ epochs, step-aware regression (@eq-ch36-timeseries; [@blewitt2016midas]) outperforms pairwise differencing.
+
+### Separating Real Signal from Confounds
+
+Most spurious change reported in casual DEM studies stems from a recurring checklist of physical and processing confounds (@tbl-ch36-confounds).
+
+| Confound | Diagnostic signature in DoD | Verification test & mitigation | Primary reference |
+| :--- | :--- | :--- | :--- |
+| **DSM vs. DTM or ground-filter mismatch** | Forest canopy/buildings appear as $\pm 20\text{ m}$ "erosion/deposition"; slope steps | Verify product surface definitions; re-filter point clouds identically | @sec-ch30, @sec-ch32 |
+| **Co-registration / half-pixel shift** | Aspect-dependent cosine pattern on hillslopes; zero on flats | Audit `AREA_OR_POINT`; run Nuth & Kääb diagnostic | @sec-ch31 |
+| **Season, leaf-on/off, snow, tide** | Change tracks land cover, snowline, or shore contour | Match phenological epochs; mask snow and water extent | @sec-ch33, @sec-ch35 |
+| **Resolution / smoothing mismatch** | Ridges appear "eroded" and valley floors "filled" ($\nabla^2 z$ correlation) | Degrade sharper DEM to matched effective resolution; check vs. curvature | @sec-ch38 |
+| **Moving / transient objects** | Vehicle/ship-sized blobs or pushbroom stereo spires/pits | Classification-aware masking; AIS/ADS-B telemetry | @sec-ch27 |
+| **Datum / geoid / tectonic shift** | Regional planar ramp or uniform vertical offset | Inspect far-field stable control; align vertical datums & epochs | @sec-ch09, @sec-ch10 |
+| **Reprocessed baseline or void fill** | Straight tile boundaries or smooth patches coincident with fill masks | Audit lineage/processing dates and void-source masks | @sec-ch34, @sec-ch44 |
+| **Radar penetration into firn/canopy** | Negative bias in accumulation zones or dry forests | Never difference C/X-band radar vs. LiDAR uncorrected | @sec-ch21, @sec-ch57 |
+
+: Diagnostic checklist for isolating true geomorphic change from acquisition, datum, and processing confounds. {#tbl-ch36-confounds}
+
+## Mathematical Foundations
+
+Key governing equations for 3D co-registration, DoD/M3C2 thresholding, correlated volumetric uncertainty, and detection power (see [Notation Reference](../front-matter/notation.qmd) and @sec-app-b):
+
+**Nuth and Kääb (2011) 3D co-registration.** Over stable terrain with difference $dh = z_{\text{mov}} - z_{\text{ref}}$, slope $\alpha$, and downslope aspect $\psi_{\text{aspect}}$, horizontal shift $(a, b)$ ($\delta_E = a\sin b$, $\delta_N = a\cos b$) and vertical offset $\delta_Z$ satisfy (cf. @eq-ch05-nuth-kaab):
+
+$$
+\frac{dh}{\tan\alpha} = a\cos(b - \psi_{\text{aspect}}) + \frac{\delta_Z}{\tan\alpha} \iff dh = -z_x\,\delta_E - z_y\,\delta_N + \delta_Z
+$$ {#eq-ch36-nuth-kaab}
+
+When fitting aspect-binned medians over a narrow slope band, the intercept is commonly approximated by a constant $c \approx \delta_Z / \overline{\tan\alpha}$ so $\delta_Z \approx c\,\overline{\tan\alpha}$.
+
+**DoD uncertainty and probabilistic thresholding.** For independent epoch uncertainties $\sigma_{z,1}(x, y)$ and $\sigma_{z,2}(x, y)$ (from Wheaton FIS or empirical terrain inference), cell $t$-score and two-sided confidence probability $p_i$ follow:
+
+$$
+\sigma_{\Delta z} = \sqrt{\sigma_{z,1}^2 + \sigma_{z,2}^2}, \qquad \text{LoD}_{1-\alpha} = z_{1-\alpha/2}\,\sigma_{\Delta z}, \qquad t_i = \frac{|\Delta z_i|}{\sigma_{\Delta z,i}}, \qquad p_i = 2\Phi(t_i) - 1
+$$ {#eq-ch36-dod}
+
+**M3C2 normal distance and $\text{LoD}_{95\%}$ [@lague2013accurate].** At core point $\mathbf{p}_i$, local PCA covariance $\mathbf{\Sigma}_D(\mathbf{p}_i)$ within sphere radius $D/2$ yields eigenvector $\hat{\mathbf{n}}_i$ (smallest eigenvalue $\lambda_3$, requiring $D/\sqrt{\lambda_3} \ge 20\text{–}25$). Projecting points inside a coaxial cylinder of diameter $d$ onto $\hat{\mathbf{n}}_i$ gives epoch means $\mu_1, \mu_2$, local standard deviations $s_1, s_2$, and counts $n_1, n_2$:
+
+$$
+L_{\text{M3C2}}(\mathbf{p}_i) = \mu_2 - \mu_1, \qquad \text{LoD}_{95\%}(d) = 1.9600\left(\sqrt{\frac{s_1(d)^2}{n_1} + \frac{s_2(d)^2}{n_2}} + \text{reg}\right)
+$$ {#eq-ch36-m3c2}
+
+In **M3C2-EP** [@winiwarter2021m3c2], propagated mean-position sensor covariances ($\mathbf{C}_1, \mathbf{C}_2$) and alignment covariance ($\mathbf{C}_{\text{reg}}$) combine in quadrature inside one radical rather than adding linearly outside the square root like scalar $\text{reg}$: $\text{LoD}_{95\%,\text{EP}}(d) = 1.9600\sqrt{s_1(d)^2/n_1 + s_2(d)^2/n_2 + \hat{\mathbf{n}}_i^\top (\mathbf{C}_1 + \mathbf{C}_2 + \mathbf{C}_{\text{reg}})\,\hat{\mathbf{n}}_i}$.
+
+**Spatially correlated volumetric uncertainty [@rolstad2009spatially; @hugonnet2022uncertainty].** Integrating $Q$ nested spherical variogram components (partial sills $c_{s,q}$, correlation ranges $r_{\text{var},q}$) plus unmodeled residual bias $\sigma_{\text{bias}}$ over domain $\Omega$ of area $A_\Omega = \pi R_{\text{dom}}^2$ gives:
+
+$$
+\sigma_V^2 = A_\Omega^2 \left(\sum_{q=1}^Q \frac{c_{s,q}}{N_{\text{eff},q}} + \sigma_{\text{bias}}^2\right), \qquad N_{\text{eff},q}^{-1} = \begin{cases} \dfrac{r_{\text{var},q}^2}{5\,R_{\text{dom}}^2}, & R_{\text{dom}} \ge r_{\text{var},q}, \\[6pt] 1 - \dfrac{R_{\text{dom}}}{r_{\text{var},q}} + \dfrac{1}{5}\left(\dfrac{R_{\text{dom}}}{r_{\text{var},q}}\right)^3, & R_{\text{dom}} < r_{\text{var},q}. \end{cases}
+$$ {#eq-ch36-vol-var}
+
+**Detection power and time-series rate with steps.** Against true magnitude $\delta > 0$, two-sided power at level $\alpha$ is $1 - \beta(\delta) = 1 - \Phi(z_{1-\alpha/2} - \delta/\sigma_\Delta) + \Phi(-z_{1-\alpha/2} - \delta/\sigma_\Delta)$, inverting to @eq-ch36-mdc. Across $N$ epochs $t_i$, step-aware rate $r$ with known event times $\tau_k$ and Heaviside step $\mathcal{H}$ follows:
+
+$$
+z(t_i) = z_0 + r\,t_i + \sum_k s_k\,\mathcal{H}(t_i - \tau_k) + \varepsilon_i
+$$ {#eq-ch36-timeseries}
+
+## Validation, Error Budgets, and Uncertainty
+
+Validating change requires checking both input surfaces (@sec-ch46) and their difference (@sec-ch47): (1) **stable-terrain residual audit** confirming $m_{dh} \approx 0$, $\text{NMAD}$ matching $\sigma_{\Delta z}$, and zero trend with aspect, slope, curvature, or distance from active terrain; (2) **empirical variogram fitting** out to kilometer lags for $N_{\text{eff}}$; (3) **independent change validation** (RTK-GNSS points, scour chains, erosion pins, or ICESat-2 tracks); and (4) **closure checks** against haul records or dredge logs. Report epoch dates, sensors, ground filters, co-registration residuals, error model calibration, LoD/MDC, variogram ranges and $N_{\text{eff}}$, separate erosion/deposition/net volumes with $95\%$ CIs, masked fractions, and anthropogenic segregation—always shipping the LoD or probability raster.
+
+::: {.callout-note title="Worked Example: M3C2 LoD95 and Landslide Power Analysis (MDC)"}
+**Part A (TLS cliff M3C2).** At a sea-cliff core point ($d = 0.50\text{ m}$ cylinder), epoch 1 holds $n_1 = 36$ points ($s_1 = 0.045\text{ m}$), epoch 2 holds $n_2 = 28$ points ($s_2 = 0.052\text{ m}$), and stable-seawall ICP gives $\text{reg} = 0.015\text{ m}$. From @eq-ch36-m3c2, we obtain:
+$$\text{LoD}_{95\%} = 1.9600\left(\sqrt{\frac{0.045^2}{36} + \frac{0.052^2}{28}} + 0.015\right) = 1.9600(0.01236 + 0.01500) = \mathbf{0.0536\text{ m}} \quad (5.4\text{ cm}).$$
+A detached $18\text{ cm}$ cobble ($L_{\text{M3C2}} = -0.180\text{ m}$) exceeds $\text{LoD}_{95\%}$ by $3.4\times$, whereas $3.5\text{ cm}$ talus roughness jitter is rejected.
+
+**Part B (Monitoring power analysis).** An earthflow creeps vertically at $\sim 5\text{ cm}\cdot\text{yr}^{-1}$ over $A_\Omega = 0.10\text{ km}^2$ ($R_{\text{dom}} = \sqrt{10^5/\pi} = 178.4\text{ m}$); with correlation range $r_{\text{var}} = 100\text{ m}$, @eq-ch36-vol-var yields $N_{\text{eff}} = 5\,(178.4/100)^2 = 15.9$. With annual UAV SfM ($\sigma_z = 0.030\text{ m}$ per epoch, $\sigma_{\Delta z} = \sqrt{2}\times 0.030 = 0.0424\text{ m}$), per-cell $\text{MDC}_{95\%,80\%} = 2.8016 \times 0.0424 = \mathbf{0.119\text{ m}}$ ($2.4\text{ years}$ per cell), whereas annual airborne LiDAR ($\sigma_z = 0.080\text{ m}$, $\sigma_{\Delta z} = 0.113\text{ m}$) needs $\text{MDC} = \mathbf{0.317\text{ m}}$ ($6.3\text{ years}$ per cell). Averaging across the earthflow ($N_{\text{eff}} = 15.9$, $\sqrt{N_{\text{eff}}} = 3.99$) lowers the UAV mean-change $\text{MDC}$ to $0.030\text{ m}$, detecting reach-wide creep in a single year.
+:::
+
+::: {.callout-important title="Uncertainty Budget: Gravel-Bed River Reach Volumetric DoD"}
+Volumetric sediment budget for a $2\text{ km}$ braided gravel-bed reach ($A_\Omega = 0.80\text{ km}^2$, $1\text{ m}$ grid), airborne LiDAR epochs 2015 and 2021 at $8\text{ pt}\cdot\text{m}^{-2}$:
+
+| Budget Component | Magnitude ($1\sigma$ or $95\%$) | Basis / Scale |
+| :--- | :--- | :--- |
+| Bare gravel bars ($\sigma_1, \sigma_2$) | $0.050\text{ m}$ each ($1\sigma$) | Stable-terrain NMAD |
+| Steep vegetated banks ($\alpha > 20^\circ$) | $0.180\text{ m}$ each ($1\sigma$) | Binned stable-slope residuals |
+| Difference $\sigma_{\Delta z}$ (flat / banks) | $0.071\text{ m} / 0.255\text{ m}$ ($1\sigma$) | Quadrature RSS (@eq-ch36-dod) |
+| $\text{LoD}_{95\%}$ (flat / banks) | $0.139\text{ m} / 0.499\text{ m}$ ($95\%$) | $1.9600\,\sigma_{\Delta z}$ |
+| Residual co-registration bias ($\sigma_{\text{bias}}$) | $0.005\text{ m}$ vertical ($1\sigma$) | Post-Nuth–Kääb stable bedrock |
+| Short-range variogram ($c_{s,1}, r_{\text{var},1}$) | $(0.06\text{ m})^2$, $40\text{ m}$ | Sensor/interpolation; $N_{\text{eff},1} \approx 796$ |
+| Long-range variogram ($c_{s,2}, r_{\text{var},2}$) | $(0.04\text{ m})^2$, $600\text{ m}$ | Flight-line/control; $N_{\text{eff},2} = 3.60$ |
+| **Propagated net volume uncertainty ($95\%$)** | **$\pm 34\,100\text{ m}^3$** ($\sigma_V = 17\,421\text{ m}^3$) | Dominated by $N_{\text{eff},2}$ + bias (@eq-ch36-vol-var) |
+| Thresholded erosion / deposition / net | $61\,000 \pm 28\,000$ / $47\,000 \pm 24\,000$ / $-14\,000 \pm 34\,100\text{ m}^3$ ($95\%$) | Wetted channel ($12\%$) masked |
+
+Notice that ignoring spatial correlation ($\sigma_V = 64.5\text{ m}^3$ at $1\sigma$ on $c_{s,1}+c_{s,2}$) underestimates uncertainty by $270\times$, and even omitting the $600\text{ m}$ flight-line component would falsely declare the $-14\,000\text{ m}^3$ net loss statistically significant.
+:::
+
+## Historical Evolution
+
+Quantitative surface-change measurement progressed from sparse stations to error-propagated 4D catalogs (full chronology in @sec-app-c; ⟨H⟩ marks milestones from @schwehr2024gis). Early geomorphologists relied on erosion pins and resurveyed cross-sections; underwater, @heezen1952turbidity ⟨H⟩ deduced $700\text{ km}$ canyon-flushing turbidity currents from telegraph-cable breaks after the 1929 Grand Banks earthquake.
+
+Kinematic GNSS and total stations enabled dense reach grids in the 1990s [@lane1994developments]. As airborne LiDAR ⟨H⟩ and Structure-from-Motion [@westoby2012structure; @james2012straightforw] exploded point density in the 2000s, naive differencing mistook slope and interpolation noise for erosion. @brasington2003methodologic, @lane2003estimation, and @wheaton2010accounting formalized the modern GCD pipeline—introducing spatially variable FIS error surfaces, $\text{LoD}_{95\%}$, and probabilistic thresholding—while @rolstad2009spatially proved volume uncertainty scales with correlation range rather than cell count.
+
+In 2011, @nuth2011registration introduced aspect–slope co-registration, followed by @lague2013accurate introducing `M3C2` for 3D normal-direction point-cloud comparison and @winiwarter2021m3c2 generalizing full covariance propagation (`M3C2-EP`). Automated pipelines (`demcoreg` [@shean2016automated], `xdem` [@glaciohack2024xdem]) scaled these methods globally—culminating in @hugonnet2021accelerated and @hugonnet2022uncertainty mapping all $220\,000$ glaciers on Earth—while permanent hourly TLS stations [@vos2017coastscan; @williams2018optimising] spurred `4D-OBC` event catalogs [@anders2020objects; @anders2021fully].
+
+## Software Ecosystem
+
+Practitioners implement co-registration, DoD budgets, M3C2, and InSAR/image tracking across open-source and commercial packages (full catalog in @sec-app-f):
+
+- **`xdem` (Python):** [@glaciohack2024xdem] Reference implementation of Nuth–Kääb co-registration, ICP, tilt/bias fitting, heteroscedastic stable-terrain uncertainty, variograms, and $N_{\text{eff}}$ [@hugonnet2022uncertainty]. *Caveat:* Unstable terrain leaking into the inlier mask biases both alignment and variogram sills.
+- **`py4dgeo` and `CloudCompare`:** Open-source engines for `M3C2`, `M3C2-EP` [@winiwarter2021m3c2], and `4D-OBC` (`py4dgeo`) alongside GUI/CLI `C2C`, `C2M`, `ICP`, and `M3C2` (`CloudCompare`). *Caveat:* `CloudCompare` global ICP requires manual clipping or scripting to isolate stable surfaces, and `py4dgeo` APIs evolve rapidly across releases.
+- **`GCD` (Riverscapes Consortium):** Reference implementation of @wheaton2010accounting FIS error surfaces, Bayesian spatial coherence, and volumetric budget segregation. *Caveat:* Standalone builds lag the ArcGIS add-in and require external co-registration beforehand.
+- **`demcoreg`, `autoRIFT`, `COSI-Corr`, and `MicMac`:** [@shean2016automated; @gardner2018increased; @leprince2007automatic; @rupnik2017micmac] Automated satellite DEM alignment (`demcoreg`) and sub-pixel horizontal displacement tracking (`autoRIFT`, `COSI-Corr`, `MicMac`). *Caveat:* Orthorectification DEM errors and pushbroom attitude jitter alias directly into horizontal correlation fields.
+- **`MintPy`, `LiCSBAS`, and `StaMPS`:** Open-source InSAR time-series processors [@yunjun2019small]. *Caveat:* Reference-pixel selection and tropospheric model choices shift regional rates at the $1\text{–}2\text{ mm}\cdot\text{yr}^{-1}$ level.
+- **`DSAS` (USGS), `TopoToolbox`, `LSDTopoTools`, and `WhiteboxTools`:** [@himmelstoss2021shoreline; @schwanghart2014topotoolbox; @mudd2014statistical; @lindsay2016whitebox] Shoreline transect rates (`DSAS` v6.0+ standalone GeoPackage) and morphometric extraction. *Caveat:* Morphometric derivatives vary by algorithm and cell spacing; never compare indices across unharmonized resolutions.
+- **Commercial suites (`ArcGIS Pro`, `Global Mapper`, `TerraModeler`, `QPS Qimera`, `GAMMA`):** Production cut-and-fill, strip differencing, and SAR processing. *Caveat:* Raster cut-and-fill calculators lack built-in spatially variable LoD and correlated $N_{\text{eff}}$ uncertainty propagation.
+
+## Standards and Guides
+
+Change detection and repeat-survey reporting align with active international specifications (master registry in @sec-app-d):
+
+- **ASPRS Positional Accuracy Standards Edition 2, v2 (2024) [@asprs2024pas; @abdullah2023asprs] and USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs]:** Define $\text{RMSE}_V/\text{RMSE}_H$ reporting (replacing Ed. 1 $1.96\times$ NVA multipliers and VVA pass/fail), ground-classification consistency, and hydro-flattening rules essential for comparable repeat LiDAR collections.
+- **IHO S-44 Edition 6.2.0 (2024) [@iho2024s44] and S-102 Edition 3.0.0 (2024) [@iho2024s102]:** Set bathymetric TVU/THU survey orders governing achievable seabed $\text{LoD}_{95\%}$ and positive-up gridded uncertainty storage.
+- **USACE EM 1110-2-4000 (*Sedimentation Investigations of Rivers and Reservoirs*):** Governs reservoir range-line and multibeam DoD capacity surveys against historical pre-impoundment surfaces.
+- **USGS DSAS User Guide [@himmelstoss2021shoreline] and FGDC Shoreline Metadata Profile (`FGDC-STD-001.2-2001`) [@fgdc2001shoreline]:** Mandate explicit documentation of shoreline proxy, tide stage, and vertical datum per epoch.
+- **ISO 19157-1:2023 [@iso2023iso] and WGMS Geodetic Mass-Balance Guidelines [@zemp2013reanalysing]:** Standardize data-quality lineage, density conversion ($\rho_{\Delta V}$), and uncertainty reporting across multi-epoch inventories.
+
+## Common Pitfalls
+
+- **Skipping co-registration under matching EPSG headers** $\to$ trajectory offsets or `PixelIsArea`/`PixelIsPoint` shifts induce aspect-dependent false change $\to$ run the Nuth and Kääb diagnostic on stable terrain first.
+- **Differencing a DSM against a DTM** $\to$ forests and buildings appear as $20\text{ m}$ of erosion or deposition $\to$ verify surface definitions per tile and re-filter raw point clouds identically.
+- **Computing volume uncertainty via $\sqrt{M}$ white-noise scaling** $\to$ swath and control correlation leaves $N_{\text{eff}} \ll M$, understating uncertainty by $10\text{–}200\times$ $\to$ fit nested stable-terrain variograms (@eq-ch36-vol-var).
+- **Reporting only net sediment change** $\to$ balanced erosion and deposition cancel in net totals while hiding active reworking $\to$ publish gross erosion, gross deposition, and net change separately with $95\%$ CIs.
+- **Contaminating the stable mask with changing ground** $\to$ co-registration shifts the entire DoD, biasing gross terms inversely $\to$ mask bedrock/pavement strictly and test residuals against land cover and distance from channels.
+- **Treating $\text{LoD}_{95\%}$ as a guaranteed detection floor** $\to$ true change equal to $\text{LoD}_{95\%}$ is missed $50\%$ of the time $\to$ design cadences around $\text{MDC}_{95\%,80\%} = 2.80\,\sigma_\Delta$.
+- **Interpreting a two-epoch difference as a secular rate** $\to$ rare storms dominate two-epoch intervals $\to$ report interval event histories and fit rates across $\ge 3$ epochs.
+- **Using C2C or vertical DoDs on cliffs and overhangs** $\to$ C2C is unsigned and spacing-biased; vertical DoDs blow up by $1/\cos\alpha$ $\to$ apply `M3C2` or `M3C2-EP` along 3D surface normals.
+- **Reading single-track InSAR LOS velocity as vertical subsidence** $\to$ radar LOS mixes east–west and vertical motion while missing north–south $\to$ decompose ascending/descending tracks or state the LOS vector.
+- **Ignoring radar firn penetration or shoreline proxy switches** $\to$ C/X-band penetration and HWL-to-MHW jumps inject meter-scale step artifacts $\to$ apply penetration or proxy–datum bias corrections.
+- **Comparing morphometrics across differing DEM resolutions** $\to$ slope, roughness, and drainage density drift with $\Delta x$ $\to$ resample to common spacing and use identical derivative stencils.
+- **Leaving wetted channels or void fills unmasked** $\to$ missing bed data or smooth void patches distort budgets $\to$ mask water and filled voids explicitly and state masked fractions.
+
+## Key Takeaways
+
+- Always execute change detection in order: harmonize datums and surface definitions, co-register on verified stable terrain, compute spatially variable uncertainty, threshold by $\text{LoD}_{95\%}$, and only then interpret geometry or semantics.
+- An aspect-correlated cosine pattern in a DoD is horizontal misregistration until proven otherwise; Nuth and Kääb co-registration diagnoses and removes sub-pixel shifts iteratively.
+- Choose geometry by relief: use 2.5D DoDs with Wheaton FIS or empirical terrain error models on gentle-to-moderate landforms, and 3D `M3C2`/`M3C2-EP` along PCA surface normals on cliffs, banks, and overhangs.
+- Volumetric uncertainty is governed by nested spatial correlation ranges and unremoved systematic bias via $N_{\text{eff}}$, never by raster cell count.
+- Distinguish $\text{LoD}_{95\%} = 1.96\,\sigma_\Delta$ (false-alarm control, $50\%$ power) from $\text{MDC}_{95\%,80\%} = 2.80\,\sigma_\Delta$ ($80\%$ detection power), and ship the per-cell uncertainty/LoD raster alongside every change map.
+- Separate anthropogenic earthworks, moving objects, and vegetative phenology semantically using classification-aware masking while keeping co-registration, differencing, and uncertainty propagation strictly grounded in physical metrology.

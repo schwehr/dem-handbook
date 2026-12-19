@@ -1,3 +1,429 @@
 # Resolution, Sampling, Precision, and Super-Resolution {#sec-ch38}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 8) -->
+*Following semantic classification and machine-learning extraction (@sec-ch37), Part VIII turns to what an elevation grid's spacing and bit depth can honestly represent before geostatistical error propagation (@sec-ch39).*
+
+**In this chapter.** You will separate five quantities conflated under "resolution"—ground sample distance, grid post spacing, point spacing, sensor footprint, and effective spatial resolution—and diagnose aliasing and oversampling via Nyquist–Shannon theory and 2D power spectral density (PSD) audits. You will evaluate `Int16` quantization terracing, `Float32` precision, false ASCII precision, and error-bounded `LERC` and `ZSTD` bit-plane compression. You will predict how slope, curvature, Topographic Wetness Index, and **scale-dependent Manning's $n$** change across spacings, reconciling the Courant–Friedrichs–Lewy (CFL) penalty with sub-grid hydrodynamic tables. Finally, you will contrast **physics-driven Shape-from-Shading** and sensor fusion against **GAN and diffusion super-resolution**, audit mass conservation, perception–distortion trade-offs, and geomorphic hallucinations against independent finer truth, and enforce GEBCO-style provenance flags.
+
+Coordinate and sign conventions follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is **positive upward ($\uparrow$)** in $\text{m}$, **water depth** ($d = -z$) is **positive downward ($\downarrow$)**, projected horizontal axes follow $\mathbf{x} = [x, y]^\top$, and local frames use **ENU** (terrestrial) or **NED**/**FRD** (marine and aerospace).
+
+## Pixel Size, Footprint, and Effective Spatial Resolution
+
+Geospatial workflows routinely treat "1 m DEM" as a physical capability when it is only a file-header interval. Rigorous metrology separates five distinct quantities (@tbl-ch38-five-res):
+
+1. **Ground Sample Distance (GSD):** Center-to-center ground spacing between sensor samples (camera pixel pitch, radar range/azimuth bin, or pulse spacing along scan)—an acquisition property.
+2. **Post Spacing (Grid Spacing / Cell Size, $\Delta x, \Delta y$):** Distance between raster nodes—a file property alterable to any value by resampling.
+3. **Point Density and Spacing ($\rho_{\text{pts}}, \Delta s_{\text{pts}}$):** For density $\rho_{\text{pts}}$ ($\text{pts}\cdot\text{m}^{-2}$), quasi-regular spacing is $\Delta s_{\text{pts}} \approx 1/\sqrt{\rho_{\text{pts}}}$ ($0.71\text{ m}$ at $2\text{ pts}\cdot\text{m}^{-2}$; $0.35\text{ m}$ at $8\text{ pts}\cdot\text{m}^{-2}$). The **USGS Lidar Base Specification (2025 rev. A)** [@usgs2025lbs] defines **nominal pulse spacing (NPS)** and **density (NPD)** from first returns in single-swath, non-overlap zones: $\ge 8\text{ pulses}\cdot\text{m}^{-2}$ ($\text{NPS} \le 0.35\text{ m}$) for QL0/QL1, $\ge 2\text{ pulses}\cdot\text{m}^{-2}$ ($\text{NPS} \le 0.71\text{ m}$) for QL2 ($1\text{ m}$ 3DEP DEM), and $\ge 0.5\text{ pulses}\cdot\text{m}^{-2}$ ($\text{NPS} \le 1.41\text{ m}$) for QL3, tested over $2\text{ m}\times 2\text{ m}$ cells so swath overlap cannot mask gaps.
+4. **Physical Sensor Footprint ($D_{\text{footprint}}$):** Surface area integrated per measurement. For nadir airborne LiDAR at height $H_{\text{agl}}$ and divergence $\gamma_{\text{div}}$, $D_{\text{footprint}} \approx H_{\text{agl}}\,\gamma_{\text{div}}$ ($0.60\text{ m}$ at $2\,000\text{ m}, 0.3\text{ mrad}$; $25\text{ m}$ for GEDI). For a Mills-Cross multibeam echosounder (MBES) with beamwidths $(\psi_{\text{tx}}, \psi_{\text{rx}})$ at depth $d$ and angle $\theta$:
+   $$D_{\text{along}} \approx \frac{d\,\psi_{\text{tx}}}{\cos\theta}, \qquad D_{\text{across}} \approx \frac{d\,\psi_{\text{rx}}}{\cos^2\theta}$$
+   A $1.0^\circ \times 1.0^\circ$ ($0.01745\text{ rad}$) MBES at $d = 500\text{ m}$ illuminates an $8.73\text{ m}$ nadir circle and a $17.45\text{ m} \times 34.91\text{ m}$ ellipse ($\approx 479\text{ m}^2$) at $\theta = 60^\circ$.
+5. **Effective Spatial Resolution ($\lambda_{\min}$):** Shortest terrain wavelength resolved with $\ge 50\%$ modulation transfer fidelity ($\text{MTF} \ge 0.50$), set by the coarsest of point spacing, footprint, and gridding kernel.
+
+| Quantity | Domain | Controlled By | Resampling Changes It? | Typical Trap |
+| :--- | :--- | :--- | :--- | :--- |
+| **GSD** | Acquisition | IFOV, altitude, bandwidth | No | Equating $10\text{ m}$ GSD with $10\text{ m}$ depth detail |
+| **Post spacing ($\Delta x$)** | File | Raster affine transform | Yes (trivially) | Reading header $\Delta x$ as terrain fidelity |
+| **Point spacing ($\Delta s_{\text{pts}}$)** | Point cloud | Pulse rate, scan, canopy | No | Inflating density via swath overlap |
+| **Footprint ($D_{\text{footprint}}$)** | Sensor | Divergence $\gamma_{\text{div}}$ or beamwidth $\psi$ | No | Gridding $500\text{ m}$ outer-beam MBES at $1\text{ m}$ |
+| **Effective res. ($\lambda_{\min}$)** | Information | $\max(2\Delta s_{\text{pts}}, \,2.27\,D_{\text{footprint}}, \,\text{kernel})$ | Degrades only | Claiming finer detail than coarsest filter |
+
+: Five distinct quantities conflated as "spatial resolution" in DEMs and bathymetry. {#tbl-ch38-five-res}
+
+::: {.callout-warning title="Definitions That Bite: Three Different '1 m LiDAR DEMs'"}
+A GeoTIFF with $\Delta x = \Delta y = 1.0\text{ m}$ can hide three incompatible products: **(a)** a grid from $\ge 8\text{ pts}\cdot\text{m}^{-2}$ ground returns in open terrain resolving $2\text{ m}$ features; **(b)** a QL2 grid ($2\text{ pts}\cdot\text{m}^{-2}$) under dense forest where ground density drops below $0.2\text{ pts}\cdot\text{m}^{-2}$, leaving a $5\text{–}15\text{ m}$ effective-resolution interpolation; or **(c)** a grid bicubically upsampled from $5\text{ m}$ data carrying zero information below $\sim 10\text{ m}$. Always inspect ground-point density and lineage alongside cell size.
+:::
+
+## Sampling Theory, Aliasing, and Oversampling
+
+### Nyquist–Shannon Limit, Aliasing, and Footprint Anti-Aliasing
+
+The sampling theorem [@nyquist1928certain; @shannon1948mathematical; @shannon1949communicatio] proves that a signal with max spatial frequency $f_{\max}$ ($\text{cycles}\cdot\text{m}^{-1}$) is uniquely determined by samples spaced $\Delta s \le 1/(2f_{\max})$, fixing the shortest representable wavelength at $\lambda_{\text{Nyquist}} = 2\,\Delta s$ ($\ge 2/\sqrt{\rho_{\text{pts}}}$). Practical feature shape and height fidelity require $3\text{–}4$ samples across a feature [@hengl2006finding].
+
+Terrain is **not band-limited**: curbs, cliff breaks, furrows, and sand waves carry high-frequency power. Point-sampling $\lambda < 2\,\Delta s$ folds energy across $f_N = 1/(2\Delta s)$ into spurious long waves at $|f - k/\Delta s|$ (@eq-ch38-nyquist; @fig-ch38-sampling-aliasing-psd a). Sampling $0.75\text{ m}$ furrows on a $2\text{ m}$ grid invents multi-meter waves; sampling $20\text{ m}$ sand waves along $50\text{ m}$ lines aliases into phantom $33.3\text{ m}$ bedforms ($|1/20 - 1/50|^{-1}$), fabricating apparent migration across repeat surveys (@sec-ch36).
+
+Sensor footprints provide physical anti-aliasing. A Gaussian footprint ($\text{FWHM} = D_{\text{footprint}}$, $\sigma_b = D_{\text{footprint}}/2.3548$) gives $\text{MTF}_{\text{sensor}}(f) = \exp(-2\pi^2\sigma_b^2 f^2)$ (@eq-ch38-mtf): at $\text{MTF} = 0.50$, $\lambda_{50\%} \approx 2.266\,D_{\text{footprint}}$, and $\lambda \le D_{\text{footprint}}$ retains $\le 2.85\%$ relief. Aliasing is mild when $D_{\text{footprint}} \approx \Delta s$ and severe when narrow-spot sensors sample sparsely ($D_{\text{footprint}} \ll \Delta s$). Gridding adds $\text{MTF}_{\text{grid}}(f)$ (@sec-ch31): `mean` binning acts as a $\Delta x$ box filter, `min`/`max` adds $\sim \pm 0.5\text{–}1\sigma$ intra-cell bias, IDW smooths over $\sim 2r$, TIN-linear creates $\Delta s_{\text{pts}}$-scale facets, and kriging/splines impose variogram or bending regularization.
+
+```{python}
+#| label: fig-ch38-sampling-aliasing-psd
+#| fig-cap: "Spatial sampling aliasing and 2D PSD resolution auditing. (a) Point-sampling a multi-scale profile (40 m wave + 8 m furrows) at dx = 10 m aliases the 8 m wave into a 40 m phantom (+32.5 % peak inflation), whereas a 10 m box footprint suppresses the furrow prior to sampling. (b) Radially averaged 2D PSD of a 0.5 m synthetic fractal reference (f^-2.8), a 2.5 m FWHM blurred surface oversampled to 0.5 m with 0.06 m noise (rolling off near the 5.7 m 50 % MTF limit into a noise floor), and an over-sharpened ML SR output exceeding physical truth at short wavelengths."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+x = np.linspace(0, 100, 1001)
+z_true = 2.0 * np.sin(2 * np.pi * x / 40) + 0.65 * np.sin(2 * np.pi * x / 8)
+dx_s = 10.0; xs = np.arange(0, 100.1, dx_s)
+z_pt = 2.0 * np.sin(2 * np.pi * xs / 40) + 0.65 * np.sin(2 * np.pi * xs / 8)
+z_box = 2.0 * np.sinc(dx_s / 40) * np.sin(2 * np.pi * xs / 40) + 0.65 * np.sinc(dx_s / 8) * np.sin(2 * np.pi * xs / 8)
+z_alias = 2.65 * np.sin(2 * np.pi * x / 40)
+
+N, dx, fwhm = 256, 0.5, 2.5
+ky, kx = np.fft.fftfreq(N, d=dx), np.fft.fftfreq(N, d=dx)
+kr = np.hypot(*np.meshgrid(kx, ky))
+z2d = np.real(np.fft.ifft2(np.where(kr > 0, np.maximum(kr, 1e-12) ** -1.4, 0) * np.exp(1j * rng.uniform(0, 2 * np.pi, (N, N)))))
+z2d = z2d / np.std(z2d) * 3.5
+sigma_b = fwhm / (2 * np.sqrt(2 * np.log(2)))
+mtf = np.exp(-2 * np.pi ** 2 * sigma_b ** 2 * kr ** 2)
+z_blur = np.real(np.fft.ifft2(np.fft.fft2(z2d) * mtf))
+z_obs = z_blur + rng.normal(0, 0.06, (N, N))
+hp = 1 - np.exp(-(kr * 10) ** 2)
+z_syn = np.real(np.fft.ifft2(np.where(kr > 0, np.maximum(kr, 1e-12) ** -0.9 * hp, 0) * np.exp(1j * rng.uniform(0, 2 * np.pi, (N, N)))))
+z_sr = z_blur + z_syn / np.std(z_syn) * 1.15
+
+def rpsd(arr, cell):
+    ny, nx = arr.shape
+    P = np.abs(np.fft.fftshift(np.fft.fft2((arr - np.mean(arr)) * np.outer(np.hanning(ny), np.hanning(nx))))) ** 2 / (nx * ny)
+    fr = np.hypot(*np.meshgrid(np.fft.fftshift(np.fft.fftfreq(nx, cell)), np.fft.fftshift(np.fft.fftfreq(ny, cell))))
+    bins = np.logspace(np.log10(2 / (nx * cell)), np.log10(0.49 / cell), 28); idx = np.digitize(fr, bins)
+    return np.sqrt(bins[1:] * bins[:-1]), np.array([P[idx == i].mean() if np.any(idx == i) else np.nan for i in range(1, len(bins))])
+
+fc, p_ref = rpsd(z2d, dx); _, p_obs = rpsd(z_obs, dx); _, p_sr = rpsd(z_sr, dx)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4))
+ax1.plot(x, z_true, color="#333333", lw=1.4, label="True terrain (40 m + 8 m)")
+ax1.plot(x, z_alias, color="#d95f02", lw=1.5, ls="--", label="Aliased wave (40 m phantom)")
+ax1.scatter(xs, z_pt, color="#d95f02", s=34, zorder=5, label="Point samples (dx = 10 m)")
+ax1.plot(xs, z_box, "s-", color="#1b9e77", lw=1.6, ms=4.5, label="Footprint-avg (w = 10 m)")
+ax1.set_title("(a) Point-sampling aliasing vs. footprint anti-aliasing", fontsize=10.5)
+ax1.set_xlabel("Profile distance x (m)"); ax1.set_ylabel("Elevation z (m, +z up)")
+ax1.set_ylim(-3.1, 4.35); ax1.grid(alpha=0.25); ax1.legend(loc="upper right", fontsize=7.8, ncol=2, frameon=True)
+ax2.loglog(1 / fc, p_ref, color="#222222", lw=2.0, label="Reference 0.5 m LiDAR DTM")
+ax2.loglog(1 / fc, p_obs, color="#1b9e77", lw=1.8, label="2.5 m footprint + noise (0.5 m grid)")
+ax2.loglog(1 / fc, p_sr, color="#7570b3", lw=1.7, ls="--", label="Over-sharpened ML SR (excess texture)")
+ax2.axvline(2.266 * fwhm, color="#1b9e77", ls=":", lw=1.3, label="50% MTF limit (~5.7 m)")
+ax2.invert_xaxis(); ax2.set_title("(b) 2D radial PSD audit for effective resolution", fontsize=10.5)
+ax2.set_xlabel("Spatial wavelength lambda (m)"); ax2.set_ylabel("Radial PSD P(f) (m^2)")
+ax2.grid(True, which="both", alpha=0.22); ax2.legend(loc="lower left", fontsize=7.8, frameon=True)
+plt.tight_layout(); plt.show()
+```
+
+### The Oversampling Fallacy and Nominal vs. Effective Resolution
+
+**Oversampling**—gridding finer than data support—adds zero topography while imposing three penalties:
+
+1. **Spectral Deficit:** Gridding $1.0\text{ pt}\cdot\text{m}^{-2}$ LiDAR ($\Delta s_{\text{pts}} = 1.0\text{ m}$, $f_{\max} = 0.50\text{ cycles}\cdot\text{m}^{-1}$) at $\Delta x = 0.25\text{ m}$ ($f_{\text{grid}} = 2.00\text{ cycles}\cdot\text{m}^{-1}$) leaves $93.75\%$ of the 2D wavevector plane devoid of terrain signal. Gridding $500\text{ m}$ deep $1^\circ$ MBES ($D_{\text{footprint}} = 8.73\text{ m}$) at $1.0\text{ m}$ puts $\approx 60$ pixels inside each nadir footprint and $\approx 479$ inside each $60^\circ$ beam.
+2. **Error Autocorrelation and Derivative Noise:** Adjacent oversampled cells share error ($\rho \to 0.99$), underestimating volume uncertainty $4\times\text{–}20\times$ (@sec-ch39), while unsmoothed noise $\sigma_n$ scales slope variance as $\sigma_n^2/(2\Delta x^2)$ ($16\times$ from $1\text{ m}$ to $0.25\text{ m}$) and curvature variance as $\sigma_n^2/\Delta x^4$ [$256\times$, @florinsky2016terrain].
+3. **Storage and Compute Bloat:** Refining $100\text{ km}^2$ (`Float32`) from $1.0\text{ m}$ ($400\text{ MB}$) to $0.25\text{ m}$ swells storage $16\times$ ($6.4\text{ GB}$) and slows explicit 2D hydraulics $64\times$.
+
+Oversampling is legitimate only for smooth hillshades (@sec-ch50), co-gridding a coarser source onto a finer mosaic (@sec-ch43) with coarse uncertainty preserved, or PDE stability.
+
+::: {.callout-tip title="Rule of Thumb: Effective Resolution and Hengl's Grid-Spacing Bounds"}
+Choose raster spacing $\Delta x$ from point spacing $\Delta s_{\text{pts}} = 1/\sqrt{\rho_{\text{pts}}}$ and footprint diameter $D_{\text{footprint}}$ [@hengl2006finding]:
+$$\Delta x_{\text{opt}} = \max\!\left(c_{\text{grid}}\,\Delta s_{\text{pts}},\; \tfrac{1}{2} D_{\text{footprint}}\right), \qquad c_{\text{grid}} \in [1.0, 2.0]$$
+Report effective resolution as the **largest** of (a) $2\,\Delta s_{\text{pts}}$, (b) $2.27\,D_{\text{footprint}}$, and (c) gridding/smoothing kernel width—mapped locally via a density or source-ID raster rather than a single global mean.
+:::
+
+Product lineage explains why $1''$ ($\sim 30\text{ m}$) and $10\text{ m}$ public DEMs differ sharply in effective resolution [@polidori2020quality] (see @sec-ch48):
+
+- **Copernicus DEM (GLO-30):** From $12\text{ m}$ ($0.4''$) bistatic X-band TanDEM-X [@rizzoli2017generation; @ads2024copernicus]; effective resolution nears $30\text{ m}$ and leads DEMIX $1''$ rankings [@bielski2024demix; @guth2024ranking], modulo canopy penetration and DSM edits.
+- **ASTER GDEM (v2 / v3):** Stacked $15\text{ m}$ optical stereo with correlation windows [@tachikawa2011aster; @abrams2020aster], yielding $\sim 70\text{–}100\text{ m}$ ($\approx 72\text{ m}$ in v2) effective resolution.
+- **SRTM ($1''$ / $3''$):** Multi-look averaging plus boxcar smoothing [@farr2007shuttle] dropped coherence below $0.5$ under $\sim 200\text{–}350\text{ m}$ [@smith2003accuracy]; $1''$ posting did not restore smoothed detail (effective resolution $\sim 60\text{–}90\text{ m}$).
+- **Satellite-Derived Bathymetry ("$10\text{ m}$"):** Sentinel-2 pixels are $10\text{ m}$, yet water-column and empirical calibration often carry support of hundreds of meters [@iho2024b13] (see @sec-ch22).
+
+## Numerical Precision, Quantization, and Controlled Compression
+
+**Numerical precision** (bit depth or decimal places) is distinct from **measurement accuracy** (@sec-ch05). Storing noisy elevations in `Float64` preserves sensor noise to femtometers; truncating to integer meters destroys gentle terrain derivatives (@tbl-ch38-dtypes).
+
+| Data Type | Bit Depth / Structure | Step ($\Delta q$) | Size / px | Operational Behavior |
+| :--- | :--- | :--- | :--- | :--- |
+| **`Int16` (raw)** | 16-bit signed int | $1.0\text{ m}$ | $2\text{ B}$ | **Terracing:** $\text{RMSE}_q = 0.289\text{ m}$; gentle slopes collapse to $0^\circ$ |
+| **`Int16` (scaled)** | 16-bit + `scale=0.01` | $0.01\text{ m}$ | $2\text{ B}$ | **Range clipping:** Relief capped at $655.35\text{ m}$ |
+| **`Int32` (scaled)** | 32-bit + `scale=0.001` | $0.001\text{ m}$ | $4\text{ B}$ | Sub-mm precision over $\pm 2.147 \times 10^6\text{ m}$ (LAS standard) |
+| **`Float32`** | IEEE 754 (24-bit sig.) | ULP $< 1\text{ mm}$ | $4\text{ B}$ | **Raster standard:** $0.12\,\mu\text{m}$ near $0\text{ m}$; $0.98\text{ mm}$ at Everest |
+| **`Float64`** | IEEE 754 (53-bit sig.) | $\sim 10^{-12}\text{ m}$ | $8\text{ B}$ | Wasteful for $z$; mandatory for large projected $(E, N)$ |
+
+: Numerical data types for elevation rasters and point clouds. {#tbl-ch38-dtypes}
+
+Quantizing elevations to step $\Delta q$ introduces uniform rounding error $e_q \in [-\Delta q/2, +\Delta q/2]$ with $\sigma_q = \Delta q/\sqrt{12}$ ($0.2887\text{ m}$ at $\Delta q = 1.0\text{ m}$; @eq-ch38-quant). Along a $0.5\%$ coastal plain ($\Delta x = 1.0\text{ m}$, $1\text{ m}$ fall per $200\text{ m}$), raw `Int16` rounding holds $99\%$ of cells flat ($0.000^\circ$ slope, $\text{TWI} \to +\infty$) while spiking step edges to $\arctan(1.0/(2\Delta x)) = 26.57^\circ$ ($100\times$ true slope; @fig-ch38-quantization-and-scale a).
+
+IEEE 754 **`Float32`** provides dynamic precision $\text{ULP}_{\text{Float32}}(z) = 2^{\lfloor\log_2|z|\rfloor - 23}$: $0.119\,\mu\text{m}$ near sea level and $0.977\text{ mm}$ at Mount Everest ($+8\,848.86\text{ m}$) or Challenger Deep ($d = 10\,925\text{ m}$), whereas `Float64` remains required for projected $(E, N)$ ($N \sim 5 \times 10^6\text{ m}$, where `Float32` $\text{ULP} = 0.50\text{ m}$). Exporting unrounded floats to text (CSV, GeoJSON) causes the **False ASCII Precision Trap**: $15$ decimal places in degrees ($\sim 0.11\text{ nm}$) or meters ($1\text{ fm}$) bloat files $300\%\text{–}500\%$ with conversion noise; round ASCII exports to physical precision ($1\text{ mm}\text{–}1\text{ cm}$ in meters; $7\text{–}8$ decimals in degrees).
+
+Cloud-Optimized GeoTIFFs (COGs; @sec-ch42) avoid `Int16` terracing via **lossless bit-plane prediction** (`COMPRESS=ZSTD`, `PREDICTOR=3`, shrinking `Float32` grids $60\%\text{–}80\%$) and **controlled-precision LERC** (`COMPRESS=LERC`, `MAX_Z_ERROR`), which quantizes block residuals so $\max_{i,j}|z_{\text{dec}} - z_{\text{raw}}| \le \epsilon_{\max}$ (e.g., $0.005\text{ m}$), yielding $5:1\text{–}15:1$ compression without terracing (@fig-ch38-quantization-and-scale a).
+
+## Scale Dependence of Terrain Derivatives and Physical Models
+
+All neighborhood derivatives and sub-grid physics parameters depend explicitly on cell spacing $h$ [@zhang1994grid; @kienzle2004effect; @grohmann2015effects; @florinsky2016terrain].
+
+### Geomorphometric Derivatives Across Grid Spacings
+
+- **Slope ($\tan\alpha = \|\nabla z\|_2$):** Decreases monotonically as $h$ coarsens; @grohmann2015effects showed $30^\circ$ scarps at $10\text{ m}$ drop to $\sim 20^\circ$ at $90\text{ m}$ and $\sim 10^\circ$ at $500\text{ m}$. A $32^\circ$ landslide threshold calibrated at $1\text{ m}$ fails on $30\text{ m}$ grids.
+- **Curvature ($\kappa_p, \kappa_c, \nabla^2 z$) and Roughness:** Second derivatives probe wavelengths $2h\text{–}6h$ while scaling noise variance as $1/h^4$: $1\text{ m}$ curvature maps furrows; $30\text{ m}$ curvature maps hillslope catenas.
+- **Topographic Wetness Index ($\text{TWI} = \ln(a_s/\tan\alpha)$):** Specific catchment area $a_s = A_{\text{catchment}}/h$ grows while $\tan\alpha$ falls, shifting TWI upward $+2.5\text{–}4.0$ log units from $2\text{ m}$ to $90\text{ m}$ [@zhang1994grid; @beven1979physically].
+- **Flow Routing and Viewsheds:** Sub-grid levees ($3\text{ m}$) and culverts ($1.5\text{ m}$) vanish in $10\text{ m}$ grids unless hydro-enforced (@sec-ch33, @sec-ch52), while smoothed ridgelines expand computed viewsheds.
+
+::: {.callout-note title="Worked Example: Sinusoidal Slope Attenuation Across Grid Spacings"}
+For ridge train $z(x) = A\sin(2\pi x/L)$ ($A = 5.0\text{ m}, L = 100\text{ m}$, true max slope $2\pi A/L = 0.3142$, $17.44^\circ$), central differences at spacing $h$ yield $(2\pi A/L)\operatorname{sinc}(2h/L)$, and a $w = h$ box footprint multiplies by $\operatorname{sinc}(h/L)$ (@fig-ch38-quantization-and-scale b):
+
+| Cell Size $h$ | Sampling Factor | Max Slope (Point Sample) | Max Slope ($w = h$ Footprint) |
+| :--- | :--- | :--- | :--- |
+| $1\text{ m}$ | $0.999$ | $0.314$ ($17.4^\circ$) | $0.314$ ($17.4^\circ$) |
+| $5\text{ m}$ | $0.984$ | $0.309$ ($17.2^\circ$) | $0.308$ ($17.1^\circ$) |
+| $10\text{ m}$ | $0.935$ | $0.294$ ($16.4^\circ$) | $0.289$ ($16.1^\circ$) |
+| $30\text{ m}$ | $0.505$ | $0.159$ ($9.0^\circ$) | $0.136$ ($7.7^\circ$) |
+| $50\text{ m}$ | $0.000$ | $0.000$ ($0.0^\circ$) | $0.000$ ($0.0^\circ$) |
+
+At $30\text{ m}$ (SRTM/GLO-30), sampling halves the slope and footprint averaging leaves $43\%$ ($7.7^\circ$); at the $50\text{ m}$ Nyquist limit, the ridges disappear.
+:::
+
+```{python}
+#| label: fig-ch38-quantization-and-scale
+#| fig-cap: "Quantization terracing and scale-dependent slope attenuation. (a) On a 0.5 % coastal plain (dx = 1 m), Float32 and LERC (max error <= 5 mm) recover the smooth 0.29 deg slope, whereas raw Int16 collapses 99 % of cells to 0.00 deg flat benches punctuated by 26.6 deg spikes. (b) Sampling and footprint averaging attenuate the max slope of a 100 m sinusoidal ridge from 17.4 deg at 1 m to 7.7 deg at 30 m and 0.0 deg at the 50 m Nyquist cutoff."
+import numpy as np
+import matplotlib.pyplot as plt
+
+xc = np.arange(0.0, 400.0, 1.0)
+zc = 101.2 - 0.005 * xc + 0.03 * np.sin(2 * np.pi * xc / 85)
+s_f32 = np.degrees(np.arctan(np.abs(np.gradient(zc.astype(np.float32).astype(np.float64), 1.0))))
+s_lerc = np.degrees(np.arctan(np.abs(np.gradient(np.round(zc / 0.01) * 0.01, 1.0))))
+s_i16 = np.degrees(np.arctan(np.abs(np.gradient(np.round(zc).astype(np.int16).astype(np.float64), 1.0))))
+
+hg = np.linspace(1.0, 49.0, 97)
+sl_s = np.degrees(np.arctan((2 * np.pi * 5 / 100) * np.sinc(2 * hg / 100)))
+sl_b = np.degrees(np.arctan((2 * np.pi * 5 / 100) * np.sinc(2 * hg / 100) * np.sinc(hg / 100)))
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.5, 4.4))
+ax1.plot(xc, s_f32, color="#1b9e77", lw=2.0, label="Float32 (mean 0.29 deg)")
+ax1.plot(xc, s_lerc, color="#7570b3", lw=1.3, ls="--", label="LERC (max err <= 5 mm)")
+ax1.plot(xc, s_i16, color="#d95f02", lw=1.4, label="Raw Int16 (1 m steps)")
+ax1.annotate("99% of cells collapse\nto 0.00 deg flat benches", xy=(250, 0.05), xytext=(175, 8.5),
+             arrowprops=dict(arrowstyle="->", color="#a84900", lw=1.0), fontsize=8.2, color="#a84900")
+ax1.annotate("26.6 deg step spikes", xy=(137, 26.5), xytext=(155, 22.5),
+             arrowprops=dict(arrowstyle="->", color="#a84900", lw=1.0), fontsize=8.2, color="#a84900")
+ax1.set_title("(a) Slope collapse on 0.5% coastal plain (dx = 1 m)", fontsize=10.5)
+ax1.set_xlabel("Profile distance x (m)"); ax1.set_ylabel("Derived slope angle (deg)")
+ax1.set_ylim(-0.6, 33.0); ax1.grid(alpha=0.25); ax1.legend(loc="upper center", fontsize=8.0, frameon=True, ncol=2)
+
+ax2.plot(hg, sl_s, color="#1b9e77", lw=2.0, label="Point sampling only")
+ax2.plot(hg, sl_b, color="#e7298a", lw=2.0, ls="-.", label="Sampling + box footprint (w = h)")
+ax2.axvline(30.0, color="#666666", ls=":", lw=1.2)
+ax2.text(30.8, 13.5, "30 m grid:\n9.0 deg (sample)\n7.7 deg (footprint)", fontsize=8.2, color="#444444")
+ax2.set_title("(b) Slope attenuation of L = 100 m, A = 5 m ridge", fontsize=10.5)
+ax2.set_xlabel("Grid cell spacing h (m)"); ax2.set_ylabel("Estimated max slope (deg)")
+ax2.set_ylim(-0.6, 19.0); ax2.grid(alpha=0.25); ax2.legend(loc="lower left", fontsize=8.2, frameon=True)
+plt.tight_layout(); plt.show()
+```
+
+### The Roughness Paradox: Scale-Dependent Manning's $n$ and Sub-Grid Hydraulics
+
+In 2D shallow-water hydraulics (@sec-ch01, @sec-ch52), Manning's $n$ is **not** scale-invariant; it lumps viscous **skin friction** ($n_{\text{grain}}$) and unresolved **form drag** ($n_{\text{form}}$) [@neal2012subgrid; @bates2022flood] (@eq-ch38-manning):
+
+- **Macro-scale ($30\text{–}90\text{ m}$):** Curbs, ditches, walls, and boulders are sub-grid; high roughness ($n_{\text{total}} \approx 0.06\text{–}0.12$) parameterizes their drag.
+- **Meso-scale ($1\text{–}2\text{ m}$):** Embankments and main channels are resolved; culverts require 1D enforcement.
+- **Micro-scale ($0.05\text{–}0.25\text{ m}$):** Curbs, ruts, and boulders enter the 3D mesh, so pressure gradients ($-gh\nabla(z+h)$) compute form drag dynamically. Keeping coarse $n = 0.060$ on a $0.10\text{ m}$ curb-resolved mesh **double-counts drag**: for $h = 0.25\text{ m}$ sheet flow on $S_0 = 0.010$ with asphalt $n_{\text{grain}} = 0.015$ and mesh curb drag $n_{\text{form}} = 0.055$, true resistance is $\sqrt{0.015^2 + 0.055^2} = 0.0570$ ($V = 0.696\text{ m}\cdot\text{s}^{-1}$), whereas $n = 0.060$ inflates resistance to $0.0814$, choking velocity $30\%$ ($0.488\text{ m}\cdot\text{s}^{-1}$) and raising stage $+24\%$.
+
+Explicit fine meshes also hit the **CFL stability limit** (@eq-ch38-cfl): refining a mesh $20\times$ ($10\text{ m} \to 0.5\text{ m}$) raises cell count $400\times$ and cuts $\Delta t$ by $20\times$, exploding compute $8\,000\times$. Modern solvers (HEC-RAS 2D, TUFLOW HPC, Delft3D) [@neal2012subgrid; @bates2022flood] bypass this via **sub-grid terrain tables**, running momentum on $10\text{–}50\text{ m}$ cells while integrating exact elevation–volume $V_{I,J}(\eta)$ and face wetted-area $A_{\text{face}}(\eta)$ curves from $0.25\text{–}1.0\text{ m}$ LiDAR.
+
+### Choosing Resolution, Variable Grids, and the Half-Cell Convention
+
+Match cell size to controlling feature width divided by $3\text{–}4$ [@hengl2006finding] (@sec-ch03): $1\text{–}2\text{ m}$ for curbs, $5\text{–}10\text{ m}$ with breaklines for floodplains, $30\text{ m}$ for basin morphometry, and coarsen the finer epoch for change detection (@sec-ch36). Where standards regulate **feature detection**—**IHO S-44 Ed. 6.2.0** [@iho2024s44] specifies $0.5\text{–}2.0\text{ m}$ cubes; **ICAO Annex 15 / PANS-AIM** [@icao2018annex; @icao2018procedures] sets eTOD spacings at $3''$–$0.3''$—variable-resolution grids (`VR-BAG`, CUBE) [@calder2003automatic; @calder2011design] match cell size to support.
+
+Finally, **OGC GeoTIFF 1.1** [@ogc2019ogc] separates `RasterPixelIsArea` (code 1: upper-left corner, typical of LiDAR DTMs) from `RasterPixelIsPoint` (code 2: sample center, used by SRTM, ASTER, and GMT; @sec-ch31). Confusing them shifts the grid by $\delta = \Delta x / 2$ ($15\text{ m}$ at $1''$), inducing aspect-correlated vertical error $\delta\tan\alpha$ ($2.65\text{ m}$ at $10^\circ$).
+
+## Super-Resolution, Denoising, and Enhancement Hazards
+
+DEM enhancement adds *assumptions*, never new site measurements unless an independent fine physical observable is fused (@fig-ch38-sr-taxonomy).
+
+```{mermaid}
+%%| label: fig-ch38-sr-taxonomy
+%%| fig-cap: "Contrast between physics-based multi-sensor super-resolution (altimetry-anchored Shape-from-Shading) and unconstrained generative ML super-resolution (GANs or diffusion models), highlighting mass non-conservation and geomorphic hallucination risks."
+flowchart TD
+    LR["Coarse Input DEM z_LR (e.g. 30 m SRTM / LOLA)"] --> SPLIT{"Independent Fine Physical Signal Available?"}
+    SPLIT -->|"Yes: Multi-Angle Optical I_k or SAR/SDB"| PHYS["Physics-Driven Fusion (ASP sfs / Variational PDE)"]
+    PHYS --> CONSTR["Minimizes Irradiance Residual + Altimetry Anchor (G_sigma * z - z_LR)^2"]
+    CONSTR --> OUTP["Auditable Surface: Physical SNR Bounds + Mass Conserved"]
+
+    SPLIT -->|"No: Single Coarse Grid Only"| ML["Generative ML SR (SRGAN / ESRGAN / DDPM)"]
+    ML --> PRIOR["Samples Learned Training Prior p(z_HR | z_LR)"]
+    PRIOR --> HAZARD["Hazards: Hallucinated Gullies + Mass Bias + Sub-Footprint Uncertainty Inflation"]
+    HAZARD --> AUDIT["Mandatory Audit: Back-Projection Check + Independent Fine Truth + TID Flag Layer"]
+```
+
+### Taxonomy by Information Source
+
+1. **Interpolation Upsampling:** Bilinear, bicubic, splines, or kriging add zero information; kriging pairs smooth estimation with inter-sample variance (@sec-ch31).
+2. **Single-Image Super-Resolution (SISR):** Non-local similarity [@xu2015nonlocal], `SRCNN` [@chen2016convolutiona; @dong2016image], `D-SRGAN` [@demiray2021srgan], attention feedback [@kubade2021afn], internal–external models [@lin2022super], and diffusion networks draw plausible texture from learned priors without sub-pixel observations at the site.
+3. **Multi-Source Physical Fusion:** Pairs coarse DEMs with fine correlated data—orthophotos [@argudo2018terrain], regularized fusion [@yue2015fusion], or ICESat-2 (`ATL24`) tracks calibrating $2\text{–}10\text{ m}$ SDB (@sec-ch22)—failing under shadow, canopy, or turbidity.
+4. **Multi-Epoch Stacking:** Combines sub-pixel-shifted acquisitions (TanDEM-X, ASTER GDEM) [@rizzoli2017generation; @tachikawa2011aster] to cut noise as $1/\sqrt{N}$, requiring stationary terrain and sub-pixel co-registration (@sec-ch36).
+5. **Physics-Driven Shape-from-Shading (Photoclinometry):** Formulated by @horn1975obtaining and @horn1990height and operationalized in NASA ASP `sfs` [@kirk2003photoclinome; @alexandrov2018multiview; @beyer2018ames], multi-illumination reflectance maps $I_k(x,y) = \rho_0 R_k(\nabla z, \hat{\mathbf{s}}_k)$ recover fine slopes anchored at long wavelengths to sparse altimetry ($z_{\text{LR}}$; @eq-ch38-sfs-pde). At $\theta_i = 75^\circ$, a $2\text{ cm}$ sand ripple ($\lambda = 2\text{ m}$, slope $0.0628$) sits $7.5\times$ below $15\text{ cm}$ ranging noise yet creates a $23.4\%$ Lambertian contrast signal ($\approx 47\sigma$ on a $0.5\%$-noise camera), resolving centimeter relief on planetary landing sites (@sec-ch58), ice sheets, and bare deserts.
+
+### Denoising, Artefact Removal, and Void Inpainting
+
+- **Stripes:** Directional notch filtering removes SRTM banding [@gallant2009enhancing; @gallant2016near; @yamazaki2017high] while risking attenuation of aligned levees; inspect difference grids, and fix LiDAR steps via boresight calibration (@sec-ch17).
+- **Speckle, Pits, and Terraces:** Median filters remove outliers alongside boulders ($< w/2$); ANUDEM [@hutchinson1989procedure] removes contour terraces while hiding $\pm\text{CI}/2$ uncertainty.
+- **Feature-Preserving Smoothing:** Bilateral filters, anisotropic diffusion [@perona1990scale], and normal smoothing [@sun2007fast; @lindsay2019lidar] suppress speckle before derivatives while keeping breaklines.
+- **Generative Void Inpainting:** Unlike spline or delta fills (@sec-ch34), GAN/diffusion inpainters synthesize unbounded interiors; flag them **synthetic** and retain void masks.
+
+### Synthesis vs. Estimation, Bathymetric Discipline, and Hallucination Hazards
+
+Terrain **synthesis** [@guerin2017interactive] optimizes realism; **estimation** minimizes geometric error. @blau2018perception proved the **perception–distortion trade-off**: minimizing adversarial/perceptual losses (`SSIM`, `LPIPS`) strictly worsens geometric distortion relative to the conditional mean. Sharper ML super-resolved DEMs are provably less faithful estimates of elevation below the input's effective resolution, introducing three hazards:
+
+1. **Hallucinated Geomorphology:** Models trained on fluvial valleys and deployed on karst, levees, or sand waves invent gullies and shoals that misroute floods or endanger navigation.
+2. **Mass Non-Conservation:** Unconstrained generators violate $\mathbf{D}(\mathbf{H}*\hat{\mathbf{z}}_{\text{HR}}) = \mathbf{z}_{\text{LR}}$ unless constrained by an average-pooling back-projection layer.
+3. **Sub-Footprint Uncertainty Inflation:** Disaggregating a $30\text{ m}$ cell ($\sigma_{z,\text{LR}} = 1.5\text{ m}$) to $2\text{ m}$ **increases** pointwise uncertainty by unresolved sub-grid variance $\sigma_{\text{subgrid}}^2$ (@eq-ch38-sr-uncertainty).
+
+Marine mapping models honest provenance: @smith1997global and **SRTM15+** [@tozer2019global] predict deep seafloor from altimetry gravity ($15\text{–}160\text{ km}$ band), while **GEBCO** [@gbcg2026gebco; @mayer2018nippon] pairs every cell with a **Type Identifier (TID)** flagging direct soundings ($28.7\%$ mapped at `GEBCO_2026`, vs. $27.3\%$ at `GEBCO_2025`, $26.1\%$ at `GEBCO_2024`, $\sim 6\%$ in 2017) versus predicted depths. Conversely, smoothing chart-selected shoals obscures safety bias. Every enhanced product requires a TID-style **per-cell flag**, inflated per-cell uncertainty [@onswg2022bathymetric; @iho2024s102], and explicit **prohibited-use warnings** barring unverified SR grids from charting, regulatory floodplains, legal boundaries, and volumetrics.
+
+## Mathematical Foundations
+
+Following the [Notation Reference](../front-matter/notation.qmd), $\mathbf{x} = [x, y]^\top$ denotes planar coordinates, $z(\mathbf{x})$ is positive-up elevation, $\mathbf{k} = [k_x, k_y]^\top$ is angular wavenumber ($f = \|\mathbf{k}\|_2/(2\pi) = 1/\lambda$), and $*$ is 2D convolution.
+
+**Nyquist–Shannon sampling.** At spacing $\Delta s$, $f_N = 1/(2\Delta s)$ ($\lambda_{\text{Nyquist}} = 2\Delta s$) aliases frequencies $f > f_N$ [@shannon1949communicatio]:
+$$
+f_{\text{alias}} = \left| f - \frac{k}{\Delta s} \right| \in [0, f_N], \qquad k = \operatorname{round}(f\,\Delta s)
+$$ {#eq-ch38-nyquist}
+
+**Footprint MTF and effective resolution.** A Gaussian sensor footprint ($\text{FWHM} = D_{\text{footprint}}$, $\sigma_b = D_{\text{footprint}}/(2\sqrt{2\ln 2})$) cascaded with a $\Delta x$ box-binning cell yields:
+$$
+\text{MTF}_{\text{sys}}(f_x, f_y) = \exp\!\left(-2\pi^2\sigma_b^2\left(f_x^2 + f_y^2\right)\right)\,\left|\operatorname{sinc}(f_x\Delta x)\,\operatorname{sinc}(f_y\Delta x)\right|
+$$ {#eq-ch38-mtf}
+with normalized $\operatorname{sinc}(u) = \sin(\pi u)/(\pi u)$. Solving $\exp(-2\pi^2\sigma_b^2 f_{50\%}^2) = 0.50$ gives $\lambda_{50\%} = \frac{\pi}{2\ln 2} D_{\text{footprint}} \approx 2.266\,D_{\text{footprint}}$.
+
+**Quantization noise and `Float32` precision.** Uniform rounding step $\Delta q$ and IEEE 754 `Float32` ($23$ mantissa bits) satisfy:
+$$
+\sigma_q = \frac{\Delta q}{\sqrt{12}}, \qquad \text{ULP}_{\text{Float32}}(z) = 2^{\lfloor \log_2 |z| \rfloor - 23}
+$$ {#eq-ch38-quant}
+
+**Power spectrum noise floor and derivative scaling.** Terrain spectra obey $P_z(f) \propto f^{-\beta}$ ($\beta \approx 2\text{–}3.5$) against white floor $P_n = \sigma_n^2\Delta x^2$. For spacing $h$, @horn1981hill central-difference slope variance and sinusoidal peak slope attenuation follow:
+$$
+\sigma_{\partial z/\partial x}^2 = \frac{\sigma_n^2}{2h^2}, \qquad \left.\frac{\partial z}{\partial x}\right|_{\max}^{\text{est}} = \frac{2\pi A}{L}\,\operatorname{sinc}\!\left(\frac{2h}{L}\right)
+$$ {#eq-ch38-slope-noise}
+
+**Scale-dependent Manning resistance and CFL stability bound.** Decomposing skin friction $n_{\text{grain}}$ and unresolved form drag $n_{\text{form}}$, alongside explicit 2D shallow-water stability [@neal2012subgrid; @bates2022flood]:
+$$
+n_{\text{total}} = \sqrt{n_{\text{grain}}^2 + n_{\text{form}}^2}
+$$ {#eq-ch38-manning}
+$$
+\Delta t \le C_{\text{CFL}}\,\frac{\Delta x}{\|\mathbf{u}\|_2 + \sqrt{g h}}
+$$ {#eq-ch38-cfl}
+
+**Forward degradation and Wiener deconvolution.** Discretizing sensor PSF $\mathbf{H}$ (Block-Toeplitz-with-Toeplitz-Blocks) and decimation $\mathbf{D}$ gives the linear forward model and Tikhonov/Wiener filter ($\mathbf{D} = \mathbf{I}$) [@florinsky2016terrain]:
+$$
+\mathbf{z}_{\text{LR}} = \mathbf{D}\mathbf{H}\mathbf{z}_{\text{HR}} + \mathbf{n}, \qquad \hat{Z}_{\text{HR}}(\mathbf{k}) = \frac{H^*(\mathbf{k})}{|H(\mathbf{k})|^2 + \frac{S_n(\mathbf{k})}{S_z(\mathbf{k})}}\,Z_{\text{obs}}(\mathbf{k})
+$$ {#eq-ch38-forward}
+As $|H(\mathbf{k})| \to 0$, posterior error $S_e(\mathbf{k}) = \frac{S_z(\mathbf{k})S_n(\mathbf{k})}{|H(\mathbf{k})|^2 S_z(\mathbf{k}) + S_n(\mathbf{k})} \to S_z(\mathbf{k})$, proving sub-footprint variance is unrecoverable from $\mathbf{z}_{\text{LR}}$ alone.
+
+**Altimetry-anchored Shape-from-Shading PDE.** Minimizing multi-view irradiance error $(I_k - \rho_0 R_k(p,q))^2$ ($p=z_x, q=z_y$), altimetry anchor $\lambda_1(G_\sigma * z - z_{\text{alt}})^2$, and biharmonic bending $\lambda_2(\nabla^2 z)^2$ yields [@horn1990height; @alexandrov2018multiview]:
+$$
+\lambda_2 \nabla^4 z + \lambda_1\,G_\sigma * \big(G_\sigma * z - z_{\text{alt}}\big) + \sum_{k=1}^K \nabla \cdot \Big[ w_k\big(I_k - \rho_0 R_k(p, q)\big)\,\rho_0\,\nabla_{p,q} R_k \Big] = 0
+$$ {#eq-ch38-sfs-pde}
+
+**Sub-footprint uncertainty and spectral recovery ratio.** With skill correlation $\rho_{\text{skill}} \in [0, 1]$ and independent finer reference PSD $P_{\text{ref}}(f)$:
+$$
+\sigma_{z,\text{HR}}^2(\mathbf{x}) = \sigma_{z,\text{LR}}^2 + \left(1 - \rho_{\text{skill}}^2\right)\,\sigma_{\text{subgrid}}^2 \ge \sigma_{z,\text{LR}}^2, \qquad \rho(f) = \frac{P_{\text{enh}}(f)}{P_{\text{ref}}(f)}
+$$ {#eq-ch38-sr-uncertainty}
+
+## Validation, Error Budgets, and Uncertainty
+
+Auditing resolution and enhancement requires **independent reference data finer than the output** ($1\text{ m}$ LiDAR for $5\text{–}30\text{ m}$ DEMs; UAV/TLS for $0.5\text{–}1\text{ m}$ grids) plus a bicubic/spline baseline. Testing against downsampled truth only measures inversion of a synthetic kernel.
+
+### Six-Step Resolution and Enhancement Audit Protocol
+
+1. **Quantization and Registration:** Check `AREA_OR_POINT`, regress residuals on $\tan\alpha\cos\psi_{\text{aspect}}$ and $\tan\alpha\sin\psi_{\text{aspect}}$ [@nuth2011registration] for half-cell shifts (@sec-ch31, @sec-ch36), and test $z \bmod 1.0$ for `Int16` terracing.
+2. **Spectral Roll-Off and Ratio:** Compute radial 2D PSDs (@eq-ch38-sr-uncertainty); read effective resolution at roll-off or noise-floor crossing, flagging $\rho(f) > 1$ as synthesized texture.
+3. **Stratified Tails:** Report $\text{RMSE}_V$, MAE, NMAD, $Q_{0.95}$, $Q_{0.99}$, and $\max|e|$ against the interpolation baseline by slope and land cover; hallucinations live in $Q_{0.99}$ and max tails.
+4. **Per-Feature Geometry:** Match channels, ridges, and scarps against truth for completeness, correctness, positional shift, and invented features per $\text{km}^2$.
+5. **Mass Conservation and Domain Shift:** Check $\|\mathbf{D}(\mathbf{H}*\hat{\mathbf{z}}_{\text{HR}}) - \mathbf{z}_{\text{LR}}\| \le k\sigma_{\text{LR}}$ and evaluate on held-out lithologies [@stewart2022torchgeo].
+6. **Uncertainty Pooling:** Assign validated stratum $\text{RMSE}_V$ to enhanced cells via a TID flag layer; pooled variance over enhanced fraction $p$ is $(1-p)\sigma_m^2 + p\,\sigma_e^2$.
+
+::: {.callout-caution title="Case File: Auditing a 30 m to 5 m Super-Resolved DEM Across Domains"}
+A $30\text{ m}$ DEM over $100\text{ km}^2$ of dissected farmland is super-resolved to $5\text{ m}$ and tested against $1\text{ m}$ LiDAR (aggregated to $5\text{ m}$, $\sigma_z \approx 0.15\text{ m}$):
+
+- **In-domain ($10\text{ km}^2$):** Bicubic $\text{RMSE}_V = 2.41\text{ m}$ ($Q_{0.99} = 6.2\text{ m}$); ML SR lowers $\text{RMSE}_V$ to $2.08\text{ m}$ ($-14\%$) yet worsens the tail to $Q_{0.99} = 7.9\text{ m}$.
+- **Channels ($1\text{ ha}$ threshold):** Reference holds $184\text{ km}$; SR matches $171\text{ km}$ within $10\text{ m}$ (completeness $0.93$, mean shift $6.4\text{ m}$) out of $212\text{ km}$ predicted (correctness $0.81$)—inventing $1\text{ km}$ of false gully per $5\text{ km}$ real.
+- **Spectral ratio $\rho(\lambda)$:** $0.95$ ($100\text{ m}$), $1.02$ ($40\text{ m}$), $1.38$ ($15\text{ m}$), $1.90$ ($10\text{ m}$)—confirming synthesized texture below $\sim 20\text{ m}$.
+- **Out-of-domain karst ($5\text{ km}^2$):** SR degrades to $\text{RMSE}_V = 3.6\text{ m}$ vs. $2.9\text{ m}$ bicubic. Fit for hillshades and registration priors; unfit for drainage design.
+:::
+
+::: {.callout-important title="Uncertainty Budget: Resolution, Quantization, and SR (1'' Product on 10° Slope)"}
+Indicative errors comparing a $1''$ ($\sim 30\text{ m}$) DEM or $30\text{ m}\to 5\text{ m}$ enhancement against $1\text{ m}$ LiDAR on a $10^\circ$ slope; verify locally via the audit above.
+
+| Error Component | Mechanism | Magnitude ($1\sigma$ or Bias) | Diagnostic |
+| :--- | :--- | :--- | :--- |
+| **Area/Point shift** | $15\text{ m}$ offset on $10^\circ$ slope | $2.65\text{ m}$ aspect-correlated bias | `AREA_OR_POINT` + aspect regression |
+| **Raw `Int16` ($1\text{ m}$)** | Rounding + flat benches | $0.29\text{ m}$ $\text{RMSE}_q$; $99\%$ flat ($0.5\%$ plain) | $z \bmod 1.0$ histogram |
+| **Footprint / boxcar** | $100\text{ m}$ ridge at $30\text{ m}$ | Slope $17.4^\circ \to 7.7^\circ$ | 2D radial PSD roll-off |
+| **Unconstrained ML SR** | Phantom gullies & mass drift | $2\text{–}8\text{ m}$ $Q_{0.99}$ tails; $\rho(f) > 1$ | Feature match + mass check |
+| **Coarse $n$ ($0.1\text{ m}$ mesh)** | Double-counted curb drag | $-30\%$ velocity, $+24\%$ stage | Drag decomposition (@eq-ch38-manning) |
+:::
+
+```python
+import numpy as np, rasterio
+from scipy import fft
+
+def audit_dem(dem_path: str, lr_path: str | None = None) -> dict:
+    with rasterio.open(dem_path) as s:
+        z, dx, reg = s.read(1, masked=True).astype(float).filled(np.nan), float(abs(s.transform.a)), s.tags().get("AREA_OR_POINT", "UNSET")
+    v = z[np.isfinite(z)]
+    pct_int = float(np.mean((np.mod(v, 1.0) < 1e-4) | (np.mod(v, 1.0) > 1.0 - 1e-4)) * 100.0)
+    zf = np.where(np.isfinite(z), z - np.nanmean(z), 0.0)
+    ny, nx = zf.shape
+    psd = np.abs(fft.fftshift(fft.fft2(zf * np.outer(np.hanning(ny), np.hanning(nx))))) ** 2 / (nx * ny)
+    fr = np.hypot(fft.fftshift(fft.fftfreq(nx, dx))[None, :], fft.fftshift(fft.fftfreq(ny, dx))[:, None])
+    b = (fr >= 0.025 / dx) & (fr <= 0.125 / dx) & (psd > 0)
+    beta = float(-np.polyfit(np.log10(fr[b]), np.log10(psd[b]), 1)[0])
+    bias = None
+    if lr_path:
+        with rasterio.open(lr_path) as lr:
+            zl, r = lr.read(1, masked=True).astype(float).filled(np.nan), int(round(abs(lr.transform.a) / dx))
+        nc, nr = min(zl.shape[1], nx // r), min(zl.shape[0], ny // r)
+        bias = float(np.nanmax(np.abs(z[:nr*r, :nc*r].reshape(nr, r, nc, r).mean((1, 3)) - zl[:nr, :nc])))
+    return {"dx_m": dx, "reg": reg, "pct_int": round(pct_int, 2), "beta": round(beta, 2), "mass_bias_m": bias}
+```
+
+## Historical Evolution
+
+Spatial discretization predates computers (chronology in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis): Leibniz's binary arithmetic (1703) and Bouchon–Falcon punched loom cards (1725–1732) `⟨H⟩` discretized patterns into grids and bit depths. In the 1930s, the **Siemens star** `⟨H⟩` standardized continuous optical MTF testing—revisited in 2010 when Google painted a $20\text{ m}$ Siemens star on a Mountain View rooftop `⟨H⟩` to test satellite GSD against effective resolution.
+
+Information theory formalized sampling when @nyquist1928certain, @shannon1948mathematical, and @shannon1949communicatio `⟨H⟩` proved the $2 f_{\max}$ bound, while JPL's @billingsley1965video `⟨H⟩` coined **pixel** during Mariner 4 imaging. DTED [@nga2000mil] made post spacing standard shorthand, while @horn1975obtaining and @horn1990height formulated variational Shape-from-Shading and @hutchinson1989procedure built drainage-enforced ANUDEM.
+
+In bathymetry, @smith1997global replaced hand-contoured ocean charts with gravity prediction, later paired with **GEBCO TID** flags [@mayer2018nippon; @gbcg2026gebco]. On land, @smith2003accuracy exposed SRTM boxcar smoothing spectrally, @hengl2006finding and @florinsky2016terrain codified density-based spacing and multiscale derivatives, and USGS LBS [@usgs2025lbs] tied LiDAR tiers to NPS/NPD. Since 2015, deep SR (`SRCNN`, `ESRGAN`, `DDPM`) [@chen2016convolutiona; @demiray2021srgan; @wang2019esrgan] met @blau2018perception's perception–distortion frontier, motivating spatial samplers [`TorchGeo`, @stewart2022torchgeo], altimetry-anchored `sfs` [@alexandrov2018multiview], and DEMIX $1''$ rankings [@bielski2024demix; @guth2024ranking].
+
+## Software Ecosystem
+
+Practitioners audit resolution, control quantization, and run enhancement across open-source and commercial stacks (full catalog in @sec-app-f):
+
+- **`GDAL` (`gdalwarp`, `gdal_translate`, `gdaladdo`):** [@warmerdam2008geospatial] Resampling, `LERC` (`MAX_Z_ERROR`), and `ZSTD` (`PREDICTOR=3`). *Caveat:* `gdalwarp` defaults to `-r near` (aliasing).
+- **`GMT` (`grdfft`, `grdfilter`, `grdedit -T`):** [@wessel2019generic] Radial PSDs, destriping, and registration toggles. *Caveat:* Defaults to `PixelIsPoint`.
+- **`PDAL` (`writers.gdal`) and `lidR`:** [@butler2021pdal; @roussel2020lidr] Per-cell count/density rasters. *Caveat:* Mean density hides between-line gaps.
+- **`WhiteboxTools` and `GRASS GIS`:** [@lindsay2016whitebox; @neteler2012grass] Sun–Lindsay normal smoothing, `r.resamp.stats`, and `r.surf.contour`. *Caveat:* Over-smoothing facets slopes.
+- **`NASA ASP` (`sfs`) and `xdem`:** [@beyer2018ames; @glaciohack2024xdem] Multi-view photoclinometry and variogram/Nuth–Kääb audits. *Caveat:* Terrestrial `sfs` fails under canopy or variable albedo.
+- **`TorchGeo` / `PyTorch`:** [@stewart2022torchgeo] CRS sampling and mass-conserving projection layers. *Caveat:* Pretrained SR weights fail out of domain.
+- **Commercial (`ArcGIS Pro`, `ENVI`, `QPS Qimera`, `CARIS HIPS`):** Variable-resolution CUBE, ANUDEM `Topo to Raster`, and `.dlpk` SR. *Caveat:* Neural/pansharpening tools omit mass-balance and sub-footprint uncertainty.
+
+```bash
+gdalinfo input_dem.tif | grep -E "Pixel Size|AREA_OR_POINT|Type="
+gdal_translate -co COMPRESS=LERC -co MAX_Z_ERROR=0.005 -co TILED=YES input_dem.tif dem_lerc.tif
+gdalwarp -r average -tr 5.0 5.0 -co COMPRESS=ZSTD -co PREDICTOR=3 input_dem.tif dem_5m.tif
+gmt grdfft dem_5m.tif -Er+n+w -Gpsd_radial.txt
+```
+
+## Standards and Guides
+
+Active standards govern resolution, precision, and enhancement reporting (master registry in @sec-app-d):
+
+- **USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs]:** Normative NPS/NPD tiers (QL0–QL3), uniformity, and DEM spacing.
+- **IHO S-44 Ed. 6.2.0 [@iho2024s44], S-102 Ed. 3.0.0 [@iho2024s102], B-13 Ed. 1.0.0 [@iho2024b13]:** Feature cubes ($0.5\text{–}2.0\text{ m}$), positive-up bathymetry, and SDB guidance.
+- **ASPRS Positional Accuracy Standards Ed. 2, v2 [@asprs2024pas]:** Checkpoint accuracy (`RMSE_V`, `RMSE_H`), including enhanced cells.
+- **OGC GeoTIFF 1.1 [@ogc2019ogc] and COG 1.0 [@ogc2023ogc]:** `GTRasterTypeGeoKey` (`PixelIsArea` vs. `PixelIsPoint`) and overviews.
+- **ISO 19115-1/-2 [@iso2014iso; @iso2019isob] and ISO 19157-1 [@iso2023iso]:** `MD_Resolution`, `LI_Lineage`, STAC `gsd` [@hanson2021spatiotempor], and model cards [@mitchell2019cards].
+- **ICAO Annex 15 / PANS-AIM [@icao2018annex; @icao2018procedures] and MIL-PRF-89020B [@nga2000mil]:** eTOD Areas 1–4 ($3''$–$0.3''$) and DTED Levels 0–2.
+
+## Common Pitfalls
+
+- **Equating cell size with effective resolution** $\to$ resampled/smoothed grids hide coarse MTFs $\to$ inspect 2D PSD roll-off; report $\max(2\Delta s_{\text{pts}}, 2.27\,D_{\text{footprint}}, \text{kernel})$.
+- **Oversampling sparse LiDAR or deep MBES** $\to$ correlates errors and scales derivative noise ($1/\Delta x^2, 1/\Delta x^4$) $\to$ use $\Delta x \in [1, 2]\,\Delta s_{\text{pts}}$ with density rasters.
+- **Truncating `Float32` to `Int16` meters** $\to$ $1\text{ m}$ steps flatten gentle slopes to $0^\circ$ and trap flow $\to$ use `Float32` with `ZSTD` (`PREDICTOR=3`) or `LERC` (`MAX_Z_ERROR <= 0.005`).
+- **Ignoring `PixelIsArea` vs. `PixelIsPoint`** $\to$ half-cell shifts cause aspect-correlated bias $\to$ check `AREA_OR_POINT` and regress on aspect.
+- **Keeping coarse Manning's $n$ on fine meshes** $\to$ double-counts resolved form drag $\to$ lower $n$ to grain friction ($0.012\text{–}0.020$) or use sub-grid tables.
+- **Comparing derivatives across cell sizes** $\to$ slopes attenuate and TWI inflates with coarsening $\to$ aggregate grids to a common spacing first.
+- **Downsampling DEMs with nearest-neighbor** $\to$ aliases fine relief into phantom waves $\to$ use `average` for mass balance or `max` on $+z$ for safety surfaces.
+- **Validating ML SR on downsampled truth** $\to$ tests synthetic kernel inversion only $\to$ evaluate on independent finer LiDAR across out-of-domain terrain.
+- **Using GAN/diffusion DEMs for engineering or floods** $\to$ perceptual losses invent gullies and break mass balance $\to$ enforce back-projection checks, TID flags, and prohibited-use labels.
+- **Smoothing contours without retaining CI bounds** $\to$ conceals $\pm\text{CI}/2$ error behind smooth splines $\to$ retain contour interval bounds in metadata and uncertainty layers.
+
+## Key Takeaways
+
+- **Cell size is a container, not resolution:** Effective resolution is set by point spacing ($\lambda_{\text{Nyquist}} = 2/\sqrt{\rho_{\text{pts}}}$), sensor footprint ($\lambda_{50\%} \approx 2.27\,D_{\text{footprint}}$), and gridding kernels.
+- **Lineage sets global DEM fidelity:** Copernicus GLO-30 nears $30\text{ m}$ via $12\text{ m}$ TanDEM-X, whereas SRTM ($60\text{–}90\text{ m}$), ASTER GDEM ($70\text{–}100\text{ m}$), and "$10\text{ m}$" SDB carry coarser support.
+- **Preserve `Float32` with bounded compression:** Pair `Float32` with `ZSTD` (`PREDICTOR=3`) or `LERC` (`MAX_Z_ERROR`) instead of `Int16` truncation or 15-decimal ASCII.
+- **Derivatives and Manning's $n$ scale with spacing:** Coarsening flattens slopes and inflates TWI; fine meshes resolve form drag and require grain-only $n$ or sub-grid tables.
+- **Physics anchors truth; ML adds priors:** Altimetry-anchored Shape-from-Shading extracts real slope from irradiance, whereas GAN and diffusion models trade fidelity for sharpness.
+- **Sharper is not truer:** Audit enhanced DEMs against finer truth via 2D PSD ratios, $Q_{0.99}$ tails, feature matching, and mass balance, shipping TID flags and inflated uncertainty.

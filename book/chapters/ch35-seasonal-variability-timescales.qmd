@@ -1,3 +1,406 @@
 # Time Scales of Surface Change and Seasonal Variability {#sec-ch35}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 8) -->
+*Part VII transitions from raw-to-surface processing (@sec-ch29 through @sec-ch34) to the dynamic Earth, opening with the temporal physics that determine what a sensor captured on the day of acquisition and whether two elevation models can be compared (@sec-ch36 through @sec-ch39).*
+
+**In this chapter.** You will map surface processes—vehicles, steam plumes, tides, crops, snowpack, poroelastic aquifers, subsidence, earthquakes, and plate drift—onto a log–log diagram of vertical amplitude against period or duration overlaid with survey detectability envelopes. You will separate **three times** attached to every elevation dataset (measurement time, coordinate reference epoch, and validity window) alongside tidal datum epochs and processing versions, and build per-pixel date rasters for mosaics. You will distinguish **correctable measurement conditions** (refraction, tropospheric delay, Earth tides, loading) from **recorded surface states** (leaf-on/off canopy, tillage, snow/firn, river stage, reservoir drawdown, permafrost heave) and **transient plumes**. Finally, you will apply temporal Nyquist sampling and generalized least squares ($\text{GLS}$) rate estimation to avoid seasonal aliasing, test DEM staleness quantitatively, and assemble condition-stratified error budgets.
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): subaerial **elevation** ($z$, ellipsoidal height $h$, orthometric height $H$) is **positive upward ($\uparrow$)**, **bathymetric depth** ($d$) is **positive downward ($\downarrow$)** with $z = -d$ on a common zero, terrestrial local planes use **ENU**, and marine/aerospace trajectories use **NED** and **FRD**.
+
+## Space-Time Scales of Surface Change
+
+Two error-free surveys of the same watershed routinely disagree by a metre of broadleaf canopy, half a metre of snow, $20\text{ cm}$ of maize, $10\text{ cm}$ of freshly ploughed soil, $5\text{ cm}$ of poroelastic aquifer rebound, and $20\text{ cm}$ of solid-Earth tide. Before interpreting elevation differences as erosion, subsidence, or sensor bias, practitioners must place both the physical signal and the survey program in space and time.
+
+### The Log–Log Amplitude–Period Map
+
+Every surface process is summarized by a characteristic vertical **amplitude** or cumulative displacement ($10^{-3}\text{–}10^{4}\text{ m}$) and a **period** or **duration** ($1\text{ s}\text{–}10^{6}\text{ yr}$). Plotting both on log–log axes (@fig-ch35-space-time-map) places processes and sensors in one frame: each survey modality spans a rectangle bounded below by its vertical noise floor ($\sigma_z$) and on the left by its practical repeat cadence. A process is detectable only when it lies above the noise floor and at periods resolved by the cadence.
+
+```{python}
+#| label: fig-ch35-space-time-map
+#| fig-cap: "Log–log map of characteristic vertical amplitude or cumulative displacement versus period or duration across physical surface processes, overlaid with representative survey detectability envelopes (1σ vertical noise floor by practical repeat cadence)."
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.patches import Rectangle
+
+fig, ax = plt.subplots(figsize=(10.2, 5.8), dpi=150)
+ax.set_xscale("log"); ax.set_yscale("log")
+ax.set_xlim(1e0, 2e14); ax.set_ylim(5e-4, 1e3)
+
+surveys = [
+    (6e1, 3e8, 3e-3, 3e-2, "#1b9e77", 2.5e2, 4.2e-3, "TLS"),
+    (3.6e3, 1e8, 2e-2, 1.5e-1, "#66a61e", 8e3, 9.5e-2, "UAV SfM"),
+    (2.6e6, 1e9, 4e-2, 2e-1, "#7570b3", 1.5e7, 1.35e-1, "Airborne LiDAR"),
+    (5e5, 6e8, 2e-3, 3e-2, "#e7298a", 8e5, 2.3e-3, "InSAR"),
+    (1e1, 1e9, 1e-3, 1.5e-2, "#d95f02", 1.8e1, 1.3e-3, "GNSS CORS"),
+    (3e7, 1e9, 5e-1, 5e0, "#a6761d", 4.5e7, 0.62, "Global Sat. DSM"),
+]
+for t0, t1, a0, a1, col, lx, ly, lbl in surveys:
+    ax.add_patch(Rectangle((t0, a0), t1 - t0, a1 - a0, facecolor=col, alpha=0.10,
+                           edgecolor=col, linestyle="--", linewidth=1.2, zorder=1))
+    ax.text(lx, ly, lbl, color=col, fontsize=8.3, fontweight="bold")
+
+processes = [
+    (8e0, 2.2, "Vehicles & Cranes", "o", "#333333", (1.2e1, 3.2)),
+    (1.2e2, 120.0, "Steam Plumes", "^", "#555555", (1.8e2, 125.0)),
+    (4.32e4, 3.0, "Ocean Tides", "s", "#1f78b4", (6.5e4, 3.8)),
+    (4.32e4, 0.20, "Solid-Earth Tides", "s", "#1f78b4", (6.5e4, 0.14)),
+    (4.32e4, 0.03, "Ocean Tide Loading", "s", "#1f78b4", (6.5e4, 0.025)),
+    (6e5, 0.015, "Atm. Loading", "D", "#4e79a7", (9e4, 0.008)),
+    (1.2e7, 1.8, "Crops & Tillage", "o", "#2ca02c", (3.5e5, 1.35)),
+    (1.5e7, 3.0, "Seasonal Snowpack", "o", "#17becf", (4.5e6, 5.5)),
+    (3.15e7, 0.04, "Poroelastic Aquifer\n& Swelling Clay", "D", "#377eb8", (6e7, 0.048)),
+    (3.15e7, 0.02, "Hydro. Loading", "D", "#4e79a7", (6e7, 0.011)),
+    (3e8, 1.5, "Urban Subsidence", "P", "#e41a1c", (4.5e8, 2.1)),
+    (3e10, 10.0, "GIA (millennial)", "P", "#984ea3", (4.5e9, 14.0)),
+    (3e13, 1e2, "Plate Motion", "P", "#984ea3", (2e12, 130.0)),
+    (3e1, 2.0, "Coseismic Slip", "*", "#d62728", (4.5e1, 1.2)),
+    (2e6, 25.0, "Lava Flows / Domes", "*", "#d62728", (2.5e5, 32.0)),
+    (2e2, 20.0, "Rapid Landslides", "*", "#ff7f00", (2.8e2, 24.0)),
+    (3.15e7, 0.4, "Fluvial / Coastal Erosion", "v", "#8c564b", (4.5e7, 0.27)),
+    (3.15e9, 0.35, "Sea-Level Rise", "v", "#1f78b4", (4.5e9, 0.20)),
+]
+for t_c, a_c, lbl, mk, col, xy_txt in processes:
+    ax.scatter(t_c, a_c, marker=mk, s=50, color=col, zorder=4)
+    ax.annotate(lbl, xy=(t_c, a_c), xytext=xy_txt, fontsize=7.6, color="#111111", zorder=5,
+                arrowprops=dict(arrowstyle="-", color="#999999", lw=0.6))
+
+for tx, tlbl in [(60, "1 min"), (3600, "1 h"), (86400, "1 d"), (2.6e6, "1 mo"),
+                 (3.15e7, "1 yr"), (3.15e8, "10 yr"), (3.15e10, "1 kyr"), (3.15e13, "1 Myr")]:
+    ax.axvline(tx, color="#cccccc", linestyle=":", linewidth=0.8, zorder=0)
+    ax.text(tx, 6.5e2, tlbl, ha="center", va="bottom", fontsize=7.6, color="#555555")
+
+ax.set_xlabel("Characteristic Period or Duration (s)")
+ax.set_ylabel("Vertical Amplitude or Cumulative Displacement (m)")
+ax.grid(True, which="major", linestyle=":", alpha=0.35)
+fig.tight_layout()
+plt.show()
+```
+
+Three features of @fig-ch35-space-time-map govern temporal DEM design (@tbl-ch35-process-scales):
+
+1. **Fast transients exceed slow trends:** Vehicles, steam plumes, tides, crops, and snow shift elevations by $0.2\text{–}300\text{ m}$ over seconds to months—one to three orders of magnitude larger than anthropogenic subsidence ($5\text{–}400\text{ mm}\cdot\text{yr}^{-1}$), glacial isostatic adjustment ($\text{GIA}$, $-2\text{ to }+13\text{ mm}\cdot\text{yr}^{-1}$), or sea-level rise ($3\text{–}4\text{ mm}\cdot\text{yr}^{-1}$).
+2. **Slow drift accumulates past tolerances:** Subsidence of $5\text{ mm}\cdot\text{yr}^{-1}$ hides inside two LiDAR flights one year apart ($\sigma_z \approx 0.05\text{–}0.10\text{ m}$), yet reaches $0.25\text{ m}$ in $50\text{ yr}$—exceeding levee freeboard margins.
+3. **Episodic events lack periodicity:** Coseismic ruptures, volcanic eruptions, and rockslides act as unscheduled step functions that invalidate prior baselines retroactively (@sec-ch10, @sec-ch36).
+
+| Process | Vertical Magnitude | Period / Duration | Character | Owning Chapter |
+| :--- | :--- | :--- | :--- | :--- |
+| Vehicles, ships, cranes | $1\text{–}40\text{ m}$ | Seconds–hours | Transient | @sec-ch27 |
+| Cooling-tower steam plumes | $50\text{–}300\text{ m}$ | Seconds–minutes | Transient | @sec-ch27, this ch. |
+| Ocean tide & storm surge | $0.2\text{–}15\text{ m}$ | $12.42\text{ h}\text{–}18.61\text{ yr}$ | Periodic + episodic | @sec-ch09, @sec-ch33 |
+| Solid-Earth tide & OTL | $\pm 0.20\text{ m}$ body; $1\text{–}10\text{ cm}$ OTL | $12\text{ h}$, $24\text{ h}$ | Periodic, reversible | This ch. |
+| Atm. & hydrological loading | $0.5\text{–}7\text{ cm}$ | Days–annual | Periodic, reversible | This ch. |
+| Deciduous canopy (on/off) | $1\text{–}5\text{ m}$ crown; $5\text{–}80\text{ cm}$ DTM bias | Annual | Periodic, reversible | This ch., @sec-ch55 |
+| Crops & tillage | $5\text{ cm}$ (till) to $4.5\text{ m}$ (maize) | Weeks–annual | Periodic / episodic | This ch., @sec-ch55 |
+| Seasonal snowpack | $0.5\text{–}8\text{ m}$ (drifts $>10\text{ m}$) | Annual | Periodic, reversible | This ch., @sec-ch57 |
+| River stage & drawdown | $0.5\text{–}60\text{ m}$ | Hours–interannual | Episodic / seasonal | @sec-ch33, @sec-ch56 |
+| Poroelastic aquifer & clays | $\pm 1\text{–}10\text{ cm}$ | Annual | Reversible + secular | This ch. |
+| Permafrost heave / thermokarst | $3\text{–}20\text{ cm}$ cycle; $1\text{–}5\text{ m}$ slump | Seasonal / decadal | Cyclic + irreversible | This ch., @sec-ch57 |
+| Subsidence, GIA, & coseismic | $5\text{–}400\text{ mm}\cdot\text{yr}^{-1}$; $0.01\text{–}20\text{ m}$ step | Seconds–millennia | Secular / episodic | @sec-ch10, @sec-ch36 |
+
+: Representative space–time scales of processes affecting DEM elevations. {#tbl-ch35-process-scales}
+
+### Temporal Shapes and Single-Epoch Snapshots
+
+Surface signals separate by temporal shape (**periodic**, **secular**, **episodic**, **transient**) and **reversibility**. Periodic terms return toward baseline and can be modeled (tides), phase-matched (leaf-off), or averaged over full cycles—such as the 19-year **National Tidal Datum Epoch** ($\text{NTDE}$) covering the $18.61\text{-yr}$ lunar nodal cycle (@sec-ch09). Secular trends (GIA, inelastic clay compaction, plate motion) grow monotonically and demand epoch-tagged velocities (@sec-ch10). Episodic ruptures and landslides introduce step discontinuities, while transients occupy dwell time only. Real landscapes superpose shapes: San Joaquin Valley GNSS stations trace a $\pm 2\text{–}5\text{ cm}$ poroelastic seasonal sawtooth atop steady irreversible compaction [@galloway2011review], and glaciers lose $0.3\text{–}1.5\text{ m}\cdot\text{yr}^{-1}$ beneath $2\text{–}6\text{ m}$ annual snow cycles [@hugonnet2021accelerated]. A single-epoch DEM freezes every component at acquisition; error enters only when users treat that snapshot as timeless.
+
+### Survey Cadence, Temporal Nyquist, and Aliasing
+
+By the Nyquist–Shannon theorem [@nyquist1928certain; @shannon1949communicatio], a cyclic signal of period $T$ requires sampling interval $\Delta t \le T/2$ (@eq-ch35-nyquist); slower sampling **aliases** the cycle into a false low frequency (@eq-ch35-alias). Matched-phase annual surveys (e.g., every March) alias the annual cycle to zero frequency so seasonal offsets cancel in differences. By contrast, drifting $13\text{-month}$ campaigns sample advancing phases of an $\pm 8\text{ cm}$ annual cycle and fabricate a spurious $13\text{-yr}$ oscillation that overwhelms a $-6\text{ mm}\cdot\text{yr}^{-1}$ subsidence trend by more than $3\times$ (@fig-ch35-aliasing-gls). Averaging $N$ independent epochs cuts random vertical error by $1/\sqrt{N}$, and rate uncertainty over span $S$ scales as $1/(S\sqrt{N})$ (@eq-ch35-gls)—doubling span is four times as valuable as doubling survey count—whereas shared systematic biases (a subsiding control mark or wrong geoid) never average down.
+
+## The Three Times of an Elevation Dataset
+
+Every DEM carries three core timestamps—plus a tidal datum epoch on coasts and a processing release date (@fig-ch35-three-times).
+
+```{mermaid}
+%%| label: fig-ch35-three-times
+%%| fig-cap: "Five temporal metadata dimensions attached to elevation datasets and the triage separating correctable measurement conditions from recorded surface states and transient obstructions."
+flowchart LR
+    subgraph Times["Temporal Metadata Dimensions"]
+        T1["1. Measurement Time t_meas (pulse timestamp / pixel date raster)"]
+        T2["2. Reference Epoch t_ref (e.g. NAD83 2010.00 vs ITRF2020 2023.5)"]
+        T3["3. Validity Window (t_acq to t_stale vs tolerance tau_use)"]
+        T4["4. Tidal Datum Epoch (19-yr NTDE 1983-2001 vs 2002-2020)"]
+        T5["5. Processing Version (geoid / filter release date)"]
+    end
+
+    subgraph Triage["Environmental Signal Triage"]
+        M1["Correctable Conditions: Earth tide, loading, refraction, wet delay -> Remove via named models"]
+        M2["Recorded Surface State: Leaves, crops, snow, water stage -> Preserve date & masks"]
+        M3["Transient Obstructions: Vehicles, ships, steam plumes -> Flag Class 22 / Class 18"]
+    end
+
+    T1 --> M2
+    T2 --> M1
+    T1 --> T3
+    T4 --> T3
+    T5 -.->|"Must never overwrite t_meas"| T1
+```
+
+### Measurement Time, Coordinate Reference Epoch, and Validity Window
+
+1. **Measurement time ($t_{\text{meas}}$):** The physical instant the sensor sampled the surface (LAS adjusted GPS time (@sec-ch06), flight-line polygon date, or per-pixel date raster).
+2. **Coordinate reference epoch ($t_{\text{ref}}$):** The epoch at which coordinate values are defined valid. Mid-2023 GNSS trajectories in `ITRF2020` at `2023.5` describe 2023 positions; transformed to `NAD83(2011)` epoch `2010.00`, they describe where points stood on 1 January 2010 under the velocity model (@sec-ch08). Historical `NAVD 88` benchmark heights likewise decay from their adjustment epoch.
+3. **Validity window ($[t_{\text{acq}}, t_{\text{stale}}]$):** The timespan over which terrain remains within application tolerance $\tau_{\text{use}}$.
+4. **Tidal datum epoch:** Coastal datums ($\text{MLLW}$, $\text{MHW}$) average water levels over a 19-year $\text{NTDE}$ [@noscoops2000tidal]. Transitioning from the U.S. $1983\text{–}2001$ epoch to $2002\text{–}2020$ (scheduled for $2029$) shifts datum zeros by $5\text{–}10\text{ cm}$ along stable coasts and $> 20\text{ cm}$ across subsiding deltas (@sec-ch09).
+5. **Processing date:** Re-gridding $2011$ LiDAR onto `GEOID2022` updates the release date without updating physical ground geometry.
+
+::: {.callout-warning title="Definitions That Bite: Four Meanings of a 'Current' DEM"}
+"Current" in a catalog can mean: (a) **latest release version**; (b) **most recently acquired** data; (c) **coordinates propagated to the present epoch**; or (d) **geometrically true of the ground today**. A DEM republished in $2024$ in a `2020.0` frame from $2011$ LiDAR over a delta subsiding at $10\text{ mm}\cdot\text{yr}^{-1}$ is current under (a) and (c), $13\text{ yr}$ old under (b), and $13\text{ cm}$ too high under (d).
+:::
+
+### Dynamic Datums and Epoch Propagation
+
+**ISO 19111:2019** [@iso2019iso] defines **dynamic datums**, **coordinate epochs** (`EPOCH[2023.5]`), and **point-motion operations** (implemented in `PROJ`). Plate-fixed frames (`ETRS89`, `NAD83`, `GDA2020`) drift $1\text{–}7\text{ cm}\cdot\text{yr}^{-1}$ relative to `ITRF2020` [@altamimi2023itrf2020a], while kinematic frames (`ITRF`, `ATRF`, and the modernized U.S. NSRS `NATRF2022`/`NAPGD2022`, final beta released September 2026) bind every coordinate to an epoch (@sec-ch08, @sec-ch10). On Australia's $7\text{ cm}\cdot\text{yr}^{-1}$ plate, an unpropagated $10\text{-yr}$ epoch mismatch shifts a DEM horizontally by $0.70\text{ m}$, generating slope-coupled vertical errors of $0.70\tan\alpha \approx 0.12\text{ m}$ on a $10^\circ$ hillside.
+
+### Acquisition Scheduling and Per-Pixel Date Metadata
+
+Standard LiDAR specifications target **leaf-off, snow-free, non-flooded, and low-tide** coastal windows—narrowing temperate acquisition to brief spring and autumn periods. While **SRTM** ($11\text{–}22$ February $2000$ [@farr2007shuttle]) captured one global epoch (northern leaf-off/snow-heavy, southern leaf-on), **Copernicus DEM** ($2011\text{–}2015$ TanDEM-X [@rizzoli2017generation]), **ASTER GDEM** [@abrams2020aster], **ArcticDEM/REMA** [@porter2018arcticdem; @howat2019reference], and national mosaics stitch multi-year blocks. Without a **per-pixel acquisition-date raster** (@tbl-ch35-metadata), mosaic seams masquerade as abrupt elevation steps.
+
+| Metadata Element | Operational Significance | Standard Carrier |
+| :--- | :--- | :--- |
+| Acquisition start/end timestamp | Phenology, crop stage, tide, sun angle | Flight index; STAC `start_datetime`/`end_datetime` |
+| Per-pixel acquisition date raster | Separates mosaic seams from true rates | Companion GeoTIFF (DOY or decimal year) |
+| Vegetation/snow state & ground density | Exposes leaf-on bias and snow DEMs | Project report; Class 2 density; Class 21 mask |
+| Observed water level & geodetic models | Links stage & IERS/tide-system lineage | Per-line gauge log; ISO 19111 `coordinateEpoch` |
+
+: Minimum temporal and condition metadata for cross-epoch DEM comparability [@iso2014iso; @iso2019iso; @hanson2021spatiotempor]. {#tbl-ch35-metadata}
+
+Analysts should convert flight-line dates into day-of-year (DOY) and decimal-year rasters to mask leaf mismatches and express multi-date differences as rates:
+
+```bash
+ogr2ogr -f GPKG lines1_t.gpkg lines1.gpkg -dialect sqlite \
+  -sql "SELECT geom, CAST(strftime('%j', acq_date) AS INTEGER) AS doy, \
+        CAST(strftime('%Y', acq_date) AS REAL)+(strftime('%j', acq_date)-1)/365.25 AS dy FROM lines"
+gdal_rasterize -a doy -tr 1 1 -te 500000 4100000 510000 4110000 -ot Int16 -a_nodata -1 lines1_t.gpkg doy1.tif
+gdal_rasterize -a dy  -tr 1 1 -te 500000 4100000 510000 4110000 -ot Float32 -a_nodata -9999 lines1_t.gpkg date1.tif
+# Repeat for epoch 2 -> doy2.tif, date2.tif; mask mid-latitude leaf-on [DOY 135..290] mismatch
+gdal_calc.py -A doy1.tif -B doy2.tif --outfile=leaf_diff.tif --type=Byte \
+  --calc="((A>=135)*(A<=290)) != ((B>=135)*(B<=290))"
+gdal_calc.py -A dem2.tif -B dem1.tif -C date2.tif -D date1.tif -E leaf_diff.tif \
+  --calc="where(((C-D)>=2.0)*(E==0), (A-B)/(C-D), -9999)" --NoDataValue=-9999 --outfile=rate.tif
+```
+
+### Decision Rule: When Is a DEM Out of Date?
+
+A DEM expires when accumulated change plus rate uncertainty and episodic offsets exhausts the margin remaining after measurement error (@eq-ch35-staleness). Evaluating a $2015$ LiDAR DTM ($\text{LE}_{95} = 0.15\text{ m}$) shows how validity depends on use (@tbl-ch35-lifetimes).
+
+| Application | Tolerance $\tau_{\text{use}}$ ($95\%$) | Local Rate / Event | Lifetime from 2015 |
+| :--- | :--- | :--- | :--- |
+| Watershed delineation ($10\text{ m}$ grid) | $\sim 2.0\text{ m}$ | Any slow VLM | Unlimited absent episodic event |
+| Flood-insurance BFE (stable / subsiding) | $0.30\text{ m}$ | $1\text{ vs. }10\text{ mm}\cdot\text{yr}^{-1}$ | $>50\text{ yr}$ (stable) / $\sim 9\text{ yr}$ (subsiding) |
+| Coastal levee freeboard check | $0.15\text{ m}$ | $10 \pm 3\text{ mm}\cdot\text{yr}^{-1}$ ($1\sigma$) | $0\text{ yr}$ (margin already exhausted) |
+| Runway obstacle surface / Kaikōura tsunami | $3.0\text{ m}$ / $0.30\text{ m}$ | Construction / $1\text{–}6\text{ m}$ uplift | Next build / invalidated 14 Nov 2016 |
+
+: Validity lifetimes for a $2015$ airborne LiDAR DTM ($\text{LE}_{95} = 0.15\text{ m}$) under @eq-ch35-staleness. {#tbl-ch35-lifetimes}
+
+**Semantic currency** (new structures or earthworks, @sec-ch37) often expires before ground deformation matters, while **relative** derivatives (slope, local cut–fill) tolerate regional subsidence that **absolute** datum comparisons (sea-level-rise exposure [@gesch2018best]) cannot.
+
+::: {.callout-caution title="Case File: New Orleans Hurricane Protection and Benchmark Decay"}
+After Hurricane Katrina ($2005$), the Interagency Performance Evaluation Task Force [@ipet2009performance] found parts of the New Orleans levee system below design grade relative to water levels because construction relied on static `NAVD 88` benchmark elevations that had subsided by a citywide mean of $\sim 5.6\text{ mm}\cdot\text{yr}^{-1}$ (and $>20\text{ mm}\cdot\text{yr}^{-1}$ locally) [@dixon2006subsidence]. The published monument heights were accurate at their historical adjustment epoch, but flood protection required epoch-tagged `NAVD 88 (2004.65)` re-leveling.
+:::
+
+## Vegetation Phenology, Crops, and Agricultural Cycles
+
+Vegetation creates the largest seasonal bias in temperate and tropical DEMs across both DSM canopies and DTM ground support (@sec-ch32, @sec-ch55).
+
+- **Leaf-on vs. leaf-off deciduous forest:** Bare winter crowns let $30\%\text{–}80\%$ of LiDAR pulses reach the floor ($\rho_{\text{ground}} = 4\text{–}12\text{ pts}\cdot\text{m}^{-2}$, $\sigma_{z,\text{DTM}} \approx 0.06\text{–}0.10\text{ m}$), motivating the **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs] leaf-off rule. Full summer foliage and understory drop ground penetration to $5\%\text{–}20\%$—a **$5\times\text{–}20\times$ density loss** [@reutebuch2003accuracy; @hodgson2004accuracy] that forces wider interpolation and understory commission, biasing DTMs upward by $+0.05\text{ to }+0.80\text{ m}$. Optical stereo and X/C-band InSAR DSMs simultaneously jump $+10\text{ to }+30\text{ m}$ to the leafy crown, whereas leaf-off image matching blurs across bare twigs (@sec-ch20, @sec-ch21). Differencing a fiscal-deadline leaf-on DTM against a later leaf-off DTM generates phantom $0.10\text{–}0.30\text{ m}$ forest "subsidence" that vanishes once analysis is restricted to cells with measured ground returns in both epochs. Over years, plantation growth ($0.2\text{–}1.0\text{ m}\cdot\text{yr}^{-1}$) and clear-cuts ($20\text{–}40\text{ m}$) dominate DSM change.
+- **Marsh grass and low vegetation:** Dense *Spartina* marshes ($+0.10\text{–}0.30\text{ m}$) and tall cordgrass or reedbeds ($+0.40\text{–}1.50\text{ m}$) block LiDAR penetration near the sediment surface [@hladik2012accuracy; @medeiros2015adjusting]. Winter die-back, grazing, or burning lowers that bias seasonally, requiring RTK-calibrated biomass corrections before modeling decimetre inundation (@sec-ch33).
+- **Crops, tillage, and plastic infrastructure:** Across $\sim 38\%$ of ice-free land, bare winter soil grows into $0.7\text{–}1.0\text{ m}$ wheat or $2.5\text{–}4.5\text{ m}$ maize, sorghum, hops, or sugarcane by August before dropping at October harvest to $0.15\text{ m}$ stubble—creating $30{,}000\text{ m}^3\cdot\text{ha}^{-1}$ of phantom DSM "erosion" and $+0.10\text{–}0.50\text{ m}$ DTM filter bias in dense ripe crops. Mouldboard ploughing and raised vegetable beds add $0.10\text{–}0.30\text{ m}$ microtopography, puff loosened soil upward by $0.02\text{–}0.08\text{ m}$ before rain compaction, rotate furrow flow by $90^\circ$ (@sec-ch52), and convert flooded rice paddies into specular `Class 9` water voids. Reflective plastic mulch causes NIR dropouts, while $2.0\text{–}3.5\text{ m}$ seasonal hoop polytunnels shift between years; cropland masks (e.g., Dynamic World [@brown2022dynamic]) must stay outside stable-terrain alignment regions.
+
+## Cryospheric Transients: Snow, Firn, Ice, and Permafrost
+
+Snow and frozen ground act both as seasonal terrain layers and as dispersive dielectric media (@sec-ch57).
+
+- **Seasonal snowpack and Airborne Snow Observatory ($\text{ASO}$):** Basin snowpacks reach $0.5\text{–}3.0\text{ m}$ regionally, $1\text{–}8\text{ m}$ in alpine terrain, and $> 10\text{ m}$ in drifts (`ASPRS Class 21` in USGS LBS 2025 rev. A [@usgs2025lbs]). When snow is the target, $\text{ASO}$ [@deems2013lidar; @painter2016airborne] differences winter scanning LiDAR against a snow-free summer DTM at $3\text{ m}$ posting (decimetre open-terrain depth precision, degraded under canopy) and pairs spectrometer albedo with modeled density to derive snow water equivalent—assuming no unmasked landslides or canopy edits occurred since the baseline flight.
+- **Wet–dry snow radar switch and firn penetration:** While $532/1064\text{ nm}$ LiDAR scatters at the air–snow interface ($2\text{–}10\text{ cm}$ subsurface scattering in coarse dry firn at $532\text{ nm}$), microwave SAR obeys a sharp dielectric switch. Cold dry snow follows the density-dependent refractive index @eq-ch35-snow-n, letting C- and L-band radar penetrate metres into dry snow and glacier firn [@rignot2001penetration; @dehecq2016changes; @abdullahi2019estimating]. Just $1\%$ liquid meltwater spikes dielectric loss by two orders of magnitude, snapping the InSAR scattering centre abruptly upward to the wet snow top.
+- **River ice, sea ice, frost heave, and permafrost:** River and lake ice raise apparent water levels by $0.3\text{–}1.5\text{ m}$, and spring breakup **ice jams** build $3\text{–}10\text{ m}$ temporary dams; sea ice floats at tidal freeboard and is never terrain. Pore-water freezing ($\sim 9\%$ expansion) and ice-lens growth lift temperate soils by $0.01\text{–}0.05\text{ m}$ and permafrost active layers ($0.4\text{–}2.0\text{ m}$ thick) by $0.03\text{–}0.20\text{ m}$ each winter before spring thaw settlement, superposed on secular active-layer deepening and $1\text{–}5\text{ m}$ **thermokarst** collapse.
+
+## Hydrological Stage, Poroelastic Aquifers, and Geodetic Loading
+
+Water moves the land surface directly through free-surface stage and indirectly through subsurface pore pressure and elastic crustal flexure.
+
+### Variable River Stage and Reservoir Drawdowns
+
+Terrestrial NIR LiDAR, optical stereo, and radar capture only the **instantaneous water surface elevation** ($\text{WSE}$, $z_w(x, t_i)$) on acquisition day (@sec-ch33). Mosaicking Reach A flown in May snowmelt ($214.8\text{ m}$) with Reach B flown in September drought ($211.6\text{ m}$) fabricates a **$3.2\text{ m}$ phantom waterfall** at the tile seam; reversing the dates builds a **$+2.5\text{ m}$ uphill dam**. Conversely, low-pool acquisitions across fluctuating reservoirs (Lake Mead, Lake Powell, Three Gorges) expose $15\text{–}60\text{ m}$ **"bathtub rings"** that merge with sonar ($z_{\text{bed}} = z_{\text{WSE}}(t_i) - d_{\text{sonar}}(t_i)$) to build continuous stage–storage curves $V(z) = \int_{z_{\min}}^{z} A(\zeta)\,d\zeta$ (@sec-ch56). Along coasts, storm surge raises water $> 1\text{ m}$ above predicted astronomical tides, making observed gauge logs per flight line mandatory.
+
+### Poroelastic Aquifer Breathing and Swelling Clays
+
+Seasonal pumping and winter recharge modulate pore pressure in alluvial aquifers, driving reversible 1D Terzaghi poroelastic displacement (@eq-ch35-poroelastic) of **$\pm 1\text{ to }\pm 10\text{ cm}$** annually across California's Central and Santa Clara Valleys, Houston, Mexico City, and Taipei [@galloway2011review; @borsa2014ongoing], superposed on irreversible inelastic clay compaction ($> 20\text{ cm}\cdot\text{yr}^{-1}$). Surficial **smectite-rich swelling clays** independently expand and shrink by several centimetres annually with soil moisture, producing clear seasonal cycles in urban InSAR time series.
+
+### Solid-Earth Tides, Permanent Tide Systems, and Surface Loading
+
+Lunar and solar gravity flexes the solid Earth vertically by up to **$\pm 0.20\text{ m}$** ($\sim 0.40\text{ m}$ peak-to-peak) twice daily. Geodetic GNSS trajectories remove body tides via **IERS Conventions (2010)** [@petit2010iers], yet mixing **tide-free**, **zero-tide**, and **mean-tide** permanent-tide conventions between GNSS heights $h$ and geoid models $N$ introduces a $\sim 3\text{–}10\text{ cm}$ latitude-dependent bias [@ekman1989impacts; @makinen2009permanent] (@sec-ch07, @sec-ch09). Crustal loading adds **ocean tide loading** ($1\text{–}5+\text{ cm}$ coastal, $>5\text{ cm}$ beside large-tide shelf seas), **atmospheric pressure loading** ($1\text{–}2\text{ cm}$), **hydrological loading** ($1\text{–}3\text{ cm}$ continental [@blewitt2001global; @vandam2001crustal], $5\text{–}7\text{ cm}$ Amazon Basin [@bevis2005seasonal]), and the $14\text{-month}$ **pole tide** ($1\text{–}2\text{ cm}$).
+
+## Atmosphere, Aerosol Plumes, and Rapid Deposition
+
+Atmospheric state bends rays, slows microwave pulses, and injects drifting aerosol clouds into DSMs.
+
+- **Optical refraction and microwave wet delay:** Standard terrestrial refraction ($k \approx 0.13$) yields combined curvature–refraction correction $(1-k)d^2/(2R_\oplus) \approx 0.068\,d^2\text{ m}$ ($d$ in $\text{km}$; $7\text{ cm}$ at $1\text{ km}$), while midday thermal gradients drive $k$ negative near hot pavement. For $1064\text{ nm}$ airborne LiDAR and $\text{EDM}$ ($n_g \approx 1.00027$), air index shifts range by $\sim 1\text{ ppm}\cdot^\circ\text{C}^{-1}$ and $0.3\text{–}0.4\text{ ppm}\cdot\text{hPa}^{-1}$ [@ciddor1996refractive; @rueger1996electronic], scaling a $1{,}500\text{ m}$ swath range by $1.5\text{ cm}$ for a $10\text{ ppm}$ error. At microwave frequencies, zenith tropospheric delay ($2.3\text{–}2.6\text{ m}$) includes a variable **wet delay** ($0\text{–}40\text{ cm}$) that maps $\sim 3:1$ into GNSS height [@davis1985geodesy; @boehm2006troposphere] and generates kilometre-scale turbulent or elevation-correlated artefacts in repeat-pass InSAR [@hanssen2001radar], whereas single-pass **SRTM** and **TanDEM-X** cancel atmospheric delay instantaneously.
+- **Fog, smoke, and cooling-tower steam plumes:** Cloud decks and smoke attenuate $1064\text{ nm}$ energy and starve sub-canopy ground density. Worse, cooling towers, paper mills, geothermal fumaroles, ship exhaust, and arctic sea smoke eject water droplets ($r_d \approx 5\text{–}25\,\mu\text{m}$) in the **Mie scattering regime** ($2\pi r_d/\lambda \gg 1$), building **$50\text{–}300\text{ m}$ phantom towers** anchored seamlessly to stack rims that fool connected-component filters into `Class 6` buildings (@sec-ch27). Defenses exploit volumetric multi-return behavior (`NumberOfReturns >= 2`), broadened echo widths, solid roof returns penetrated beneath the plume, and $15\text{-min}$ inter-swath wind-shear drift ($|\Delta z_{\text{swath}}| > 5\text{ m}$) to assign `Class 18` or `Class 22`.
+- **Aeolian dunes and volcanic tephra:** Unvegetated barchan dunes migrate $\text{m}\text{–}10\text{s of m}\cdot\text{yr}^{-1}$, foredunes erode and accrete seasonally, and explosive eruptions deposit centimetres to metres of volcanic ash over hours before rapid compaction and remobilization—rendering post-event DEMs dated snapshots.
+
+::: {.callout-tip title="Rule of Thumb: Correct Measurement Conditions; Record Surface State"}
+Terms altering **ray propagation or crustal frame** (laser refraction, tropospheric wet delay, solid-Earth tides, ocean/atmospheric/hydrological loading) are *measurement conditions*: remove them in processing and log model versions. Terms describing **material resting on the ground** (leaves, crops, tillage, snow, river stage) are *surface states*: never adjust them without auxiliary truth—record dates and masks and match phases during comparison. Radar penetration into dry snow, firn, and canopy couples both regimes.
+:::
+
+## Mathematical Foundations
+
+**Temporal Nyquist and aliasing.** Recovering a periodic cycle of period $T$ ($f = 1/T$) from uniform samples at interval $\Delta t$ ($f_s = 1/\Delta t$) requires:
+
+$$
+f_s \ge 2 f_{\max} \quad \Longleftrightarrow \quad \Delta t \le \frac{T_{\min}}{2}.
+$$ {#eq-ch35-nyquist}
+
+When $f > f_s / 2$, signal power folds to the **aliased frequency**:
+
+$$
+f_a = \lvert f - n f_s \rvert, \qquad n = \arg\min_{k \in \mathbb{Z}} \lvert f - k f_s \rvert.
+$$ {#eq-ch35-alias}
+
+An annual signal ($f = 1\text{ yr}^{-1}$) sampled every $13\text{ months}$ ($f_s = 12/13\text{ yr}^{-1}$) aliases ($n=1$) to $f_a = 1/13\text{ yr}^{-1}$, a spurious $13\text{-yr}$ oscillation (@fig-ch35-aliasing-gls).
+
+**Level of Detection ($\text{LoD}$) and minimum span.** For two independent co-registered epochs ($\sigma_1, \sigma_2$), $\sigma_\Delta = \sqrt{\sigma_1^2 + \sigma_2^2}$ defines the detection limit and minimum span $S_{\min}$ for rate $r$ at confidence $1-\alpha$ ($z_{1-\alpha/2} = 1.96$ for $95\%$) (@sec-ch36):
+
+$$
+\text{LoD}_{1-\alpha} = z_{1-\alpha/2}\sqrt{\sigma_1^2 + \sigma_2^2}, \qquad S_{\min} = \frac{\text{LoD}_{1-\alpha}}{\lvert r \rvert}.
+$$ {#eq-ch35-lod}
+
+**$N$-epoch $\text{GLS}$ trend and shared-bias invariance.** For heights $\mathbf{z}$ at times $\mathbf{t}$ modeled as $z_i = z_0 + r(t_i - \bar t) + \varepsilon_i$ with $\mathbf{A} = [\mathbf{1},\, \mathbf{t} - \bar t]$ and covariance $\mathbf{C} = \sigma_w^2 \mathbf{I} + \sigma_c^2 \mathbf{1}\mathbf{1}^\top$ (independent error $\sigma_w$, shared datum bias $\sigma_c$):
+
+$$
+\hat{\boldsymbol{\beta}} = (\mathbf{A}^\top \mathbf{C}^{-1} \mathbf{A})^{-1} \mathbf{A}^\top \mathbf{C}^{-1} \mathbf{z}, \qquad \sigma_{\hat r} \approx \sigma_w \sqrt{\frac{12}{N\,S^2}} \quad (\text{even spacing over span } S).
+$$ {#eq-ch35-gls}
+
+Because $(\mathbf{t} - \bar t) \perp \mathbf{1}$, shared datum bias $\sigma_c$ inflates intercept variance $\sigma_{\hat z_0}^2$ while leaving $\hat r$ and $\sigma_{\hat r}$ unchanged; conversely, $\text{AR}(1)$ lag-correlated noise ($\phi$) inflates $\sigma_{\hat r}^2$ by $\approx (1+\phi)/(1-\phi)$, motivating robust pairwise-slope estimators like MIDAS [@blewitt2016midas].
+
+**Poroelastic strain and dry-snow microwave index.** One-dimensional Terzaghi skeletal displacement under hydraulic head change $\Delta h_{\text{head}}(t)$ with skeletal storativity $S_k = S_{sk} b_{\text{aq}}$ [@galloway2011review] obeys:
+
+$$
+\Delta z_{\text{aquifer}}(t) = S_k\,\Delta h_{\text{head}}(t).
+$$ {#eq-ch35-poroelastic}
+
+Dry snow of density $\rho_s$ ($\text{g}\cdot\text{cm}^{-3}$) governs microwave penetration via real refractive index:
+
+$$
+n_{\text{snow}} \approx \sqrt{1 + 1.7\rho_s + 0.7\rho_s^2}.
+$$ {#eq-ch35-snow-n}
+
+**DEM staleness criterion.** A DEM acquired at $t_{\text{acq}}$ with error $\text{LE}_{\text{DEM}}$ (factor $k = 1.96$ for $95\%$) is out of date at $t_{\text{use}}$ for tolerance $\tau_{\text{use}}$ under rate $\hat r \pm \sigma_r$ and episodic offset $\Delta_{\text{episodic}}$ when:
+
+$$
+\lvert \hat r \rvert\,(t_{\text{use}} - t_{\text{acq}}) + k\,\sigma_r\,(t_{\text{use}} - t_{\text{acq}}) + \lvert \Delta_{\text{episodic}} \rvert > \tau_{\text{use}} - \text{LE}_{\text{DEM}}.
+$$ {#eq-ch35-staleness}
+
+```{python}
+#| label: fig-ch35-aliasing-gls
+#| fig-cap: "Left: Matched-phase 12-month sampling recovers a -6 mm/yr trend beneath an ±8 cm annual cycle, whereas a 13-month cadence aliases into a false -20.2 mm/yr slope. Right: GLS vs. OLS fit over four epochs showing that a 50 mm shared bias leaves rate uncertainty invariant (±3.2 mm/yr) while inflating intercept uncertainty from 15 mm to 52 mm."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+t_cont = np.linspace(2015.0, 2025.0, 500)
+z_true = 1.50 - 0.006 * (t_cont - 2015.0) + 0.08 * np.sin(2 * np.pi * (t_cont - 2015.0))
+
+t_fix = np.arange(2015.20, 2025.0, 1.0)
+z_fix = 1.50 - 0.006 * (t_fix - 2015.0) + 0.08 * np.sin(2 * np.pi * (t_fix - 2015.0)) + rng.normal(0, 0.015, len(t_fix))
+t_dr = np.arange(2015.0, 2025.0, 13.0 / 12.0)
+z_dr = 1.50 - 0.006 * (t_dr - 2015.0) + 0.08 * np.sin(2 * np.pi * (t_dr - 2015.0)) + rng.normal(0, 0.015, len(t_dr))
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 3.9), dpi=150)
+ax1.plot(t_cont, z_true, color="#bbbbbb", lw=1.2, label="True (-6 mm/yr, ±8 cm cycle)")
+ax1.plot(t_fix, z_fix, "o-", color="#1b9e77", ms=4.5, lw=1.3, label=f"12 mo fixed ({np.polyfit(t_fix-t_fix.mean(), z_fix, 1)[0]*1e3:+.1f} mm/yr)")
+ax1.plot(t_dr, z_dr, "s--", color="#d95f02", ms=4.5, lw=1.3, label=f"13 mo aliased ({np.polyfit(t_dr-t_dr.mean(), z_dr, 1)[0]*1e3:+.1f} mm/yr)")
+ax1.set_xlabel("Decimal Year"); ax1.set_ylabel("Elevation z (m)")
+ax1.set_title("Seasonal Aliasing Under Drifting Cadence")
+ax1.legend(fontsize=7.6, loc="lower left"); ax1.grid(True, alpha=0.3)
+
+t_g = np.array([2008.8, 2014.2, 2017.6, 2021.5]); z_g = np.array([1.512, 1.478, 1.455, 1.431])
+A = np.column_stack([np.ones_like(t_g), t_g - t_g.mean()])
+Ci_g = np.linalg.inv(0.03**2 * np.eye(4) + 0.05**2 * np.ones((4, 4)))
+Ci_o = np.linalg.inv(0.03**2 * np.eye(4))
+cov_g = np.linalg.inv(A.T @ Ci_g @ A); cov_o = np.linalg.inv(A.T @ Ci_o @ A)
+beta_g = cov_g @ (A.T @ Ci_g @ z_g)
+
+tl = np.linspace(2008.0, 2022.5, 100); dt = tl - t_g.mean(); zf = beta_g[0] + beta_g[1] * dt
+ax2.fill_between(tl, zf - np.sqrt(cov_g[0,0] + cov_g[1,1]*dt**2), zf + np.sqrt(cov_g[0,0] + cov_g[1,1]*dt**2), color="#e7298a", alpha=0.16, label="1σ incl. 50 mm shared bias")
+ax2.fill_between(tl, zf - np.sqrt(cov_o[0,0] + cov_o[1,1]*dt**2), zf + np.sqrt(cov_o[0,0] + cov_o[1,1]*dt**2), color="#377eb8", alpha=0.25, label="1σ random only (30 mm/epoch)")
+ax2.plot(tl, zf, "-", color="#111111", lw=1.4, label=f"GLS = OLS ({beta_g[1]*1000:.1f} ± {np.sqrt(cov_g[1,1])*1000:.1f} mm/yr)")
+ax2.errorbar(t_g, z_g, yerr=0.03, fmt="o", color="#111111", capsize=4, zorder=5)
+ax2.set_xlabel("Decimal Year"); ax2.set_ylabel("Plot Mean Elevation z (m)")
+ax2.set_title("Shared Datum Bias: Rate Invariant, Intercept Inflated")
+ax2.legend(fontsize=7.5, loc="upper right"); ax2.grid(True, alpha=0.3)
+
+fig.tight_layout()
+plt.show()
+```
+
+## Validation, Error Budgets, and Uncertainty
+
+Temporal validation tests surfaces under field acquisition conditions rather than relying solely on open pavement checkpoints (@sec-ch46):
+
+1. **Condition-stratified accuracy:** Under **ASPRS Positional Accuracy Standards Edition 2 (2023/v2 2024)** [@asprs2024pas; @abdullah2023asprs], report $\text{RMSE}_V$ and $\text{RMSE}_H$ across NVA and VVA strata with checkpoint error in quadrature (noting $1.96\times\text{RMSE}_V$ NVA and $95\text{th}$-percentile VVA as legacy Edition 1 metrics). Report separate VVA bias and spread for leaf-on, snow-affected, marsh, and cropland blocks.
+2. **Stable-terrain "seasonal thermometer":** Difference multi-epoch DEMs over bedrock, asphalt, and flat roofs (excluding crops, marsh, and swelling clays). Mean offsets flag datum shifts; aspect trends flag horizontal epoch drift; elevation trends flag snowpack, laser refraction, or radar firn penetration [@nuth2011registration; @hugonnet2022uncertainty].
+3. **Geodetic consistency:** Confirm IERS 2010 solid-Earth tide, ocean tide loading, and tide-system parity (tide-free vs. zero-tide) between GNSS $h$ and geoid $N$, cross-checking base stations against CORS/IGS solutions. Verify exact flight dates from LAS GPS timestamps (@sec-ch06), and note that CORS mounted on deep pilings may not share shallow sediment subsidence.
+
+::: {.callout-note title="Worked Examples: Short-Session Tidal Bias and Marsh Sea-Level Trends"}
+1. **Uncorrected coastal GNSS baseline ($2\text{ h}$ at $45^\circ\text{ N}$):** Solving a single baseline without tidal models when body tide is $+12.0\text{ cm}$, ocean tide loading is $-3.0\text{ cm}$, and atmospheric loading is $+0.5\text{ cm}$ biases the base station—and every LiDAR point tied to it—by **$+9.5\text{ cm}$**, consuming a $10\text{ cm}$ NVA budget invisibly. $\text{PPP}$ [@zumberge1997precise] or IERS 2010 network processing removes it; a $24\text{ h}$ static occupation averages semi-diurnal tides to $\sim 1\text{–}2\text{ cm}$ [@soler2006accuracy] but leaves multi-day loading.
+2. **Marsh platform vs. $3.5\text{ mm}\cdot\text{yr}^{-1}$ sea-level rise ($2008, 2014, 2021$ LiDAR):** Each epoch has $9.8\text{ cm}$ ($95\%$) open-ground NVA ($\sigma_z \approx 0.05\text{ m}$), giving two-epoch $\text{LoD}_{95} \approx 14\text{ cm}$ (@eq-ch35-lod) against a $13\text{-yr}$ divergence of $\le 4.6\text{ cm}$. Spatial averaging over $20{,}000$ cells beats random noise, yet mismatched flights (October, March, July) across $30\text{–}60\text{ cm}$ *Spartina* leave $5\text{–}10\text{ cm}$ seasonal bias. Verdict: LiDAR cannot resolve the trend; use rod Surface Elevation Tables ($\text{SETs}$) [@cahoon2002high] or matched-season RTK transects.
+:::
+
+::: {.callout-important title="Uncertainty Budget: Seasonal Biases and 15-Year Age Error on a Coastal DTM"}
+Indicative environmental biases (non-random unless phase-matched) and a $15\text{-yr}$ ($2011\to 2026$) coastal plain DTM age budget:
+
+| Term | Magnitude / Offset | Period / Origin | Mitigation |
+| :--- | :--- | :--- | :--- |
+| Deciduous canopy (DSM / DTM) | $1\text{–}5\text{ m}$ (crown); $+0.05\text{–}0.80\text{ m}$ (DTM) | Annual | Fly leaf-off; stratify density |
+| Crops, tillage, & marsh grass | $0.5\text{–}4.5\text{ m}$ (crop); $+0.10\text{–}0.50\text{ m}$ (marsh) | Annual / farm | Mask crops; RTK marsh bias |
+| Snowpack, firn, & river stage | $0.5\text{–}8.0\text{ m}$ (snow); $0.5\text{–}60\text{ m}$ (WSE) | Hours–annual | Snow/gauge masks; Class 21 |
+| Poroelastic / swelling clays | $\pm 0.01\text{–}0.10\text{ m}$ | Annual | GNSS / InSAR seasonal model |
+| Earth tides & surface loading | $\pm 0.20\text{ m}$ body; $0.01\text{–}0.07\text{ m}$ load | $12\text{ h}$–annual | IERS 2010 + OTL models |
+| **Age Systematic ($2011\to 2026$)** | **$+12\text{ cm}$ VLM ($8\pm 2\text{ mm}\cdot\text{yr}^{-1}$) + $+6\text{ cm}$ NTDE** | **Systematic** | **$\approx +18\text{ cm}$ freeboard bias** |
+| **Age Random ($1\sigma$ RSS)** | **$7\text{ cm}$ NVA, $\pm 3\text{ cm}$ VLM $\sigma_r$, $\pm 3\text{ cm}$ season** | **Random ($1\sigma$)** | **$\approx 8.2\text{ cm}$ combined $1\sigma$** |
+:::
+
+## Historical Evolution
+
+Nineteenth-century leveling crews worked in cool dawn hours to evade shimmering refraction, yet paper maps and fixed twentieth-century datums (`NAD 27` `⟨H⟩`, `ED50`, `OSGB36`) omitted acquisition dates because surveys spanned decades at decimetre precision (full chronology in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis). Space geodesy (VLBI, SLR, GPS) established velocity-tagged global frames (`ITRF2014` [@altamimi2016itrf2014], `ITRF2020` [@altamimi2023itrf2020a]), while **SRTM**'s $11\text{-day}$ February 2000 snapshot `⟨H⟩` [@farr2007shuttle] exposed global seasonal canopy and snow biases. Repeat airborne LiDAR enabled geomorphic sediment budgets [@brasington2003methodologic; @wheaton2010accounting] and **Airborne Snow Observatory** snow mapping ($2013$) [@painter2016airborne]. Today, systematic missions—Sentinel-1 ($2014$), ICESat-2 ($2018$), SWOT ($2022$), and ArcticDEM/REMA [@porter2018arcticdem; @howat2019reference]—treat elevation as a 4D time series [@eitel2016beyond; @anders2020objects], codified in ISO 19111 ($2019$) dynamic datums and STAC temporal metadata ($2021$) `⟨H⟩`.
+
+## Software Ecosystem
+
+Practitioners combine geodetic, raster, and point-cloud libraries (full catalog in @sec-app-f):
+
+- **`xdem` & `py4dgeo`:** [@glaciohack2024xdem; @anders2020objects; @winiwarter2021m3c2] Nuth & Kääb [@nuth2011registration] and ICP co-registration, M3C2-EP, and 4D objects-by-change. *Caveat:* Co-registration absorbs real seasonal uplift if cropland or clay is left in the stable-terrain mask.
+- **GDAL/OGR, PDAL, & `lidR`:** [@warmerdam2008geospatial; @butler2021pdal; @roussel2020lidr] Per-pixel date rasters, return-density grids, and plume flagging (`Class 18`/`Class 22`). *Caveat:* `gdal_rasterize` overwrites overlapping swath dates by draw order unless sorted explicitly.
+- **PROJ $\ge 7$ & `pyproj`:** Point-motion operations (`cct` `+t_epoch`) and WKT2 `EPOCH[...]`. *Caveat:* Omitting `+t_epoch` silently drops epoch propagation.
+- **MIDAS, Hector, & RTKLIB:** [@blewitt2016midas; @bos2013fast; @takasu2009development] Step-robust trends, colored-noise GNSS fits, and baseline/PPP processing (plus CSRS-PPP and SPOTL OTL loaders). *Caveat:* RTKLIB requires external BLQ files for ocean tide loading.
+- **Google Earth Engine, GMT 6, & Commercial Suites:** [@gorelick2017google; @wessel2019generic] Dynamic World [@brown2022dynamic], JRC GSW [@pekel2016high], ERA5 reanalysis, `gmtregress`, Trimble Business Center, Leica Infinity, TerraSolid, and ENVI SARscape. *Caveat:* Commercial GNSS defaults vary on loading models; verify processing reports.
+
+## Standards and Guides
+
+- **USGS Lidar Base Specification 2025 rev. A (Jun 2025):** [@usgs2025lbs; @heidemann2018lidar] Leaf-off, snow-free, non-flooded windows, `Class 21` snow rules, and date metadata.
+- **ASPRS LAS 1.4 – R15 (2019) & Positional Accuracy Standards Ed. 2 v2 (Jun 2024):** [@asprs2019las; @asprs2024pas] Classes 9, 18, 21, and 22, and NVA/VVA land-cover-stratified $\text{RMSE}_V$.
+- **IERS Conventions (2010) & IAG Res. 16 (1983):** [@petit2010iers; @ekman1989impacts; @makinen2009permanent] Solid-Earth tides, surface loading, and permanent tide systems.
+- **ISO 19111:2019, ISO 19115-1:2014, ISO 19157-1:2023, & STAC 1.0:** [@iso2019iso; @iso2014iso; @iso2023iso; @hanson2021spatiotempor] `coordinateEpoch`, temporal extent, and `start_datetime`/`end_datetime`.
+- **IOGP Guidance Note 373-25 (2018) & NOAA NGS 58/59 / CO-OPS 1:** [@iogp2018dynamic; @zilkoski1997guidelines; @zilkoski2008guidelines; @noscoops2000tidal] Dynamic frame transformations, GNSS occupation averaging, and 19-year NTDE policy. See @sec-app-d.
+
+## Common Pitfalls
+
+- **Differencing a leaf-on DSM against a leaf-off DTM** $\to$ confuses canopy top with ground $\to$ match product type and acquisition season.
+- **Using a snow-season DEM as terrain** $\to$ captures $0.5\text{–}8\text{ m}$ snowpack or wet-snow dielectric switch $\to$ check winter dates and `Class 21` / Sentinel-2 snow masks.
+- **Fitting trends to two mismatched-season epochs** $\to$ seasonal amplitude aliases into false velocity $\to$ use $\ge 3$ phase-matched epochs or auxiliary seasonal models.
+- **Leaving crops, marsh, or swelling clay in "stable terrain" alignment masks** $\to$ co-registration removes real seasonal motion $\to$ restrict alignment masks to bedrock, pavement, and roofs.
+- **Omitting Earth tides and loading in short GNSS occupations** $\to$ $2\text{ h}$ baselines inherit up to $\pm 20\text{ cm}$ body tide $\to$ apply IERS 2010 PPP/network processing.
+- **Mixing tide-free GNSS heights with zero-tide or mean-tide geoids** $\to$ creates $3\text{–}10\text{ cm}$ latitude bias $\to$ unify tide systems before computing $H = h - N$.
+- **Mosaicking multi-date rivers without gauge normalization** $\to$ stage shifts fabricate phantom waterfalls or uphill dams $\to$ tie `Class 9` breaklines to survey-hour gauge WSE.
+- **Differencing multi-year mosaics lacking per-pixel date rasters** $\to$ tile seams imitate abrupt geomorphic steps $\to$ build pixel-date grids and express change as rates.
+- **Treating cooling-tower steam plumes as buildings** $\to$ Mie-scattering clouds attach densely to stack rims $\to$ filter by multi-return echo width and inter-swath drift.
+- **Reading tillage or crop harvest as erosion** $\to$ $0.05\text{ m}$ loosening and $3\text{ m}$ harvest follow parcel bounds $\to$ check farm calendars and Dynamic World cropland masks.
+- **Treating static benchmarks or reissued DEMs as current in subsiding deltas** $\to$ VLM and NTDE shifts exhaust freeboard $\to$ evaluate @eq-ch35-staleness with regional VLM rates.
+
+## Key Takeaways
+
+- Surface processes span $10^{-3}\text{–}10^{4}\text{ m}$ vertically and seconds to millions of years; place both the target signal and the survey's noise floor and cadence on the log–log map (@fig-ch35-space-time-map) before planning or differencing surveys.
+- Fast environmental transients (leaves, crops, snow, river stage, steam plumes, tides) exceed slow secular signals (subsidence, GIA, sea-level rise) by orders of magnitude and must be masked, phase-matched, or modeled first.
+- Track **measurement time**, **coordinate reference epoch**, **validity window**, **tidal datum epoch**, and **processing version** separately, and deliver per-pixel acquisition-date rasters for mosaics.
+- Remove **measurement conditions** (Earth tides, loading, refraction, wet delay) using named models; preserve **surface conditions** (canopy, snowpack, tillage, water stage) as dated state metadata.
+- Sample at $\Delta t \le T/2$ or hold acquisition phase strictly fixed; doubling total temporal span cuts secular rate uncertainty twice as fast as quadrupling survey count, while shared datum biases never average down.
+- Stratify accuracy assessments by acquisition condition and retire outdated DEMs using @eq-ch35-staleness before age consumes operational tolerances.
