@@ -136,7 +136,7 @@ def collect_all_quarto_ids(manifest):
         txt = open(full, encoding="utf-8").read()
         for m in re.finditer(r"\{#([A-Za-z][A-Za-z0-9_-]*)\}", txt):
             all_ids.add(m.group(1))
-        for m in re.finditer(r"#\|\s*label:\s*([A-Za-z][A-Za-z0-9_-]*)", txt):
+        for m in re.finditer(r"(?:#|%%)\|\s*label:\s*([A-Za-z][A-Za-z0-9_-]*)", txt):
             all_ids.add(m.group(1))
     return all_ids
 

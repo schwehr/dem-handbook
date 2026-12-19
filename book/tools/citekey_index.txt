@@ -1472,3 +1472,10 @@ montgomery1994physically | Montgomery & Dietrich (1994) infinite-slope Mohr-Coul
 voellmy1955uber | Voellmy (1955) two-parameter basal friction model combining dry Coulomb friction and velocity-squared turbulent drag for avalanches and debris flows.
 rothermel1972mathematical | Rothermel (1972) surface wildland fire spread model defining the quadratic terrain slope acceleration factor.
 dozier1990rapid | Dozier & Frew (1990) horizon obstruction and sky-view factor algorithms from DEM grids for solar radiation modeling.
+floberghagen2011mission | GOCE mission design, electrostatic gravity gradiometry, and static gravity field results.
+landerer2020extending | GRACE Follow-On mission overview, K-band and Laser Ranging Interferometer performance, and time-variable gravity data record.
+lemoine1998development | Technical documentation of the degree-360 EGM96 global geopotential model.
+iogp2018dynamic | IOGP Report 373-25 (Guidance Note 25, 2018) on dynamic vs. static CRSs and ITRF usage.
+mogi1958relations | Mogi (1958) point dilatation source model for volcanic surface deformation.
+ogc2024ggxf | OGC GGXF 1.0 (22-051r7, 2024) standard for NetCDF-4/HDF5 gridded geodetic deformation and velocity data.
+wegener1915entstehung | Wegener (1915) monograph on continental drift and Earth's bimodal hypsometry.

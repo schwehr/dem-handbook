@@ -1,3 +1,357 @@
 # Vertical Datums, Tides, and Separation Models {#sec-ch09}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 2) -->
+*Part II turns from Earth's gravity field (@sec-ch07) and horizontal frames (@sec-ch08) to the zero of the vertical axis—the single most common source of decimetre-to-metre blunders when elevation and bathymetric datasets are merged.*
+
+**In this chapter.** Every DEM carries a zero elevation or depth, and those zeros rarely agree. You will separate geometric ellipsoidal heights ($h$) from physical orthometric ($H$), normal ($H^*$), and dynamic ($H^{\text{dyn}}$) heights, explain why water flows uphill in $h$ while staying level in potential, and convert permanent-tide conventions without injecting pole-to-equator tilts. You will compare national datums—NGVD 29, NAVD 88, NAPGD2022/GEOID2022, CGVD2013, ODN, NAP/TAW, EVRF2019, and AHD—plus dynamic lake datums (IGLD 85 to IGLD 2020), river gauges, and local site grids. Along the coast, you will compute 19-year National Tidal Datum Epoch (NTDE) datums (LAT, MLLW, MHW, HAT) by simultaneous comparison, apply Ellipsoidally Referenced Surveying (ERS) and VDatum/VORF separation models ($\text{SEP}$), and propagate datum uncertainty into IHO S-44 and ASPRS budgets.
+
+## Physical Height Systems: Ellipsoidal, Orthometric, Normal, and Dynamic
+
+All vertical coordinates follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H, H^*, H^{\text{dyn}}$) is **positive upward ($\uparrow$)**, whereas **bathymetric depth** ($d$) is **positive downward ($\downarrow$)**, with $z = -d$ on any shared surface.
+
+### Ellipsoidal Heights as a Working Survey Datum
+
+GNSS receivers, radar altimeters, and spaceborne lasers measure Cartesian ECEF coordinates and convert them to curvilinear $(\varphi, \lambda, h)$ relative to a reference ellipsoid such as GRS80 or WGS 84 (@sec-ch08). **Ellipsoidal height** $h$ is the geometric distance along the straight ellipsoidal normal from ellipsoid to surface point. Because the ellipsoid ignores crustal density variations and ocean currents, $h$ has no direct link to gravity potential $W$ (@sec-ch07): water flows along gradients of $W$, not gradients of $h$.
+
+Where **deflection of the vertical** $(\xi, \eta)$ steepens the geoid slope $\partial N/\partial s = -(\xi\cos\alpha + \eta\sin\alpha)$ beyond the opposing hydraulic grade $-\partial H/\partial s$, water flows downhill in orthometric height $H$ yet **uphill** in $h = H + N$. Across a $20\text{ km}$ coastal river dropping from $H_A = 1.80\text{ m}$ to $H_B = 1.40\text{ m}$ ($2.0\text{ cm}\cdot\text{km}^{-1}$) over a $3.75\text{ cm}\cdot\text{km}^{-1}$ geoid rise ($N_A = -28.50\text{ m}$ to $N_B = -27.75\text{ m}$), ellipsoidal height increases from $h_A = -26.70\text{ m}$ to $h_B = -26.35\text{ m}$ ($\Delta h = +0.35\text{ m}$). Routing runoff on untransformed GNSS, InSAR, or ICESat-2 DEMs routes rivers backward.
+
+As a *survey and archival coordinate*, however, $h$ is ideal: repeatable, gauge-independent, and decoupled from evolving geoid models.
+
+::: {.callout-tip title="Rule of Thumb: Archive Ellipsoidal Heights, Deliver Reduced Surfaces"}
+Store and archive raw GNSS-positioned point clouds, soundings, and control in ellipsoidal heights $h$ with an explicit reference frame, realization, and epoch (@sec-ch08, @sec-ch10), and deliver whatever reduced datum users require. Data archived in $h$ can be re-reduced to NAPGD2022, a new tidal epoch, or a revised separation model via a grid shift; data archived *only* in NAVD 88 via an undocumented hybrid geoid cannot be upgraded cleanly later. This rule fails only when the GNSS trajectory itself is unreliable (@sec-ch11), in which case neither $h$ nor $H$ is trustworthy.
+:::
+
+### Geopotential Numbers and Three Physical Height Realizations
+
+Physical heights begin with the path-independent **geopotential number** $C(P) = W_0 - W(P) = \int_{P_0}^P g\,dh_{\text{level}}$ ($\text{m}^2\cdot\text{s}^{-2}$; $1\text{ gpu} = 10\text{ m}^2\cdot\text{s}^{-2}$), the work per unit mass needed to lift a test mass from geoid $W_0$ to point $P$ (@sec-ch07; @hofmannwellenh2006physical; @torge2023geodesy). Two points share a level surface if and only if $C(P_1) = C(P_2)$. Dividing $C(P)$ by a gravity divisor yields three distinct metric systems (@eq-ch09-height-systems):
+
+1. **Orthometric height ($H = C/\bar{g}$):** Distance along the curved plumb line from geoid to $P$, using integral mean crustal gravity $\bar{g}$. NAVD 88 uses **Helmert orthometric heights**, approximating internal topography as a Bouguer slab of density $\rho_0 = 2{,}670\text{ kg}\cdot\text{m}^{-3}$, which introduces $5\text{–}25\text{ cm}$ errors in rugged mountains; **rigorous orthometric heights** [@tenzer2005rigorous; @santos2006relation] incorporate 3D terrain and lateral density models.
+2. **Normal height ($H^* = C/\bar{\gamma}$):** Formulated by Molodensky (1945, 1960) to avoid crustal-density hypotheses, $H^*$ divides $C(P)$ by mean **normal gravity** $\bar{\gamma}$ along the ellipsoidal normal to the **telluroid**. The reference surface $\zeta = h - H^*$ above the ellipsoid is the **quasigeoid** ($\zeta$ is the **height anomaly**). Geoid and quasigeoid coincide over oceans ($H = 0 \implies \zeta = N$), while under high mountains with negative Bouguer anomalies ($\Delta g_B \approx -200\text{ to }-300\text{ mGal}$), $N - \zeta = H^* - H \approx (\Delta g_B/\bar{\gamma})H$ reaches $-0.5\text{ to }-1.5\text{ m}$.
+3. **Dynamic height ($H^{\text{dyn}} = C/\gamma_{45^\circ}$):** Divides $C(P)$ by constant GRS80 normal gravity at $45^\circ$ latitude, $\gamma_{45^\circ} = 9.806199203\text{ m}\cdot\text{s}^{-2}$ [@moritz2000geodetic]. Because normal gravity rises $\sim 0.53\%$ from equator to poles, a tranquil lake at constant $C = 1725.891\text{ m}^2\cdot\text{s}^{-2}$ ($H^{\text{dyn}} = 176.000\text{ m}$) reads $H_1 = 176.055\text{ m}$ at Chicago ($41.88^\circ\text{ N}$, $\bar{g}_1 \approx 9.80315\text{ m}\cdot\text{s}^{-2}$) versus $H_2 = 175.987\text{ m}$ at Mackinaw City ($45.78^\circ\text{ N}$, $\bar{g}_2 \approx 9.80690\text{ m}\cdot\text{s}^{-2}$)—a **$6.8\text{ cm}$ apparent orthometric tilt** across a level Great Lake.
+
+### Permanent-Tide Systems
+
+Time-averaged lunisolar attraction depresses polar equipotentials and raises equatorial ones by $\sim 29\text{ cm}$ while elastically deforming the solid Earth ($k_2 \approx 0.302$, $h_2 \approx 0.608$). Datums adopt one of three **permanent-tide** conventions [@ekman1989impacts; @makinen2009permanent]: **mean-tide** (retains both direct astronomical potential and elastic deformation; used by oceanographic altimetry), **zero-tide** (removes direct external potential so $\nabla^2 W = 0$ externally while keeping crustal deformation; used by EVRF2019 and zero-tide EGM2008), or **tide-free** (removes both; used by ITRF, WGS 84, NAD83, NAVD 88, CGVD2013, NAPGD2022, and default EGM2008 [@pavlis2012development]). Differencing a mean-tide altimetric sea surface against a tide-free geoid without converting via @eq-ch09-perm-tide injects $+12.9\text{ cm}$ at the equator and $-25.6\text{ cm}$ at the poles—a **$38.5\text{ cm}$ pole-to-equator tilt**.
+
+## National Orthometric and Normal Vertical Datums
+
+National vertical datums realize zero elevation through specific gauge constraints, height definitions, and adjustments. Legacy spirit-leveling networks carry $0.2\text{–}1.5\text{ m}$ tilts from mean dynamic topography (MDT) and leveling systematics; modern geopotential datums replace leveling networks with gravimetric geoid or quasigeoid models accessed via GNSS.
+
+**United States: NGVD 29 $\to$ NAVD 88 $\to$ NAPGD2022.** The **Sea Level Datum of 1929 (NGVD 29)** held 26 coastal gauges (21 U.S., 5 Canadian) at zero local MSL across $\sim 106{,}700\text{ km}$ of leveling, baking Pacific–Atlantic MDT ($\sim 0.6\text{–}0.8\text{ m}$) into the network. **NAVD 88** [@zilkoski1992results] adjusted $> 625{,}000\text{ km}$ of observed-gravity Helmert leveling fixed to one mark at Father Point / Rimouski, Quebec; NGVD 29 $\to$ NAVD 88 shifts (`VERTCON`, $\sim 2\text{ cm}$ $1\sigma$) span $-0.4\text{ m}$ (East Coast) to $+1.5\text{ m}$ (Rockies). Space gravimetry (GRACE, GOCE) later showed NAVD 88 heights sit $\sim +0.5\text{ m}$ above global $W_0$-referenced heights at Rimouski (so the NAVD 88 zero surface lies below $W_0$) and tilt $\sim 1.0\text{–}1.5\text{ m}$ downward from the Pacific Northwest to Florida [@ngs2021blueprint]. Hybrid models like **GEOID18** [@ahlgren2020geoid18a] warp gravimetric `xGEOID19B` onto 32,357 GPS-on-BenchMarks ($\pm 1.27\text{ cm}$ CONUS $1\sigma$) so $h_{\text{NAD83(2011)}} - N_{\text{GEOID18}}$ reproduces NAVD 88.
+
+NGS's **North American-Pacific Geopotential Datum of 2022 (NAPGD2022)** [@ngs2021blueprint], grounded in **GRAV-D** airborne gravimetry and $W_0 = 62{,}636{,}856.0\text{ m}^2\cdot\text{s}^{-2}$ [@sanchez2016conventional], defines $H_{\text{NAPGD2022}}(t) = h_{\text{NATRF2022}}(t) - N_{\text{GEOID2022}}(t)$ via $1'\times 1'$ static `SGEOID2022` and dynamic rate `DGEOID2022`. Its final public beta (`beta.ngs.noaa.gov`) opened **September 15, 2026**, legacy NSRS submissions close **January 13, 2027**, and official FGCS release is projected for **2027**, lowering heights relative to NAVD 88 by $\sim 0.2\text{–}0.3\text{ m}$ (Southeast) to $\sim 1.3\text{ m}$ (Pacific Northwest).
+
+**Canada, Europe, Great Britain, and Oceania.** **CGVD2013** [@veronneau2016canadian] uses gravimetric `CGG2013a` on the identical North American $W_0$ (the IAG 2015 IHRS convention $62{,}636{,}853.4\text{ m}^2\cdot\text{s}^{-2}$ differs by $\sim 0.265\text{ m}$ [@sanchez2016conventional]). Europe's **EVRF2019** and Germany's **DHHN2016** use zero-tide normal heights ($H^*$) referenced to **NAP** (1682–1684 Amsterdam flood marks), whereas Belgium's **TAW** (Ostend low water) lies **$\approx 2.3\text{ m}$ below NAP**, creating a sharp cross-border step across the Scheldt. Britain's **ODN** (Newlyn MSL, 1915–1921; hybrid OSGM15) carries a $\sim 0.2\text{ m}$ south–north slope largely from leveling error [@penna2013apparent]. Australia's **AHD** (1971, 30 gauges) inherited a $\sim 0.5\text{–}0.7\text{ m}$ N–S MDT tilt [@featherstone2012north]; **AUSGeoid2020** maps GDA2020 to AHD with per-cell uncertainties [@brown2018ausgeoid2020], while normal-height **AVWS** serves gravimetric work. New Zealand's **NZVD2016** (NZGeoid2016) replaced 13 local datums with $-0.1\text{ to }+0.5\text{ m}$ regional shifts.
+
+| Datum | Region | Height System | Realization / Origin | Permanent Tide | Key Departure or Transformation Note |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **NGVD 29** | USA (legacy) | Normal-orthometric ($H$) | 26 coastal gauges held at $0\text{ m}$ | Tide-free | Warped by MDT; differs from NAVD 88 by $-0.4\text{ to }+1.5\text{ m}$ |
+| **NAVD 88** | North America | Helmert orthometric ($H$) | Rimouski, QC; `GEOID18` hybrid | Tide-free | Heights $\sim +0.5\text{ m}$ above $W_0$ at origin (zero surface below $W_0$), decreasing $\sim 1.0\text{–}1.5\text{ m}$ NW to SE |
+| **NAPGD2022** | USA & Pacific | Rigorous orthometric ($H$) | `GEOID2022` ($W_0 = 62{,}636{,}856.0\text{ m}^2\cdot\text{s}^{-2}$) | Tide-free | Beta Sept 15, 2026; legacy deadline Jan 13, 2027; release 2027 |
+| **CGVD2013** | Canada | Orthometric ($H$) | `CGG2013a` gravimetric geoid ($W_0$ matches US) | Tide-free | Decimetre shifts vs. CGVD28, largest in north/west |
+| **EVRF2019** | Europe | Normal ($H^*$) | UELN leveling tied to **NAP** (Amsterdam) | Zero-tide | GIA-reduced; Belgium **TAW** sits $\approx 2.3\text{ m}$ below NAP |
+| **ODN** | Great Britain | Orthometric ($H$) | Newlyn MSL (1915–1921); `OSGM15` | Non-tidal | Apparent $\sim 0.2\text{ m}$ S–N tilt mainly from leveling error |
+| **AHD / AVWS** | Australia | $H$ (AHD) / $H^*$ (AVWS) | 30 gauges (AHD); gravimetric (AVWS) | Tide-free | AHD tilted $\sim 0.5\text{–}0.7\text{ m}$ N–S by MDT; `AUSGeoid2020` fits AHD |
+
+## Lake, River, and Home-Made Local Datums
+
+### International Great Lakes Datum (IGLD 85 to IGLD 2020)
+
+Great Lakes navigation charts, shoreline rules, and outflow treaties use **IGLD 85** dynamic heights ($H^{\text{dyn}}$) zeroed at Rimouski and adjusted to epoch **1985.0** [@ccglbhhd1995establishmen], with per-lake chart **Low Water Datums** (e.g., $183.2\text{ m}$ on Lake Superior, $176.0\text{ m}$ on Michigan–Huron). Because Glacial Isostatic Adjustment (GIA) uplifts northeastern outlets at $+1.5\text{ to }+3.5\text{ mm}\cdot\text{yr}^{-1}$ while southwestern shores subside at $-1.0\text{ to }-1.5\text{ mm}\cdot\text{yr}^{-1}$ (@sec-ch10), lake basins tilt **$10\text{–}16\text{ cm}$** over 35 years. **IGLD 2020** (targeted alongside NAPGD2022 in 2027) replaces leveling with GNSS and `GEOID2022` dynamic heights at epoch 2020.0. Merging NAVD 88 LiDAR with IGLD 85 bathymetry requires dynamic-to-orthometric conversion (up to $\sim 0.3\text{ m}$ across the basin), recognizing also that lake levels fluctuate $> 1\text{ m}$ interannually (@sec-ch35).
+
+### River Gauges, Ice Sheets, and Planetary References
+
+Stream gauges report **stage** above an arbitrary **gauge datum** set below minimum stage. Published conversions to NGVD 29 or NAVD 88 often rest on decades-old ties to disturbed benchmarks and can err by decimetres; validating calm-water LiDAR elevations on the survey date against gauge stage plus datum is essential for floodplain modeling (@sec-ch33, @sec-ch52).
+
+On ice sheets (@sec-ch57), DEMs such as REMA and ArcticDEM use ellipsoidal heights plus EGM2008 grids with explicit timestamps, requiring permanent-tide consistency with altimetry. On Mars (@sec-ch58), MOLA elevations reference the $3{,}396.0\text{ km}$ equipotential **areoid** [@smith2001mars] rather than Viking's $6.1\text{ mbar}$ pressure surface; on the Moon, LOLA references a **$1{,}737.4\text{ km}$ sphere** from which the selenoid diverges by hundreds of metres [@smith2010initial].
+
+### Home-Made and Project Datums
+
+Construction, mining, and island projects often invent local vertical zeros:
+
+- **"Assumed elevation 100.00":** Assigns a round elevation to one site mark on a scale-factor-1 ground grid (@sec-ch08). Fine internally, it becomes toxic decades later when merged with regional LiDAR or reclamation bond surveys after the original mark is lost.
+- **RTK "site calibration / localization":** Field software fits a similarity shift and tilted plane between GNSS and local benchmarks in minutes. That plane absorbs geoid slope, leveling warps, and single-mark blunders and extrapolates linearly outside the control hull—erring by decimetres across large pits—while the calibration file frequently stays trapped in the controller.
+- **Island and "above mean sea level" datums:** Pre-1990 maps and island gauges without a stated epoch carry unknown MDT (within roughly $1\text{ m}$ of the geoid) plus local sea-level change.
+
+Make any local datum safe by: (1) tying **$\ge 2$ benchmarks** ($\ge 3$ across the site if modeling tilt) via static GNSS under NGS-58/59 [@zilkoski1997guidelines; @zilkoski2008guidelines]; (2) publishing the offset, tilt, horizontal frame, geoid model, and epoch in metadata and drawings; (3) archiving raw ellipsoidal heights $h$ in parallel; (4) monumenting durably with witness photos; and (5) dating every frame, geoid, and tidal epoch.
+
+## Tidal Datums, Epochs, and Chart Reductions
+
+A **tidal datum** is a local reference defined by a water-level statistic at a gauge [@gill2000tidal; @parker2007tidal; @pugh2014sea]. Unlike the geoid, tidal surfaces are **not equipotential**: range varies from $< 0.3\text{ m}$ in microtidal seas to $> 12\text{ m}$ in resonant bays, sloping low-water datums steeply relative to the geoid.
+
+### Harmonics, the 18.61-Year Nodal Cycle, and the NTDE
+
+Tidal water levels decompose into discrete harmonic constituents (@eq-ch09-harmonic): semidiurnal lunar $M_2$ ($12.4206\text{ h}$, $\omega = 28.9841^\circ\cdot\text{h}^{-1}$), solar $S_2$ ($12.0000\text{ h}$), $N_2$ ($12.6583\text{ h}$), and $K_2$ ($11.9672\text{ h}$); diurnal $K_1$ ($23.9345\text{ h}$), $O_1$ ($25.8193\text{ h}$), $P_1$, and $Q_1$; and shallow-water **overtides** $M_4$ ($6.2103\text{ h}$, continuity/advection) and $M_6$ ($4.1402\text{ h}$, quadratic friction). Courtier's **Form Factor** $F = (A_{K_1}+A_{O_1})/(A_{M_2}+A_{S_2})$ separates semidiurnal ($F < 0.25$), mixed mainly semidiurnal ($0.25 \le F < 1.50$), mixed mainly diurnal ($1.50 \le F < 3.00$), and diurnal ($F \ge 3.00$) coasts. Separating two frequencies $\Delta\omega$ requires satisfying the **Rayleigh criterion** $T_{\text{rec}} \ge 360^\circ / |\omega_i - \omega_j|$: $14.77\text{ d}$ for $M_2/S_2$, $27.55\text{ d}$ for $M_2/N_2$, and $182.62\text{ d}$ for $S_2/K_2$ or $K_1/P_1$.
+
+Because the Moon's $5.145^\circ$ orbital inclination drives an **$18.61\text{-year}$ lunar nodal cycle** (modulating $M_2$ by $\pm 3.7\%$, $K_1$ by $\pm 11.5\%$, and $O_1$ by $\pm 18.8\%$, alongside an $8.85\text{-year}$ perigee cycle), NOAA averages water levels over an integral **19-year National Tidal Datum Epoch (NTDE)** (@fig-ch09-tidal-datums). Official U.S. datums currently use the **1983–2001 NTDE**, with the **2002–2020 NTDE** analyzed for adoption around 2029. Under $2\text{–}4\text{ mm}\cdot\text{yr}^{-1}$ sea-level rise, each epoch update lifts MLLW by **$5\text{–}9\text{ cm}$**—and more along subsiding Gulf coasts or uplifting Alaskan fjords ($\ge 10\text{ mm}\cdot\text{yr}^{-1}$), where NOAA issues **5-year modified epochs** adjusted to the NTDE.
+
+```{python}
+#| label: fig-ch09-tidal-datums
+#| fig-cap: "Mixed-semidiurnal tidal regime and 18.61-year nodal cycle (seed 42): (a) 15-day spring-neap excerpt of a synthetic 19-year hourly record (M2=0.58 m, S2=0.14 m, N2=0.12 m, K1=0.37 m, O1=0.23 m, M4=0.03 m) showing HAT, MHHW, MHW, LMSL, MLW, MLLW, and LAT; (b) 18.61-year nodal factors f_k spanning the 1983-2001 and 2002-2020 NTDE windows."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+periods_h = np.array([12.4206012, 12.0000000, 12.6583482, 23.9344696, 25.8193417, 6.2103006])
+omegas = 2.0 * np.pi / periods_h
+amps = np.array([0.58, 0.14, 0.12, 0.37, 0.23, 0.03])
+phases = np.radians([115.0, 140.0, 95.0, 210.0, 195.0, 60.0])
+
+t_h = np.arange(0.0, 19.0 * 365.25 * 24.0, 1.0)
+omega_node = 2.0 * np.pi / (18.61 * 365.25 * 24.0)
+f_node = np.vstack([
+    1.0 - 0.037 * np.cos(omega_node * t_h),
+    np.ones_like(t_h),
+    1.0 - 0.037 * np.cos(omega_node * t_h),
+    1.0 + 0.115 * np.cos(omega_node * t_h),
+    1.0 + 0.188 * np.cos(omega_node * t_h),
+    (1.0 - 0.037 * np.cos(omega_node * t_h)) ** 2,
+])
+z_tide = np.sum(f_node * amps[:, None] * np.cos(omegas[:, None] * t_h[None, :] - phases[:, None]), axis=0)
+
+is_max = (z_tide[1:-1] > z_tide[:-2]) & (z_tide[1:-1] >= z_tide[2:])
+is_min = (z_tide[1:-1] < z_tide[:-2]) & (z_tide[1:-1] <= z_tide[2:])
+highs, lows = z_tide[1:-1][is_max], z_tide[1:-1][is_min]
+_, idx_hi = np.unique((t_h[1:-1][is_max] / 24.8412).astype(int), return_index=True)
+_, idx_lo = np.unique((t_h[1:-1][is_min] / 24.8412).astype(int), return_index=True)
+hhw = np.maximum.reduceat(highs, idx_hi)
+llw = np.minimum.reduceat(lows, idx_lo)
+
+datums = {
+    "HAT": float(z_tide.max()), "MHHW": float(hhw.mean()), "MHW": float(highs.mean()),
+    "LMSL": float(z_tide.mean()), "MLW": float(lows.mean()), "MLLW": float(llw.mean()), "LAT": float(z_tide.min()),
+}
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.5, 4.1), dpi=150)
+n_win = 15 * 24
+ax1.plot(t_h[:n_win] / 24.0, z_tide[:n_win], color="#1f4e78", lw=1.3)
+colors = {"HAT": "#7f0000", "MHHW": "#c0392b", "MHW": "#e67e22", "LMSL": "#2c3e50", "MLW": "#2980b9", "MLLW": "#1b9e77", "LAT": "#4a1486"}
+for lbl, val in datums.items():
+    ax1.axhline(val, color=colors[lbl], ls="-" if lbl in ("LMSL", "MLLW", "MHW") else "--", lw=1.0, alpha=0.88)
+    ax1.text(15.25, val, f"{lbl} ({val:+.2f} m)", va="center", fontsize=7.5, color=colors[lbl], bbox=dict(facecolor="white", edgecolor="none", pad=1.0))
+ax1.set_xlim(0, 19.8); ax1.set_ylim(-1.65, 1.65)
+ax1.set_xlabel("Time (days)"); ax1.set_ylabel("Water Level Relative to LMSL (m)")
+ax1.set_title("(a) Mixed-Semidiurnal Tidal Datums (15-Day Excerpt)"); ax1.grid(alpha=0.25)
+
+yrs = np.linspace(1983.0, 2029.0, 600)
+phi_n = 2.0 * np.pi * (yrs - 1987.8) / 18.61
+ax2.axvspan(1983.0, 2001.99, color="#d0e1f9", alpha=0.45, label="NTDE 1983-2001")
+ax2.axvspan(2002.0, 2020.99, color="#fdebd0", alpha=0.55, label="NTDE 2002-2020")
+ax2.plot(yrs, 1.0 - 0.037 * np.cos(phi_n), color="#1f4e78", lw=2.0, label="f(M2) +/-3.7%")
+ax2.plot(yrs, 1.0 + 0.115 * np.cos(phi_n), color="#c0392b", lw=2.0, label="f(K1) +/-11.5%")
+ax2.plot(yrs, 1.0 + 0.188 * np.cos(phi_n), color="#1b9e77", lw=1.8, ls="--", label="f(O1) +/-18.8%")
+ax2.axhline(1.0, color="0.4", ls=":", lw=1.0)
+ax2.set_xlim(1983.0, 2029.0); ax2.set_ylim(0.77, 1.32)
+ax2.set_xlabel("Calendar Year"); ax2.set_ylabel("Nodal Amplitude Factor f_k")
+ax2.set_title("(b) 18.61-Year Lunar Nodal Modulation & NTDE Epochs")
+ax2.legend(fontsize=7.3, loc="upper center", ncol=3, frameon=True); ax2.grid(alpha=0.25)
+plt.tight_layout(); plt.show()
+```
+
+### Hierarchy of Tidal and Chart Datums
+
+| Datum | Definition | Operational and Legal Role |
+| :--- | :--- | :--- |
+| **HAT** | Highest astronomical tide over 18.61-yr nodal cycle | Bridge clearance specifications in many non-U.S. jurisdictions |
+| **MHHW** | Mean of higher high water each tidal day (NTDE) | Intertidal flood mapping; Texas pre-1840 civil-law boundary |
+| **MHW** | Mean of all high waters over the NTDE | U.S. legal shoreline (*Borax*, 1935) and bridge clearances [@shalowitz1962shore] |
+| **DTL / MTL** | $\frac{1}{2}(\text{MHHW}+\text{MLLW})$ / $\frac{1}{2}(\text{MHW}+\text{MLW})$ | Half-tide planes; diverge from LMSL where overtides ($M_4, M_6$) skew tides |
+| **LMSL** | Mean of hourly water levels over the NTDE | Link to geoid ($\text{TSS} = \text{LMSL} - \text{geoid} = \text{MDT}$) |
+| **MLW** | Mean of all low waters over the NTDE | Pre-1980 U.S. Atlantic chart datum; legal boundary in 5 U.S. states |
+| **MLLW** | Mean of lower low water each tidal day (NTDE) | U.S. **Chart Datum** ($d = 0$) since 1980 on all coasts [@gill2000tidal] |
+| **LAT** | Lowest astronomical tide over 18.61-yr nodal cycle | IHO **Chart Datum** (UK, AU, EU) and UNCLOS Art. 5 baseline [@unitednations1982united] |
+
+Because **LAT** is a *predicted* harmonic extreme (sensitive to constituent count and prediction span by centimetres) whereas **MLLW** is an *observed* 19-year mean, LAT sits $0.1\text{–}0.5\text{ m}$ below MLLW in semidiurnal regimes (Canada uses Lower Low Water Large Tide, LLWLT). Mixing LAT and MLLW bathymetry directly produces decimetre steps parallel to the coast.
+
+### Simultaneous Comparison, Spatial Zoning, and Sounding Reduction
+
+Short-term **subordinate gauges** (1–12 months) transfer 19-year datums from a hydrodynamically matched **control station** via NOAA's range-ratio **simultaneous comparison** [@noaa2003computationa] (@eq-ch09-simultaneous), achieving roughly $3\text{–}8\text{ cm}$ ($1\sigma$) from 1 month and $1\text{–}3\text{ cm}$ from 1 year. Across open water between gauges, **discrete tidal zoning** applies polygon range ratios $R_j$ and phase lags $\Delta t_j$—leaving $5\text{–}15\text{ cm}$ seam steps—whereas NOAA's **TCARI** solves Laplace's equation ($\nabla^2 u = 0$) with zero-flux land boundaries to interpolate harmonics and residuals smoothly [@hess2003water]. Non-ERS soundings also absorb **non-tidal residuals** (wind setup, river flow, and the **inverted barometer** effect $\approx -0.995\text{ cm}\cdot\text{hPa}^{-1}$, routinely $0.1\text{–}0.3\text{ m}$ and $> 1\text{ m}$ in storms) plus **dynamic draft** (squat and $\sim 2.5\%$ freshwater buoyancy sinkage, $0.1\text{–}0.3\text{ m}$ on survey launches).
+
+## Separation Models, Ellipsoidally Referenced Surveying, and the Land–Water Seam
+
+**Ellipsoidally Referenced Surveying (ERS)** [@dodd2011ellipsoidall; @mills2014ellipsoidall; @rice2011measuring] positions the sonar transducer directly on the ellipsoid via tightly coupled GNSS-IMU trajectories (@eq-ch09-sep-chain), canceling tide zoning, draft, squat, and heave-filter washout during acquisition. Post-processing then applies a continuous **Separation Model ($\text{SEP}$)**—the ellipsoidal height of Chart Datum:
+
+$$\text{SEP}(\varphi, \lambda) = h_{\text{CD}}(\varphi, \lambda) = N(\varphi, \lambda) + \text{TSS}(\varphi, \lambda) + \Delta z_{\text{CD}-\text{LMSL}}(\varphi, \lambda).$$
+
+```{mermaid}
+%%| label: fig-ch09-datum-triad
+%%| fig-cap: "Vertical reference surface triad linking the reference ellipsoid, geoid/orthometric datum, Local Mean Sea Level (LMSL), and Chart Datum via the Separation Model (SEP)."
+flowchart TD
+    E["Reference Ellipsoid (GRS80 / ITRF2020 / NAD83)"]
+    G["Geoid or Orthometric Datum (NAVD88 / NAPGD2022 / ODN)"]
+    Q["Quasigeoid Surface (EVRF2019 / AVWS)"]
+    L["Local Mean Sea Level (LMSL over 19-yr NTDE)"]
+    CD["Chart Datum Surface (MLLW or LAT)"]
+
+    E -->|"Geoid Undulation N (hybrid or gravimetric)"| G
+    E -->|"Height Anomaly zeta (h - H*)"| Q
+    G -->|"Topography of the Sea Surface TSS (MDT)"| L
+    L -->|"Tidal Datum Offset dz_CD (below LMSL for MLLW/LAT)"| CD
+    E ==>|"Total Separation Model SEP = h_CD = N + TSS + dz_CD"| CD
+```
+
+::: {.callout-warning title="Definitions That Bite: Surface Separation vs. Coordinate Shift and PROJ Sign Traps"}
+For positive-up datums $A$ and $B$, if surface $B$ lies at $\Delta h_{A\to B} = h_B - h_A$ above $A$, point coordinates shift with the **opposite sign**: $Z_B - Z_A = -(h_B - h_A)$. Conventions vary by tool: here and in the [Notation Reference](../front-matter/notation.qmd), $\text{TSS} = H_{\text{LMSL}}$ is LMSL height above the orthometric datum, whereas NOAA VDatum's internal `tss.gtx` stores $-\text{TSS}$. In PROJ, `+proj=vgridshift` *adds* the grid ($z_{\text{out}} = z_{\text{in}} + m\cdot\text{grid}$), so $H = h - N$ requires `+multiplier=-1`. Moreover, stock `proj.db` defines `EPSG:5866` (`MLLW depth`, positive-down) without regional VDatum grids; omitting `allow_ballpark=False` or `-ct` triggers a silent zero-offset sign flip. Always verify one point against a CO-OPS benchmark or VDatum before batch warping.
+:::
+
+### Operational Separation Frameworks Worldwide
+
+- **NOAA VDatum (USA):** Chains ITRF/WGS 84 $\leftrightarrow$ NAD83(2011) $\leftrightarrow$ NAVD 88 (`GEOID18` $\to$ `GEOID2022`) $\leftrightarrow$ LMSL (`TSS`) $\leftrightarrow$ tidal datums via **ADCIRC** [@westerink2008basin] and SCHISM grids assimilated to CO-OPS gauges with TCARI [@parker2003national; @hess2004north], reaching $\sim 200\text{ m}$ depth and Great Lakes with cumulative $1\sigma$ uncertainties of $\sim 5\text{–}10\text{ cm}$ (open coast) and $\sim 10\text{–}20\text{ cm}+$ (estuaries).
+- **UKHO VORF (UK & Ireland):** Blends ETRS89, OSGM15, altimetric MDT, $>600$ gauges, and shelf models via kriging with external drift to LAT and ODN ($\sim 10\text{ cm}$ $1\sigma$ offshore) [@iliffe2013accuracy].
+- **CHS CVDCW / HyVSEP (Canada), AusCoastVDT / AusHydroid (Australia), Bathyelli (France), & BLAST (North Sea):** Pair national geoids (`CGG2013a`, `AUSGeoid2020`, `RAF20`) and MDT with regional LAT/LLWLT surfaces [@robin2016hydrographic].
+
+### The Land–Water Seam and Estuarine Breakdown
+
+At the coast, land datums, chart datums, and ellipsoids diverge by metres. MLLW sits $\sim 0.3\text{–}1.7\text{ m}$ below NAVD 88 along the U.S. Atlantic coast, $0\text{ to }-0.3\text{ m}$ inside San Francisco Bay (where $\sim 1\text{ m}$ Pacific MDT nearly cancels the low-water offset), $\sim 0.7\text{ m}$ below in Puget Sound, and $> 3\text{ m}$ below in Cook Inlet; Belgium's TAW sits $\sim 2.3\text{ m}$ below Dutch NAP across the Scheldt.
+
+Two physical mechanisms concentrate seam errors:
+1. **Choked lagoons and tidal rivers:** Across constricted inlets, frictional choking attenuates bay range ($\alpha_{\text{choke}} = A_{\text{bay}}/A_{\text{ocean}} \ll 1$) while tidal pumping and wave setup raise bay LMSL by $0.10\text{–}0.40\text{ m}$. Extrapolating offshore VDatum ($H_{\text{MLLW}} = -0.90\text{ m}$ NAVD 88) across a $400\text{ m}$ barrier into a choked lagoon ($H_{\text{MLLW}} = -0.125\text{ m}$) injects a **$-0.775\text{ m}$ bias**. In tidal rivers, discharge $Q(t)$ steepens the backwater slope and damps $M_2$ non-stationarily [@jay1997interaction; @hoitink2016tidal]. Survey unmodeled lagoons and tidal rivers with ERS ($H = h - N$) or local GNSS-tied gauges.
+2. **Marine-mask cutoffs and shoreline proxies:** VDatum returns `NoData` upland, so topobathy ERS workflows extrapolate $\text{SEP}$ $1\text{–}2\text{ km}$ inland via splines. Mapping MHW from optical waterlines (biased by Stockdon $R_{2\%}$ runup [@stockdon2006empirical; @boak2005shoreline]) or unfiltered *Spartina* marsh DSMs ($\delta z_{\text{veg}} = +0.4\text{–}1.5\text{ m}$ on $\tan\beta \approx 0.001$ [@hladik2012accuracy]) shifts shorelines tens to hundreds of metres (@sec-ch33, @sec-ch56).
+
+::: {.callout-caution title="Case File: Multi-Source Coastal DEM Compilation"}
+@eakins2014challenges assembled coastal tsunami-inundation DEMs (@sec-ch02, @sec-ch52) from heterogeneous sources: MLLW and legacy MLW soundings of unknown epoch, NGVD 29 and NAVD 88 land grids, and ellipsoidal LiDAR. Unconverted adjacent datasets displayed $1\text{–}2\text{ m}$ shoreline cliffs until every source passed through VDatum onto one vertical datum *before* mosaicking. Their central conclusion governs coastal compilation: **datum transformation—not interpolation—is the primary task and primary error source.**
+:::
+
+Explicit `PROJ` and `GDAL` pipelines [@evers2017transformati; @warmerdam2008geospatial] keep signs transparent:
+
+```bash
+# 1. NAD83(2011) 3D (EPSG:6319) -> NAD83(2011) + NAVD88 (EPSG:6349) via GEOID18
+echo "37.7749 -122.4194 -3.00" | PROJ_NETWORK=ON cs2cs EPSG:6319 EPSG:6349 -d 3
+
+# 2. Positive-down MLLW depth (d_MLLW) -> UTM 18N + NAVD88 (H_NAVD88) via explicit VDatum GTGs
+gdalwarp -s_srs "EPSG:6318+5866" -t_srs "EPSG:6347+5703" \
+    -ct "+proj=pipeline +step +proj=axisswap +order=2,1 +step +proj=affine +s33=-1 \
+         +step +proj=unitconvert +xy_in=deg +xy_out=rad \
+         +step +proj=vgridshift +grids=chesapeake_mllw.tif +multiplier=1 \
+         +step +proj=vgridshift +grids=chesapeake_tss.tif +multiplier=-1 \
+         +step +proj=utm +zone=18 +ellps=GRS80" \
+    -r bilinear -tr 1.0 1.0 -et 0.0 -dstnodata -9999 mbes_mllw_depth.tif mbes_navd88_1m.tif
+```
+
+## Mathematical Foundations
+
+From geopotential number $C(P) = W_0 - W(P) = \int_{P_0}^P g\,dh_{\text{level}}$ and Bruns' formula $N = T/\gamma_0$ (@sec-ch07), physical heights and the geoid–quasigeoid separation satisfy [@hofmannwellenh2006physical; @torge2023geodesy]:
+
+$$
+H = \frac{C(P)}{\bar{g}} = h - N, \qquad H^* = \frac{C(P)}{\bar{\gamma}} = h - \zeta, \qquad H^{\text{dyn}} = \frac{C(P)}{\gamma_{45^\circ}}, \qquad N - \zeta = H^* - H \approx \frac{\Delta g_B}{\bar{\gamma}}\,H.
+$$ {#eq-ch09-height-systems}
+
+Conversions among mean-tide ($N_{\text{mean}}$), zero-tide ($N_{\text{zero}}$), and tide-free ($N_{\text{tf}}$) geoids at latitude $\varphi$ follow [@ekman1989impacts; @makinen2009permanent]:
+
+$$
+N_{\text{mean}}(\varphi) - N_{\text{zero}}(\varphi) = \left(0.099 - 0.296\sin^2\varphi\right)\text{ m}, \qquad N_{\text{zero}}(\varphi) - N_{\text{tf}}(\varphi) \approx \left(0.030 - 0.089\sin^2\varphi\right)\text{ m}.
+$$ {#eq-ch09-perm-tide}
+
+Harmonic tide prediction, Courtier's form factor $F$, and the Rayleigh separation criterion obey [@parker2007tidal]:
+
+$$
+z_{\text{tide}}(t) = Z_0 + \sum_{k=1}^{K} f_k(t)\,A_k\cos\!\Big(\omega_k t + V_{0,k}(t_0) + u_k(t) - \kappa_k\Big), \qquad F = \frac{A_{K_1}+A_{O_1}}{A_{M_2}+A_{S_2}}, \qquad T_{\text{rec}} \ge \frac{360^\circ}{|\omega_i - \omega_j|}.
+$$ {#eq-ch09-harmonic}
+
+NOAA's range-ratio **simultaneous comparison** transfers 19-year datums from control $c$ to subordinate $s$ over a simultaneous period (overbars), scaling mean range $\text{Mn} = \text{MHW}-\text{MLW}$ and diurnal low-water inequality $\text{DLQ} = \text{MLW}-\text{MLLW}$ [@noaa2003computationa]:
+
+$$
+\text{MTL}_s^{19} = \text{MTL}_c^{19} + \left(\overline{\text{MTL}}_s - \overline{\text{MTL}}_c\right), \qquad \text{Mn}_s^{19} = \text{Mn}_c^{19}\,\frac{\overline{\text{Mn}}_s}{\overline{\text{Mn}}_c}, \qquad \text{DLQ}_s^{19} = \text{DLQ}_c^{19}\,\frac{\overline{\text{DLQ}}_s}{\overline{\text{DLQ}}_c},
+$$ {#eq-ch09-simultaneous}
+
+with $\text{MLW}_s^{19} = \text{MTL}_s^{19} - \frac{1}{2}\text{Mn}_s^{19}$ and $\text{MLLW}_s^{19} = \text{MLW}_s^{19} - \text{DLQ}_s^{19}$ (symmetrically for MHW/MHHW; diurnal coasts use Modified-Range-Ratio).
+
+::: {.callout-note title="Worked Example: Simultaneous Comparison at a Subordinate Tide Gauge"}
+A subordinate gauge logs 1 year beside a control station with accepted NTDE values $\text{MTL}_c^{19} = 2.000\text{ m}$, $\text{Mn}_c^{19} = 1.600\text{ m}$, and $\text{DLQ}_c^{19} = 0.250\text{ m}$. Simultaneous means are $\overline{\text{MTL}}_c = 2.035\text{ m}$ ($+3.5\text{ cm}$ annual anomaly), $\overline{\text{MTL}}_s = 1.512\text{ m}$, $\overline{\text{Mn}}_c = 1.590\text{ m}$, $\overline{\text{Mn}}_s = 1.272\text{ m}$, $\overline{\text{DLQ}}_c = 0.248\text{ m}$, and $\overline{\text{DLQ}}_s = 0.310\text{ m}$. By @eq-ch09-simultaneous,
+
+- $\text{MTL}_s^{19} = 2.000 + (1.512 - 2.035) = \mathbf{1.477\text{ m}}$;
+- $\text{Mn}_s^{19} = 1.600 \times (1.272/1.590) = \mathbf{1.280\text{ m}}$; $\text{DLQ}_s^{19} = 0.250 \times (0.310/0.248) = \mathbf{0.3125\text{ m}}$;
+- $\text{MLW}_s^{19} = 1.477 - 0.640 = \mathbf{0.837\text{ m}}$; $\text{MLLW}_s^{19} = 0.837 - 0.3125 = \mathbf{0.5245\text{ m}}$.
+
+Directly averaging the subordinate's 1-year lower low waters would give $\sim 0.560\text{ m}$, baking the $+3.5\text{ cm}$ annual anomaly into the datum.
+:::
+
+In ERS, seafloor ellipsoidal height $h_{\text{bed}}$ and Chart Datum elevation $z_{\text{CD}} = -d_{\text{CD}}$ couple via $\text{SEP}$ [@dodd2011ellipsoidall; @mills2014ellipsoidall], with $1\sigma$ and $95\%$ Total Vertical Uncertainty propagated in quadrature (@sec-ch05):
+
+$$
+h_{\text{bed}} = h_{\text{GNSS}}(t) - \Delta z_{\text{GNSS}\to\text{RP}}(\phi,\theta) - \Delta z_{\text{RP}\to\text{tx}}(\phi,\theta) - d_{\text{acoustic}}(t), \qquad z_{\text{CD}} = -d_{\text{CD}} = h_{\text{bed}} - \text{SEP}, \qquad \text{SEP} = N + \text{TSS} + \Delta z_{\text{CD}-\text{LMSL}},
+$$ {#eq-ch09-sep-chain}
+
+$$
+\sigma_{z,\text{CD}} = \sqrt{\sigma_h^2 + \sigma_{\text{SEP}}^2} = \sqrt{\sigma_h^2 + \sigma_{\text{datum}}^2 + \sigma_N^2 + \sigma_{\text{TSS}}^2 + \sigma_{\text{CD}-\text{LMSL}}^2 + \sigma_{\text{interp}}^2}, \qquad \text{TVU}_{95\%} = 1.9600\,\sigma_{z,\text{CD}}.
+$$ {#eq-ch09-tvu-prop}
+
+## Validation, Error Budgets, and Uncertainty
+
+Vertical-datum errors are systematic—constants $\delta$, regional tilts $\nabla\delta$, or seam cliffs—so they vanish inside local relief and internal crossline checks yet dominate downstream budgets. A bias $\delta$ shifts volume over area $A$ by $\Delta V = A\,\delta$ ($100{,}000\text{ m}^3$ for $A = 1\text{ km}^2, \delta = 0.10\text{ m}$), moves floodplain boundaries by $\delta/\tan\beta$ ($100\text{ m}$ per $0.1\text{ m}$ on a $1{:}1000$ slope), and reverses river routing wherever $\partial N/\partial s > S_0$.
+
+### Verification Protocols
+
+1. **Water-surface LiDAR check:** Compare calm-water LiDAR elevations against co-temporal tide or river-gauge stage reduced to the DEM's datum; residuals above $\sim 0.10\text{ m}$ plus gauge-tie uncertainty expose a DEM or gauge-datum error (@sec-ch33).
+2. **Shoreline contour check:** Intersect a coastal topobathy DEM with the spatially varying MHW surface and compare against charted shorelines; lateral shifts reflect $\delta/\tan\beta_{\text{beach}}$.
+3. **Independent GNSS-on-BenchMarks audit:** Occupy benchmarks with static/PPK GNSS, apply the DEM's stated geoid/separation model, and plot residuals spatially to reveal tilts and temporally to reveal subsidence.
+4. **Overlap differencing & spot checks:** Difference bare-earth overlaps (@sec-ch36, @sec-ch47) against the RSS of product accuracies, and always test one coordinate against VDatum or NCAT before batch warping.
+
+::: {.callout-important title="Uncertainty Budget: Coastal Sounding Reduction (Zoned Tide vs. ERS at 8.0 m Depth)"}
+Compare $1\sigma$ uncertainties ($\text{cm}$) for PPK-GNSS + multibeam at $d = 8.0\text{ m}$ against **IHO S-44 Ed. 6.2.0 Special Order** ($\text{TVU}_{\max,95\%}(8.0\text{ m}) = \sqrt{0.25^2 + (0.0075\times 8.0)^2} = \mathbf{25.7\text{ cm}}$) [@iho2024s44]:
+
+| Error Component ($1\sigma$, $\text{cm}$) | Zoned Observed Tide (Estuary) | ERS + VDatum (Open Coast) | ERS + VDatum (Back-Barrier Estuary) |
+| :--- | :---: | :---: | :---: |
+| Sonar range, sound speed, attitude | $4.0$ | $3.5$ | $3.5$ |
+| Residual heave / dynamic draft + squat | $5.8$ | — *(absorbed in lever arm)* | — *(absorbed in lever arm)* |
+| Gauge observation + spatial zoning | $12.2$ | — | — |
+| PPK-GNSS trajectory ($\sigma_{h,\text{GNSS}}$) | — | $2.5$ | $2.5$ |
+| Frame + GEOID18 + TSS + interpolation | — | $3.3$ | $6.6$ |
+| Tidal datum model ($\sigma_{\text{LMSL}\to\text{MLLW}}$) | — | $2.2$ | $14.5$ |
+| **Combined RSS ($1\sigma$)** | **$14.1\text{ cm}$** | **$5.9\text{ cm}$** | **$16.5\text{ cm}$** |
+| **$\text{TVU}_{95\%}$ ($1.96\sigma$)** | **$27.6\text{ cm}$** *(Fails)* | **$11.5\text{ cm}$** *(Passes)* | **$32.3\text{ cm}$** *(Fails)* |
+
+On a gauged open coast, ERS passes both Special Order ($25.7\text{ cm}$) and Exclusive Order ($16.2\text{ cm}$). Inside a constricted estuary, however, $\sigma_{\text{SEP}} = 15.9\text{ cm}$ contributes over $90\%$ of total variance and fails Special Order—requiring temporary survey gauges or GNSS buoys.
+:::
+
+**What to report.** Record vertical datum name, realization, and epoch; geoid/separation model name, version, and date; units and sign convention ($+z \uparrow$ vs. $+d \downarrow$); permanent-tide system; applied transformations and seam residuals; gauge datum ties; and for any local datum, control marks, dates, and offset/tilt parameters.
+
+## Historical Evolution
+
+Vertical datums evolved along separate terrestrial and marine tracks until space geodesy united them (full chronology in @sec-app-c; ⟨H⟩ marks milestones from @schwehr2024gis). Amsterdam burgomaster Johannes Hudde fixed eight marble flood stones in 1682–1684 to define *Amsterdams Peil* (**NAP**), anchoring European leveling. In 1833, Ferdinand Hassler's **Buttermilk** bedrock mark ⟨H⟩ [@noaangs2007buttermilk] and New York Harbor soundings tied tidal benchmarks to low water, while Henry Palmer (1831) and Joseph Saxton (1851) built float-and-stilling-well **marigraphs** supporting harmonic prediction (Lord Kelvin, 1867). George Gabriel Stokes (1849) and Heinrich Bruns (1878) proved gravity anomalies yield geoid undulation $N = T/\gamma_0$.
+
+Jean H. Hawley's 1928 *Hydrographic Manual* ⟨H⟩ codified acoustic velocity and cotidal reductions, while **NGVD 29** pinned 26 gauges to zero, warping continental leveling across MDT. Mikhail Molodensky (1945, 1960) avoided crustal-density assumptions via normal heights $H^*$ and quasigeoid $\zeta$. **NAVD 88** [@zilkoski1992results] fixed one mark at Rimouski, yet altimetry (**GEOSAT** 1985, **TOPEX/Poseidon** 1992) and gravimetry (**GRACE** 2002, **GOCE** 2009) exposed NAVD 88's $1.5\text{ m}$ tilt while yielding **EGM96**, **EGM2008** [@pavlis2012development], and **XGM2019e** [@zingerle2020combined]. **UNCLOS** (1994) [@unitednations1982united] anchored baselines to low water, **VDatum** (2001–2003) [@parker2003national] and **ERS** [@dodd2011ellipsoidall] bridged land and sea, and **GRAV-D** enabled gravimetric **CGVD2013** [@veronneau2016canadian] and **NAPGD2022 / GEOID2022** [@ngs2021blueprint].
+
+## Software Ecosystem
+
+Practitioners execute vertical transformations across open-source, agency, and commercial tools (full catalog in @sec-app-f):
+
+- **PROJ / `pyproj` & `vyperdatum`:** [@evers2017transformati] Evaluates compound CRSs (`EPSG:6319` $\to$ `EPSG:6349`), cloud GTG grids (`us_noaa_g2018u0.tif`), and `+proj=vgridshift` pipelines. *Caveat:* Stock `proj.db` lacks regional VDatum bindings on `EPSG:5866`, silently returning a zero-offset sign flip unless `allow_ballpark=False` or `-ct` is set.
+- **GDAL, PDAL, & GMT:** [@warmerdam2008geospatial; @butler2021pdal; @wessel2019generic] Warp rasters (`gdalwarp`), point clouds (`filters.projpipeline`), and NetCDF grids (`grdmath`). *Caveat:* Misconfigured vertical flags treat shift grids as imagery or invert signs via missing `+multiplier=-1`.
+- **GeographicLib, `UTide`, & `PyTMD`:** [@codiga2011unified] Exact EGM2008 spherical harmonics (`Gravity`), irregular-series harmonic solves (`UTide`), and global ocean/load-tide synthesis (`PyTMD` with `FES2022`/`TPXO9` [@egbert2002efficient]). *Caveat:* Mixing tide-free `GeoidEval` heights with mean-tide altimetry introduces decimetre latitude tilts.
+- **`xdem`:** [@glaciohack2024xdem] Estimates empirical bias and tilt on stable terrain. *Caveat:* Unmasked snow, water, or vegetation mimics datum tilt.
+- **NOAA VDatum, NGS NCAT / VERTCON 3.0, UKHO VORF, AusCoastVDT:** Authoritative regional separation engines. *Caveat:* VDatum returns `NoData` upland of marine polygons and beyond $\sim 200\text{ m}$ depth.
+- **CARIS HIPS & SIPS, QPS Qimera, Hypack, Trimble Business Center, ArcGIS Pro:** ERS, CUBE TPU [@calder2003automatic], `.ktd` RTK tide, and site-calibration suites. *Caveat:* Field RTK localizations stay in controller files unless exported, and GIS tools silently skip vertical shifts when vertical CRSs are missing.
+
+## Standards and Guides
+
+Vertical-datum and tidal specifications align with active authorities (master registry in @sec-app-d):
+
+- **IHO S-44 Ed. 6.2.0 (Oct 2024), S-100 Ed. 5.2.0 (Jul 2024), S-102 Ed. 3.0.0 (Dec 2024), S-158:102 Ed. 1.0.0 (Dec 2025), and S-4 Ed. 4.10.0 (Mar 2026):** [@iho2024s44; @iho2024s100; @iho2024s102; @iho2025s158; @iho2026s4] Survey TVU limits, positive-up gridded bathymetry with $95\%$ uncertainty, validation checks, and charting rules (plus IHO Res. 3/1919 and BAG v2.0.1 [@onswg2022bathymetric]).
+- **NOAA HSSD (2024+; v2025.0.00 / 2026 updates), FPM, and NOS CO-OPS 1 & 2:** [@noaa2025hssd; @noaa2020fpm; @gill2000tidal; @noaa2003computationa] Tide-gauge ties, TCARI/ERS procedures, and simultaneous-comparison formulas.
+- **FIG Publication No. 62 (2014) & UNCLOS (1982/1994):** [@mills2014ellipsoidall; @unitednations1982united] ERS hydrographic practice and low-water normal baselines (Article 5).
+- **NGS Modernized NSRS (`NAPGD2022`/`GEOID2022`), NGS-58/59, & U.S. Survey Foot retirement:** [@ngs2021blueprint; @zilkoski1997guidelines; @zilkoski2008guidelines; @nist2019deprecation] Beta Sept 15, 2026; legacy NSRS deadline Jan 13, 2027; projected release 2027; U.S. Survey Foot retired Dec 31, 2022 (International Foot $= 0.3048\text{ m}$ exact).
+- **USGS LBS 2025 rev. A & ASPRS PAS Ed. 2 v2 (2024):** [@usgs2025lbs; @asprs2024pas] Compound CRS reporting, geoid attribution, and quadrature uncertainty propagation.
+
+## Common Pitfalls
+
+- **Treating "mean sea level" of unknown gauge and epoch as zero** $\to$ ignores MDT (within roughly $1\text{ m}$ of the geoid) and sea-level rise $\to$ treat undocumented MSL as carrying up to $\sim 1\text{ m}$ bias/uncertainty until traced.
+- **Applying a terrestrial hybrid geoid (`GEOID18`) offshore** $\to$ GPS-on-BenchMarks constraints vanish past the coast $\to$ use VDatum, VORF, CVDCW, or a purpose-built SEP seaward of the beach.
+- **Reducing shallow soundings with predicted tides alone** $\to$ surge, inverted barometer ($-0.995\text{ cm}\cdot\text{hPa}^{-1}$), and runoff add decimetres to metres $\to$ use ERS or zoned observed tides.
+- **Merging LAT and MLLW (or MLW and MLLW) directly** $\to$ LAT lies $0.1\text{–}0.5\text{ m}+$ below MLLW, creating coastal steps $\to$ transform every source to one chart datum and epoch before mosaicking.
+- **Confusing U.S. Survey Feet with metres or International Feet** $\to$ $0.3048$ scaling blunders or $2\text{ ppm}$ shifts persist on legacy datasheets $\to$ verify units on original datasheets [@nist2019deprecation].
+- **Extrapolating offshore VDatum grids into choked lagoons or tidal rivers** $\to$ inlet choking and tidal pumping raise bay LMSL by decimetres $\to$ survey with ERS ($h - N$) or local GNSS-tied gauges.
+- **Inverting separation-grid signs (`+multiplier` or `+s33=-1` errors)** $\to$ adding $N$ instead of subtracting doubles the offset ($2N \approx 60\text{ m}$) $\to$ verify one benchmark coordinate against VDatum or NCAT first.
+- **Using a constant offset where the transformation is a surface** $\to$ NAVD 88 $\leftrightarrow$ NGVD 29, NAPGD2022, and MLLW tilt by decimetres to $> 1\text{ m}$ $\to$ apply full 2D grids.
+- **Mixing permanent-tide conventions (tide-free vs. mean-tide)** $\to$ injects up to $38.5\text{ cm}$ pole-to-equator tilt $\to$ convert explicitly with @eq-ch09-perm-tide.
+- **Leaving RTK site calibrations inside field controllers** $\to$ downstream users cannot tie site grids to NAVD 88 or NAPGD2022 $\to$ archive calibration reports and raw GNSS $h$.
+- **Trusting unverified river-gauge datum ties** $\to$ old benchmark ties drift by decimetres $\to$ verify gauge stage plus datum against calm-water LiDAR on the acquisition date.
+
+## Key Takeaways
+
+- Declare and archive every DEM's vertical datum name, realization, epoch, geoid or separation model version, permanent-tide system, units, and sign convention ($+z \uparrow$ vs. $+d \downarrow$).
+- Acquire and archive primary GNSS-positioned point clouds and bathymetry in **ellipsoidal heights ($h$)** so future datum updates (NAPGD2022, 2002–2020 NTDE) require only a deterministic grid shift.
+- Never route surface water on ellipsoidal heights $h$; transform to orthometric ($H$), normal ($H^*$), or dynamic ($H^{\text{dyn}}$) heights so gradients follow gravity potential rather than geoid slopes.
+- National leveling datums exhibit $0.2\text{–}1.5\text{ m}$ continental tilts and border steps (e.g., $2.3\text{ m}$ between NAP and TAW); transformations between realizations are 2D grids, never scalars.
+- Tidal datums require 19-year NTDE averaging (or 5-year modified epochs on rapidly moving coasts) to span the 18.61-year nodal cycle, shifting upward $5\text{–}15\text{ cm}$ per epoch under relative sea-level rise.
+- Ellipsoidally Referenced Surveying (ERS) with a Separation Model ($\text{SEP} = N + \text{TSS} + \Delta z_{\text{CD}-\text{LMSL}}$) eliminates zoning, draft, squat, and heave-filter drift while concentrating coastal uncertainty in estuarine $\sigma_{\text{SEP}}$.
+- Validate coastal and riverine datums cheaply and directly at the water surface by comparing calm-water LiDAR elevations and MHW intersections against independent gauge records.

@@ -1,3 +1,387 @@
 # Plate Motion, Earthquakes, and Dynamic Datums {#sec-ch10}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 2) -->
+*Part II closes by replacing the fiction of a rigid Earth with four-dimensional kinematics, showing how steady plate motion, glacial rebound, groundwater subsidence, and earthquakes move terrain and invalidate static datums, DEMs, and nautical charts.*
+
+**In this chapter.** You will learn why every geodetic coordinate is a function of time and how rigid plate motion is modeled using Euler poles, `NNR-MORVEL56`, and the `ITRF2020` Plate Motion Model (`ITRF2020-PMM`). You will distinguish static, semi-dynamic, dynamic, and plate-fixed datums, compute why `GDA94` drifted $1.8\text{ m}$ from `GDA2020`, and build time-dependent transformation pipelines (`HTDP`, `IFVM`, `NZGD2000`, `JGD2011`) in `PROJ`. You will analyze the seismic cycle on land and on the seafloor, apply coseismic Okada dislocation patches and volcanic Mogi sources, and separate true uplift from horizontal slope advection ($\Delta z_{\text{app}} = -\nabla_H z \cdot \Delta\mathbf{x}_H$). Finally, you will quantify vertical land motion from glacial isostatic adjustment (GIA) and fluid-extraction compaction, verify VLM across five measurement methods, and apply post-event chart and DEM invalidation rules.
+
+## Plate Motion, Euler Poles, and the ITRF2020 Plate Motion Model
+
+Horizontal datums (@sec-ch08) and vertical separation models (@sec-ch09) act as fixed surfaces only at one instant. Earth's lithosphere rotates at $1\text{–}10\text{ cm/yr}$, formerly glaciated centers rebound at up to $13\text{ mm/yr}$, alluvial basins compact at decimeters per year, and great earthquakes shift land and seafloor by meters in seconds. Per the [Notation Reference](../front-matter/notation.qmd), every mark, LiDAR return, or sounding follows a 4D trajectory $\mathbf{X}(t)$.
+
+Because modern DEMs achieve $2\text{–}10\text{ cm}$ ($1\sigma$) vertical precision, unmodeled horizontal motion corrupts elevation differencing. Differencing two DEMs from epochs $t_1$ and $t_2$ without aligning to a common epoch $t_0$ advects sloped terrain across grid cells by $\Delta\mathbf{x}_H = \mathbf{v}_H(t_2 - t_1)$, creating apparent vertical change $\Delta z_{\text{app}} \approx -\nabla_H z \cdot \Delta\mathbf{x}_H + v_U(t_2 - t_1)$. On a $30^\circ$ slope ($\tan 30^\circ \approx 0.577$), a $0.45\text{ m}$ decadal shift creates $\pm 0.26\text{ m}$ of phantom deposition and erosion on opposing walls, swamping the sensor's Total Vertical Uncertainty (TVU).
+
+### Rigid Plate Kinematics and No-Net-Rotation Models
+
+By Euler's rotation theorem, rigid motion on a sphere is a rotation about a geocentric axis piercing the surface at antipodal **Euler poles**. A plate's counterclockwise pole $(\Phi_E, \Lambda_E)$ and angular speed $\omega_E > 0$ ($1^\circ/\text{Myr} = 3.6\text{ mas/yr} \approx 1.74533 \times 10^{-8}\text{ rad/yr}$) define its ECEF angular velocity $\boldsymbol{\Omega}_{\text{plate}}$, giving velocity $\mathbf{v}_{\text{ECEF}} = \boldsymbol{\Omega}_{\text{plate}} \times \mathbf{r}$ (@eq-ch10-euler). At angular distance $\Delta$ from the pole on a sphere of radius $R_\oplus \approx 6\,371\,000\text{ m}$, speed scales as $\|\mathbf{v}\| = \omega_E R_\oplus \sin\Delta$ ($0$ at the pole, $111.2\text{ mm/yr}$ per $^\circ/\text{Myr}$ at $\Delta = 90^\circ$). Because $\boldsymbol{\Omega}_{\text{plate}} \times \mathbf{r}$ is orthogonal to $\mathbf{r}$, rigid spherical rotation yields zero radial velocity ($v_U \equiv 0$); on an ellipsoid, the $\le 0.192^\circ$ normal deflection induces at most $0.1\text{–}0.3\text{ mm/yr}$, so `HTDP` and `PROJ` evaluate rigid rotations on a sphere.
+
+Relative seafloor-spreading rates constrain only $\boldsymbol{\Omega}_{A/B} = \boldsymbol{\Omega}_A - \boldsymbol{\Omega}_B$, so absolute models impose the **No-Net-Rotation (NNR)** condition $\oint_{A_\oplus} \mathbf{r} \times \mathbf{v}(\mathbf{r})\,dA = \mathbf{0}$ [@argus2011geologically]. Geological models (`NUVEL-1A` over $\sim 3.2\text{ Myr}$ [@demets1994effect]; `MORVEL` and `NNR-MORVEL56` over $0.78\text{ Myr}$ [@demets2010geologically; @argus2011geologically]) invert marine magnetic anomalies, transform azimuths, and slip vectors. Space-geodetic models (`ITRF2014-PMM` [@altamimi2017itrf2014] and `ITRF2020-PMM` [@altamimi2023itrf2020]) invert multi-decade GNSS, VLBI, SLR, and DORIS velocities on plate interiors, agreeing within $\lesssim 0.3\text{ mm/yr}$ between releases and $1\text{–}2\text{ mm/yr}$ with geological models on large plates. Because colliding plates (e.g., Nazca, India) decelerate over geological timescales, `ITRF2020-PMM` poles are mandatory for DEM transforms.
+
+| Tectonic Plate | Horizontal Speed in ITRF | Direction | Primary Operational Datum / Model |
+| :--- | :--- | :--- | :--- |
+| **Australia** | $65\text{–}75\text{ mm/yr}$ | NNE | `GDA2020` (epoch 2020.0) / `ATRF2014` |
+| **Pacific** | $50\text{–}105\text{ mm/yr}$ | NW | `PATRF2022` / `ITRF2020` + `HTDP` / `NZGD2000` |
+| **Nazca** | $45\text{–}75\text{ mm/yr}$ | E | `ITRF2020-PMM` (oceanic plate) |
+| **Eurasia** | $20\text{–}30\text{ mm/yr}$ | ENE | `ETRF2000` / `ETRF2020` + `NKG` |
+| **North America** | $15\text{–}25\text{ mm/yr}$ | WSW | `NAD83(2011)` / `NATRF2022` + `HTDP` / `IFVM` |
+| **Africa / South America** | $18\text{–}25$ / $10\text{–}15\text{ mm/yr}$ | NNE / NNW | `AFREF` / `SIRGAS-CON` (`VEMOS`) |
+
+### Diffuse Plate Boundary Zones
+
+Across **diffuse plate boundary zones** ($\sim 15\%$ of Earth's surface, including western North America's $\sim 50\text{ mm/yr}$ San Andreas–Walker Lane–Cascadia system, Japan, New Zealand, and the Alpine–Himalayan belt), rigid-plate rotation fails [@kreemer2014geodetic]. Velocity gradients $L_{ij} = \partial v_i / \partial x_j$ decompose into strain rate $\dot{\varepsilon}_{ij}$ and vorticity $\dot{\omega}_{ij}$ (@eq-ch10-strain), with shear exceeding $500\text{ nanostrain/yr}$ ($0.5\text{ mm/yr}$ per $\text{km}$) across locked faults and interseismic vertical velocities of $-3\text{ to }+8\text{ mm/yr}$ across subduction margins. Survey blocks spanning active boundaries require continuous deformation grids rather than a single Euler vector.
+
+## Plate-Fixed, Semi-Dynamic, and Dynamic Datums
+
+National mapping agencies balance coordinate stability against crustal motion using three datum architectures [@iogp2018dynamic; @iso191112019iso].
+
+### Why Plate-Fixed Datums Diverge from Global Frames
+
+A **plate-fixed datum** subtracts one plate's Euler rotation so interior coordinates remain nearly constant: `NAD83(2011)` (epoch `2010.00`, North America), `ETRS89` (`ETRF2000`/`2014`/`2020`, Eurasia, coincident with `ITRS` at `1989.0`), and `GDA94`/`GDA2020` (Australia at `1994.0`/`2020.0`) [@gaicsm2024geocentric]. Conversely, `ITRF2020` [@altamimi2023itrf2020a] and modern `WGS 84` (`G1150`–`G2296`, centimeter-aligned to `ITRF`) are global dynamic frames.
+
+Consequently, `ETRS89` and `ITRF2020` now differ by $\sim 0.9\text{ m}$ ($\sim 2.5\text{ cm/yr}$ since 1989), and `NAD83(2011)` differs from `ITRF2020` by $1\text{–}2\text{ m}$. Using Geoscience Australia's tabulated `ITRF2014` $\to$ `GDA2020` `coordinate_frame` rotation rates ($\dot{\theta}_x = 1.50379, \dot{\theta}_y = 1.18346, \dot{\theta}_z = 1.20716\text{ mas/yr}$, so physical plate rotation in `ITRF` is the opposite-sign `position-vector` rate $+\dot{\boldsymbol{\theta}} \times \mathbf{r}$), Perth ($-31.95^\circ, 115.86^\circ$) moves at $6.93\text{ cm/yr}$ ($5.78\text{ cm/yr}$ N, $3.84\text{ cm/yr}$ E, azimuth $33.6^\circ$), shifting $1.80\text{ m}$ northeast over the $26.0\text{ yr}$ from `GDA94` to `GDA2020`—prompting adoption of `GDA2020` alongside kinematic `ATRF2014` [@gaicsm2024geocentric].
+
+::: {.callout-warning title="Definitions That Bite: Static, Semi-Dynamic, Dynamic, and Plate-Fixed"}
+- **Static datum** (`NAD83(2011)`, `GDA2020`): Coordinates are held fixed at a reference epoch while the ground moves; dynamic `ITRF` observations must be propagated to that epoch.
+- **Semi-dynamic datum** (`NZGD2000`, `JGD2011`): Coordinates sit at a reference epoch paired with an official deformation model (velocity grid plus earthquake patches) mapping between epochs.
+- **Dynamic frame** (`ITRF2020`, `ATRF2014`, modernized NSRS frames): Coordinates inherently carry an epoch $t$ and evolve continuously.
+- **Plate-fixed** specifies *which plate* a frame tracks, not zero internal strain. Bare `WGS 84` or `GDA` without realization and epoch leaves $1\text{–}2\text{ m}$ of ambiguity.
+:::
+
+### Deformation Models: HTDP, IFVM, NZGD2000, and JGD2011
+
+Where intraplate strain, GIA, or earthquakes exceed millimeters per year, agencies publish **deformation models** pairing gridded 3D velocities with dated earthquake patches [@stanaway2014realisation]:
+
+- **NOAA `HTDP` and Modernized NSRS (`IFVM`):** `HTDP` [@snay1999htdp; @pearson2013introducing] transforms `NAD83` and `ITRF`/`WGS 84` using Euler poles, western U.S./Alaska velocity grids, and Okada models for U.S. earthquakes since 1934. In the modernized NSRS (final public beta September 15, 2026 at `beta.ngs.noaa.gov`; legacy submission deadline January 13, 2027; official FGCS release projected 2027), `NATRF2022`, `PATRF2022`, `CATRF2022`, and `MATRF2022` pair with the **Intra-Frame Velocity Model (`IFVM` / `IFDM2022`)** and time-dependent geopotential datum `NAPGD2022` (`GEOID2022`) [@ngs2017blueprint; @ngs2019blueprint; @ngs2021blueprint].
+- **`NZGD2000` Deformation Model:** Straddling the $35\text{–}50\text{ mm/yr}$ Pacific–Australian boundary, `NZGD2000` (epoch `2000.0`) pairs a national secular velocity grid with dated **reverse patches** for the 2009 Dusky Sound, 2010 Darfield, 2011 Christchurch, 2013 Cook Strait, and 2016 Kaikōura earthquakes plus slow-slip events [@blick2005implementati; @crook2016geophysics]; subtracting a reverse patch restores post-event coordinates to `2000.0`, requiring explicit model version dates.
+- **Japan (`JGD2011`) and Regional Grids:** GSI Japan updates semi-dynamic velocity grids annually from `GEONET` and published `JGD2011` (`PatchJGD`) after 2011 Tōhoku-Oki; Canada (`NAD83(CSRS)`) and Fennoscandia (`NKG2016LU` [@vestl2019nkg2016lu]) distribute GIA 3D velocity grids.
+
+### Time-Dependent Transformation Pipelines in PROJ
+
+Per `ISO 19111:2019` [@iso191112019iso] and IOGP Guidance Note 25 [@iogp2018dynamic], converting frame $A$ at $t_{\text{obs}}$ to frame $B$ at $t_{\text{ref}}$ separates epoch propagation (point-motion within one frame) from the 14-parameter Helmert frame shift (@fig-ch10-epoch-pipeline). `PROJ` ($\ge 7$) implements `+proj=helmert` (`+t_epoch`), `+proj=deformation` (GeoTIFF velocity grids), and `+proj=defmodel` (JSON multi-grid step/piecewise models), while OGC `GGXF` (`22-051r7`) [@ogc2024ggxf] standardizes NetCDF-4/HDF5 exchange.
+
+```{mermaid}
+%%| label: fig-ch10-epoch-pipeline
+%%| fig-cap: "Correct 4D epoch-propagation and frame-transformation pipeline vs. silent failure when point motion is omitted."
+flowchart LR
+    Obs["Observation in Frame A\n(ITRF2020 at epoch t_obs)"] --> PM["Step 1: Point-Motion Operation\n(Velocity grid + coseismic patches)\nPropagate t_obs to t_ref in Frame A"]
+    PM --> Helm["Step 2: 14-Parameter Helmert\n(Evaluated at t_ref)\nFrame A to Frame B"]
+    Helm --> Out["National Datum Coordinates\n(Frame B at t_ref)"]
+    Obs -.->|"Silent failure: omit +t_epoch\nor skip point motion"| Static["Static Helmert Only\nError grows as |v_plate| * (t_obs - t_ref)"]
+```
+
+::: {.callout-tip title="Try It: Propagating ITRF2014 to GDA2020 with PROJ"}
+Propagate a GNSS point observed in `ITRF2014` at `2023.5` near Canberra ($149.1^\circ\text{ E}, -35.3^\circ\text{ S}, h = 600.0\text{ m}$) to `GDA2020` (`2020.0`) using `cct` (`+drx/+dry/+drz` in $\text{arcsec/yr} = \text{mas/yr} \div 1000$, `coordinate_frame` convention):
+
+```bash
+echo "149.1 -35.3 600.0 2023.5" | \
+cct -d 6 +proj=pipeline \
+  +step +proj=cart +ellps=GRS80 \
+  +step +proj=helmert +convention=coordinate_frame +t_epoch=2020.0 \
+        +drx=0.00150379 +dry=0.00118346 +drz=0.00120716 \
+  +step +inv +proj=cart +ellps=GRS80
+```
+
+Output (`149.099999 -35.300002 600.0006 2023.5`) shifts $0.19\text{ m}$ south and $0.06\text{ m}$ west ($3.5\text{ yr}$ of Canberra's plate rate) with $<1\text{ mm}$ height change. Omitting `+t_epoch` yields zero shift; entering $\text{mas/yr}$ unscaled shifts the point by $\sim 193\text{ m}$.
+:::
+
+## Earthquakes, Coseismic Okada Patches, and Postseismic Transients
+
+Earthquakes release accumulated plate-boundary strain in seconds and perturb velocity fields for decades.
+
+### The Seismic Cycle on Land and at the Seafloor
+
+Fault deformation cycles through three phases:
+
+1. **Interseismic locking:** Shallow locked faults (depth $D \approx 10\text{–}20\text{ km}$ continental; $10\text{–}50\text{ km}$ subduction) deform the crust smoothly ($v_y(x) = (v_0/\pi)\arctan(x/D)$ [@savage1973geodetic]), while subduction locking depresses the outer forearc offshore and uplifts the coast at $2\text{–}6\text{ mm/yr}$.
+2. **Coseismic steps:** Mean slip scales roughly as $\sim 1\text{ m}$ ($M_w\,7$), $\sim 5\text{ m}$ ($M_w\,8$), and $10\text{–}30\text{ m}$ ($M_w\,9$) [@wells1994empirical]. Far-field displacement decays as $\sim 1/r^2$, moving GNSS stations by centimeters beyond $1\,000\text{ km}$ [@banerjee2005size]. Subduction ruptures commonly drop coasts by $1\text{–}2.7\text{ m}$ and uplift the outer trench slope by $3\text{–}10\text{ m}$. Control must be treated as suspect by $\ge 1\text{ cm}$ within $\sim 50\text{ km}$ of $M_w\,6$ and hundreds of kilometers of $M_w\,7+$.
+3. **Postseismic relaxation:** Logarithmic fault afterslip and exponential mantle viscoelastic relaxation continue at $\text{cm}\text{–}\text{dm/yr}$ for years [@watanabe2014evidence], exceeding $1\text{ m}$ horizontally and $+0.3\text{ m}$ vertically in northeastern Japan within a decade of 2011.
+
+| Event | Date (UTC) | $M_w$ | Peak Horizontal Offset | Peak Vertical Offset | Geodetic & DEM Impact |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Valdivia, Chile** | 1960-05-22 | $9.5$ | $>20\text{ m}$ (offshore) | $+5.7\text{ m}$ / $-2.7\text{ m}$ coast | Drowned floodplains; proved megathrust rebound |
+| **Sumatra–Andaman** | 2004-12-26 | $9.2$ | $\sim 15\text{ m}$ offshore | $+5.0\text{ m}$ / $-2.0\text{ m}$ basin | Centimeter offsets $>2\,000\text{ km}$ away [@banerjee2005size; @subarya2006plate] |
+| **Tōhoku-Oki, Japan** | 2011-03-11 | $9.1$ | $50\text{ m}$ trench; $5.3\text{ m}$ land | $+7\text{–}10\text{ m}$ trench / $-1.2\text{ m}$ coast | Replaced `JGD2000` with `JGD2011` [@ozawa2011coseismic; @sato2011displacement; @fujiwara20112011] |
+| **Kaikōura, NZ** | 2016-11-13 | $7.8$ | $10\text{–}12\text{ m}$ | $+2.0\text{–}6.5\text{ m}$ coast | Exposed reefs above LAT; invalidated charts [@hamling2017complex; @clark2017highly] |
+| **Ridgecrest, USA** | 2019-07-06 | $7.1$ | $4.2\text{ m}$ | $+1.5\text{ m}$ scarp | $20\text{–}40\%$ off-fault strain in 3DEP tiles [@barnhart2019july; @barnhart2020localized] |
+| **Kahramanmaraş** | 2023-02-06 | $7.8, 7.5$ | $7.5\text{–}8.0\text{ m}$ | $\pm 2.0\text{ m}$ | Sheared cadastral networks & DEMs [@barbot2023slip] |
+
+### Coseismic Okada Patches and Volcanic Sources
+
+To interpolate sparse GNSS and InSAR observations across faults, agencies invert slip distributions on rectangular dislocations using @okada1985surface elastic half-space Green's functions (@eq-ch10-okada) and evaluate the summed forward field on a regular grid. `HTDP` applies **forward patches** (adding $\Delta\mathbf{X}_{\text{coseis}}$ from pre- to post-event epochs), whereas `NZGD2000` applies **reverse patches** (subtracting offsets to restore epoch `2000.0`). On sloping terrain or seafloor, horizontal displacement $\Delta\mathbf{x}_H$ advects slopes by $-\nabla_H z \cdot \Delta\mathbf{x}_H$ (@fig-ch10-okada-slope-advection); off Japan in 2011, $50\text{ m}$ of trenchward motion on an $\sim 11^\circ$ slope added $+6\text{–}10\text{ m}$ of bathymetric shoaling [@tanioka1996tsunami; @fujiwara20112011]. Volcanic magma reservoirs produce axisymmetric uplift or subsidence modeled by the @mogi1958relations point source (@eq-ch10-mogi), as observed at Campi Flegrei and Axial Seamount [@nooner2016inflation].
+
+```{python}
+#| label: fig-ch10-okada-slope-advection
+#| fig-cap: "Okada (1985) coseismic displacement and slope advection: (a) vertical uplift (shading) and horizontal vectors for an oblique reverse fault (L = 30 km, W = 16 km, lower edge d = 10 km, dip 30 deg, U1 = -1.5 m, U2 = +3.0 m, nu = 0.25); (b) apparent vertical bias |dz_app| = |dx_H| tan(beta) on sloped terrain for unaligned horizontal shifts of 0.45 m, 1.00 m, and 1.80 m vs. USGS 3DEP QL1/QL2 RMSE_V and IHO S-44 Special Order limits."
+import numpy as np
+import matplotlib.pyplot as plt
+
+def okada_rect_surface(X, Y, depth, dip_deg, L, W, U1, U2, nu=0.25):
+    k_el = 1.0 - 2.0 * nu
+    delta = np.radians(dip_deg)
+    cd, sd = np.cos(delta), np.sin(delta)
+    p = Y * cd + depth * sd
+    q = Y * sd - depth * cd
+
+    def corner(xi, eta):
+        R = np.sqrt(xi**2 + eta**2 + q**2)
+        X_s = np.sqrt(xi**2 + q**2)
+        yt = eta * cd + q * sd
+        dt = eta * sd - q * cd
+        tq = np.zeros_like(R)
+        mq = np.abs(q) > 1e-12
+        tq[mq] = np.arctan((xi[mq] * eta[mq]) / (q[mq] * R[mq]))
+        I5 = np.zeros_like(R)
+        mx = np.abs(xi) > 1e-12
+        I5[mx] = (2.0 * k_el / cd) * np.arctan(
+            (eta[mx] * (X_s[mx] + q[mx] * cd) + X_s[mx] * (R[mx] + X_s[mx]) * sd)
+            / (xi[mx] * (R[mx] + X_s[mx]) * cd)
+        )
+        I4 = (k_el / cd) * (np.log(R + dt) - sd * np.log(R + eta))
+        I3 = k_el * (yt / (cd * (R + dt)) - np.log(R + eta)) + (sd / cd) * I4
+        I2 = -k_el * np.log(R + eta) - I3
+        I1 = k_el * (-xi / (cd * (R + dt))) - (sd / cd) * I5
+        ux = -(U1 / (2.0 * np.pi)) * (xi * q / (R * (R + eta)) + tq + I1 * sd) - (U2 / (2.0 * np.pi)) * (q / R - I3 * sd * cd)
+        uy = -(U1 / (2.0 * np.pi)) * (yt * q / (R * (R + eta)) + q * cd / (R + eta) + I2 * sd) - (U2 / (2.0 * np.pi)) * (yt * q / (R * (R + xi)) + cd * tq - I1 * sd * cd)
+        uz = -(U1 / (2.0 * np.pi)) * (dt * q / (R * (R + eta)) + q * sd / (R + eta) + I4 * sd) - (U2 / (2.0 * np.pi)) * (dt * q / (R * (R + xi)) + sd * tq - I5 * sd * cd)
+        return ux, uy, uz
+
+    c1, c2 = corner(X, p), corner(X, p - W)
+    c3, c4 = corner(X - L, p), corner(X - L, p - W)
+    return c1[0] - c2[0] - c3[0] + c4[0], c1[1] - c2[1] - c3[1] + c4[1], c1[2] - c2[2] - c3[2] + c4[2]
+
+xs = np.linspace(-30000.0, 30000.0, 121)
+ys = np.linspace(-30000.0, 30000.0, 121)
+Xg, Yg = np.meshgrid(xs, ys)
+L_f, W_f, d_f, dip_f = 30000.0, 16000.0, 10000.0, 30.0
+ux, uy, uz = okada_rect_surface(
+    Xg + L_f / 2.0, Yg + 0.5 * W_f * np.cos(np.radians(dip_f)),
+    d_f, dip_f, L_f, W_f, U1=-1.5, U2=3.0
+)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.1), dpi=150)
+
+im = ax1.contourf(Xg / 1000.0, Yg / 1000.0, uz, levels=np.linspace(-0.4, 1.6, 21), cmap="RdBu_r", extend="both")
+ax1.contour(Xg / 1000.0, Yg / 1000.0, uz, levels=[-0.2, 0.0, 0.4, 0.8, 1.2], colors="k", linewidths=0.6, alpha=0.55)
+step = 10
+q = ax1.quiver(
+    Xg[::step, ::step] / 1000.0, Yg[::step, ::step] / 1000.0,
+    ux[::step, ::step], uy[::step, ::step], color="#1a1a1a", scale=12.0, width=0.0035
+)
+ax1.quiverkey(q, 0.82, 0.92, 1.0, "1.0 m horiz.", labelpos="E", coordinates="axes", fontproperties={"size": 8})
+w_proj = W_f * np.cos(np.radians(dip_f)) / 1000.0
+ax1.plot([-15, 15, 15, -15, -15], [-w_proj / 2, -w_proj / 2, w_proj / 2, w_proj / 2, -w_proj / 2],
+         linestyle="--", color="#222222", lw=1.2, label="Fault surface proj.")
+ax1.set_xlabel("Along-Strike Distance x (km)")
+ax1.set_ylabel("Across-Strike Distance y (km)")
+ax1.set_title("(a) Okada Oblique Reverse Dislocation Field")
+ax1.legend(loc="lower left", fontsize=8)
+fig.colorbar(im, ax=ax1, shrink=0.9, label="Vertical Displacement u_z (m)")
+
+slopes = np.linspace(0.0, 40.0, 200)
+for dx_h, col, lbl in [
+    (0.45, "#1b9e77", "0.45 m (10-yr plate-boundary shear)"),
+    (1.00, "#2b5c8f", "1.00 m (15-yr trajectory / M6.8 event)"),
+    (1.80, "#d95f02", "1.80 m (26-yr GDA94 -> GDA2020 drift)"),
+]:
+    ax2.plot(slopes, dx_h * np.tan(np.radians(slopes)), color=col, lw=2.0, label=lbl)
+
+ax2.axhline(0.10, color="#555555", ls="--", lw=1.2, label="USGS 3DEP QL1/QL2 RMSE_V (0.10 m)")
+ax2.axhline(0.250, color="#c0392b", ls=":", lw=1.5, label="IHO S-44 Special Order a (0.250 m)")
+ax2.set_xlabel("Terrain or Seafloor Slope Angle beta (deg)")
+ax2.set_ylabel("Apparent Vertical Bias |dz_app| (m)")
+ax2.set_title("(b) Slope-Coupled Horizontal Epoch Error")
+ax2.set_xlim(0, 40)
+ax2.set_ylim(0, 1.55)
+ax2.grid(alpha=0.25)
+ax2.legend(fontsize=7.8, loc="upper left")
+
+plt.tight_layout()
+plt.show()
+```
+
+### Measuring Coseismic Deformation
+
+Near-field and far-field coseismic deformation require complementary sensors (@sec-ch11, @sec-ch13, @sec-ch17, @sec-ch19, @sec-ch21): CORS/campaign GNSS for absolute 3D points; InSAR for regional line-of-sight (LOS) grids (decorrelating within $\sim 1\text{ km}$ of surface ruptures where gradients exceed $2.8\text{ cm}$ per pixel in C-band); SAR pixel-offset tracking and optical image correlation (`COSI-Corr` [@leprince2007automatic], `MicMac`) for near-field horizontal motion ($\sim 0.1\text{ px}$); windowed 3D LiDAR Iterative Closest Point (ICP) for near-field 3D vectors and rotations [@oskin2012near; @nissen2012three; @scott20182016]; and offshore GNSS-Acoustic (`GNSS-A`) transponders [@spiess1985suboceanic; @sato2011displacement] plus repeat multibeam (`MBES`) feature matching [@fujiwara20112011].
+
+| Technique | Quantity | Near-Field Precision | Coverage | Key Limitation |
+| :--- | :--- | :--- | :--- | :--- |
+| **CORS / Campaign GNSS** | 3D absolute vector | $\text{mm}\text{–}\text{cm}$ | Sparse points ($10\text{–}100\text{ km}$) | Spatial interpolation between stations |
+| **InSAR (C-/L-band)** | 1D LOS (2D asc+desc) | $\text{cm}$ | Regional ($10\text{–}100\text{ m}$ grid) | High-gradient decorrelation near fault |
+| **Optical / SAR Offsets** | 2D horizontal | $\sim 0.1\text{ px}$ ($\text{dm}$) | Regional | No vertical from single view |
+| **Windowed 3D LiDAR ICP** | 3D vector + rotation | $\text{cm}\text{–}\text{dm}$ | Rupture corridor | Needs pre-event LiDAR baseline |
+| **Repeat MBES / GNSS-A** | 3D seafloor shift | $\text{cm}$ (GNSS-A); $\text{m}$ (MBES) | Points / trench swaths | Sound-speed error; legacy nav error |
+
+## Glacial Isostatic Adjustment, Vertical Land Motion, and Subsidence
+
+While horizontal tectonics shifts coordinates laterally, **vertical land motion (VLM)** alters the heights DEMs report—often fastest along low-lying coasts, deltas, and cities.
+
+### Glacial Isostatic Adjustment and Dynamic Geoid Drift
+
+**Glacial Isostatic Adjustment (GIA)**—viscoelastic mantle rebound after Pleistocene deglaciation, modeled by `ICE-6G_C (VM5a)` [@peltier2015space], `ICE-7G_NA` [@roy2017space; @roy2018relative], and `NKG2016LU` [@vestl2019nkg2016lu]—creates three distinct DEM regimes:
+
+- **Uplift domes:** Former ice centers around Hudson Bay ($+10\text{–}13.5\text{ mm/yr}$) and the Gulf of Bothnia ($+9\text{–}10\text{ mm/yr}$, plus $1\text{–}3\text{ mm/yr}$ outward horizontal motion) rise $30\text{–}40\text{ cm}$ in 30 years, shoaling harbors.
+- **Forebulge collapse:** Mantle backflow lowers the U.S. Mid-Atlantic coast and southern North Sea by $-1.5\text{ to }-3.0\text{ mm/yr}$, roughly doubling regional relative sea-level rise.
+- **Basin tilting and dynamic geoid rate ($\dot{N}$):** Differential uplift across the Great Lakes ($+3\text{–}5\text{ mm/yr}$ northeast vs. $-1\text{–}2\text{ mm/yr}$ southwest) tilts water southwestward, forcing recomputation of the International Great Lakes Datum (`IGLD 1955` $\to$ `1985` $\to$ `2020`) every $25\text{–}35\text{ yr}$ [@ccglbhhd1995establishmen]. Mantle inflow also raises the geoid at $\dot{N}_{\text{GIA}} \approx +0.06\text{–}0.10\,v_U$ ($+1.0\text{–}1.4\text{ mm/yr}$ in Hudson Bay), motivating `NAPGD2022` dynamic geoid tracking [@ngs2021blueprint].
+
+### Fluid Extraction, Delta Compaction, Permafrost Thaw, and Surface Loading
+
+Anthropogenic **groundwater and hydrocarbon pumping** drives the fastest VLM on Earth. Reduced pore pressure increases effective stress under Terzaghi's principle (@eq-ch10-terzaghi), causing irreversible inelastic compaction ($S_{skv} \approx 30\text{–}100\,S_{ske}$) in fine-grained aquitards [@galloway2011review]: California's San Joaquin Valley subsided $\sim 9\text{ m}$ (1925–1977) [@poland1975land] and $15\text{–}30\text{ cm/yr}$ during recent droughts; Mexico City sank $>10\text{ m}$ and continues at $20\text{–}40\text{ cm/yr}$; northern Jakarta sinks $10\text{–}25\text{ cm/yr}$ ($>4\text{ m}$ since the 1970s) [@chaussard2013sinking]; Houston–Galveston sank $\sim 3\text{ m}$ [@coplin1999houston]; and Tokyo's Kōtō ward exceeded $4\text{ m}$ before 1970s pumping regulation.
+
+Natural and drained **delta compaction** proceeds at $1\text{–}30\text{ mm/yr}$ across the Mississippi, Mekong, Ganges–Brahmaputra, and Chao Phraya deltas [@shirzaei2021measuring]; **permafrost thaw** induces $1\text{–}3\text{ cm/yr}$ secular settlement plus abrupt thermokarst collapse (@sec-ch35); and **elastic surface loading** from river hydrology ($\pm 30\text{–}50\text{ mm}$ seasonally in the Amazon [@bevis2005seasonal]; drought uplift [@borsa2014ongoing]), atmospheric pressure ($\sim -0.4\text{ mm/hPa}$), solid Earth tides ($\pm 20\text{–}30\text{ cm}$), and ocean tidal loading ($\pm 5\text{–}10\text{ cm}$) [@farrell1972deformation; @blewitt2001global; @petit2010iers] modulates heights on sub-daily to annual cycles.
+
+### Measuring Vertical Land Motion and Benchmark Decay
+
+Five techniques resolve VLM (@tbl-ch10-vlm-methods): CORS GNSS (`MIDAS` [@blewitt2016midas], `Hector` [@bos2013fast]), InSAR PS/SBAS (`MintPy` [@ferretti2001permanent; @berardino2002algorithm; @yunjun2019small]), repeat spirit leveling, tide-gauge minus satellite altimetry trends [@woppelmann2016vertical], and absolute gravimetry ($\sim -0.3\,\mu\text{Gal/mm}$). InSAR must be tied to ground-coupled CORS (avoiding deep-piled monuments) to become absolute.
+
+| Technique | Quantity Measured | Rate Precision | Spatial Support | Reference | Main Limitation |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **CORS GNSS** | 3D absolute velocity | $0.3\text{–}1\text{ mm/yr}$ ($\ge 5\text{ yr}$) | Points ($10\text{–}100\text{ km}$) | `ITRF2020` | Monument depth / coupling |
+| **InSAR PS / SBAS** | LOS relative rate | $1\text{–}2\text{ mm/yr}$ | Dense ($10\text{–}100\text{ m}$) | Local ref. patch | Decorrelation; atmosphere; LOS |
+| **Repeat leveling** | Relative $\Delta H$ | $0.3\text{–}1\text{ mm}/\sqrt{\text{km}}$ | Lines | Start mark | Cost; origin stability |
+| **Tide gauge $-$ altimetry** | Coastal VLM | $\sim 1\text{ mm/yr}$ ($25+\text{ yr}$) | Coastal gauges | Altimeter frame | Coastal radar tracking; drift |
+| **Absolute gravimetry** | $\Delta g$ | $\sim 1\text{ mm/yr}$ ($10\text{ yr}$) | Points | Physical $g$ | Mass-change ambiguity; cost |
+
+: Five primary vertical land motion measurement techniques and their error characteristics. {#tbl-ch10-vlm-methods}
+
+Published orthometric heights decay at the local VLM rate from their adjustment epoch: controlling a 2025 LiDAR DEM to 1991-adjusted `NAVD 88` benchmarks subsiding at $8\text{ mm/yr}$ biases the DEM $+27\text{ cm}$ high relative to sea level while passing internal checkpoints. Coastal inundation analyses must use **relative sea-level rise** (ocean rise plus local subsidence) at a consistent land epoch [@gesch2018best; @sec-ch56].
+
+::: {.callout-caution title="Case File: New Orleans Benchmarks and the Katrina Lesson"}
+During Hurricane Katrina (August 29, 2005), levee and floodwall failures flooded $\sim 80\%$ of New Orleans. The Interagency Performance Evaluation Task Force [@ipet2009performance] found parts of the protection system stood $0.3\text{–}0.6\text{ m}$ below design elevation because construction used legacy `NGVD 29` and `NAVD 88` heights predating decades of subsidence ($\sim 5.6\text{ mm/yr}$ citywide 2002–2005 InSAR average, $>20\text{ mm/yr}$ locally [@dixon2006subsidence]). The structures matched their drawings, but the drawings no longer matched the sea. NGS responded with GNSS-derived epoch-tagged heights—**`NAVD 88 (2004.65)`**—and accelerated the shift to time-dependent `NAPGD2022`.
+:::
+
+## Post-Event Terrain Replacement and Chart or DEM Invalidation
+
+### Volcanic Terrain Replacement, Landslides, and Tsunami Scour
+
+Eruptions, landslides, and tsunamis replace terrain outright. The 2018 Kīlauea eruption buried $35\text{ km}^2$ under lava and dropped the caldera floor $>500\text{ m}$ ($\sim 0.8\text{ km}^3$) [@neal20192018]; 2021 La Palma buried $12\text{ km}^2$; and 2022 Hunga Tonga–Hunga Haʻapai excavated an $850\text{ m}$-deep submarine caldera ($6\text{–}7\text{ km}^3$), invalidating regional tsunami bathymetry. The 2014 Oso landslide mobilized $\sim 8 \times 10^6\text{ m}^3$—where pre-event bare-earth LiDAR had exposed prehistoric slide scarps [@iverson2015landslide]—while 1929 Grand Banks ($M_w\,7.2$) launched a $600+\text{ km}$ turbidity current timed by twelve cable breaks [@heezen1952turbidity], and 2016 Kaikōura canyon flushing incised $30\text{–}50\text{ m}$ [@mountjoy2018earthquakes]. Volumetric DoDs (@sec-ch36) must propagate spatial correlation length $L$ (@eq-ch10-terzaghi); naive independent-cell counts underestimate volume uncertainty by orders of magnitude [@hugonnet2022uncertainty].
+
+### Chart and DEM Invalidation Policy
+
+Hydrographic offices enforce formal invalidation: `IHO S-44` Edition 6.2.0 [@iho2024s44] requires re-survey wherever depths may have changed, agencies issue Notices to Mariners within days (as LINZ did after Kaikōura), NOAA deploys Navigation Response Teams, and `S-102` surfaces update depth uncertainty [@iho2024s102]. Topographic DEMs and global compilations (`GEBCO`) generally lack automated invalidation layers (@sec-ch43, @sec-ch48). Best practice is to withdraw altered extents rather than adjusting accuracy claims, label rapid-response DSMs **`PROVISIONAL`** with dates and pre-event control caveats, and isolate them from permanent mosaics (@sec-ch44, @sec-ch47). Within $\sim 100\text{ km}$ of $M_w\,7+$, $\sim 300\text{ km}$ of $M_w\,8+$, and across the plate margin of $M_w\,9+$ events, treat pre-event control as an unverified hypothesis until re-observed or patched.
+
+## Mathematical Foundations
+
+**Rigid-plate Euler velocity and ENU projection.** Given Euler pole $(\Phi_E, \Lambda_E)$ and angular rate $\omega_E$ ($\text{rad/yr}$), $\boldsymbol{\Omega} = \omega_E[\cos\Phi_E\cos\Lambda_E,\,\cos\Phi_E\sin\Lambda_E,\,\sin\Phi_E]^\top$ gives ECEF velocity at $\mathbf{r} = (X, Y, Z)^\top$ and topocentric ENU velocity at $(\varphi, \lambda)$:
+
+$$
+\mathbf{v}_{\text{ECEF}} = \boldsymbol{\Omega} \times \mathbf{r} = \begin{pmatrix} \Omega_Y Z - \Omega_Z Y \\ \Omega_Z X - \Omega_X Z \\ \Omega_X Y - \Omega_Y X \end{pmatrix}, \qquad
+\begin{pmatrix} v_E \\ v_N \\ v_U \end{pmatrix} = \begin{pmatrix} -\sin\lambda & \cos\lambda & 0 \\ -\sin\varphi\cos\lambda & -\sin\varphi\sin\lambda & \cos\varphi \\ \cos\varphi\cos\lambda & \cos\varphi\sin\lambda & \sin\varphi \end{pmatrix} \mathbf{v}_{\text{ECEF}}.
+$$ {#eq-ch10-euler}
+
+**2D velocity gradient and strain rate.** Horizontal velocity gradients decompose into symmetric strain rate $\dot{\boldsymbol{\varepsilon}}$ and antisymmetric vorticity $\dot{\boldsymbol{\omega}}$:
+
+$$
+L_{ij} = \frac{\partial v_i}{\partial x_j} = \dot{\varepsilon}_{ij} + \dot{\omega}_{ij}, \qquad \dot{\varepsilon}_{ij} = \frac{1}{2}\left(\frac{\partial v_i}{\partial x_j} + \frac{\partial v_j}{\partial x_i}\right), \qquad \dot{\gamma}_{\max} = \sqrt{(\dot{\varepsilon}_{EE} - \dot{\varepsilon}_{NN})^2 + 4\dot{\varepsilon}_{EN}^2}.
+$$ {#eq-ch10-strain}
+
+**14-parameter Helmert transformation.** With parameters evolving linearly from $t_0$ as $P(t) = P(t_0) + \dot{P}(t - t_0)$ under the `position-vector` convention (`coordinate-frame` reverses the sign of $\mathbf{R}$):
+
+$$
+\mathbf{X}_B(t) = \mathbf{T}(t) + \big(1 + D(t)\big)\,\mathbf{X}_A(t) + \mathbf{R}(t)\,\mathbf{X}_A(t), \qquad
+\mathbf{R} = \begin{pmatrix} 0 & -R_z & R_y \\ R_z & 0 & -R_x \\ -R_y & R_x & 0 \end{pmatrix}.
+$$ {#eq-ch10-helmert}
+
+**General ITRF2020 / HTDP trajectory model.** Within one frame, 3D coordinates combine secular velocity $\mathbf{v}$, annual/semi-annual loading ($k=1,2$), and $M$ seismic steps, logarithmic afterslip, and exponential relaxation with Heaviside step $\mathcal{H}$:
+
+$$
+\mathbf{X}(t) = \mathbf{X}(t_0) + \mathbf{v}(t - t_0) + \sum_{k=1}^{2}\bigl[\mathbf{c}_k\cos(2\pi k t) + \mathbf{s}_k\sin(2\pi k t)\bigr] + \sum_{m=1}^{M}\mathcal{H}(t - t_{\text{eq},m})\left[\Delta\mathbf{X}_{\text{coseis},m} + \mathbf{A}_m^{\text{log}}\ln\!\left(1 + \frac{t - t_{\text{eq},m}}{\tau_m^{\text{log}}}\right) + \mathbf{A}_m^{\text{exp}}\left(1 - e^{-(t - t_{\text{eq},m})/\tau_m^{\text{exp}}}\right)\right].
+$$ {#eq-ch10-trajectory}
+
+**Eulerian DEM advection and slope-coupled TVU.** For elevation $z$ (positive-up $\uparrow$, or depth $d = -z$ positive-down $\downarrow$) shifted by $\Delta\mathbf{X} = (\Delta E, \Delta N, \Delta U)^\top$:
+
+$$
+\Delta z_{\text{Eulerian}} \approx \Delta U - \nabla_H z \cdot \Delta\mathbf{x}_H, \qquad \sigma_{z,\text{DEM}}^2(t) = \sigma_U^2(t) + \left(\frac{\partial z}{\partial E}\right)^2\sigma_E^2(t) + \left(\frac{\partial z}{\partial N}\right)^2\sigma_N^2(t) + 2\frac{\partial z}{\partial E}\frac{\partial z}{\partial N}\sigma_{EN}(t),
+$$ {#eq-ch10-advection}
+
+with coordinate variances propagating initial error plus $(t - t_0)^2\sigma_v^2$ and earthquake-model variance in quadrature, yielding $\text{TVU}_{95} = 1.9600\,\sigma_{z,\text{DEM}}$.
+
+**Okada (1985) dislocation and Mogi (1958) point source.** For a rectangular fault of length $L$, downdip width $W$, dip $\delta$, depth $d > 0$ to the **lower** fault edge, strike-slip $U_1$, and Poisson's ratio $\nu$, using Chinnery's notation $f(\xi,\eta)\parallel = f(x,p) - f(x,p-W) - f(x-L,p) + f(x-L,p-W)$ with $p = y\cos\delta + d\sin\delta$, $q = y\sin\delta - d\cos\delta$, $\tilde{d} = \eta\sin\delta - q\cos\delta$, and $R = \sqrt{\xi^2 + \eta^2 + q^2}$, the @okada1985surface strike-slip vertical component ($\delta \ne 90^\circ$) and @mogi1958relations axisymmetric volcanic displacements ($\Delta V$ at depth $d_m$) are:
+
+$$
+u_z^{(1)} = -\frac{U_1}{2\pi}\left[\frac{\tilde{d}\,q}{R(R+\eta)} + \frac{q\sin\delta}{R+\eta} + \frac{1 - 2\nu}{\cos\delta}\bigl[\ln(R+\tilde{d}) - \sin\delta\ln(R+\eta)\bigr]\sin\delta\right]\Bigg\|,
+$$ {#eq-ch10-okada}
+
+$$
+u_r(r) = \frac{(1 - \nu)\Delta V}{\pi}\frac{r}{(r^2 + d_m^2)^{3/2}}, \qquad u_z(r) = \frac{(1 - \nu)\Delta V}{\pi}\frac{d_m}{(r^2 + d_m^2)^{3/2}}.
+$$ {#eq-ch10-mogi}
+
+**Terzaghi compaction and correlated-error volume uncertainty.** Head decline $\Delta h_{\text{head}} < 0$ across an aquitard of thickness $b_0$ and inelastic storage $S_{skv}$ drives subsidence $\Delta z_{\text{sub}}$ [@galloway2011review]; over area $A$ with per-cell DoD uncertainty $\sigma_{\Delta z}$ and variogram range $L \ll \sqrt{A}$ ($c \sim 1$), effective sample count $n_{\text{eff}} \approx A/(\pi L^2 c)$ yields volume uncertainty $\sigma_V$ [@hugonnet2022uncertainty]:
+
+$$
+\Delta z_{\text{sub}} = b_0 S_{skv}\,\Delta h_{\text{head}}, \qquad \sigma_V \approx \sigma_{\Delta z}\,\sqrt{A\,\pi L^2\,c} + |b|\,A \quad (\text{where } b \text{ is systematic registration bias}).
+$$ {#eq-ch10-terzaghi}
+
+## Validation, Error Budgets, and Uncertainty
+
+Dynamic-earth errors arise from five mechanisms: Helmert realization uncertainty ($\text{mm}$), omitted epochs ($|\mathbf{v}|\Delta t$, e.g., $7\text{ cm/yr} \times \Delta t$ in Australia), velocity/GIA grid error ($1\text{–}3\text{ mm/yr}$ in CORS networks, larger across subsidence edges where spacing $\Delta$ adds $\sim f''\Delta^2/8$ bias), benchmark decay, and horizontal slope advection across earthquakes.
+
+Four tests catch these errors: (1) **CORS round-trip check**, verifying centimeter residuals without trend when propagating CORS from `ITRF2020` at $t_{\text{obs}}$; (2) **Nuth–Kääb diagnostic** [@nuth2011registration], regressing $\Delta z/\tan\beta = a\cos(b - \alpha_{\text{aspect}}) + c$ on bedrock to flag unaligned horizontal shifts ($a > 2\sigma_H$); (3) **campaign GNSS-on-benchmarks**, exposing offsets proportional to benchmark age; and (4) **InSAR-to-CORS LOS audit**, quantifying InSAR rate RMSE and atmospheric ramps. Survey reports must document realization code (no bare `WGS 84`), acquisition dates $t_{\text{obs}}$, `COORDINATEEPOCH`, deformation model version, Helmert convention, and benchmark VLM epoch.
+
+::: {.callout-important title="Uncertainty Budget: Subsiding Delta Lidar DEM on Legacy Control"}
+2023 airborne LiDAR DEM ($+z\uparrow$) over the Mississippi delta tied to 1991-adjusted `NAVD 88` marks ($\Delta t = 32\text{ yr}$) subsiding at $6 \pm 3\text{ mm/yr}$ ($1\sigma$):
+
+| Error Component | Magnitude | Statistical Behavior |
+| :--- | :--- | :--- |
+| Airborne LiDAR sensor + filtering ($\text{RMSE}_V$) | $6\text{ cm}$ ($1\sigma$) | Random across checkpoints |
+| Geoid model (`GEOID18`, coastal Louisiana) | $2\text{–}4\text{ cm}$ | Smooth systematic bias |
+| Benchmark decay ($32\text{ yr} \times (6 \pm 3)\text{ mm/yr}$) | $+19 \pm 10\text{ cm}$ ($1\sigma$) | Systematic upward bias vs. sea level |
+| Differential subsidence + shallow peat instability | $4\text{–}13\text{ cm}$ | Spatially variable bias |
+| **Net error relative to 2023 sea level** | **$\approx +20\text{–}25\text{ cm}$ bias, $\sim 10\text{ cm}$ ($1\sigma$)** | **Passes 1991-mark checkpoints** |
+:::
+
+::: {.callout-note title="Worked Example: 15-Year Kinematic Alignment at Point Reyes, California"}
+A bluff DEM node ($\varphi = 38.00^\circ\text{ N}, \lambda = -123.00^\circ\text{ E}, z = 25.000\text{ m}$, $\partial z/\partial E = +0.400$, $\partial z/\partial N = -0.350$, slope $28.0^\circ$) surveyed at $t_0 = 2010.00$ ($\sigma_{E,0}=\sigma_{N,0}=50.0\text{ mm}, \sigma_{U,0}=35.0\text{ mm}$) is propagated to $t = 2025.00$ ($\Delta t = 15.0\text{ yr}$). `HTDP` velocity is $(-28.4, +36.2, -1.2)\text{ mm/yr}$ ($\sigma_{v_H}=0.6, \sigma_{v_U}=1.1\text{ mm/yr}$), and a 2019.50 $M_w\,6.8$ earthquake ($\Delta t_{\text{eq}} = 5.50\text{ yr}$) caused coseismic $(-145.0, +210.0, +42.0)\text{ mm}$ ($\sigma = (8.0, 8.0, 12.0)\text{ mm}$) plus afterslip $\mathbf{A}^{\text{log}} = (-12.0, +18.0, +3.0)\text{ mm}$ ($\sigma = (1.5, 1.5, 2.0)\text{ mm}, \tau^{\text{log}} = 0.50\text{ yr}$).
+
+1. **Trajectory:** Secular shift $(-0.4260, +0.5430, -0.0180)\text{ m}$ plus coseismic and $\ln(12) = 2.4849$ afterslip $(-0.0298, +0.0447, +0.0075)\text{ m}$ totals $\Delta\mathbf{X} = (-0.6008, +0.7977, +0.0315)\text{ m}$ ($0.9987\text{ m}$ horizontal, $+3.15\text{ cm}$ uplift).
+2. **Eulerian elevation:** By @eq-ch10-advection, $-\nabla_H z \cdot \Delta\mathbf{x}_H = +0.5195\text{ m}$, giving $\Delta z = +0.5510\text{ m}$ ($z_{2025} = 25.551\text{ m}$)—$94.3\%$ is slope advection.
+3. **Uncertainty:** $\sigma_E = \sigma_N = 51.6\text{ mm}$, $\sigma_U = 40.8\text{ mm}$, yielding $\sigma_{z,\text{DEM}} = \sqrt{40.8^2 + (0.400^2 + 0.350^2)(51.6^2)} = 49.2\text{ mm}$ ($1\sigma$) and $\text{TVU}_{95} = 96.4\text{ mm}$.
+:::
+
+## Historical Evolution
+
+Early datums (`NAD27` $\langle\text{H}\rangle$, `ED50`) treated Earth as *terra firma*. After the 1906 San Francisco earthquake, Harry Fielding Reid compared 1851–1907 triangulations to propose **elastic rebound** [@reid1910mechanics], while Alfred Wegener $\langle\text{H}\rangle$ [@wegener1915entstehung] invoked bimodal hypsometry ($+100\text{ m}$ *Sial* vs. $-4700\text{ m}$ *Sima*) for continental drift. Following the 1960 Valdivia ($M_w\,9.5$) and 1964 Alaska ($M_w\,9.2$) earthquakes, George Plafker mapped coastal uplift and subsidence from leveling and barnacle horizons, proving subduction megathrust mechanics [@plafker1965tectonic].
+
+Between 1960 and 1968, seafloor spreading [@dietz1961continent], magnetic stripes [@vine1963magnetic], transform faults [@wilson1965class], and Euler poles [@mckenzie1967north; @morgan1968rises; @lepichon1968sea] established plate tectonics, while @parsons1977analysis explained ocean depth through cooling ($d(t) = 2500 + 350\sqrt{t}\text{ m}$ for $t < 70\text{ Myr}$, refined in `GDH1` [@stein1992global]). In 1992, @cande1992geomagnetic calibrated the geomagnetic timescale enabling digital crustal age grids [@muller1997isochrons], and Richard Snay released NOAA `HTDP 1.0` $\langle\text{H}\rangle$ [@snay1999htdp] just as the Landers earthquake produced the first coseismic InSAR interferogram [@massonnet1993displacement]. Subsequent `ITRF` releases added velocities and postseismic terms [@altamimi2016itrf2014; @altamimi2023itrf2020a], and the 2004 Sumatra and 2011 Tōhoku-Oki tsunamis—where `GNSS-A` [@sato2011displacement] and repeat multibeam [@fujiwara20112011] measured $24\text{–}50\text{ m}$ trench slip—drove dynamic datums (`NZGD2000`, `JGD2011`, `GDA2020`/`ATRF`, modernized NSRS), `ISO 19111:2019`, and `PROJ 7` [@evers2017transformati]. See @sec-app-c for the full chronology.
+
+## Software Ecosystem
+
+Chapter-specific kinematic tools span four tiers (see @sec-app-f for the full catalog):
+
+- **Coordinate and grid engines:** **`PROJ` ($\ge 7$, `cct`, `pyproj`)** executes 14-parameter Helmert (`+proj=helmert`), velocity grids (`+proj=deformation`), and JSON models (`+proj=defmodel`) [@evers2017transformati] (caveat: 3D points without `+t_epoch`/`+dt` skip time shifts). **`GDAL` ($\ge 3.4$ `gdalwarp`)** and **`PDAL` (`filters.projpipeline`)** propagate `WKT2` `COORDINATEEPOCH` (caveat: legacy GeoTIFF/LAS tools strip epoch tags). **`HTDP`** handles `NAD83`/`ITRF` shifts [@pearson2013introducing] (caveat: transitioning to `IFVM`).
+- **VLM, tide, and dislocation tools:** **`GMT`** (`backtracker`, `grdrotater`, `grdpmodeler`, `velo`) handles finite geological rotations; **`MIDAS`** [@blewitt2016midas] and **`Hector`** [@bos2013fast] estimate robust GNSS rates; **`MintPy`** [@yunjun2019small], **`ISCE2`**, and **`PySolid`** invert InSAR SBAS series and remove solid Earth tides (caveat: InSAR requires CORS ties); **`okada_wrapper`** and **`cutde`** compute elastic dislocations; **`xdem`** / **`CloudCompare`** run Nuth–Kääb and 3D ICP (caveat: CloudCompare ICP is global unless windowed).
+- **Commercial suites:** **`Trimble Business Center` / `RTX`**, **`Esri ArcGIS Pro`**, **`Leica Infinity` / `Applanix POSPac`**, and **`CARIS HIPS & SIPS` / `QPS Qimera`** manage `ITRF` trajectories against static separation grids (caveat: reports may omit model versions).
+
+## Standards and Guides
+
+Key standards for dynamic coordinates, deformation, and post-event surveys (see @sec-app-d):
+
+- **ISO 19111:2019 & ISO 19162:2019 (`WKT2`):** Dynamic datums, `COORDINATEEPOCH`, and point-motion operations [@iso191112019iso; @iso191622019iso].
+- **IOGP GN 25 (`373-25`) & GN 7-2 (`373-07-2`):** Dynamic vs. static CRS usage and Helmert rotation conventions [@iogp2018dynamic].
+- **OGC `GGXF` 1.0 (`22-051r7`) & IERS Conventions (2010):** NetCDF-4/HDF5 deformation grids [@ogc2024ggxf] and ITRF station-motion models [@petit2010iers].
+- **NOAA TR NOS NGS 62, 64, 67:** Modernized NSRS (`NATRF2022`–`MATRF2022`, `IFVM`, `NAPGD2022`, `GEOID2022`; final beta September 15, 2026; legacy submission deadline January 13, 2027; FGCS release projected 2027) [@ngs2017blueprint; @ngs2019blueprint; @ngs2021blueprint].
+- **National manuals:** ICSM *GDA2020 Technical Manual* v1.8 [@gaicsm2024geocentric]; LINZ `LINZS25000` *NZGD2000 Deformation Model* [@crook2016geophysics]; GSI Japan *PatchJGD* guidelines.
+- **Survey standards:** **IHO S-44 Ed. 6.2.0** (Oct 2024; mandates post-event re-survey) [@iho2024s44], **IHO S-102 Ed. 3.0.0** (Dec 2024) [@iho2024s102], **USGS LBS 2025 rev. A** (Jun 2025) [@usgs2025lbs], and **ASPRS Ed. 2** (2023; v2 Jun 2024) [@asprs2024pas].
+
+## Common Pitfalls
+
+- **Labeling DEMs as bare `WGS 84` (`EPSG:4326`)** $\to$ hides realization and epoch at $1\text{–}2\text{ m}$ $\to$ record `ITRF2020` (`EPSG:9989`) and `COORDINATEEPOCH`.
+- **Differencing multi-epoch DEMs without 3D alignment** $\to$ horizontal drift advects slopes into false vertical change $\to$ propagate 3D clouds to one epoch and test Nuth–Kääb aspect residuals.
+- **Omitting `+t_epoch` or stripping `WKT2` epoch tags** $\to$ `PROJ`/`GDAL` silently apply static transforms ($\Delta t = 0$) $\to$ validate pipelines with a 4D `cct` point.
+- **Confusing `position-vector` and `coordinate-frame` signs** $\to$ reverses continental rotation drifts $\to$ verify against agency test coordinates.
+- **Assuming `NAD83` or `ETRS89` is motionless** $\to$ plate-boundary shear ($35\text{–}50\text{ mm/yr}$) and GIA ($-3\text{ to }+14\text{ mm/yr}$) persist $\to$ apply `HTDP`/`IFVM` or GIA grids.
+- **Calibrating to stale benchmarks in subsiding basins** $\to$ marks sink with compacting clay, biasing DEMs high while passing local checkpoints $\to$ tie to CORS GNSS and audit InSAR VLM.
+- **Equating tide-gauge trends with global sea-level rise** $\to$ gauges record ocean rise plus VLM $\to$ separate land motion via CORS or altimetry differencing.
+- **Treating InSAR rates as absolute or using pile-mounted CORS** $\to$ InSAR is relative and deep piles decouple from shallow peat $\to$ tie InSAR to ground-coupled CORS.
+- **Co-registering change epochs on subsiding roads** $\to$ silently removes regional VLM from flood DEMs $\to$ state whether regional motion was removed.
+- **Using Okada models with wrong slip sign, dip, or `arctan2`** $\to$ flips uplift or forward/reverse patch sense $\to$ benchmark against published displacements first.
+- **Computing volume uncertainty with $\sqrt{n}$** $\to$ ignores spatial correlation range $L$ $\to$ use variogram-derived $n_{\text{eff}}$.
+- **Ingesting provisional post-event DSMs into permanent mosaics** $\to$ unvalidated surfaces contaminate compilations $\to$ withdraw altered extents and tag rapid products `PROVISIONAL`.
+
+## Key Takeaways
+
+- Every high-precision coordinate and DEM follows a 4D trajectory $\mathbf{X}(t)$; a CRS without realization and epoch is incomplete.
+- Euler poles (`ITRF2020-PMM`) model stable interiors to $\sim 1\text{ mm/yr}$, while diffuse margins require gridded deformation models (`HTDP`, `IFVM`, `NZGD2000`, `JGD2011`).
+- Unaligned horizontal shifts project into vertical DEM error on slopes ($\Delta z_{\text{app}} = -\nabla_H z \cdot \Delta\mathbf{x}_H$), often exceeding sensor noise.
+- Great earthquakes ($M_w\,7\text{–}9+$) displace land and seafloor by meters near ruptures and centimeters beyond $1\,000\text{ km}$, with years of postseismic transients.
+- VLM from GIA ($-3\text{ to }+13.5\text{ mm/yr}$), delta compaction ($\text{mm}\text{–}\text{cm/yr}$), and fluid pumping ($\text{cm}\text{–}\text{dm/yr}$) decays benchmarks and biases legacy-controlled DEMs.
+- Combining CORS GNSS, InSAR, leveling, and absolute gravity resolves VLM across point, regional, and historical scales.
+- After major earthquakes, eruptions, or landslides, treat pre-event control as a hypothesis, withdraw invalidated charts/DEMs, and mark rapid replacements provisional.

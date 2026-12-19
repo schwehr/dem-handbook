@@ -1,3 +1,356 @@
 # The Shape of the Earth: Ellipsoids, Gravity, and the Geoid {#sec-ch07}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 2) -->
+*This chapter opens the geodetic core of Part II by establishing the geometric and physical surfaces—reference ellipsoids, gravity equipotentials, and the geoid—to which every elevation and depth in this handbook ultimately refers.*
+
+**In this chapter.** Every elevation $z$ or depth $d$ is a signed distance from a reference surface—either a mathematical oblate ellipsoid or a physical gravity equipotential. After this chapter, you will read and derive reference ellipsoid parameters ($a, f, e^2, b$), compute radii of curvature $N(\varphi)$ and $M(\varphi)$, distinguish geodetic, geocentric, and parametric latitudes, and explain the sub-millimeter difference between GRS80 and WGS84. You will compute normal gravity, reduce surface gravity to free-air and Bouguer anomalies, distinguish orthometric ($H$), normal ($H^*$), dynamic ($H^{\text{dyn}}$), and ellipsoidal ($h$) heights via geopotential numbers ($C$), and see why $h = H + N$ fails under datum or height-system mismatches. You will interpret satellite gravimetry (GRACE, GRACE-FO, GOCE), airborne gravity (GRAV-D), global and hybrid geoids, Mean Dynamic Topography ($\text{MDT}$), solid-Earth tides, hydrological loading, and permanent-tide conventions, and assemble a spatially correlated geoid uncertainty budget.
+
+## From Sphere to Reference Ellipsoid
+
+For eighteen centuries after Eratosthenes (ca. 240 BCE) estimated Earth's circumference from solar zenith angles, a sphere sufficed because surveys lacked the precision to resolve polar flattening. In 1687, Newton deduced from rotational equilibrium that Earth must be an **oblate spheroid** bulging at the equator, whereas Cassini's French meridian arcs suggested a prolate figure. The French Academy settled the dispute through two **arc measurements**—Maupertuis in Lapland (1736–1737) and Bouguer, La Condamine, and Godin in Peru (1735–1744)—combining triangulated ground baselines with astronomical latitudes at both endpoints [@alder2002measure; @torge2023geodesy]. A degree of latitude proved longer near the Arctic Circle than at the equator, confirming polar flattening.
+
+Through the nineteenth and twentieth centuries, national surveys fitted regional **reference ellipsoids** to local triangulation arcs and astronomical stations. Lacking global gravity or center-of-mass (**geocenter**) observations, agencies anchored each ellipsoid locally to minimize height separations across one region (@sec-ch08).
+
+| Ellipsoid | Year | $a$ ($\text{m}$) | $b$ ($\text{m}$) | $1/f$ | Surviving Datums |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| Airy ⟨H⟩ | 1830 | $6\,377\,563.396$ | $6\,356\,256.909$ | $299.324\,964\,6$ | Great Britain (OSGB36) |
+| Bessel ⟨H⟩ | 1841 | $6\,377\,397.155$ | $6\,356\,078.963$ | $299.152\,812\,8$ | Germany (DHDN), Switzerland, Japan |
+| Clarke ⟨H⟩ | 1866 | $6\,378\,206.400$ | $6\,356\,583.800$ | $294.978\,698\,214$ | North America (NAD27), Philippines |
+| Clarke | 1880 | $6\,378\,249.145$ | $6\,356\,514.870$ | $293.465$ | Africa (Arc 1950, Cape), IGN France |
+| International | 1924 | $6\,378\,388.000$ | $6\,356\,911.946$ | $297.0$ (exact) | Western Europe (ED50), NZGD49 |
+| Krassovsky | 1940 | $6\,378\,245.000$ | $6\,356\,863.019$ | $298.3$ (exact) | Pulkovo 1942, Beijing 1954 |
+| GRS80 ⟨H⟩ | 1980 | $6\,378\,137.000$ | $6\,356\,752.314\,140$ | $298.257\,222\,101$ | ITRF, NAD83, ETRS89, GDA2020, NATRF2022 |
+| WGS84 ⟨H⟩ | 1984 | $6\,378\,137.000$ | $6\,356\,752.314\,245$ | $298.257\,223\,563$ | GPS broadcast ephemeris, NGA charting |
+
+Two facts govern DEM workflows. First, **ellipsoid shape and datum positioning are independent**: classical ellipsoids differ by hundreds of meters in $a$ and $b$, while non-geocentric datum origins shift frames another $100\text{–}300\text{ m}$ (@sec-ch08). Second, **GRS80 and WGS84 are geometrically identical for elevation mapping**. Both set $a = 6\,378\,137.0\text{ m}$ (exact) and define **equipotential level ellipsoids** from four constants: $a$, $GM_\oplus$, angular velocity $\omega_\oplus$, and a second-degree zonal flattening parameter [@moritz2000geodetic; @nga2014department]. GRS80 specifies the dynamical form factor $J_2 = 1.082\,63 \times 10^{-3}$ [@moritz1980geodetic], whereas WGS84 adopted the normalized harmonic $\bar{C}_{2,0} = -J_2/\sqrt{5}$ truncated to eight digits ($\bar{C}_{2,0,\text{WGS84}} = -4.841\,6685 \times 10^{-4}$), shifting $1/f$ from $298.257\,222\,101$ to $298.257\,223\,563$ [@nima2000department]. That shifts polar semi-minor axis $b$ by $+0.105\text{ mm}$. Meter-scale offsets between `NAD83(2011)` and `WGS84 (G2296)` / `ITRF2020` stem from the $2.2\text{ m}$ geocenter offset and plate kinematics—never ellipsoid geometry (@sec-ch08).
+
+### Ellipsoid Geometry and the Three Latitudes
+
+A meridian section has semi-major axis $a$, semi-minor axis $b = a(1-f)$, flattening $f = (a-b)/a$, and first eccentricity squared $e^2 = 2f - f^2$ (@eq-ch07-ellipsoid-geom). Because curvature decreases toward the poles, the outward **ellipsoid normal** at mid-latitudes misses the center $(0,0,0)$, separating three latitudes on $h=0$ [@jekeli2016geometric; @meyer2010introduction]:
+
+1. **Geodetic latitude ($\varphi$):** Angle between the equatorial plane and the ellipsoid normal ($\hat{\mathbf{u}}$); standard in mapping and GNSS.
+2. **Geocentric latitude ($\varphi_c$):** Angle between the equatorial plane and the radial vector from the origin; used in spherical-harmonic gravity expansions.
+3. **Parametric (reduced) latitude ($\beta$):** Latitude on a circumscribed sphere of radius $a$ sharing cylindrical radius $p = a\cos\beta$; used in geodesic integration [@karney2013algorithms].
+
+Linked by $\tan\varphi_c = (1-e^2)\tan\varphi$ and $\tan\beta = \sqrt{1-e^2}\tan\varphi$ (@eq-ch07-latitudes), $\varphi - \varphi_c$ peaks at $11'\,32.7''$ near $\varphi \approx 45^\circ 06'$—a $21.39\text{ km}$ ground shift if geodetic and geocentric latitudes are confused. Two orthogonal radii of curvature (@eq-ch07-ellipsoid-geom)—the **prime vertical radius $N(\varphi)$** ($6\,378.1\text{–}6\,399.6\text{ km}$) and **meridional radius $M(\varphi)$** ($6\,335.4\text{–}6\,399.6\text{ km}$)—govern arc lengths ($ds_{\text{N}} = (M(\varphi)+h)\,d\varphi$, $ds_{\text{E}} = (N(\varphi)+h)\cos\varphi\,d\lambda$) and the geodetic-to-ECEF transformation (@eq-ch07-ecef; [Notation Reference](../front-matter/notation.qmd) disambiguates $N(\varphi)$ from geoid undulation $N$).
+
+```{python}
+#| label: fig-ch07-wgs84-ellipsoid
+#| fig-cap: "WGS84 reference ellipsoid geometry: (a) 3D oblate spheroid rendered with exaggerated flattening f = 0.25 to make polar compression visible; (b) exact WGS84 latitudinal variation of geodetic-minus-geocentric latitude (phi - phi_c, peaking at 11.54 arcmin near 45 degrees) alongside prime vertical N(phi) and meridional M(phi) radii of curvature."
+import numpy as np
+import matplotlib.pyplot as plt
+
+a = 6_378_137.0                 # Semi-major axis (m), exact for WGS84 and GRS80
+inv_f_wgs84 = 298.257223563     # WGS84 defining inverse flattening
+inv_f_grs80 = 298.257222101     # GRS80 derived inverse flattening
+
+f_wgs84 = 1.0 / inv_f_wgs84
+b_wgs84 = a * (1.0 - f_wgs84)
+e2_wgs84 = 2.0 * f_wgs84 - f_wgs84**2
+ep2_wgs84 = e2_wgs84 / (1.0 - e2_wgs84)
+b_grs80 = a * (1.0 - 1.0 / inv_f_grs80)
+
+print(f"WGS84 a={a:,.3f} m | b={b_wgs84:,.6f} m | a-b={a - b_wgs84:,.3f} m")
+print(f"f={f_wgs84:.12f} | e^2={e2_wgs84:.12f} | e'^2={ep2_wgs84:.12f}")
+print(f"b_WGS84 - b_GRS80 = {(b_wgs84 - b_grs80) * 1e3:+.4f} mm")
+
+fig = plt.figure(figsize=(10.2, 4.2))
+ax1 = fig.add_subplot(1, 2, 1, projection="3d")
+b_exag = a * (1.0 - 0.25)
+u, v = np.linspace(0.0, 2.0 * np.pi, 72), np.linspace(0.0, np.pi, 36)
+X = (a / 1e6) * np.outer(np.cos(u), np.sin(v))
+Y = (a / 1e6) * np.outer(np.sin(u), np.sin(v))
+Z = (b_exag / 1e6) * np.outer(np.ones_like(u), np.cos(v))
+ax1.plot_surface(X, Y, Z, rstride=2, cstride=2, color="#4C8CBF", alpha=0.45,
+                 edgecolor="#2B4C6F", linewidth=0.25)
+th = np.linspace(0.0, 2.0 * np.pi, 200)
+ax1.plot((a / 1e6) * np.cos(th), (a / 1e6) * np.sin(th), 0.0,
+         color="#D95F02", lw=1.8, label="Equator (a)")
+pm = np.linspace(-np.pi / 2.0, np.pi / 2.0, 200)
+ax1.plot((a / 1e6) * np.cos(pm), np.zeros_like(pm), (b_exag / 1e6) * np.sin(pm),
+         color="#1B9E77", lw=1.8, label="Prime Meridian")
+ax1.set(xlim=(-7, 7), ylim=(-7, 7), zlim=(-7, 7), xlabel="X (10^6 m)",
+        ylabel="Y (10^6 m)", zlabel="Z (10^6 m)",
+        title="(a) Oblate Ellipsoid (Exaggerated f = 0.25)")
+ax1.set_box_aspect([1, 1, 1])
+ax1.legend(loc="upper right", fontsize=8, frameon=True)
+
+ax2 = fig.add_subplot(1, 2, 2)
+phi_deg = np.linspace(0.0, 90.0, 500)
+phi = np.deg2rad(phi_deg)
+phi_c = np.arctan((1.0 - e2_wgs84) * np.tan(phi))
+N_phi = a / np.sqrt(1.0 - e2_wgs84 * np.sin(phi)**2) / 1e3
+M_phi = a * (1.0 - e2_wgs84) / (1.0 - e2_wgs84 * np.sin(phi)**2)**1.5 / 1e3
+l1, = ax2.plot(phi_deg, np.rad2deg(phi - phi_c) * 60.0, color="#D95F02", lw=2.0,
+               label=r"$\varphi - \varphi_c$ (arcmin)")
+ax2.set(xlabel=r"Geodetic Latitude $\varphi$ (degrees)",
+        title="(b) Exact WGS84 Latitude Offset & Curvature")
+ax2.set_ylabel(r"$\varphi - \varphi_c$ (arcmin)", color="#D95F02")
+ax2.tick_params(axis="y", labelcolor="#D95F02")
+ax2.grid(True, alpha=0.3)
+
+ax2b = ax2.twinx()
+l2, = ax2b.plot(phi_deg, N_phi, color="#1B9E77", lw=1.8,
+                label=r"Prime vertical $N(\varphi)$ (km)")
+l3, = ax2b.plot(phi_deg, M_phi, color="#2B4C6F", lw=1.8, ls="--",
+                label=r"Meridional $M(\varphi)$ (km)")
+ax2b.set_ylabel("Radius of Curvature (km)", color="#2B4C6F")
+ax2b.tick_params(axis="y", labelcolor="#2B4C6F")
+ax2.legend([l1, l2, l3], [l.get_label() for l in (l1, l2, l3)],
+           loc="lower center", fontsize=8, frameon=True)
+plt.tight_layout()
+plt.show()
+```
+
+## Gravity, Normal Gravity, and the Geoid
+
+Water and sediment obey gravity, not geometric ellipsoids. Earth's **gravity potential** $W(\mathbf{X}) = V(\mathbf{X}) + \frac{1}{2}\omega_\oplus^2(X^2 + Y^2)$ sums Newtonian attraction and centrifugal potential [@heiskanen1967physical; @hofmannwellenh2006physical]. With positive-potential convention ($V > 0$), $W$ decreases upward, $\mathbf{g} = \nabla W$ points downward along the **plumb line**, and level surfaces $W(\mathbf{X}) = \text{const}$ are everywhere orthogonal to $\mathbf{g}$.
+
+The **geoid** is the equipotential surface $W(\mathbf{X}) = W_0$ best matching global mean sea level at rest. IAG 2015 Resolution No. 1 defines $W_{0,\text{IHRS}} = 62\,636\,853.4\text{ m}^2\cdot\text{s}^{-2}$ [@sanchez2016conventional], whereas North America's CGVD2013 and NAPGD2022 adopt the IERS Conventions (2010) value $W_0 = 62\,636\,856.0\text{ m}^2\cdot\text{s}^{-2}$ [@petit2010iers; @ngs2021blueprint]—a $2.6\text{ m}^2\cdot\text{s}^{-2}$ ($\sim 0.265\text{ m}$) vertical offset. Globally, **geoid undulation** $N$ relative to GRS80 spans from $-106\text{ m}$ south of India to $+85\text{ m}$ near New Guinea and Iceland.
+
+```{mermaid}
+%%| label: fig-ch07-surfaces
+%%| fig-cap: "Relationships among the reference ellipsoid, geoid (W = W0), quasigeoid, local mean sea level (LMSL), and physical terrain surface."
+flowchart TD
+    P["Physical Topographic or Water Surface Point P"]
+    G["Geoid (W = W0): Physical Gravity Equipotential"]
+    Q["Quasigeoid: Molodensky Normal Surface"]
+    E["Reference Ellipsoid (U = U0): GRS80 or WGS84"]
+    M["Local Mean Sea Level (LMSL): Ocean Surface"]
+
+    E -->|"Ellipsoidal height h (straight ellipsoid normal)"| P
+    E -->|"Geoid undulation N (-106 m to +85 m)"| G
+    G -->|"Orthometric height H = C / g_bar (plumb line)"| P
+    E -->|"Height anomaly zeta = h - H*"| Q
+    Q -->|"Normal height H* = C / gamma_bar"| P
+    G <-->|"Mean Dynamic Topography MDT or TSS (-2.0 m to +1.5 m)"| M
+```
+
+### Normal Gravity and Gravity Anomalies
+
+**Normal gravity** $\gamma(\varphi, h)$ is the gradient magnitude of the GRS80 level-ellipsoid potential $U(\mathbf{X})$ ($U_0 = W_0$). On the ellipsoid, Somigliana's formula (@eq-ch07-somigliana) runs from $\gamma_e = 9.780\,326\,7715\text{ m}\cdot\text{s}^{-2}$ at the equator to $\gamma_p = 9.832\,186\,3685\text{ m}\cdot\text{s}^{-2}$ at the poles [@moritz2000geodetic]—a $0.53\%$ ($\sim 5\,186\text{ mGal}$) increase ($1\text{ mGal} = 10^{-5}\text{ m}\cdot\text{s}^{-2}$). Above the ellipsoid, $\partial\gamma/\partial h \approx -0.3086\text{ mGal}\cdot\text{m}^{-1}$ defines the **normal free-air gradient**.
+
+Reducing surface gravity $g_P$ at elevation $H$ produces two distinct anomalies:
+
+- **Free-air anomaly ($\Delta g_F = g_P + 0.3086\,H - \gamma_0$):** Corrects for station elevation in free air, retaining the attraction of rock between the geoid and $P$. **Geoid modeling requires free-air anomalies** (or Helmert equivalents) because the geoid responds to Earth's true mass.
+- **Simple and complete Bouguer anomalies ($\Delta g_B$):** Subtract the attraction of a crustal slab of density $\rho_c = 2\,670\text{ kg}\cdot\text{m}^{-3}$ ($2\pi G\rho_c \approx 0.1119\text{ mGal}\cdot\text{m}^{-1}$, giving $\Delta g_B \approx \Delta g_F - 0.1119\,H$) plus terrain corrections [@hammer1939terrain; @forsberg1985gravity; @lafehr1991exact]. Bouguer anomalies map subsurface geology (@sec-ch22); feeding them into a geoid integral omits real topographic mass and introduces tens of meters of geoid error.
+
+### Stokes, Molodensky, and Deflection of the Vertical
+
+The **disturbing potential** $T = W - U$ connects to geoid undulation via **Bruns' formula**, $N = T/\gamma_0$ (@eq-ch07-stokes). Stokes' (1849) integral recovers $N(P)$ from global gravity anomalies $\Delta g$ on the geoid when no masses lie exterior to it [@heiskanen1967physical]. To handle continental rock above the geoid, regional models apply **remove–compute–restore**: subtract a global harmonic model and topographic attraction, integrate local residual anomalies inside a spherical cap, and restore both terms [@forsberg1984terrain; @torge2023geodesy].
+
+Molodensky (1945) avoided crustal-density hypotheses entirely by solving the boundary-value problem directly on Earth's surface (mapped onto the **telluroid**) [@hofmannwellenh2006physical]. This yields **height anomalies** $\zeta$ from the ellipsoid to the **quasigeoid** (non-equipotential). On oceans ($H=0$), $\zeta = N$; on land, $N - \zeta \approx (\Delta g_B/\bar{\gamma})H$ (@eq-ch07-geopotential-heights)—centimeters in lowlands, but $-0.61\text{ m}$ beneath a $3\,000\text{ m}$ mountain with $\Delta g_B = -200\text{ mGal}$.
+
+Horizontal gradients of $N$ tilt the plumb line away from the ellipsoid normal by the **deflection of the vertical**—north–south $\xi = -M(\varphi)^{-1}\,\partial N/\partial\varphi$ and east–west $\eta = -(N(\varphi)\cos\varphi)^{-1}\,\partial N/\partial\lambda$—so geoid slope along azimuth $\alpha$ is $dN/ds = -(\xi\cos\alpha + \eta\sin\alpha)$ [@torge2023geodesy]. Deflections reach $30''\text{–}60''$ near mountains and trenches; even $10''$ equals a $4.85\text{ cm}\cdot\text{km}^{-1}$ geoid tilt, showing why geoid errors act as smooth slopes rather than white noise.
+
+### Mean Sea Level Is Not the Geoid
+
+Ocean winds, currents, and salinity/temperature density gradients maintain permanent **Mean Dynamic Topography ($\text{MDT}$)**—termed **Topography of the Sea Surface ($\text{TSS}$)** in coastal transformation tools (@sec-ch09) [@pugh2014sea]. Mapped by satellite altimetry minus a GOCE-class geoid (@sec-ch21), $\text{MDT}$ spans roughly $-2.0\text{ m}$ near Antarctica to $+1.0\text{–}1.5\text{ m}$ across the Gulf Stream and Kuroshio, with decimeter coastal slopes. Local mean sea level ($\text{LMSL}$) therefore differs from the geoid by $\text{MDT}$; classical datums constrained to multiple tide gauges (`NGVD29`, `AHD`) absorbed $\text{MDT}$ gradients as $0.5\text{–}1.5\text{ m}$ continental leveling tilts [@featherstone2012north; @penna2013apparent].
+
+## Height Systems and Geopotential Numbers
+
+**Ellipsoidal height ($h$)** is geometric distance along the ellipsoid normal—directly delivered by GNSS, ICESat-2, and InSAR, yet blind to gravity.
+
+::: {.callout-note title="Worked Example: Water Flowing Uphill in Ellipsoidal Height"}
+Along a $20\text{ km}$ southward coastal river reach, orthometric elevation drops from $H_A = 1.80\text{ m}$ to $H_B = 1.40\text{ m}$ ($2\text{ cm}\cdot\text{km}^{-1}$ downstream hydraulic gradient), while dense crust raises geoid undulation from $N_A = -28.50\text{ m}$ to $N_B = -27.75\text{ m}$ ($3.75\text{ cm}\cdot\text{km}^{-1}$ slope). Evaluating $h = H + N$:
+$$h_A = 1.80 + (-28.50) = -26.70\text{ m}, \qquad h_B = 1.40 + (-27.75) = -26.35\text{ m} \implies \Delta h = +0.35\text{ m}.$$
+Water flows downhill in gravity potential ($\Delta H = -0.40\text{ m}$) yet climbs $+0.35\text{ m}$ in ellipsoidal height. Routing runoff directly on an ellipsoidal DEM sends flow backward.
+:::
+
+The physically exact measure of height is the **geopotential number** $C_P = W_0 - W_P = \int_0^P g\,dn$, constant on every level surface ($1\text{ gpu} = 10\text{ m}^2\cdot\text{s}^{-2}$, numerically within $\sim 2\%$ of meters). Dividing $C_P$ by different gravity values defines three physical height systems (@eq-ch07-geopotential-heights):
+
+1. **Orthometric height ($H = C_P / \bar{g}$):** Distance along the curved plumb line using mean crustal gravity $\bar{g}$. **Helmert orthometric heights** (`NAVD88`) approximate $\bar{g}$ assuming density $2\,670\text{ kg}\cdot\text{m}^{-3}$, whereas **rigorous orthometric heights** [@tenzer2005rigorous; @santos2006relation] add terrain and 3D density corrections, differing by $5\text{–}25\text{ cm}$ in rugged mountains.
+2. **Normal height ($H^* = C_P / \bar{\gamma}$):** Divides $C_P$ by analytical mean *normal* gravity $\bar{\gamma}$ along the normal plumb line. Density-hypothesis-free, $H^*$ references the **quasigeoid** ($h = H^* + \zeta$) and governs Europe (`EVRF2019`), Russia, China, and Australia (`AVWS`).
+3. **Dynamic height ($H^{\text{dyn}} = C_P / \gamma_{45^\circ}$):** Divides $C_P$ by constant $\gamma_{45^\circ} = 9.806\,199\,203\text{ m}\cdot\text{s}^{-2}$. Because gravity increases $0.53\%$ from equator to pole, two points on tranquil Lake Michigan–Huron—Chicago ($41.88^\circ\text{ N}$) and Mackinaw City ($45.78^\circ\text{ N}$)—share $H^{\text{dyn}} = 176.000\text{ m}$ yet differ by $6.8\text{ cm}$ in orthometric height $H$. Dynamic heights therefore anchor Great Lakes hydraulics (`IGLD85`, `IGLD2020`; @sec-ch09), though $\gamma_{45^\circ}/\bar{g}$ varies by up to $0.27\%$ from geometric meters globally.
+
+| Height Quantity | Formula | Zero Surface | Equipotential Constant? | Primary Domains and Realizations |
+| :--- | :--- | :--- | :---: | :--- |
+| **Ellipsoidal ($h$)** | Geometric normal | Ellipsoid ($a, f$) | No ($-106\text{ m}$ to $+85\text{ m}$) | GNSS, ICESat-2, InSAR (ITRF2020, NAD83, WGS84) |
+| **Orthometric ($H$)** | $C_P / \bar{g}$ | Geoid ($W = W_0$) | Nearly (latitude $g$ above $0$) | Land DEMs, floodplains (NAVD88, CGVD2013, NAPGD2022) |
+| **Normal ($H^*$)** | $C_P / \bar{\gamma}$ | Quasigeoid ($\zeta$) | Nearly (same $C/g$ effect) | Continental mapping (EVRF2019, DHHN2016, AVWS) |
+| **Dynamic ($H^{\text{dyn}}$)** | $C_P / \gamma_{45^\circ}$ | Geoid ($W = W_0$) | Yes (exact scaled $C$) | Great Lakes, canals (IGLD85, IGLD2020) |
+
+Plumb-line curvature makes $h = H + N$ geometrically accurate to $<0.1\text{ mm}$, yet $h = H + N + \epsilon$ fails by decimeters to over a meter from **definitional mismatches**: mixing $N$ with $\zeta$, applying global `EGM2008` to recover leveled `NAVD88`, or mismatching permanent-tide systems. National **hybrid geoids** intentionally absorb datum tilts so $\epsilon \to 0$ for one specific datum.
+
+::: {.callout-warning title="Definitions That Bite: Which Surface Does 'Geoid Height' Mean?"}
+"Geoid height" in metadata may denote: (1) a pure gravimetric undulation $N$ relative to GRS80 (`CGG2013a`, `GEOID2022`); (2) a hybrid transformation grid mapping a geometric frame to a leveled datum (`GEOID18`: NAD83(2011) $\to$ NAVD88); (3) a quasigeoid height anomaly $\zeta$ (`EVRF2019`); or (4) a receiver's internal `EGM96` table relative to WGS84. These four grids can disagree by $0.3\text{–}1.5\text{ m}$ at one site. Never apply `geoid.tif` without confirming its input frame, target vertical datum, tide system, and geoid-versus-quasigeoid identity.
+:::
+
+## Measuring Gravity, Geoid Models, and Levelling
+
+Terrestrial gravimetry evolved from pendulums ($\sim 1\text{ mGal}$) to **relative spring gravimeters** ($5\text{–}10\ \mu\text{Gal}$ precision, supplying legacy $5'$ grids where $10\text{ m}$ pre-GNSS height errors inject $3.09\text{ mGal}$ free-air errors) and **absolute free-fall FG5 / cold-atom quantum gravimeters** ($\sim 2\ \mu\text{Gal}$). Over oceans, radar altimetry sea-surface slopes invert dense marine gravity (@sec-ch21; @sec-ch22) [@sandwell2014global].
+
+**Airborne gravimetry** closes the spectral gap between ground campaigns and satellites. NOAA's **GRAV-D** program (begun 2007) flew stabilized gravimeters at $\sim 6\text{ km}$ altitude on $10\text{ km}$ line spacing across the United States and territories [@ngs2021blueprint]. Filtered point noise ($1\text{–}2\text{ mGal}$ at $10\text{–}20\text{ km}$ along-track resolution) is offset by spatial homogeneity free of legacy campaign datum jumps, anchoring `GEOID2022`.
+
+**Satellite gravimetry** maps global long-to-medium wavelengths uniformly:
+
+- **GRACE (2002–2017):** Twin satellites $\sim 220\text{ km}$ apart using K-band microwave **Satellite-to-Satellite Tracking in Low-Low mode (SST-LL)** plus accelerometers measured range changes to micrometers, resolving the static field to degree $n \approx 150\text{–}180$ and monthly water/ice mass changes at $\sim 300\text{ km}$ scales [@tapley2004gravity].
+- **GOCE (2009–2013):** ESA's drag-compensated satellite at $\sim 255\text{ km}$ altitude operated an Electrostatic Gravity Gradiometer (**Satellite Gravity Gradiometry, SGG**), cancelling non-gravitational drag in differential acceleration measurements to map the static field to $n \approx 280\text{–}300$ ($\sim 100\text{ km}$ half-wavelength) at centimeter geoid accuracy [@floberghagen2011mission].
+- **GRACE-FO (2018–present):** Continues monthly mass-transport tracking with K-band ranging and a nanometer-precision Laser Ranging Interferometer [@landerer2020extending].
+
+Looking forward, fiber-linked optical clocks enable experimental **relativistic chronometric leveling** via gravitational redshift (@sec-ch06).
+
+### Global and National Geoid Models
+
+Global geopotential models (GGMs) truncate spherical harmonics at degree $n_{\max}$, resolving half-wavelengths $\approx 20\,000\text{ km}/n_{\max}$ (@eq-ch07-spherical-harmonics) [@holmes2002unified].
+
+| Model | Year | $n_{\max}$ | Half-Wavelength | Data Sources | Typical Accuracy |
+| :--- | :---: | :---: | :---: | :--- | :--- |
+| EGM84 ⟨H⟩ | 1984 | $180$ | $\sim 110\text{ km}$ | Satellite tracking, surface gravity, altimetry | $1\text{–}3\text{ m}$ globally |
+| EGM96 ⟨H⟩ | 1996 | $360$ | $\sim 55\text{ km}$ | Satellite tracking, TOPEX/Poseidon, gravity [@lemoine1998development] | $\sim 0.3\text{–}0.5\text{ m}$ RMS globally |
+| EGM2008 ⟨H⟩ | 2008 | $2\,190$ | $\sim 9\text{ km}$ ($5'$) | GRACE, $5'$ gravity, altimetry, SRTM fill [@pavlis2012development] | $0.05\text{–}0.15\text{ m}$ RMS; $0.5\text{–}2\text{ m}$ in fill-in areas |
+| XGM2019e | 2019 | $5\,540$ | $\sim 3.7\text{ km}$ ($2'$) | GOCO06s, $15'$ gravity, topographic fill [@zingerle2020combined] | Comparable; improved in fill-in/steep terrain |
+
+Where nations withheld $5'$ gravity (parts of Africa, South America, Southeast Asia, Antarctica), `EGM2008` filled short wavelengths from topography [@hirt2013ultrahigh], leaving $0.5\text{–}2\text{ m}$ errors. Nationally, **hybrid models** warp a gravimetric base onto GPS-on-BenchMarks—**GEOID18** ($\sim 32\,000$ marks, `NAD83(2011)` $\to$ `NAVD88`) [@ahlgren2020geoid18], **AUSGeoid2020** (with per-cell $4\text{–}10\text{ cm}$ $1\sigma$ uncertainty grids) [@brown2018ausgeoid2020], and **OSGM15** ($\sim 8\text{ mm}$ RMS on mainland Great Britain). Conversely, Canada's **CGG2013a** defines `CGVD2013` purely gravimetrically via $W_0$ [@huang2013canadian; @veronneau2016canadian]. In the United States, the modernized NSRS—**NATRF2022 / PATRF2022 / CATRF2022 / MATRF2022**, **NAPGD2022**, **GEOID2022** (`SGEOID2022` static $1'$ + `DGEOID2022` time-varying), and **SPCS2022**, whose final public beta released September 15, 2026 ahead of the January 13, 2027 legacy submission deadline and projected 2027 FGCS release—defines $H = h - N_{\text{GEOID2022}}$ directly [@ngs2017blueprint; @ngs2021blueprint].
+
+::: {.callout-tip title="Rule of Thumb: Expected Geoid Model Accuracy by Data Regime"}
+Over oceans and continents with dense released gravity, `EGM2008`/`XGM2019e` reach $5\text{–}15\text{ cm}$ ($1\sigma$); airborne-enhanced national models (`GRAV-D`/`GEOID2022`, `CGG2013a`) achieve $2\text{–}5\text{ cm}$ ($1\sigma$); rugged mountains add $2\text{–}5\text{ cm}$; and `EGM2008` topographic fill-in zones carry $0.5\text{–}2\text{ m}$ uncertainty. Relative errors over $1\text{–}10\text{ km}$ are only $1\text{–}2\text{ cm}$ ($1\sigma$) because geoid error is long-wavelength.
+:::
+
+### Spirit Levelling, GNSS Levelling, and Geoid Slope Validation
+
+**Spirit levelling** achieves random errors of $0.5\text{–}1.0\text{ mm}\cdot\text{km}^{-1/2}$, controlled by loop closures within $3\sqrt{D}\text{ mm}$ or $4\sqrt{D}\text{ mm}$ ($D$ in $\text{km}$) [@fgcc1984standards], yet thermal refraction tilts continental networks (`NAVD88` by $1.0\text{–}1.5\text{ m}$) invisibly to closed loops [@zilkoski1992results]. **GNSS levelling** ($H = h - N$; @sec-ch11) [@zilkoski2008guidelines] eliminates distance walk but has zero internal loop closure. NGS's **Geoid Slope Validation Surveys** broke that circularity using independent leveling, gravity, long GNSS, and astrogeodetic deflections: **GSVS11** (Texas, $325\text{ km}$), **GSVS14** (Iowa), and **GSVS17** (Colorado Rockies, $350\text{ km}$, elevations to $3.3\text{ km}$, $\sim 1.4\text{ km}$ relief), confirming $1\text{–}2\text{ cm}$ differential accuracy in flat terrain and $2\text{–}3\text{ cm}$ spread among 14 international groups in high mountains [@smith2013confirming; @wang2017geoid; @wang2021colorado].
+
+## Earth Tides, Surface Loading, and Permanent-Tide Conventions
+
+Earth's crust flexes continuously under astronomical and environmental loads (@sec-ch10 treats secular tectonics and glacial isostasy):
+
+- **Solid Earth tides:** Lunar and solar potentials deform the crust vertically by $20\text{–}30\text{ cm}$ peak-to-peak at low latitudes. The IERS Conventions (2010) model removes this to sub-millimeter accuracy [@petit2010iers]; uncorrected kinematic RTK injects decimeter strip-to-strip offsets.
+- **Ocean tide and atmospheric loading:** Convolving ocean tide models (`FES2014`, `TPXO` [@egbert2002efficient]) with elastic load Green's functions [@farrell1972deformation] predicts $5\text{–}10\text{ cm}$ vertical **ocean tide loading** near macrotidal coasts and $1\text{–}2\text{ cm}$ inland; **atmospheric pressure loading** adds $1\text{–}2\text{ cm}$ and the **pole tide** a few millimeters [@petit2010iers].
+- **Hydrological loading:** Seasonal and multi-year terrestrial water storage cycles flex the lithosphere elastically [@farrell1972deformation; @blewitt2001global]. Amazon River flood pulses drive $5\text{–}7\text{ cm}$ peak-to-peak vertical motion [@bevis2005seasonal], while the 2011–2014 western U.S. drought unloaded $\sim 240\text{ Gt}$ of water and caused $4\text{–}15\text{ mm}$ of broad uplift observed jointly by GNSS and GRACE/GRACE-FO [@borsa2014ongoing; @tapley2004gravity; @landerer2020extending].
+
+Because the Sun and Moon orbit near the ecliptic, their time-mean **permanent tide** permanently bulges the equator and depresses the poles across three conventions [@ekman1989impacts; @makinen2009permanent]: **mean-tide** (retains direct potential and elastic crust deformation; ocean surface), **zero-tide** (removes direct potential, retains deformation; `EVRF2019`, zero-tide `EGM2008`), and **tide-free** (removes both via Love numbers $k_2, h_2$; `ITRF`, `WGS84`, `NAD83`, `NAVD88`, `CGVD2013`, `NAPGD2022`, default `EGM2008`). By @eq-ch07-perm-tide, mixing tide-free GNSS heights with a mean-tide geoid injects $13\text{–}26\text{ cm}$ of latitude-dependent bias.
+
+## Mathematical Foundations
+
+Key equations governing ellipsoid geometry, gravity, and height conversions (symbols in the [Notation Reference](../front-matter/notation.qmd) and @sec-app-b):
+
+$$
+b = a(1 - f), \qquad e^2 = 2f - f^2, \qquad e'^2 = \frac{e^2}{1 - e^2}, \qquad N(\varphi) = \frac{a}{\sqrt{1 - e^2\sin^2\varphi}}, \qquad M(\varphi) = \frac{a(1 - e^2)}{\left(1 - e^2\sin^2\varphi\right)^{3/2}}.
+$$ {#eq-ch07-ellipsoid-geom}
+
+$$
+\tan\varphi_c = (1 - e^2)\tan\varphi = (1 - f)^2\tan\varphi, \qquad \tan\beta = \sqrt{1 - e^2}\tan\varphi = (1 - f)\tan\varphi.
+$$ {#eq-ch07-latitudes}
+
+$$
+X = \big(N(\varphi) + h\big)\cos\varphi\cos\lambda, \qquad Y = \big(N(\varphi) + h\big)\cos\varphi\sin\lambda, \qquad Z = \big(N(\varphi)(1 - e^2) + h\big)\sin\varphi.
+$$ {#eq-ch07-ecef}
+
+With GRS80 constants $\gamma_e = 9.780\,326\,7715\text{ m}\cdot\text{s}^{-2}$, $\gamma_p = 9.832\,186\,3685\text{ m}\cdot\text{s}^{-2}$, $k = 0.001\,931\,851\,353$, and $m_{\text{geo}} = \omega_\oplus^2 a^2 b / GM_\oplus \approx 0.003\,449\,786$:
+
+$$
+\gamma_0(\varphi) = \gamma_e\,\frac{1 + k\sin^2\varphi}{\sqrt{1 - e^2\sin^2\varphi}}, \qquad \gamma(\varphi, h) = \gamma_0(\varphi)\left[1 - \frac{2}{a}\left(1 + f + m_{\text{geo}} - 2f\sin^2\varphi\right)h + \frac{3}{a^2}h^2\right].
+$$ {#eq-ch07-somigliana}
+
+Exterior gravitational potential with geocentric colatitude $\theta_c = \frac{\pi}{2} - \varphi_c$ and fully normalized Legendre functions $\bar{P}_{nm}$:
+
+$$
+V(r, \theta_c, \lambda) = \frac{GM_\oplus}{r}\left[1 + \sum_{n=2}^{n_{\max}} \left(\frac{a}{r}\right)^n \sum_{m=0}^{n} \big(\bar{C}_{nm}\cos m\lambda + \bar{S}_{nm}\sin m\lambda\big)\bar{P}_{nm}(\cos\theta_c)\right].
+$$ {#eq-ch07-spherical-harmonics}
+
+Bruns' formula and Stokes' integral over spherical distance $\psi$:
+
+$$
+N = \frac{T}{\gamma_0}, \qquad N(P) = \frac{R_\oplus}{4\pi\gamma_0}\iint_\sigma \Delta g\,S(\psi)\,d\sigma, \qquad S(\psi) = \frac{1}{\sin(\psi/2)} - 6\sin\frac{\psi}{2} + 1 - 5\cos\psi - 3\cos\psi\ln\!\left(\sin\frac{\psi}{2} + \sin^2\frac{\psi}{2}\right).
+$$ {#eq-ch07-stokes}
+
+Geopotential heights and geoid–quasigeoid separation ($\gamma_{45^\circ} = 9.806\,199\,203\text{ m}\cdot\text{s}^{-2}$):
+
+$$
+C_P = W_0 - W_P = \int_0^P g\,dn, \qquad H = \frac{C_P}{\bar{g}} \;\; (\bar{g}_{\text{Helmert}} \approx g_P + 0.0424\times 10^{-5}\text{ s}^{-2}\,H), \qquad H^* = \frac{C_P}{\bar{\gamma}}, \qquad H^{\text{dyn}} = \frac{C_P}{\gamma_{45^\circ}}, \qquad N - \zeta \approx \frac{\Delta g_B}{\bar{\gamma}}H.
+$$ {#eq-ch07-geopotential-heights}
+
+*Worked calculation:* At a mountain station with $g_P = 979\,650.0\text{ mGal}$ and $C_P = 1\,225.50\text{ gpu}$ ($12\,255.0\text{ m}^2\cdot\text{s}^{-2}$; provisional $H \approx 1\,250\text{ m}$), $\bar{g}_{\text{Helmert}} \approx [979\,650.0 + 0.0424(1\,250)]\text{ mGal} = 979\,703.0\text{ mGal} = 979\,703.0 \times 10^{-5}\text{ m}\cdot\text{s}^{-2} = 9.797\,030\text{ m}\cdot\text{s}^{-2}$, giving $H = 12\,255.0 / 9.797\,030 = 1\,250.89\text{ m}$, whereas $H^{\text{dyn}} = 12\,255.0 / 9.806\,199 = 1\,249.72\text{ m}$ ($1.17\text{ m}$ lower).
+
+Permanent-tide conversions ($k_2 \approx 0.30$) [@ekman1989impacts; @makinen2009permanent]:
+
+$$
+N_{\text{mean}} - N_{\text{zero}} \approx 0.099 - 0.296\sin^2\varphi\text{ m}, \qquad N_{\text{zero}} - N_{\text{free}} \approx k_2\big(0.099 - 0.296\sin^2\varphi\big)\text{ m}.
+$$ {#eq-ch07-perm-tide}
+
+## Validation, Error Budgets, and Uncertainty
+
+Geoid physics enters DEM error budgets whenever GNSS ellipsoidal heights $h$ convert to gravity-related heights $H$ or $H^*$ via four mechanisms:
+
+1. **Geoid commission error ($\sigma_N$):** $2\text{–}5\text{ cm}$ ($1\sigma$) for airborne-enhanced models, $5\text{–}15\text{ cm}$ ($1\sigma$) for global models with dense gravity, and $0.5\text{–}2\text{ m}$ ($1\sigma$) in `EGM2008` fill-in zones—spatially correlated over $20\text{–}200\text{ km}$.
+2. **Vertical datum mismatch:** Mixing `EGM2008` with `NAVD88`, $\zeta$ with $N$, or incompatible permanent-tide conventions injects $0.1\text{–}1.5\text{ m}$ tilts.
+3. **Geometric frame mismatch:** Applying a `NAD83(2011)` geoid directly to `ITRF2020`/`WGS84` heights injects $0.4\text{–}1.3\text{ m}$ radial shifts plus slope-coupled horizontal error (@sec-ch08).
+4. **Grid interpolation and VLM:** $1'$ grid interpolation errs $<0.5\text{ cm}$ ($1\sigma$); vertical land motion shifts $h$ without shifting $N$, turning benchmark subsidence into hybrid-geoid artefacts (@sec-ch10).
+
+Because geoid error is smooth, short-baseline slopes ($10\text{–}500\text{ m}$) see negligible bias ($10\text{ cm}$ over $100\text{ km}$ is $1\ \mu\text{rad}$), whereas $20\text{ km}$ floodplains tilt and DEM mosaics show steps equal to source geoid differences (@sec-ch05; @sec-ch39).
+
+**Verification checks:** (1) compute $h_{\text{GNSS}} - H_{\text{level}} - N_{\text{model}}$ at **withheld** benchmarks plotted versus distance to expose tilts; (2) difference candidate grids (`EGM2008` minus `GEOID18`) across the footprint; (3) fit residual semivariograms for correlation length and regress residuals against $\sin^2\varphi$ for permanent-tide mismatches; and (4) test overlap seam offsets in mosaics against expected geoid differences (@sec-ch43).
+
+::: {.callout-important title="Uncertainty Budget: GNSS-Derived Orthometric Height in CONUS"}
+For a $4\text{ h}$ static GNSS point in temperate CONUS lowland converted from `NAD83(2011)` via `GEOID18` to `NAVD88` ($1\sigma$ indicative values):
+
+| Component | $1\sigma$ ($\text{cm}$) | Character | Reference |
+| :--- | :---: | :--- | :--- |
+| GNSS ellipsoidal height ($4\text{ h}$ static) | $1.5\text{–}2.5$ | Random per station | @zilkoski2008guidelines; @sec-ch11 |
+| `GEOID18` vs. `NAVD88` (withheld marks) | $2.0\text{–}3.0$ | Correlated ($50\text{–}200\text{ km}$) | @ahlgren2020geoid18 |
+| `NAVD88` tilt vs. true $W_0$ equipotential | $10\text{–}50$ | Continental bias/tilt | @ngs2021blueprint |
+| Permanent-tide mismatch (if uncompensated) | $0\text{–}10$ | $\sin^2\varphi$ bias | @ekman1989impacts |
+| Grid interpolation ($1'$ grid) & local VLM | $<0.5\text{ (grid)}$; $0\text{–}5\text{ (VLM)}$ | Local / regional | @sec-ch10 |
+| **Total consistent with `NAVD88`** | **$\mathbf{3\text{–}4}$** | RSS (GNSS, `GEOID18`, interp.) | — |
+| **Total relative to physical geoid ($W_0$)** | **$\mathbf{10\text{–}50}$** | Dominated by `NAVD88` tilt | — |
+:::
+
+Every product passing through a geoid grid must report the input geometric frame and epoch, exact geoid name and version, realized vertical datum, permanent-tide convention, and regional uncertainty.
+
+## Historical Evolution
+
+Physical geodesy progressed from arc geometry to space gravimetry and geopotential datums (full chronology in @sec-app-c; ⟨H⟩ marks milestones from @schwehr2024gis):
+
+- **Spheres to level ellipsoids:** Eratosthenes ($\sim 240\text{ BCE}$) yielded to Newton (1687) and the Lapland/Peru arcs (1735–1744), spawning Airy (1830) ⟨H⟩, Bessel (1841) ⟨H⟩, Clarke (1866) ⟨H⟩, and Hayford (1909/1924) [@alder2002measure; @torge2023geodesy]. Satellite $J_2$ tracking unified global geometry in **GRS80** (1980) ⟨H⟩ [@moritz1980geodetic] and **WGS84** (1984) ⟨H⟩ [@nima2000department].
+- **Gravity theory to satellite missions:** Stokes (1849), Bruns (1878), and Molodensky (1945) [@heiskanen1967physical; @hofmannwellenh2006physical] underpinned spherical-harmonic models from **EGM84** ⟨H⟩ and **EGM96** [@lemoine1998development] ⟨H⟩ to **EGM2008** [@pavlis2012development] ⟨H⟩ and **XGM2019e** [@zingerle2020combined], driven by **GRACE** (2002) [@tapley2004gravity], **GOCE** (2009) [@floberghagen2011mission], and **GRACE-FO** (2018) [@landerer2020extending].
+- **Leveling to geoid datums:** Leveled datums (`NGVD29`, `NAVD88`) are yielding to GNSS-plus-geoid definitions (`CGVD2013`, `NAPGD2022`), validated by GSVS11/14/17 [@veronneau2016canadian; @wang2021colorado] alongside IERS tidal/loading conventions [@petit2010iers].
+
+## Software Ecosystem
+
+Open-source and commercial tools evaluate ellipsoids, gravity harmonics, and geoid grids (full catalog in @sec-app-f):
+
+- **PROJ and PROJ-data:** Applies Cloud-Optimized GeoTIFF geoids (`+proj=vgridshift`, `cs2cs`, `projinfo`) [@evers2017transformati]. *Caveat:* `PROJ_NETWORK=ON` defaults to off; missing local grids silently omit vertical shifts unless checked via `projinfo`.
+- **GeographicLib (`GeoidEval`, `Gravity`):** Exact ellipsoid/geodesic geometry [@karney2013algorithms] and `EGM84`/`EGM96`/`EGM2008` evaluation. *Caveat:* Pre-tabulated grids introduce millimeter interpolation differences versus NGA harmonic synthesis.
+- **`pyshtools` and GFZ ICGEM:** [@wieczorek2018shtools] High-degree harmonic synthesis [@holmes2002unified] and online GGM grid evaluation. *Caveat:* Selecting height anomaly $\zeta$ instead of undulation $N$ creates decimeter mountain errors.
+- **Generic Mapping Tools (GMT):** [@wessel2019generic] Gravimetric filtering and FFT terrain corrections. *Caveat:* FFT grids require mirror-padding against periodic wrap-around.
+- **Commercial suites (Trimble Business Center, Leica Infinity, CARIS HIPS, QPS Qimera, ArcGIS Pro):** Bundle national geoids and marine separation models (@sec-ch09). *Caveat:* Default receiver tables often lag current agency geoids or fall back to `EGM96`.
+
+```bash
+# Evaluate EGM2008 geoid undulation (relative to WGS84) at Mt. Whitney via GeographicLib
+echo "36.5785 -118.2923" | GeoidEval -n egm2008-1
+
+# Transform WGS84 ellipsoidal height (EPSG:4979: lat, lon, h) to EGM2008 orthometric height (EPSG:9518)
+echo "36.5785 -118.2923 4395.8" | cs2cs EPSG:4979 EPSG:9518 -d 3
+```
+
+## Standards and Guides
+
+Constants, models, and vertical reference rules align with active standards (master registry in @sec-app-d):
+
+- **IERS Conventions (2010):** IERS Technical Note 36 [@petit2010iers]—solid-Earth tides, ocean/atmospheric loading, permanent tides, and frame constants.
+- **IAG Resolution No. 1 (2015):** Defines $W_{0,\text{IHRS}} = 62\,636\,853.4\text{ m}^2\cdot\text{s}^{-2}$ [@sanchez2016conventional].
+- **GRS80 and WGS84:** @moritz2000geodetic (GRS80); NIMA TR8350.2 [@nima2000department] and NGA.STND.0036 [@nga2014department] (WGS84, EGM96/EGM2008).
+- **NGS Modernized NSRS Blueprints (Parts 1–3):** NOS NGS 62, 64, 67 [@ngs2017blueprint; @ngs2021blueprint; @ngs2019blueprint], governing **NATRF2022 / PATRF2022 / CATRF2022 / MATRF2022**, **NAPGD2022**, **GEOID2022**, and **SPCS2022** (final public beta September 15, 2026; legacy submission deadline January 13, 2027; projected official release 2027).
+- **FGCC Control Standards:** [@fgcc1984standards; @zilkoski2008guidelines]—spirit-leveling loop closures ($3\sqrt{D}, 4\sqrt{D}\text{ mm}$) and GNSS-derived orthometric heights.
+
+## Common Pitfalls
+
+- **Subtracting `EGM2008` or `EGM96` from GNSS heights and calling the result `NAVD88` or `AHD`** $\to$ ignores leveled datum tilts $\to$ check benchmarks; a $0.3\text{–}1.5\text{ m}$ regional trend exposes the error, fixed by using the national hybrid geoid.
+- **Confusing geodetic latitude $\varphi$ with geocentric latitude $\varphi_c$** $\to$ ignores $11.5'$ oblateness offset $\to$ shifts terrain up to $21.4\text{ km}$ horizontally; convert via $\tan\varphi_c = (1-e^2)\tan\varphi$ for harmonic models.
+- **Applying `NAD83(2011)` hybrid geoids (`GEOID18`) directly to `ITRF2020`/`WGS84` heights** $\to$ mixes frames separated by a $2.2\text{ m}$ geocenter offset $\to$ injects $0.4\text{–}1.3\text{ m}$ vertical bias; transform the geometric frame first (@sec-ch08).
+- **Mixing orthometric ($H$) and normal ($H^*$) heights** $\to$ omits $N - \zeta$ $\to$ causes $0.2\text{–}1.0\text{ m}$ mountain offsets scaling with Bouguer anomaly; transform through the proper surface grid.
+- **Equating local mean sea level with the geoid** $\to$ omits Mean Dynamic Topography ($\text{MDT}$ / $\text{TSS}$) $\to$ creates $0.2\text{–}2.0\text{ m}$ coastal steps; bridge via $\text{MDT}$ or separation models (@sec-ch09).
+- **Ignoring dynamic heights on large lakes** $\to$ orthometric level surfaces tilt poleward $\to$ generates $6.8\text{ cm}$ apparent water slope across Lake Michigan–Huron; use `IGLD` dynamic heights.
+- **Treating geoid commission error as white noise** $\to$ error is correlated over $20\text{–}200\text{ km}$ $\to$ averaging dense DEM cells never cancels regional tilts; propagate using residual variograms.
+- **Extrapolating land hybrid geoids offshore** $\to$ benchmark constraints end at the coast $\to$ induces decimeter-to-meter offshore drift; switch to marine separation models (`VDatum`, `VORF`; @sec-ch09).
+- **Mixing permanent-tide conventions** $\to$ leaves unmodeled permanent crustal deformation $\to$ injects a $10\text{–}26\text{ cm}$ $-\sin^2\varphi$ bias; verify tide metadata before differencing.
+- **Assuming GNSS-derived orthometric networks verify themselves via loop closure** $\to$ shared geoid grids close loops trivially $\to$ validate against independent leveled marks.
+
+## Key Takeaways
+
+- `GRS80` and `WGS84` ellipsoid shapes agree to $0.105\text{ mm}$ at the poles; meter-scale discrepancies between `NAD83` and `WGS84`/`ITRF` arise from frame origins and plate motion, not ellipsoid shape.
+- Water obeys gravity potential ($C_P = W_0 - W_P$), not ellipsoidal height $h$; hydrologic routing on untransformed GNSS or InSAR elevations can send rivers uphill.
+- Orthometric ($H$), normal ($H^*$), and dynamic ($H^{\text{dyn}}$) heights divide $C_P$ by $\bar{g}$, $\bar{\gamma}$, and $\gamma_{45^\circ}$, diverging by centimeters in lowlands, decimeters in mountains ($N-\zeta$), and decimeters across large lakes.
+- `GRACE`, `GOCE`, and `GRACE-FO` secure global long-to-medium wavelengths, while airborne gravity (`GRAV-D`) and dense ground surveys govern regional $10\text{–}200\text{ km}$ accuracy; `EGM2008` topographic fill-in zones retain $0.5\text{–}2\text{ m}$ uncertainties.
+- Ocean $\text{MDT}$ separates mean sea level from the geoid by up to $1\text{–}2\text{ m}$, while solid-Earth tides ($20\text{–}30\text{ cm}$), ocean/hydrological loading (centimeters), and permanent-tide conventions ($10\text{–}26\text{ cm}$) must be reconciled across epochs.
+- Validate geoid conversions with withheld benchmarks plotted over distance rather than a single global RMSE, and propagate correlated geoid error separately from local random noise.

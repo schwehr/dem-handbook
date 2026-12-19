@@ -1,3 +1,379 @@
 # Time as a Coordinate: Clocks, Synchronization, and Relativity {#sec-ch06}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 2) -->
+*Part II opens by making "when" an explicit fourth dimension of "where"—governing the atomic time scales, synchronization buses, relativistic clock shifts, atmospheric delays, and geodetic epochs behind every elevation measurement.*
+
+**In this chapter.** You will convert among the time scales used in elevation workflows—$\text{TAI}$, $\text{UTC}$ with leap seconds, $\text{GPST}$, $\text{GST}$, $\text{BDT}$, $\text{GLONASS}$, Unix/POSIX time, and Julian Dates—and prevent the $18\text{ s}$ trajectory-offset and $10^9\text{ s}$ LAS encoding blunders. You will relate oscillator Allan deviation ($\sigma_y(\tau)$) and hardware synchronization ($\text{PPS}$, NMEA `$GPZDA`, TTL event marks, $\text{IEEE 1588v2 PTP}$, $\text{NTP}$, and OS arrival timestamping) directly to along-track ($v\,\delta t_{\text{lat}}$), attitude ($\omega R\,\delta t_{\text{lat}}$), and heave ($\dot{z}\,\delta t_{\text{lat}}$) errors. You will calculate relativistic GNSS clock shifts ($+45.8\text{ }\mu\text{s/day}$ gravitational blueshift minus $7.2\text{ }\mu\text{s/day}$ time dilation, $+38.6\text{ }\mu\text{s/day}$ net), eccentricity and Sagnac terms, chronometric leveling sensitivities ($10^{-16}\text{ m}^{-1}$), and Ciddor/Mendes–Pavlis optical versus Saastamoinen microwave atmospheric delays. Finally, you will propagate coordinates across plate-fixed, global, semi-dynamic, and tidal datum epochs, and audit timing in LAS, GSF, SBET, EXIF, and NetCDF/CF files.
+
+## Time Scales, Calendars, and Trajectory Offsets
+
+Every spatial rangefinder—airborne LiDAR, satellite altimeter, or multibeam sonar—is a clock measuring two-way wave travel time $\Delta t$, while kinematic georeferencing pairs that range clock with the platform's GNSS/INS trajectory clock. At $60\text{ m}\cdot\text{s}^{-1}$ airspeed or vacuum light speed $c_0 = 299\,792\,458\text{ m}\cdot\text{s}^{-1}$, seconds of scale mismatch produce kilometers of horizontal shift, and nanoseconds of ranging error produce decimeters of height bias.
+
+### Continuous Atomic, Satellite, and Discontinuous Civil Scales
+
+Elevation pipelines mix eight time scales whose offsets are trivial for calendars yet catastrophic for kinematic fusion [@audoin2001measurement; @mccarthy2009time; @teunissen2017springer]:
+
+- **International Atomic Time ($\text{TAI}$):** Continuous, monotonic scale maintained by the $\text{BIPM}$ from weighted cesium-beam and hydrogen-maser clocks worldwide. Its SI second equals $9\,192\,631\,770$ hyperfine periods of $^{133}\text{Cs}$, aligned near $\text{UT1}$ on `1958-01-01`, with zero leap seconds.
+- **Universal Time ($\text{UT1}$) and Coordinated Universal Time ($\text{UTC}$):** $\text{UT1}$ tracks Earth's irregular rotation via VLBI quasars. $\text{UTC}$ ticks at the $\text{TAI}$ rate while staying within $|\text{UT1} - \text{UTC}| < 0.9\text{ s}$ via integer **leap seconds** announced in IERS *Bulletin C* for June 30 or December 31 [@nelson2001leap]. Since 1972 ($\text{TAI} - \text{UTC} = 10\text{ s}$), $27$ positive leap seconds (most recently `2016-12-31`) yield $\text{TAI} - \text{UTC} = 37\text{ s}$. Each insertion creates a $61\text{-second}$ minute (`23:59:60 UTC`), breaking fixed-$86\,400\text{ s/day}$ parsers, and faster Earth rotation makes a *negative* ($59\text{-second}$) leap second plausible before the 27th $\text{CGPM}$'s Resolution 4 retires discontinuous leap seconds by $2035$ [@cgpm2022resolution].
+- **GPS Time ($\text{GPST}$):** Continuous atomic scale initialized on `1980-01-06T00:00:00Z` coincident with $\text{UTC}$ [@usf2022gps; @kaplan2017understandin]. Ignoring later leap seconds gives $\text{GPST} = \text{TAI} - 19\text{ s}$ and $\text{GPST} - \text{UTC} = 18\text{ s}$ (`2017–2026`). Legacy L1 C/A messages encode **GPS week** $W$ in $10$ bits plus **seconds of week** $s \in [0, 604\,800)$, causing **$1024\text{-week}$ ($19.6\text{-year}$) rollovers** on `1999-08-21/22`, `2019-04-06/07`, and November $2038$ (modernized CNAV uses $13$ bits). Unpatched firmware wraps dates into $1999$ or $1980$, corrupting ephemeris checks.
+- **Galileo ($\text{GST}$), BeiDou ($\text{BDT}$), and $\text{GLONASS}$:** $\text{GST}$ (origin `1999-08-22`, $\text{TAI} - 19\text{ s}$) tracks $\text{GPST}$ within nanoseconds using a $12\text{-bit}$ week counter; $\text{BDT}$ (`2006-01-01`, $\text{TAI} - 33\text{ s}$) maintains $\text{BDT} = \text{GPST} - 14\text{ s}$. Uniquely, **$\text{GLONASS}$** follows $\text{UTC}(\text{SU}) + 3\text{ h}$ *with* leap seconds; multi-GNSS receivers must decouple $\text{GLONASS}$ steps across leap-second midnight to prevent cycle slips.
+- **Unix / POSIX Time:** Encodes $\text{UTC}$ calendar dates since `1970-01-01T00:00:00Z` as $86\,400 \times \text{days} + \text{seconds of day}$. Across `23:59:60 UTC`, POSIX repeats second `86399` ($t_{i+1} \le t_i$), breaking packet sorting; cloud **leap smearing** ($\sim 11.6\text{ }\mu\text{s}\cdot\text{s}^{-1}$ over $24\text{ h}$) injects continuous georeferencing drift. Signed $32\text{-bit}$ `time_t` overflows on `2038-01-19`.
+- **Civil, Nautical, and Astronomical Calendars:** Local civil time adds time-zone and daylight-saving shifts, so ISO 8601 elevation timestamps must include `Z` or `±hh:mm`. **Nautical zone time** ($15^\circ$ bands around Greenwich `Z`) began in 1917 ⟨H⟩ [@schwehr2024gis]; historical surveys before 1923 may also use Julian ("Old Style") calendars ($10$–$13\text{ days}$ offset from Gregorian). GNSS products use **Modified Julian Date ($\text{MJD} = \text{JD} - 2\,400\,000.5$)** from `1858-11-17T00:00:00`.
+
+| Time Scale | Continuous? | Leap Seconds | Offset (`2017–2026`) | Typical Appearance in Elevation Data |
+| :--- | :---: | :---: | :--- | :--- |
+| $\text{TAI}$ | Yes | No | Reference ($0$) | BIPM *Circular T*, IERS tables, Astropy internal |
+| $\text{UTC}$ | No | Yes ($27$ since 1972) | $\text{TAI} - 37\text{ s}$ | ISO 8601 metadata, NMEA `$GPZDA`, sonar |
+| $\text{GPST}$ | Yes | No | $\text{TAI} - 19\text{ s}$; $\text{UTC} + 18\text{ s}$ | ASPRS LAS/LAZ, SBET, RINEX |
+| $\text{GST}$ / $\text{BDT}$ | Yes | No | $\text{GPST}$ (sub-ns) / $\text{GPST} - 14\text{ s}$ | Multi-GNSS RINEX |
+| $\text{GLONASS}$ | No | Yes | $\text{UTC}(\text{SU}) + 3\text{ h}$ | Multi-GNSS RINEX (needs leap conversion) |
+| Unix / POSIX | No | Ignored (stalls) | Tracks $\text{UTC}$ calendar | GSF, NetCDF-CF defaults, OS logs |
+| $\text{UT1}$ | Yes (variable) | None | $|\text{UT1} - \text{UTC}| < 0.9\text{ s}$ | IERS Earth Orientation Parameters |
+
+### The 18-Second Leap-Second Trajectory Offset
+
+Merging sensor pings stamped via NMEA `$GPZDA` ($\text{UTC}$) against post-processed $\text{SBET}$ trajectories in $\text{GPST}$ without applying the $18\text{ s}$ leap-second difference creates an exact $\Delta t = 18.000\text{ s}$ misalignment:
+
+- **Airborne LiDAR ($v = 60\text{ m}\cdot\text{s}^{-1}$):** Displaces every point $v\,\Delta t = 60 \times 18.0 = \mathbf{1\,080\text{ m}}$ along track, projecting runways and bridges into adjacent terrain.
+- **Marine Multibeam Sonar ($v = 4.1\text{ m}\cdot\text{s}^{-1} \approx 8\text{ kn}$):** Shifts positions $73.8\text{ m}$ along track while putting $4\text{–}8\text{ s}$ ocean swells $2.25\text{–}4.5$ wave cycles out of phase. Heave and roll compensation then *amplifies* vessel motion, turning flat seabeds into $1\text{–}3\text{ m}$ sinusoidal washboards.
+
+::: {.callout-warning title="Definitions That Bite: Four Meanings of 'GPS Time'"}
+A field labeled "GPS Time" can mean: (1) **GPS seconds of week** $s \in [0, 604\,800)$, ambiguous without week $W$; (2) **continuous $\text{GPST}$** since `1980-01-06` ($\approx 1.47 \times 10^9\text{ s}$ in late 2026); (3) **ASPRS LAS Adjusted Standard GPS Time**, $\text{GPST} - 10^9\text{ s}$ ($\approx 4.7 \times 10^8\text{ s}$ in 2026) [@asprs2019las]; or (4) **receiver $\text{UTC}$** from NMEA `$GPZDA`/`$GPGGA`, already shifted by $-18\text{ s}$. Mixing conventions offsets data by $18\text{ s}$, $7\text{ days}$, or $31.7\text{ years}$.
+:::
+
+## Clocks, Stability, and Relativistic Timekeeping
+
+### Oscillator Stability and Holdover
+
+Clock stability over averaging interval $\tau$ is characterized by the **Allan deviation** $\sigma_y(\tau)$ of fractional frequency $y = \Delta f / f_0$ (@eq-ch06-allan) [@allan1966statistics; @elsheimy2008analysis]. Receiver $\text{TCXO}$s ($\sigma_y \sim 10^{-9}$ at $1\text{ s}$) drift by $10^{-6}$ with temperature and require continuous GNSS disciplining. Survey receivers, LiDARs, and grandmasters use **$\text{OCXO}$s** ($\sigma_y \sim 10^{-11}\text{–}10^{-12}$ at $1\text{–}100\text{ s}$), where $10^{-10}$ drift accumulates $8.6\text{ }\mu\text{s/day}$ ($0.36\text{ }\mu\text{s/h}$)—negligible at $60\text{ m}\cdot\text{s}^{-1}$ airspeed ($22\text{ }\mu\text{m}$), yet $0.54\text{ mm/h}$ for $1500\text{ m}\cdot\text{s}^{-1}$ underwater one-way acoustic navigation [@eustice2007experimental]. **$\text{CSAC}$s** ($\sim 10^{-11}$) provide multi-hour microsecond holdover during GNSS outages; cesium beams reach $10^{-13}\text{–}10^{-14}$, hydrogen masers $10^{-15}$, and **optical lattice/ion clocks** $\sim 10^{-18}$ (motivating a planned optical redefinition of the SI second near $2030$). For pulsed laser ranging ($c_0/2$), $1\text{ ns}$ jitter equals $0.15\text{ m}$ of range, demanding $< 67\text{ ps}$ event timing for $1\text{ cm}$ precision.
+
+### Relativistic GNSS Clock Shifts and Frame Effects
+
+GNSS requires both Special and General Relativity inside every clock and range solver [@ashby2003relativity; @petit2010iers]. At orbital semi-major axis $a \approx 26\,560\text{ km}$ ($h \approx 20\,200\text{ km}$, $v \approx 3.874\text{ km}\cdot\text{s}^{-1}$):
+
+1. **Special Relativistic Time Dilation:** Orbital velocity slows satellite clocks by $\Delta f_{\text{SR}}/f_0 = -v^2/(2c_0^2) \approx -8.35 \times 10^{-11}$, losing **$-7.21\text{ }\mu\text{s/day}$**.
+2. **General Relativistic Gravitational Blueshift:** Higher gravitational potential relative to the rotating geoid ($W_0 = 6.2636856 \times 10^7\text{ m}^2\cdot\text{s}^{-2}$, including centrifugal and $J_2$ terms) speeds satellite clocks by $\Delta f_{\text{GR}}/f_0 = (W_0 - GM_\oplus/a)/c_0^2 \approx +5.30 \times 10^{-10}$, gaining **$+45.79\text{ }\mu\text{s/day}$** (simplified spherical approximations yield $+45.6\text{ }\mu\text{s/day}$).
+3. **Net Offset and Factory Preset:** Combining both effects yields $+4.4646 \times 10^{-10}$, or **$+38.57\text{ }\mu\text{s/day}$** (commonly cited as $+38\text{ }\mu\text{s/day}$). Uncorrected, pseudorange error would grow by **$11.56\text{ km/day}$**, failing within two minutes. Satellite oscillators are therefore detuned before launch from $10.23\text{ MHz}$ to **$10.229\,999\,995\,43\text{ MHz}$** [@ashby2003relativity].
+
+Receivers also compute dynamically (see the [Notation Reference](../front-matter/notation.qmd)): (i) the **eccentricity term** $\Delta t_{\text{rel}} = -2(\mathbf{X}^s \cdot \mathbf{V}^s)/c_0^2$ (@eq-ch06-relativity; up to $\pm 46\text{ ns}$ / $\pm 13.8\text{ m}$ at $e = 0.02$); (ii) the **Sagnac correction** $\Delta\rho_{\text{Sagnac}} = \omega_\oplus(X^s Y_r - Y^s X_r)/c_0$ for Earth rotation during the $\sim 67\text{–}86\text{ ms}$ signal flight (up to $\pm 133\text{ ns}$ / $\pm 40\text{ m}$); and (iii) the **Shapiro delay** ($\le 1.9\text{ cm}$).
+
+### Relativistic Geodesy and Chronometric Leveling
+
+Two stationary ground clocks differing in orthometric height by $\Delta H$ experience a gravitational redshift $\Delta f / f_0 = g\,\Delta H / c_0^2 \approx 1.091 \times 10^{-16}\text{ m}^{-1}$ (@eq-ch06-chronometric). Next-generation $10^{-18}$ optical atomic clocks linked by phase-stabilized optical fiber resolve **$\sim 1\text{ cm}$ geopotential height differences** directly from frequency ratios—enabling **chronometric leveling** across regions without classical optical leveling traverses (@sec-ch07, @sec-ch62).
+
+## Hardware Synchronization on Moving Platforms
+
+Mapping payloads unite GNSS receivers ($5\text{–}20\text{ Hz}$), IMUs ($200\text{–}2000\text{ Hz}$), laser scanners ($0.1\text{–}2\text{ MHz}$) or sonars ($1\text{–}50\text{ Hz}$), cameras, and logging computers, requiring sub-microsecond alignment between range ticks and INS poses.
+
+### Physical Triggers, Serial Labels, and the Baud-Delay Trap
+
+Traditional coaxial/serial integration pairs four hardware signals:
+
+1. **Pulse-Per-Second ($\text{PPS}$):** A $5\text{ V}$ TTL edge over $50\text{ }\Omega$ coax ($\sim 5\text{ ns}\cdot\text{m}^{-1}$ propagation) marking integer seconds to **$5\text{–}50\text{ ns}$** RMS—providing the *tick* without a calendar *label*.
+2. **NMEA `$GPZDA` Label:** Serial sentence (`$GPZDA,143228.00,27,08,2026,00,00*63`) supplying the UTC date and time of the preceding $\text{PPS}$ pulse (always prefer `$GPZDA` over dateless `$GPGGA`).
+3. **Off-by-One-Second Baud-Delay Trap:** At $4800\text{ or }9600\text{ baud}$ behind multiplexed NMEA sentences and OS UART buffers, `$GPZDA` transmission latency can exceed $1.000\text{ s}$, causing firmware to bind Second $N$'s label to $\text{PPS}$ $N+1$ and locking the system at a **$1.000\,000\text{ s}$ lag** ($60\text{–}70\text{ m}$ airborne, $4.1\text{ m}$ marine). Use $\ge 115\,200\text{ baud}$, disable extraneous strings, and verify margin with an oscilloscope.
+4. **TTL Event Marks (`EVENT1`/`EVENT2`):** GNSS/INS receivers latch FPGA counters within $< 5\text{–}20\text{ ns}$ on camera mid-exposure or laser scan pulses; always verify rising- vs. falling-edge polarity and internal shutter lag.
+
+### Network Synchronization: IEEE 1588v2 PTP vs. NTP and OS Arrival Stamping
+
+Ethernet payloads diverge sharply between kernel software and PHY hardware (@fig-ch06-sync-arch):
+
+```{mermaid}
+%%| label: fig-ch06-sync-arch
+%%| fig-cap: "Platform synchronization paths comparing hardware-latched timing (PPS, TTL Event Marks, and IEEE 1588v2 PTP PHY timestamping at 5 to 100 ns) against kernel/user-space software paths (chrony PPS at 1 us; NTP and gettimeofday arrival stamping at 1 to 50 ms)."
+flowchart LR
+    GNSS["GNSS Timing Receiver or Meinberg Grandmaster (OCXO / Rb)"]
+    PPS["Coaxial 5V TTL PPS (5-20 ns) + 115200 baud $GPZDA"]
+    PTP["IEEE 1588v2 PTP Switch (Transparent Clock, PHY < 100 ns)"]
+    NTP["Software NTP / chrony (LAN 0.2-10 ms)"]
+
+    INS["INS / IMU Logger (200-2000 Hz)"]
+    LIDAR["LiDAR / Multibeam Sonar (100 ns via PHY PHC)"]
+    CAM["Metric Frame Camera (TTL Mid-Exposure)"]
+    PC["Logging PC OS (gettimeofday trap: 1-50 ms)"]
+
+    GNSS -->|"Hardware Trigger"| PPS
+    GNSS -->|"Hardware PHY SFD"| PTP
+    GNSS -->|"UDP Port 123"| NTP
+
+    PPS -->|"Direct Pin"| INS
+    PTP -->|"Sync / Follow_Up / Delay_Req"| INS
+    PTP -->|"Sync / Follow_Up / Delay_Req"| LIDAR
+    CAM -->|"EVENT1 TTL (< 20 ns)"| INS
+    NTP --> PC
+    PPS -->|"GPIO /dev/pps0 (chrony ~1 us)"| PC
+```
+
+- **OS Arrival Stamping (`gettimeofday()`) and Software NTP (RFC 5905):** User-space packet timestamps inherit USB polling ($125\text{ }\mu\text{s}\text{–}1\text{ ms}$), NIC coalescing, and kernel IRQ jitter of **$1\text{–}50\text{ ms}$** [@mills1991internet; @mills2010network]. Software $\text{NTP}$ ($\sim 1\text{ ms}$) suits logging hosts only; `gpsd` + `chrony` with kernel `/dev/pps0` stabilizes Linux hosts to $\sim 0.2\text{–}2\text{ }\mu\text{s}$ only if sensor I/O is hardware-stamped.
+- **IEEE 1588v2 $\text{PTP}$:** Standardized in IEEE 1588-2008/2019 [@ieeestd15882012020ieee; @levine2008review], $\text{PTP}$ latches timestamps at the Ethernet PHY Start-of-Frame Delimiter, bypassing OS queues. Four messages (`Sync`, `Follow_Up`, `Delay_Req`, `Delay_Resp`) solve wire delay and offset (@eq-ch06-ptp), while Transparent switches update `correctionField` in hardware—synchronizing sensors to **$< 50\text{–}100\text{ ns}$** (or $< 0.5\text{ ns}$ with **White Rabbit**). Without PHY support, $\text{PTP}$ degrades to $\text{NTP}$.
+
+### Latency Coupling into Position, Attitude, and Heave
+
+Differentiating Direct Georeferencing ([Notation Reference](../front-matter/notation.qmd); [@glennie2007rigorous]) with respect to uncompensated latency $\delta t_{\text{lat}} = t_{\text{sensor}} - t_{\text{IMU}}$ yields along-track shift $v\,\delta t_{\text{lat}}$, attitude-levered error $R\,\omega\,\delta t_{\text{lat}}$ (@eq-ch06-latency), and heave bias $\dot{z}\,\delta t_{\text{lat}}$:
+
+| Platform | Speed $v$ | Angular Rate $\dot{\phi}$ | Latency $\delta t_{\text{lat}}$ | Along-Track ($v\,\delta t_{\text{lat}}$) | Attitude ($R\,\dot{\phi}\,\delta t_{\text{lat}}$) at Range $R$ |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| Fixed-wing LiDAR | $60\text{ m}\cdot\text{s}^{-1}$ | $2^\circ\cdot\text{s}^{-1}$ | $1\text{ ms}$ | $0.060\text{ m}$ | $0.035\text{ m}$ ($R = 1000\text{ m}$) |
+| Fixed-wing LiDAR | $60\text{ m}\cdot\text{s}^{-1}$ | $10^\circ\cdot\text{s}^{-1}$ | $5\text{ ms}$ | $0.300\text{ m}$ | $0.873\text{ m}$ ($R = 1000\text{ m}$) |
+| Survey vessel MBES | $4\text{ m}\cdot\text{s}^{-1}$ | $5^\circ\cdot\text{s}^{-1}$ | $10\text{ ms}$ | $0.040\text{ m}$ | $0.044\text{ m}$ ($R = 50\text{ m}$) |
+| Survey vessel MBES | $4\text{ m}\cdot\text{s}^{-1}$ | $5^\circ\cdot\text{s}^{-1}$ | $100\text{ ms}$ | $0.400\text{ m}$ | $0.436\text{ m}$ ($R = 50\text{ m}$) |
+| Mobile mapping car | $25\text{ m}\cdot\text{s}^{-1}$ | $10^\circ\cdot\text{s}^{-1}$ | $1\text{ ms}$ | $0.025\text{ m}$ | $0.009\text{ m}$ ($R = 50\text{ m}$) |
+| UAS LiDAR | $8\text{ m}\cdot\text{s}^{-1}$ | $20^\circ\cdot\text{s}^{-1}$ | $5\text{ ms}$ | $0.040\text{ m}$ | $0.087\text{ m}$ ($R = 50\text{ m}$) |
+| UAS photogrammetry (EXIF) | $8\text{ m}\cdot\text{s}^{-1}$ | — | $50\text{ ms}$ | $0.400\text{ m}$ | — |
+
+For a $1.0\text{ m}$ heave at $6\text{ s}$ period ($\dot{z}_{\max} \approx 1.05\text{ m}\cdot\text{s}^{-1}$), $100\text{ ms}$ of latency injects $0.105\text{ m}$ directly into depth. In $1000\text{ m}$ water ($1.33\text{ s}$ two-way travel), a vessel moves $5.3\text{ m}$ between ping and echo, requiring separate **transmit ($t_{\text{tx}}$) and receive ($t_{\text{rx}}$)** attitude interpolation (@sec-ch19). Reciprocal headings reverse along-track shifts ($2v\,\delta t_{\text{lat}}$), while two-speed patch tests decouple $\delta t_{\text{lat}}$ from pitch boresight $\delta\theta$ (@eq-ch06-patch-latency; @sec-ch25).
+
+::: {.callout-note title="Worked Example: Two-Speed Patch Test and Optical Column Delay"}
+**Part A (Patch-Test Latency).** Two passes over a $\alpha = 10^\circ$ slope at $v_{\text{slow}} = 3.0\text{ m}\cdot\text{s}^{-1}$ and $v_{\text{fast}} = 6.0\text{ m}\cdot\text{s}^{-1}$ show an along-track shift $\Delta x_{\text{app}} = 0.45\text{ m}$:
+$$\delta t_{\text{lat}} = \frac{0.45\text{ m}}{6.0 - 3.0\text{ m}\cdot\text{s}^{-1}} = \mathbf{0.150\text{ s}}\quad (150\text{ ms}).$$
+At $4.0\text{ m}\cdot\text{s}^{-1}$, $150\text{ ms}$ creates a $0.60\text{ m}$ shift and $0.60\tan 10^\circ = \mathbf{0.106\text{ m}}$ vertical bias—nearly exhausting an IHO S-44 Ed. 6.2.0 Special Order $95\%$ TVU budget at $d = 20\text{ m}$ ($0.292\text{ m}$, i.e., $0.149\text{ m}$ at $1\sigma$) [@iho2024s44].
+
+**Part B (Optical Column Delay).** At $\varphi = 45^\circ\text{ N}, z_0 = 0\text{ m}, P_0 = 1013.25\text{ hPa}, e_0 = 20.0\text{ hPa}$ (@eq-ch06-mendes-pavlis): (1) **ICESat-2** ($532\text{ nm}$, $P(H)=0$, $\theta=2^\circ$, $f_h=1.00004$) has $d_h^z = 2.4487\text{ m}$, $d_{nh}^z = +0.0031\text{ m}$, and $\Delta R_{\text{atm}} = \mathbf{2.453\text{ m}}$; (2) **airborne $1064\text{ nm}$ LiDAR** at $H_{\text{agl}} = 1500\text{ m}$ ($P(H)=845.56\text{ hPa}$, $\Delta P = 167.69\text{ hPa}$, $f_h=0.95512$) has $\Delta R_0 = \mathbf{0.387\text{ m}}$ at nadir and $\mathbf{0.427\text{ m}}$ at $\theta = 25^\circ$, removing $38.7\text{ cm}$ of bias and $4.0\text{ cm}$ of upward swath curvature.
+:::
+
+## Atmospheric Propagation Delays for Optical and Microwave Ranging
+
+Converting laser or radar flight time using vacuum $c_0$ overestimates slant range and depresses terrain because air slows wave propagation ($v_g = c_0 / n_g < c_0$).
+
+### Optical Group Refractivity: Ciddor and Mendes–Pavlis
+
+Laser pulses propagate at **group refractive index** $n_g = n_p + \sigma\,\partial n_p/\partial\sigma$ ($\sigma = 1/\lambda$), NOT phase index $n_p$ (@eq-ch06-ciddor) [@ciddor1996refractive]. Standard dry-air group refractivity $N_{g,\text{dry,std}} = (n_g - 1) \times 10^6$ is **$289.75\text{ ppm}$ at $532\text{ nm}$**, **$276.73\text{ ppm}$ at $1064\text{ nm}$**, and **$274.55\text{ ppm}$ at $1550\text{ nm}$**. Integrating hydrostatically via Mendes & Pavlis (`FCULzd`, IERS/ICESat-2 standard) [@mendes2004high; @marini1973correction; @petit2010iers; @neumann2019ice] (@eq-ch06-mendes-pavlis) yields:
+
+- **Spaceborne ($P(H) = 0$):** Sea-level nadir delay is **$\approx 2.45\text{ m}$ at $532\text{ nm}$** (ICESat-2) and **$\approx 2.34\text{ m}$ at $1064\text{ nm}$** (GEDI).
+- **Airborne ($P(H) > 0$):** Partial-column delay scales with $\Delta P = P_0 - P(H)$ at **$\sim 0.27\text{ m}\cdot\text{km}^{-1}$** AGL (@fig-ch06-timing-refraction), exceeding the USGS 3DEP QL1/QL2 $\text{RMSE}_V$ ceiling ($0.10\text{ m}$) [@usgs2025lbs] well below $500\text{ m}$ AGL and adding $\sec\theta$ edge smile ($> 15\text{ cm}$ at $H_{\text{agl}} = 6\text{–}9\text{ km}$).
+- **Ray bending:** Refractive curvature ($r\,n(r)\sin\theta(r) = \text{const}$) deflects a $\theta = 30^\circ$ spaceborne ray by $\sim 160\text{ }\mu\text{rad}$ ($\sim 0.7\text{ m}$ horizontal footprint shift).
+
+### Contrasting Optical Lasers with Microwave GNSS and Radar
+
+Microwave GNSS ($1.2\text{–}1.6\text{ GHz}$) and radar altimeters see a non-dispersive dry troposphere ($\text{ZHD}_{\text{radio}} \approx 2.307\text{ m}$) plus a large wet delay ($\text{ZWD}_{\text{radio}} \approx +5\text{–}35\text{ cm}$) from rotational orientation of polar $\text{H}_2\text{O}$ dipoles (@eq-ch06-saastamoinen) [@saastamoinen1972atmospheric; @davis1985geodesy]. Optical frequencies ($280\text{–}560\text{ THz}$) outrun molecular rotation, keeping optical wet delay tiny ($\approx +1.6\text{ mm}$ per $10\text{ hPa}$ at $532\text{ nm}$); never apply radio wet-delay formulas to LiDAR.
+
+```{python}
+#| label: fig-ch06-timing-refraction
+#| fig-cap: "Coupling of synchronization latency and optical atmospheric dispersion into elevation error (seed 42): (a) combined along-track and attitude displacement across sync tiers; (b) one-way Ciddor/Mendes–Pavlis optical group delay vs. flying height AGL relative to the USGS 3DEP QL1/QL2 RMSE_V limit."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+dt = np.logspace(-7, -1, 300)
+
+platforms = [
+    ("Fixed-wing LiDAR (60 m/s, R=1000 m, 2 deg/s)", 60.0, 1000.0, np.radians(2.0), "#1b4f72", "-"),
+    ("Mobile mapping car (25 m/s, R=50 m, 10 deg/s)", 25.0, 50.0, np.radians(10.0), "#b03a2e", "--"),
+    ("UAS LiDAR (8 m/s, R=50 m, 20 deg/s)", 8.0, 50.0, np.radians(20.0), "#1e8449", "-."),
+    ("Survey vessel MBES (4 m/s, R=50 m, 5 deg/s)", 4.0, 50.0, np.radians(5.0), "#7d3c98", ":"),
+]
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.4, 4.2), dpi=150)
+
+for label, v, R, omega, col, ls in platforms:
+    ax1.loglog(dt * 1e3, (v + R * omega) * dt, color=col, ls=ls, lw=2.0, label=label)
+
+for t_ms, txt, y_pos, ha in [
+    (1e-4, "PTP\n(100 ns)", 1.5e-3, "left"),
+    (1e-3, "PPS+chrony\n(1 us)", 1.5e-3, "left"),
+    (5.0, "NTP\n(5 ms)", 2.2e-5, "right"),
+    (80.0, "NMEA\n(80 ms)", 2.2e-5, "right"),
+]:
+    ax1.axvline(t_ms, color="#555555", ls=":", lw=1.0)
+    x_txt = t_ms * (1.3 if ha == "left" else 0.85)
+    ax1.text(x_txt, y_pos, txt, fontsize=7.5, color="#333333", ha=ha,
+             bbox=dict(facecolor="white", alpha=0.85, edgecolor="none", pad=1.0))
+
+ax1.axhline(0.05, color="#c0392b", ls="--", lw=1.0, alpha=0.75)
+ax1.text(1.5e-4, 0.062, "5 cm error threshold", fontsize=7.5, color="#c0392b")
+ax1.set_xlabel("Timing Latency or Skew (ms)")
+ax1.set_ylabel("Total Along-Track + Attitude Error (m)")
+ax1.set_title("(a) Kinematic Timing Error vs. Sync Tier", fontsize=10.5)
+ax1.set_ylim(1e-5, 20.0)
+ax1.legend(fontsize=7.2, loc="upper left")
+ax1.grid(True, which="both", alpha=0.25)
+
+H_agl = np.linspace(0.0, 10000.0, 200)
+P0 = 1013.25
+dP = P0 - P0 * (1.0 - 2.25577e-5 * H_agl) ** 5.25588
+
+def fh_mp(wl_um):
+    s2 = (1.0 / wl_um) ** 2
+    return 1e-2 * (19990.975 * (238.0185 + s2) / (238.0185 - s2) ** 2
+                   + 579.55174 * (57.362 + s2) / (57.362 - s2) ** 2)
+
+d_532_0 = 0.002416579 * fh_mp(0.532) * dP
+d_1064_0 = 0.002416579 * fh_mp(1.064) * dP
+ax2.plot(H_agl / 1e3, d_532_0, color="#1e8449", lw=2.0, label="532 nm nadir (ALB / ICESat-2)")
+ax2.plot(H_agl / 1e3, d_1064_0, color="#1b4f72", lw=2.0, label="1064 nm nadir (Topo LiDAR)")
+ax2.plot(H_agl / 1e3, d_1064_0 / np.cos(np.radians(25.0)), color="#1b4f72", lw=1.8, ls="--",
+         label="1064 nm off-nadir (25 deg)")
+ax2.axhline(0.10, color="#c0392b", ls="--", lw=1.1, label="USGS 3DEP QL1/QL2 RMSE_V (0.10 m)")
+ax2.set_xlabel("Platform Flying Height AGL (km)")
+ax2.set_ylabel("One-Way Optical Group Delay (m)")
+ax2.set_title("(b) Optical Group Delay vs. Altitude (P0 = 1013.25 hPa)", fontsize=10.0)
+ax2.legend(fontsize=7.3, loc="upper left")
+ax2.grid(alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+## Coordinate Epochs, Dynamic Datums, and Tidal Epochs
+
+Because tectonic plates move $1\text{–}10\text{ cm}\cdot\text{yr}^{-1}$ horizontally and vertical land motion (VLM) shifts coasts and basins by millimeters to decimeters annually (@sec-ch10), a coordinate without an **epoch** $t_0$ (decimal year) and velocity model (@eq-ch06-epoch-prop) is incomplete.
+
+### Static, Time-Dependent, Semi-Dynamic, and Dynamic Frames
+
+- **Plate-fixed (static) datums:** **NAD83(2011)** fixes to North America at epoch **$2010.00$** (requiring $\text{HTDP}$ velocity propagation from observation epoch [@pearson2013introducing], critical in California and Alaska); **ETRS89** fixes to stable Eurasia at $1989.0$.
+- **Global time-dependent frames:** **ITRF2020** [@altamimi2023itrf2020a] and aligned WGS 84 realizations publish positions at a reference epoch alongside velocities, seasonal harmonics, and post-seismic deformation ($\text{PSD}$) terms.
+- **Semi-dynamic and dynamic datums:** New Zealand's **NZGD2000** couples a $2000.0$ frame with a national coseismic/secular deformation grid [@stanaway2014realisation]. In the United States, the **NGS Modernized NSRS**—**NATRF2022**, **PATRF2022**, **CATRF2022**, **MATRF2022**, **NAPGD2022**, **GEOID2022**, and **SPCS2022**, in final public beta as of **September 15, 2026** ahead of the **January 13, 2027** legacy submission deadline and **2027** official adoption [@ngs2019blueprint]—attaches Euler poles and an Intra-Frame Velocity Model at epoch $2020.00$ (@sec-ch08). Similarly, Gulf Coast and Central Valley subsidence exceeding $1\text{ m}$ since the 1991 NAVD 88 adjustment makes acquisition epoch an implicit property of every vertical grid.
+
+::: {.callout-caution title="Case File: Australia's 1.8 m GDA94-to-GDA2020 Shift"}
+Moving north-northeast at $\sim 7\text{ cm}\cdot\text{yr}^{-1}$, Australia drifted $\approx 1.8\text{ m}$ between **GDA94** (epoch $1994.0$) and 2020 relative to GNSS/ITRF coordinates. $\text{ICSM}$ introduced **GDA2020** (ITRF2014 at epoch $2020.0$) with conformal and distortion grids, alongside the dynamic **Australian Terrestrial Reference Frame ($\text{ATRF}$)** [@icsm2023geocentric]. Any file tagged simply "GDA" without "94" or "2020" is ambiguous by $1.8\text{ m}$.
+:::
+
+### Tidal Datum Epochs
+
+Water-level datums ($\text{MLLW}$, $\text{MHW}$, $\text{MSL}$, $\text{LAT}$) average water levels over defined spans (@sec-ch09). The U.S. **National Tidal Datum Epoch ($\text{NTDE}$)** spans **$19\text{ years}$ ($1983\text{–}2001$)** to average out the $18.61\text{-year}$ lunar nodal cycle ($\pm 4\%$ range modulation) [@gill2000tidal]. As sea-level rise and VLM accumulate, NOAA updates the $\text{NTDE}$ roughly every $20\text{–}25\text{ years}$ (with a $2002\text{–}2020$ update targeted near $2029$), shifting published $\text{MLLW}$ by $5\text{–}10\text{ cm}$ (or more in subsiding deltas) without moving the seafloor. International $\text{LAT}$ surfaces likewise depend on their $19\text{-year}$ harmonic synthesis span.
+
+## Temporal Metadata and Time Encodings in Elevation Formats
+
+### Five Distinct Temporal Attributes
+
+Metadata standards—ISO 19115-1/-2 [@iso2014iso], ISO 19111 [@iso2019iso], and STAC `datetime`/`start_datetime`/`end_datetime` [@hanson2021spatiotempor]—must separate five timestamps with explicit ISO 8601 offsets (`Z` or `±hh:mm`): (1) **acquisition start/end** (bounding physical surface state); (2) **per-pixel/per-tile dates** in composites (Copernicus DEM [@ads2024copernicus], ArcticDEM [@porter2018arcticdem], USGS 3DEP work units; @sec-ch43, @sec-ch44); (3) **processing/publication date** (identifying geoid and pipeline version); (4) **coordinate and tidal epochs**; and (5) **application validity window** (@sec-ch35).
+
+### Time Encodings in LAS/LAZ, Sonar, Trajectory, Imagery, and Gridded Formats
+
+- **ASPRS LAS / LAZ (1.4 R15):** Stores `Float64` `GpsTime` [@asprs2019las]; **Global Encoding bit 0** selects **GPS Week Time** (`0`, $[0, 604\,800)$) versus **Adjusted Standard GPS Time** (`1`, $\text{GPST} - 10^9\text{ s}$, negative before `2011-09-14` and $\approx 4.7 \times 10^8\text{ s}$ in 2026 to preserve sub-microsecond mantissa precision). Ignoring bit 0 shifts datasets by decades.
+- **Sonar (`GSF`, `.kmall`, `.s7k`):** `GSF` stores POSIX `timespec` (inheriting leap-second ambiguity); `.kmall`/`.s7k` store $\text{UTC}$ ms/$\mu\text{s}$ plus $\text{PPS}$/ZDA lock-status datagrams.
+- **Trajectories (`SBET`):** Binary $\text{GPST}$ week seconds without week $W$; flights crossing Saturday/Sunday midnight require unwrapping the $604\,800\text{ s}$ reset.
+- **Imagery (`EXIF`):** `DateTimeOriginal` uses coarse ($1\text{ s}$) drifting local clocks (lacking time zones before EXIF 2.31); pair TTL shutter event marks with INS time instead of `EXIF` geotag interpolation.
+- **NetCDF/CF, Zarr, BAG, S-102, and RINEX:** CF Conventions 1.12 [@eaton2024netcdf] use calendar offsets (`"seconds since 1970-01-01T00:00:00Z"`) unable to encode `23:59:60`; BAG [@onswg2022bathymetric] and S-102 [@iho2024s102] store ISO 8601 strings; RINEX headers carry a `LEAP SECONDS` field often left stale in old firmware.
+
+```bash
+# Audit LAS Global Encoding bit 0 and GpsTime bounds with PDAL
+pdal info --metadata flight_0417.laz | python3 -c "
+import json, sys
+m = json.load(sys.stdin)['metadata']
+print('Adjusted Standard GPST' if m['global_encoding'] & 1 else 'GPS Week Seconds',
+      'DOY/Year:', m['creation_doy'], m['creation_year'])"
+pdal info --stats --dimensions GpsTime flight_0417.laz | grep -E '"(minimum|maximum)"'
+```
+
+```python
+# Convert LAS Adjusted Standard GPS Time to GPST, TAI, and UTC via astropy.time
+from astropy.time import Time
+
+t = Time(4.7e8 + 1e9, format="gps")  # ~2026-08 Adjusted Standard GPS Time
+print("GPST week / sow:", int(t.gps // 604800), round(t.gps % 604800, 6))
+print("TAI:", t.tai.isot, "| UTC:", t.utc.isot,
+      "| TAI-UTC (s):", round((t.tai.jd - t.utc.jd) * 86400, 3))
+```
+
+## Mathematical Foundations
+
+Governing equations referenced across the handbook (see the [Notation Reference](../front-matter/notation.qmd) and @sec-app-b):
+
+$$\text{GPST} = \text{TAI} - 19\text{ s}, \qquad \text{UTC} = \text{TAI} - \Delta_{\text{AT}}(t), \qquad t_{\text{LAS,adj}} = 604\,800\,W + s - 10^9\text{ s},$$ {#eq-ch06-timescales}
+with $\Delta_{\text{AT}} = 37\text{ s}$ since `2017-01-01`, full GPS week $W$, and seconds of week $s \in [0, 604\,800)$.
+
+$$\sigma_y^2(\tau) = \frac{1}{2}\big\langle (\bar{y}_{k+1} - \bar{y}_k)^2 \big\rangle = \frac{1}{2\tau^2}\big\langle (x_{k+2} - 2x_{k+1} + x_k)^2 \big\rangle,$$ {#eq-ch06-allan}
+two-sample Allan variance [@allan1966statistics] from interval frequencies $\bar{y}_k$ or time errors $x_k$ (holdover error $\sim \tau\,\sigma_y(\tau)$).
+
+$$\frac{\Delta f_{\text{sat}}}{f_0} = \frac{W_0}{c_0^2} - \frac{3GM_\oplus}{2ac_0^2}, \qquad \Delta t_{\text{rel}} = -\frac{2\sqrt{GM_\oplus a}}{c_0^2}\,e\sin E = -\frac{2(\mathbf{X}^s \cdot \mathbf{V}^s)}{c_0^2}, \qquad \Delta\rho_{\text{Sagnac}} = \frac{\boldsymbol{\omega}_\oplus \cdot (\mathbf{X}^s \times \mathbf{X}_r)}{c_0},$$ {#eq-ch06-relativity}
+giving GPS satellite secular offset $+4.4646 \times 10^{-10}$ ($+38.57\text{ }\mu\text{s/day}$), eccentricity term $\Delta t_{\text{rel}}$, and Sagnac range correction $\Delta\rho_{\text{Sagnac}}$ [@ashby2003relativity].
+
+$$\frac{\Delta f}{f_0} = \frac{\Delta C}{c_0^2} = \frac{g\,\Delta H}{c_0^2} \approx 1.091 \times 10^{-16}\,\Delta H\text{ (m)},$$ {#eq-ch06-chronometric}
+chronometric leveling sensitivity relating clock frequency ratio to orthometric height difference $\Delta H$.
+
+$$d_{\text{wire}} = \frac{(t_2 - t_1) + (t_4 - t_3)}{2}, \qquad \delta t_{\text{offset}} = \frac{(t_2 - t_1) - (t_4 - t_3)}{2},$$ {#eq-ch06-ptp}
+two-step $\text{IEEE 1588v2 PTP}$ link delay and clock offset from PHY timestamps $(t_1, t_2, t_3, t_4)$ [@ieeestd15882012020ieee].
+
+$$\Delta\mathbf{p}_{\text{target}}^l \approx \mathbf{v}_{\text{IMU}}^l\,\delta t_{\text{lat}} + \Big(\boldsymbol{\omega}_{lb}^l \times \mathbf{R}_b^l\big(\mathbf{l}_{\text{lever}}^b + \mathbf{R}_s^b\mathbf{r}_{\text{target}}^s\big)\Big)\,\delta t_{\text{lat}}, \qquad \delta t_{\text{lat}} = \frac{\Delta z_{\text{recip}}(v_{\text{fast}}, d) - \Delta z_{\text{recip}}(v_{\text{slow}}, d)}{2\tan\alpha\,(v_{\text{fast}} - v_{\text{slow}})},$$ {#eq-ch06-latency}
+where $\mathbf{l}_{\text{lever}}^b$ is the IMU-to-sensor lever arm (negligible only when $R = \|\mathbf{r}_{\text{target}}^s\| \gg \|\mathbf{l}_{\text{lever}}^b\|$, unlike mobile-mapping vehicles or shallow-water multibeam launches) and two-speed reciprocal patch tests over slope $\tan\alpha$ [@glennie2007rigorous] separate latency $\delta t_{\text{lat}}$ from pitch boresight $\delta\theta$:
+$$\Delta z_{\text{recip}}(v, d) = 2\tan\alpha\,(v\,\delta t_{\text{lat}} + d\,\delta\theta).$$ {#eq-ch06-patch-latency}
+
+$$N_{g,\text{dry,std}}(\sigma) = 10^{-2}\!\left[\frac{k_1(k_0 + \sigma^2)}{(k_0 - \sigma^2)^2} + \frac{k_3(k_2 + \sigma^2)}{(k_2 - \sigma^2)^2}\right], \qquad \sigma = \frac{1}{\lambda\ (\mu\text{m})},$$ {#eq-ch06-ciddor}
+Ciddor (1996) dry-air optical group refractivity in ppm ($k_0 = 238.0185, k_1 = 5\,792\,105, k_2 = 57.362, k_3 = 167\,917\text{ }\mu\text{m}^{-2}$) [@ciddor1996refractive].
+
+$$\Delta R_{\text{opt}}(\theta) = \frac{d_h^z + d_{nh}^z}{\cos\theta}, \qquad d_h^z = 0.002416579\,\frac{f_h(\lambda)\,\Delta P}{f_s(\varphi, z_0)}, \qquad d_{nh}^z = 10^{-4}\frac{\big[5.316\,f_{nh}(\lambda) - 3.759\,f_h(\lambda)\big]\,e_0}{f_s(\varphi, z_0)},$$ {#eq-ch06-mendes-pavlis}
+Mendes & Pavlis (2004) optical delay [@mendes2004high] for full ($\Delta P = P_0$) or airborne ($\Delta P = P_0 - P(H)$) columns with $f_s(\varphi, z_0) = 1 - 0.00266\cos 2\varphi - 2.8\times 10^{-7}z_0$ and optical dispersion factors ($\sigma = 1/\lambda$ in $\mu\text{m}^{-1}$):
+$$f_h(\lambda) = 10^{-2}\!\left[\frac{k_1^*(k_0 + \sigma^2)}{(k_0 - \sigma^2)^2} + \frac{k_3^*(k_2 + \sigma^2)}{(k_2 - \sigma^2)^2}\right], \qquad f_{nh}(\lambda) = 0.003101\left(\omega_0 + 3\omega_1\sigma^2 + 5\omega_2\sigma^4 + 7\omega_3\sigma^6\right),$$
+where $k_1^* = 19\,990.975\text{ }\mu\text{m}^{-2}$, $k_3^* = 579.55174\text{ }\mu\text{m}^{-2}$ (with $k_0, k_2$ from @eq-ch06-ciddor), and $\omega_0 = 295.235$, $\omega_1 = 2.6422\text{ }\mu\text{m}^2$, $\omega_2 = -0.032380\text{ }\mu\text{m}^4$, $\omega_3 = 0.004028\text{ }\mu\text{m}^6$ [@ciddor1996refractive; @mendes2004high]—yielding $(f_h, f_{nh}) = (1.00004, 0.99996)$ at $532\text{ nm}$, $(0.95512, 0.93690)$ at $1064\text{ nm}$, and $(0.94757, 0.92567)$ at $1550\text{ nm}$—versus microwave GNSS tropospheric delay [@saastamoinen1972atmospheric; @davis1985geodesy]:
+$$T_r^s = m_h(\theta_{\text{el}})\frac{0.0022768\,P_0}{f_s(\varphi, z_0)} + m_w(\theta_{\text{el}})\cdot 0.002277\left(\frac{1255}{T_0} + 0.05\right)e_0.$$ {#eq-ch06-saastamoinen}
+
+$$\mathbf{X}(t) = \mathbf{X}(t_0) + \dot{\mathbf{X}}\,(t - t_0) + \sum_i \delta\mathbf{X}_{\text{PSD},i}(t), \qquad \dot{\mathbf{X}} = \boldsymbol{\Omega}_{\text{plate}} \times \mathbf{X},$$ {#eq-ch06-epoch-prop}
+linear, rigid-plate, and post-seismic ($\text{PSD}$) coordinate propagation [@altamimi2023itrf2020a].
+
+## Validation, Error Budgets, and Uncertainty
+
+Timing errors act as structured geometric errors detectable through redundancy and timestamp diagnostics:
+
+1. **Scale and rollover checks:** Compare `GpsTime` magnitudes against creation dates, verify LAS bit 0 and RINEX `LEAP SECONDS`, and screen for $1024\text{-week}$ wraps.
+2. **Stream monotonicity:** Inspect inter-sample intervals $\Delta t_i = t_{i+1} - t_i$; negative steps reveal clock resets or POSIX leap stalls, while multi-millisecond spikes reveal OS buffer drops.
+3. **Reciprocal-heading and roll-rate checks:** Opposite headings double latency shifts to $2v\,\delta t_{\text{lat}}$; two-speed runs isolate $\delta t_{\text{lat}}$ (@eq-ch06-patch-latency), and swath residuals correlated with roll rate $\dot{\phi}$ separate attitude latency from static boresight.
+4. **Camera shutter test:** Photograph a $\text{PPS}$-driven LED board or stopwatch to measure shutter delay directly against INS event marks.
+5. **Epoch and atmospheric checks:** Propagate control via $\text{HTDP}$/ITRF and test residual vectors against $\boldsymbol{\Omega}_{\text{plate}} \times \mathbf{X}$; confirm Ciddor/Mendes–Pavlis subtraction for actual $\Delta P$.
+
+::: {.callout-important title="Uncertainty Budget: Synchronized Airborne LiDAR Timing Contributions"}
+Illustrative $1\sigma$ timing budget for a synchronized airborne LiDAR ($v = 60\text{ m}\cdot\text{s}^{-1}$, $R = 1000\text{ m}$, $\dot{\phi} = 2^\circ\cdot\text{s}^{-1}$, $10\%$ slope):
+
+| Component | Timing ($1\sigma$) | Along-Track / Attitude Shift | Vertical ($10\%$ slope) | Character |
+| :--- | :---: | :---: | :---: | :--- |
+| $\text{PPS}$ edge + coax | $50\text{ ns}$ | $3\text{ }\mu\text{m}$ | $< 0.001\text{ mm}$ | Negligible |
+| Scanner time tag | $1\text{ }\mu\text{s}$ | $60\text{ }\mu\text{m}$ | $< 0.01\text{ mm}$ | Negligible |
+| Residual IMU–scanner latency | $0.2\text{ ms}$ | $12\text{ mm}$ track; $7\text{ mm}$ att. | $1.4\text{ mm}$ | Systematic/heading |
+| IMU data-age jitter | $0.1\text{ ms}$ | $6\text{ mm}$ | $0.6\text{ mm}$ | Random |
+| Laser range ToF precision | $0.1\text{ ns}$ | — | $15\text{ mm}$ (range noise) | Random |
+| Camera event mark | $0.5\text{ ms}$ | $30\text{ mm}$ | $3\text{ mm}$ | Systematic |
+| **Total Timing Budget (RSS)** | | **$\approx 15\text{ mm}$** (LiDAR) | **$\approx 15\text{ mm}$** | Range-noise limited |
+
+Replacing $\text{PPS}$/$\text{PTP}$ with uncalibrated serial NMEA ($100\text{ ms}$) blows up row 1 from $3\text{ }\mu\text{m}$ to $6.0\text{ m}$ ($0.60\text{ m}$ vertical).
+:::
+
+## Historical Evolution
+
+Timekeeping and positioning share a single history (full timeline in @sec-app-c; ⟨H⟩ marks items from @schwehr2024gis). Christiaan Huygens's **pendulum clock** (1656 ⟨H⟩) cut daily drift to $\sim 10\text{ s}$, and Ole Rømer (1676) proved light's finite speed via Io's eclipses. Following the 1707 Scilly disaster and 1714 Longitude Act, John Harrison's **H4 chronometer** (1761 ⟨H⟩) drifted $5.1\text{ s}$ over $81\text{ days}$ at sea, solving oceanic longitude [@sobel1995longitude; @howse1980greenwich]. Telegraph longitude transfers, railway time (1883), the 1884 Prime Meridian Conference, and $15^\circ$ **Nautical Time** zones (1917 ⟨H⟩) standardized global clocks.
+
+Quartz oscillators (1927) and **Universal Time** (1928 ⟨H⟩) preceded Harold Lyons's NBS ammonia clock (1949 ⟨H⟩) and the NPL $^{133}\text{Cs}$ resonator of @essen1955atomic (1955 ⟨H⟩), yielding the 1967 atomic second, $\text{TAI}$ (1971), and $\text{UTC}$ leap seconds (1960 ⟨H⟩; 1972). Einstein's General Relativity (1915 ⟨H⟩) entered production code with GPS ($\text{GPST}$, 1980) [@ashby2003relativity], while @marini1973correction, @ciddor1996refractive, and @mendes2004high replaced vacuum optics for laser ranging and ICESat-2 [@neumann2019ice]. **Unix time** (1970 ⟨H⟩), **NTP** (1979 ⟨H⟩; [@mills1991internet]), **NMEA 0183** (1984 ⟨H⟩), and **IEEE 1588 PTP** (2002–2019 [@ieeestd15882012020ieee]) compressed sync from milliseconds to nanoseconds, while datums evolved from static frames to epoch-tagged realizations (ITRF, NAD83(2011), GDA2020, NATRF2022) and CGPM's 2022 leap-second sunset [@cgpm2022resolution].
+
+## Software Ecosystem
+
+Practitioners rely on open-source and commercial timing stacks (full catalog in @sec-app-f):
+
+- **`linuxptp` (`ptp4l`, `phc2sys`, `pmc`):** Linux IEEE 1588v2 stack locking NIC hardware clocks ($\text{PHC}$). *Caveat:* Falls back to millisecond software precision unless `ethtool -T` reports `SOF_TIMESTAMPING_RAW_HARDWARE`.
+- **`chrony` and `gpsd`:** Disciplines Linux clocks via `/dev/pps0` GPIO/DCD interrupts plus NMEA `SHM 0`. *Caveat:* Serial/OS jitter leaks in unless `offset` and `lock NMEA` pair the right $\text{PPS}$ edge.
+- **`astropy.time` [@theastropycoll2022astropy] and NASA NAIF `SPICE` [@acton1996ancillary]:** Leap-second-aware $\text{TAI}/\text{UTC}/\text{GPST}/\text{UT1}$ conversions via IAU SOFA or `LSK` kernels. *Caveat:* Require current IERS *Bulletin C* or `naif*.tls` updates.
+- **`RTKLIB` [@takasu2009development] and `PDAL` [@butler2021pdal]:** `RTKLIB` handles multi-GNSS time scales and week rollovers; `PDAL` (`pdal info --stats`, `filters.sort`) checks LAS timestamps. *Caveat:* Many custom LAS parsers ignore `Global Encoding` bit 0.
+- **`PROJ` and NGS `HTDP` [@pearson2013introducing]:** Epoch propagation (`+t_epoch`), time-dependent Helmert, and deformation grids. *Caveat:* Omitting `t_obs` silently skips velocity propagation.
+- **`MB-System` [@caress1996improved] and `Kluster`:** Audit sonar latency via patch tests. *Caveat:* Unchecked raw `.all`/`.s7k` clock flags propagate bad timestamps.
+- **Commercial suites (POSPac MMS, Inertial Explorer, CARIS HIPS, Qimera, TerraMatch):** Event-mark diagnostics and latency solvers. *Caveat:* Presets often default latency to `0.000 s` when calibration lines are skipped.
+
+## Standards and Guides
+
+Governing standards for this chapter (master registry in @sec-app-d):
+
+- **Time Scales & Metrology:** BIPM *SI Brochure* (9th ed.) [@bipm2019si]; CGPM (2022) Resolution 4 [@cgpm2022resolution]; BIPM *Circular T* & IERS *Bulletin C*; *IERS Conventions (2010)* [@petit2010iers]; ISO 8601-1/-2:2019.
+- **Synchronization:** IEEE Std 1588-2019 ($\text{PTP}$) [@ieeestd15882012020ieee]; IEEE Std 1139-2008; IETF RFC 5905 (NTPv4) [@mills2010network]; NMEA 0183 [@nmea2002nmea].
+- **GNSS, Formats, & Metadata:** *IS-GPS-200N* [@usf2022gps]; ASPRS LAS 1.4 R15 [@asprs2019las]; CF Conventions 1.12 [@eaton2024netcdf]; ISO 19111:2019 [@iso2019iso] & ISO 19115-1/-2 [@iso2014iso]; STAC 1.0.0 [@hanson2021spatiotempor]; IHO S-44 Ed. 6.2.0 [@iho2024s44] & S-102 Ed. 3.0.0 [@iho2024s102]; USGS LBS 2025 rev. A [@usgs2025lbs].
+- **Datums & Tidal Epochs:** NGS NSRS Blueprints [@ngs2019blueprint]; ICSM *GDA2020 Technical Manual* [@icsm2023geocentric]; NOAA CO-OPS *Tidal Datums and Their Applications* [@gill2000tidal].
+
+## Common Pitfalls
+
+- **Merging $\text{UTC}$ sensor pings with $\text{GPST}$ trajectories** $\to$ missing $18\text{ s}$ offset shifts LiDAR $> 1\text{ km}$ and creates $1\text{–}3\text{ m}$ sonar wave artifacts $\to$ convert both streams to $\text{GPST}$ or $\text{TAI}$ before ray-tracing.
+- **Ignoring LAS `Global Encoding` bit 0** $\to$ misreading Adjusted Standard GPS Time as week seconds shifts dates by $10^9\text{ s}$ ($31.7\text{ yr}$) $\to$ inspect bit 0 and `GpsTime` range with `pdal info`.
+- **Sending `$GPZDA` at $4800\text{–}9600\text{ baud}$** $\to$ serial lag $> 1\text{ s}$ pairs timestamps with the next $\text{PPS}$ edge ($1.000\text{ s}$ offset) $\to$ use $\ge 115\,200\text{ baud}$ and verify on an oscilloscope.
+- **Stamping dynamic sensors with `gettimeofday()` / software $\text{NTP}$** $\to$ USB/IRQ jitter of $1\text{–}50\text{ ms}$ blurs curbs and tilts swaths $\to$ require hardware PHY $\text{PTP}$ (`ethtool -T`) or TTL event marks.
+- **Calibrating position latency without attitude latency** $\to$ distinct INS-logger paths wrinkle outer beams during roll $\to$ regress overlap residuals against roll rate $\dot{\phi}$.
+- **Using camera `EXIF` time in UAS SfM** $\to$ drifting manual clocks cause $v\,\Delta t$ shifts $\to$ wire TTL shutter event marks or calibrate against a $\text{PPS}$ display.
+- **Unpatched leap-second or $1024\text{-week}$ rollovers** $\to$ $1\text{ s}$ discontinuities or $19.6\text{-yr}$ date wraps $\to$ audit RINEX `LEAP SECONDS` and receiver rollover firmware.
+- **Omitting Ciddor/Mendes–Pavlis optical delay** $\to$ vacuum $c_0$ depresses spaceborne heights by $2.34\text{–}2.45\text{ m}$ and airborne LiDAR by $\sim 0.27\text{ m}\cdot\text{km}^{-1}$ AGL $\to$ subtract pressure-column optical delay for actual $\Delta P$.
+- **Applying microwave wet-delay models to optical LiDAR** $\to$ radio $\text{H}_2\text{O}$ dipole delay is decimeters versus millimeters optically $\to$ use optical Mendes–Pavlis (`FCULzd`) coefficients exclusively.
+- **Comparing coordinates across epochs or treating `NAD83(2011)` as current** $\to$ unmodeled plate velocity ($\sim 7\text{ cm}\cdot\text{yr}^{-1}$ in Australia) creates systematic shifts $\to$ propagate epochs via `HTDP`, `PROJ`, or deformation grids.
+- **Merging bathymetry across tidal epochs ($\text{NTDE}$)** $\to$ `1983–2001` vs. `2002–2020` shifts $\text{MLLW}$ by $5\text{–}10\text{ cm}$ $\to$ record $\text{NTDE}$ and apply datum offsets.
+- **Subtracting Unix/CF timestamps across leap seconds** $\to$ calendar encodings skip `23:59:60` $\to$ convert through $\text{TAI}$ (`astropy.time` or `SPICE`).
+
+## Key Takeaways
+
+- Treat time as an explicit fourth coordinate: every position needs a frame, **reference epoch**, and velocity/deformation model, while water-level depths require a stated **tidal datum epoch** (e.g., $\text{NTDE 1983–2001}$).
+- Keep time scales distinct: $\text{TAI}$ is continuous; $\text{UTC}$ holds $27$ leap seconds ($\text{TAI} - \text{UTC} = 37\text{ s}$) pending CGPM's 2035 retirement; $\text{GPST}$ leads $\text{UTC}$ by $18\text{ s}$; $\text{GLONASS}$ includes leap seconds; Unix/CF skip `23:59:60`.
+- Audit format encodings first: verify LAS `Global Encoding` bit 0 (week seconds vs. $\text{GPST} - 10^9\text{ s}$), unwrap $\text{SBET}$ midnight resets, and replace `EXIF` clocks with TTL event marks.
+- Synchronization errors become geometric errors ($v\,\delta t_{\text{lat}}$, $R\,\omega\,\delta t_{\text{lat}}$, $\dot{z}\,\delta t_{\text{lat}}$): deploy $\text{PPS}$ + high-baud `$GPZDA`, TTL event marks, or hardware-PHY $\text{IEEE 1588v2 PTP}$ ($< 100\text{ ns}$), keeping $\text{NTP}$ for logging hosts only.
+- Relativity is daily GNSS engineering: $+45.8\text{ }\mu\text{s/day}$ gravitational blueshift minus $7.2\text{ }\mu\text{s/day}$ time dilation equals $+38.6\text{ }\mu\text{s/day}$ (canceled by the $10.229\,999\,995\,43\text{ MHz}$ preset) plus dynamic eccentricity and Sagnac terms, while $10^{-18}$ optical clocks enable $1\text{ cm}$ chronometric leveling.
+- Subtract wavelength-specific Ciddor/Mendes–Pavlis optical group delay ($2.45\text{ m}$ full column at $532\text{ nm}$; $\sim 0.27\text{ m}\cdot\text{km}^{-1}$ AGL airborne) without importing microwave wet-delay terms.
+- Validate timing via reciprocal-heading overlaps, two-speed patch tests, swath-residual vs. roll-rate regressions, and inter-sample $\Delta t_i$ diagnostics.

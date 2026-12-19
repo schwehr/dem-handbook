@@ -1,3 +1,369 @@
 # Horizontal Datums, Terrestrial Reference Frames, and Map Projections {#sec-ch08}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 2) -->
+*Building on the reference ellipsoid and gravity field in @sec-ch07, this chapter anchors horizontal coordinates on a rotating, deforming Earth and maps them onto the discrete lattices of digital elevation models.*
+
+**In this chapter.** You will separate geometric ellipsoids from geodetic datums, realizations, and datum ensembles, seeing why bare `EPSG:4326` carries up to $2\text{ m}$ of ambiguity unless qualified by realization (e.g., WGS 84 (G2296) or ITRF2020) and epoch $t$. You will navigate plate-fixed frames (NAD83(2011), ETRS89, GDA2020) and the modernized U.S. NSRS (NATRF2022–MATRF2022), apply 14-parameter Helmert and NADCON5/NTv2 grid shifts without falling into the Position Vector versus Coordinate Frame sign trap, and encode CRSs in WKT2:2019 and PROJJSON. You will reconcile plant, mine, and modified State Plane grids via the Combined Scale Factor and Low-Distortion Projections while eliminating the $2\text{ ppm}$ U.S. Survey Foot hazard. Finally, you will quantify Tissot, geographic-grid, and Web Mercator slope/area distortions, control resampling artifacts and half-pixel offsets, and budget horizontal errors that couple into vertical elevation error on slopes.
+
+## Classical Datums, Geocentric Frames, and Realizations
+
+A latitude and longitude are meaningless without a **datum** (reference frame), **realization**, and **epoch**. A biaxial ellipsoid $(a, f)$ (@sec-ch07) supplies only a smooth mathematical shape; attaching it to the Earth defines the horizontal datum [@torge2023geodesy; @iliffe2008datums].
+
+### Classical Origin-Station Datums vs. Geocentric Frames
+
+Before space geodesy, national networks could not sense Earth's center of mass. Surveyors chose a single **origin station**, equated its astronomical latitude and longitude (referenced to the local plumb line) to geodetic coordinates on a regional ellipsoid, set $N_0 = 0$, and fixed orientation via an astronomical azimuth. Triangulation chains then propagated positions outward from baselines measured with invar tapes or compensation bars.
+
+Three structural errors warped every classical datum: (1) **deflection of the vertical ($\xi, \eta$)** ($20''\text{–}60''$ near mountains and trenches) tilted and displaced the regional ellipsoid $100\text{–}600\text{ m}$ from the geocenter [@torge2023geodesy]; (2) baselines were reduced to mean sea level rather than the ellipsoid, omitting $-N/R_\alpha$ ($\approx -1.6\text{ ppm}$ per $10\text{ m}$ of geoid height); and (3) sequential arc adjustments accumulated continental scale and azimuth strain. Consequently, **NAD27** (Clarke 1866, Meades Ranch, Kansas), **OSGB36** (Airy 1830), **ED50** (International 1924, Potsdam), and the legacy **Tokyo Datum** (Bessel 1841) deviate from modern geocentric frames by $100\text{–}450\text{ m}$ irregularly—NAD27 to NAD83 shifts span $10\text{–}40\text{ m}$ in the eastern contiguous United States (CONUS), $80\text{–}100\text{ m}$ in the Pacific Northwest, and $200\text{–}400\text{ m}$ in Alaska and Hawaii [@schwarz1989north; @dennis2017nadcon]. No 7-parameter similarity fit captures this distortion better than $1\text{–}5\text{ m}$; empirical shift grids are required.
+
+Satellite geodesy replaced origin stations with the **geocenter**, realized jointly by **SLR** (origin and scale), **VLBI** (orientation and scale), **GNSS** (global ties and kinematics), and **DORIS** (beacon tracking) [@petit2010iers; @altamimi2023itrf2020a]. Although GRS80 [@moritz1980geodetic; @moritz2000geodetic] and WGS 84 [@nga2014department] share $a = 6\,378\,137.0\text{ m}$ and differ in polar radius $b$ by only $+0.105\text{ mm}$ (from eight-digit truncation of $\bar{C}_{2,0}$ in WGS 84), the *coordinate frames* built atop them differ by meters due to origin and plate-motion definitions.
+
+### ITRS/ITRF2020, WGS 84 Realizations, and the Ensemble Trap
+
+The **International Terrestrial Reference System (ITRS)** specifies geocentric origin, SI meter scale, and zero-net-rotation conventions [@petit2010iers; @soler1988coordinate], while each **International Terrestrial Reference Frame (ITRF)**—from ITRF88 through ITRF2014 [@altamimi2016itrf2014] and **ITRF2020** [@altamimi2023itrf2020a]—publishes station coordinates $\mathbf{X}(t_0)$, velocities $\dot{\mathbf{X}}$, seasonal loading, and post-seismic relaxation models. ITRF2014 and ITRF2020 differ by under $3\text{ mm}$ in translation and $-0.42\text{ ppb}$ in scale ($\approx -2.7\text{ mm}$ radially) at epoch $2015.0$. International GNSS Service (IGS) frames (`IGS14`, `IGS20`) track ITRF at the millimeter level for Precise Point Positioning (@sec-ch11).
+
+**WGS 84** is the U.S. Department of Defense / NGA realization sequence anchored by GPS monitoring stations [@nima2000department; @nga2014department]: the 1987 Transit Doppler realization (nominal $1\text{–}2\text{ m}$ accuracy, $1\sigma$), followed by GPS-week realizations **G730** (1994), **G873** (1997), **G1150** (2002), **G1674** (2012), **G1762** (2013), **G2139** (2021, aligned to ITRF2014), and **G2296** (2024, aligned to ITRF2020). Realizations from G1150 onward agree with contemporary ITRF within $\sim 1\text{–}2\text{ cm}$ at matching epochs. Crucially, bare **`EPSG:4326`** denotes the **WGS 84 Datum Ensemble** (`EPSG:6326`), grouping all realizations since 1987 with a formal ensemble accuracy of **$2.0\text{ m}$** [@iso191112019iso]. Precision DEMs must instead record realization-specific codes (e.g., `EPSG:9755`/`9754` for G2139, `EPSG:10606`/`10605` for G2296, or `EPSG:9989` for ITRF2020 3D) plus the observation epoch.
+
+::: {.callout-warning title="Definitions That Bite: Datum, Reference Frame, Realization, and Ensemble"}
+Standards and legacy software mix these terms loosely [@iso191112019iso; @petit2010iers]:
+
+- **Reference system (ITRS):** Abstract physical conventions for origin, scale, and orientation.
+- **Reference frame / realization (ITRF2020, NAD83(2011), WGS 84 (G2296)):** Coordinates, velocities, and models implementing a system at reference epoch $t_0$.
+- **Datum ensemble (`EPSG:4326`):** A family of realizations treated as interchangeable, bounded by a $2.0\text{ m}$ ensemble inaccuracy that blocks sub-decimeter transformations unless the member realization and epoch are named.
+:::
+
+### Plate-Fixed Frames and the Modernized NSRS (NATRF2022)
+
+Because tectonic plates drift at $1\text{–}10\text{ cm}\cdot\text{yr}^{-1}$ (@sec-ch10), national agencies maintain **plate-fixed** frames rotating with an Euler pole $\boldsymbol{\Omega}_{\text{plate}}$ so local coordinates remain nearly static:
+
+| Reference Frame | Alignment / Plate | Epoch $t_0$ | Offset vs. ITRF2020 / WGS 84 (G2296) |
+|---|---|---|---|
+| **NAD83(2011)** / **NAD83(CSRS) v8** [@craymer2006evolution] | North American plate | `2010.00` | $\sim 2.2\text{ m}$ geocenter offset; $1.0\text{–}1.5\text{ m}$ horiz., $0.4\text{–}1.3\text{ m}$ vert. in CONUS |
+| **ETRS89** (`ETRF2000`/`2014`) | Eurasian plate (ITRS at `1989.0`) | `1989.0` | Diverges $\sim 2.5\text{ cm}\cdot\text{yr}^{-1}$ ($\sim 0.9\text{ m}$ by mid-2020s) |
+| **GDA94 / GDA2020** [@icsm2023geocentric] | Australian plate (`ITRF92` / `ITRF2014`) | `1994.0` / `2020.0` | `GDA94` $\to$ `GDA2020` $\approx 1.8\text{ m}$ NNE; `GDA2020` drifts $\sim 7\text{ cm}\cdot\text{yr}^{-1}$ |
+| **JGD2011** [@geospatialinfo2011revision] / **NZGD2000** [@blick2005implementati] | Post-Tohoku Japan / NZ semi-dynamic | `2011.4` / `2000.0` | Gridded crustal deformation models map epochs |
+| **NATRF2022 / PATRF2022 / CATRF2022 / MATRF2022** [@ngs2017blueprint] | North American, Pacific, Caribbean, Mariana plates (**ITRF2020**) | `2020.00` | Zero geocenter bias at `2020.00`; rotates with Euler pole + IFVM/IFDM |
+
+In the United States, the NGS **Modernized NSRS** replaces NAD83 with **NATRF2022**, **PATRF2022**, **CATRF2022**, and **MATRF2022**, each defined by rotating **ITRF2020** at `2020.00` plus an Intra-Frame Velocity Model (IFVM) for active deformation [@ngs2017blueprint; @ngs2019blueprint]. Paired with NAPGD2022 and GEOID2022 (@sec-ch09), the final public beta suite released **September 15, 2026** (`beta.ngs.noaa.gov`), with a legacy NSRS submission deadline of **January 13, 2027** and projected official adoption in **2027**. Because NATRF2022 removes NAD83's $\sim 2.2\text{ m}$ geocenter error, NAD83(2011) and NATRF2022 differ by $1\text{–}2\text{ m}$ horizontally and $0.4\text{–}1.3\text{ m}$ in ellipsoidal height and must never be merged without transformation.
+
+```{mermaid}
+%%| label: fig-ch08-datum-pipeline
+%%| fig-cap: "Late-binding 4D geodetic pipeline from sensor coordinates through frame/epoch alignment, projection or LDP mapping, and single-pass resampling."
+flowchart LR
+    OBS["4D Coordinates (X, Y, Z, t)"] --> REG{"Late-Binding Pipeline (proj.db)"}
+    REG -->|"Dynamic Frame (ITRF2020)"| HELM["14-Param Helmert + Velocity / Deformation"]
+    REG -->|"Legacy Datum (NAD27 / OSGB36)"| GRID["Distortion Grid (NADCON5 / NTv2)"]
+    HELM --> TARGET["Unified Datum & Epoch"]
+    GRID --> TARGET
+    TARGET --> PROJ{"Target Analytical Grid"}
+    PROJ -->|"Slope / Aspect"| CONF["Conformal (UTM / SPCS / Polar)"]
+    PROJ -->|"Area / Volume"| EQA["Equal-Area (Albers / LAEA)"]
+    PROJ -->|"Engineering"| LDP["LDP (SPCS2022, CSF ~ 1)"]
+    CONF & EQA & LDP --> WARP["Single-Pass Warp (-tap) or Pre-Grid Transform"]
+```
+
+## Epochs, Datum Transformations, and CRS Encoding
+
+A dynamic frame coordinate is four-dimensional: $(X, Y, Z, t)$. Over 15 years, coastal California deforms $0.4\text{–}0.7\text{ m}$ and Australia drifts $>1.0\text{ m}$ relative to ITRF (@sec-ch10). Propagating positions across time uses plate-motion velocities $\dot{\mathbf{X}}$ [@altamimi2023itrf2020] in stable interiors ($\sim 1\text{ mm}\cdot\text{yr}^{-1}$) or gridded deformation tools—**HTDP** [@snay1999htdp; @pearson2013introducing], NZGD2000's deformation model [@blick2005implementati], or the NSRS IFVM—near plate boundaries and earthquakes.
+
+### Helmert, Molodensky–Badekas, and Grid-Shift Transformations
+
+A **7-parameter Helmert** transformation maps 3D Cartesian frames via translations $\mathbf{T}$, scale $s$ ($\text{ppb}$), and small rotations $\boldsymbol{\theta}$ ($\text{mas}$); between dynamic ITRF and plate-fixed frames, the **14-parameter Helmert** adds linear rates $(\dot{\mathbf{T}}, \dot{s}, \dot{\boldsymbol{\theta}})$ [@soler2004transforming]. Two opposite sign conventions govern the rotation matrix: **Position Vector** (`EPSG:1033`/`1053`, IERS/ISO/EUREF) and **Coordinate Frame** (`EPSG:1032`/`1056`, NOAA/NGS and Australia). Swapping them doubles the rotational displacement ($2\|\boldsymbol{\theta}\times\mathbf{X}\|$), injecting $1.8\text{–}1.9\text{ m}$ of error across CONUS.
+
+For localized control networks, **Molodensky–Badekas** (`EPSG:9636`) rotates about the network centroid $\mathbf{X}_0$ to decorrelate translations and rotations [@iliffe2008datums], while **abridged Molodensky** applies 3-parameter shifts in $(\varphi,\lambda,h)$ at few-meter accuracy. For legacy triangulation distortion, bilinear or biquadratic **grid shifts**—**NADCON**, **NTv2** (note its legacy longitude-positive-west sign trap), and **NADCON5** [@dennis2017nadcon] (adding height and $\sigma$ grids)—achieve $0.1\text{–}0.5\text{ m}$ accuracy.
+
+Legacy `PROJ.4` routed transforms through a WGS 84 pivot (`+towgs84`), degrading `NAD27 -> NAD83` to $\sim 5\text{ m}$ and inviting silent null transforms. **PROJ 6+ / GDAL 3+** replaced `+towgs84` with **late-binding pipelines** backed by `proj.db` and Geodetic TIFF Grids (GTG) [@evers2017transformati]. Always inspect the chosen pipeline before warping:
+
+```bash
+# Audit candidate pipelines and verify installed NADCON5 grids
+projinfo -s EPSG:4267 -t EPSG:6318 --spatial-test intersects -o PROJ --summary
+
+# Execute 4D ITRF2020 (2024.5) -> NAD83(2011) (epoch 2010.0) / UTM 10N
+echo "-124.160000 40.800000 12.500 2024.50" | cct -d 4 +proj=pipeline \
+  +step +proj=unitconvert +xy_in=deg +xy_out=rad +step +proj=cart +ellps=GRS80 \
+  +step +proj=helmert +x=1.0053 +y=-1.90921 +z=-0.54157 +rx=0.0267814 +ry=-0.0004203 \
+        +rz=0.0109321 +s=0.00036891 +dx=0.00079 +dy=-0.0006 +dz=-0.00144 \
+        +drx=6.67e-05 +dry=-0.0007574 +drz=-5.13e-05 +ds=-7.201e-05 \
+        +t_epoch=2010.0 +convention=coordinate_frame \
+  +step +inv +proj=cart +ellps=GRS80 +step +proj=utm +zone=10 +ellps=GRS80
+```
+
+### CRS Encoding, Axis Order, and Topocentric Frame Traps
+
+Legacy **WKT1** and shapefile `.prj` files cannot encode datum ensembles, epochs, or vertical geoids, and `.to_proj4()` strips datum provenance. Publish CRSs in **WKT2:2019** (`ISO 19162:2019`) [@iso191622019iso] or **PROJJSON**, using `DYNAMIC`, `COORDINATEMETADATA[..., EPOCH[...]]`, and `COMPOUNDCRS` (`EPSG:6349` for NAD83(2011) + NAVD88). Two axis traps require explicit guards: (1) `EPSG:4326`, `4269`, and `6318` define Axis 1 as **latitude ($\varphi$)**, so always set `always_xy=True` in `pyproj`, `OAMS_TRADITIONAL_GIS_ORDER` in GDAL, or use `OGC:CRS84`; and (2) per the [Notation Reference](../front-matter/notation.qmd), terrestrial **East–North–Up (`ENU`, $+z\uparrow$)** and marine/INS **North–East–Down (`NED`, $+d\downarrow$)** swap horizontal axes and invert vertical sign.
+
+## Custom Grids, Scale Factors, and the Retirement of the U.S. Survey Foot
+
+Engineering, mining, port, and plant surveys frequently use local assumed grids, rectilinear **Plant Grids**, elevated **Mine Grids**, quay-aligned **Berth Grids**, or **Modified State Plane** grids because ground distances at elevation $h$ differ from map grid distances and site structures rarely align with Grid North.
+
+### Ground-to-Grid Scaling and Low-Distortion Projections
+
+Reducing a ground horizontal distance $D_{\text{ground}}$ at ellipsoidal height $h = H + N$ to a conformal map plane multiplies two factors: the **Elevation Factor** $EF = R_\alpha / (R_\alpha + h) \approx 1 - h/R_\alpha$ (changing $-10\text{ ppm}$ per $+63.7\text{ m}$; in Denver at $h = 1\,600\text{ m}$, $EF = 0.999\,749$ or $-251\text{ ppm}$, whereas at $3\,500\text{ m}$ ocean depth $h \approx -3\,500\text{ m}$ gives $EF = 1.000\,550$ or $+550\text{ ppm}$) and the **Grid Scale Factor** $k$ ($k_0 = 0.9996$ on a UTM central meridian). Their product is the **Combined Scale Factor ($\text{CSF} = k \cdot EF$)**, giving $D_{\text{grid}} = \text{CSF}\cdot D_{\text{ground}}$ and $\text{GSF} = 1/\text{CSF}$ (in Denver on a UTM central meridian, $\text{CSF} = 0.999\,349$ or $-651\text{ ppm}$).
+
+Scaling State Plane or UTM coordinates by $\text{GSF}$ about $(0,0)$ instead of a local pivot $(E_0, N_0)$ creates a notorious trap: multiplying $(E_0, N_0) = (960\,000, 515\,000)\text{ m}$ by $\text{GSF} = 1.00026$ shifts coordinates by $(\Delta E, \Delta N) = (+249.60, +133.90)\text{ m}$ ($283.2\text{ m}$ diagonally) while preserving State Plane appearance, and scaling $Z$ by $\text{GSF}$ corrupts a $1\,600\text{ m}$ elevation by $+0.416\text{ m}$. Instead, design **Low-Distortion Projections (LDPs)**—conformal projections with $k_0 > 1$ lifted to the site's mean elevation so $|\text{CSF} - 1| \le 10\text{–}20\text{ ppm}$ [@dennis2016ground], institutionalized across **SPCS2022** [@dennis2018state]. Encode custom grids losslessly in WKT2 `DERIVEDPROJCRS` (`EPSG:9624` affine transform) or `+proj=pipeline`; tie orphan surveys via a 4-parameter 2D conformal least-squares adjustment over $m \ge 3$ occupied monuments and propagate parameter covariance into $\text{THU}/\text{TVU}$ [@ghilani2017adjustment].
+
+### Retirement of the U.S. Survey Foot
+
+Two foot definitions diverged by $2.000\,004\text{ ppm}$ ($1/499\,999$) in the United States: the **International Foot** ($0.3048\text{ m}$ exact) and the **U.S. Survey Foot** ($1200/3937\text{ m} \approx 0.304\,800\,609\,6\text{ m}$), which NIST and NGS **officially deprecated/retired on December 31, 2022** in favor of $0.3048\text{ m}$ exact for SPCS2022 and all post-2022 NSRS products [@nist2020deprecation]. While $2\text{ ppm}$ shifts a $3\,000\text{ m}$ elevation by only $6\text{ mm}$, State Plane false eastings reach millions of feet: at $E = 2\,000\,000\text{ ft}, N = 1\,500\,000\text{ ft}$, swapping `ftUS` and `ft` shifts a DEM by $\Delta E = +1.219\text{ m}, \Delta N = +0.914\text{ m}$ (**$1.524\text{ m}$** / $5.00\text{ ft}$), reaching **$4.02\text{ m}$** at $E = 6\,600\,000\text{ ft}$ (California Zone 5). Moreover, `gdalwarp` converts horizontal $(X,Y)$ units without scaling elevation values $Z$; an unflagged vertical foot-to-meter mismatch inflates heights and slopes by $3.28084\times$ ($+228\%$).
+
+## Map Projections, Tissot Distortion, and Slope Errors
+
+By Gauss's *Theorema Egregium*, no flat map preserves distances, angles, and areas on a curved ellipsoid. **Tissot's indicatrix** maps an infinitesimal circle on the ellipsoid to an ellipse with principal scale factors $a_T \ge b_T$, graticule angle $\theta'$, areal scale $s = h_{\text{scale}} k_{\text{scale}} \sin\theta' = a_T b_T$, and maximum angular distortion $\omega = 2\arcsin\bigl((a_T - b_T)/(a_T + b_T)\bigr)$ [@snyder1987map].
+
+| Projection Class | Invariant | Representative CRS / EPSG | Primary DEM / Bathymetric Use |
+|---|---|---|---|
+| **Conformal** ($a_T = b_T = k$) | Local angles; area scaled by $k^2$ | UTM (`326xx`/`63xx`), Polar Stereo (`3413`/`3031`/`3996`), LCC | Slope, aspect, curvature, LiDAR tiles, coastal S-102 |
+| **Equal-Area** ($a_T b_T = 1$) | Areas & volumes; shape sheared | Albers (`5070`), LAEA (`3035`), EASE-Grid 2.0 (`6933`), Equal Earth (`8857`) [@brodzik2012ease; @savric2019equal] | Watershed area, hypsometry, basin/ice volumes |
+| **Geographic** ($\Delta\varphi, \Delta\lambda$) | Angular steps; width $\propto \cos\varphi$ | ITRF / WGS 84 (`9989`, `4326`), NAD83 (`6318`) | Global distribution & archives (SRTM, COP-DEM, GEBCO) |
+| **Web Mercator** (`3857`) | Spherical formula on ellipsoid; **non-conformal** | `EPSG:3857` (XYZ / WMTS tiles) | **Display tiles only**; invalid for slope, area, volume |
+
+In **UTM** ($6^\circ$ zones, $k_0 = 0.9996$), scale stays within $[-400, +970]\text{ ppm}$. **Polar stereographic** projections avoid zone seams (`EPSG:3031` Antarctica, $\varphi_{\text{ts}} = 71^\circ\text{ S}$; `3413` Arctic, $70^\circ\text{ N}$; `3996` IBCAO, $75^\circ\text{ N}$), though `EPSG:3031` shrinks distances by $\approx 2.7\%$ ($k^2 \approx 0.946$) at the pole, requiring $k^{-2}$ area weighting for ice-volume budgets.
+
+Two ubiquitous grids severely bias planar finite-difference terrain operators [@horn1981hill; @zevenbergen1987quantitative]:
+
+1. **Geographic grids:** On a $1''\times 1''$ grid, cell height $M(\varphi)\Delta\varphi$ is $30.71\text{–}30.95\text{ m}$ while width $N(\varphi)\cos\varphi\,\Delta\lambda$ shrinks from $30.92\text{ m}$ ($0^\circ$) to $21.90\text{ m}$ ($45^\circ$, area $676\text{ m}^2$) and $15.50\text{ m}$ ($60^\circ$, area $480\text{ m}^2$). Passing `gdaldem slope -s 111120` treats E–W cells as $30.87\text{ m}$ at $45^\circ$, understating E–W gradients by $29\%$ (or $27\%$ vs. nominal $30\text{ m}$) and biasing $45^\circ$-azimuth aspect toward N–S by $\approx 10^\circ$.
+2. **Web Mercator (`EPSG:3857`) antipattern:** Applying spherical Mercator equations ($R = a$) to ellipsoidal $(\varphi,\lambda)$ decouples parallel and meridional scale ($h_{\text{scale}}/k_{\text{scale}} = (1 - e^2\sin^2\varphi)/(1 - e^2) \approx 1.00674$ at the equator, breaking conformality and shifting northings $30\text{–}43\text{ km}$ vs. `EPSG:3395`) [@battersby2014implications]. Worse, horizontal spacing stretches by $\sec\varphi$ while $z$ stays unscaled: at $\varphi = 60^\circ\text{ N}$ ($k_{\text{scale}} = 1.995, h_{\text{scale}} = 1.998, s = 3.987$), areas inflate **$4\times$** and a true $30.0^\circ$ slope reads as **$16.1^\circ$**.
+
+On conformal grids, **grid convergence** $\gamma \approx (\lambda - \lambda_0)\sin\varphi$ also rotates Grid North from True North by up to $2.6^\circ$ at UTM edges ($60^\circ\text{ N}$) and up to $180^\circ$ in polar stereographic, requiring aspect correction.
+
+## Reprojection Resampling, Tiling, and Pixel Registration
+
+Because projected pixel lattices are rotated ($\Delta\gamma$) and scaled ($k_B/k_A$) relative to one another, reprojection is **resampling** via inverse pull-mapping. Every pass is non-invertible ($\mathcal{R}_{B\to A}(\mathcal{R}_{A\to B}(z)) \neq z$) and alters elevations, derivatives, and nodata edges (@fig-ch08-projection-resampling):
+
+| Kernel (`gdalwarp -r`) | Support | Elevation & Derivative Impact | Recommended Use |
+|---|---|---|---|
+| `near` | 1 cell | Preserves values; $\le 0.71\Delta x$ shift; beat-period stair-steps & plaid slope spikes | Categorical masks (`TID`, land cover) **only** |
+| `bilinear` | $2\times 2$ | $\operatorname{sinc}^2$ low-pass; lowers crests ($\sim\frac{1}{8}\Delta x^2|f''|$); cuts slope $\sigma$ $5\text{–}15\%$ [@grohmann2015effects] | Default continuous elevation warping |
+| `cubic` (Keys, $a=-0.5$) [@keys1981cubic] | $4\times 4$ | Sharper gradients; Gibbs overshoot $\pm 7.4\%$ 1D ($\pm 15\%$ 2D) at steps/nodata | Smooth terrain away from sharp scarps |
+| `cubicspline` / `lanczos` [@duchon1979lanczos] | $4\times 4$ / $6\times 6$ | Spline smooths without overshoot; Lanczos preserves high $f$ with worst ringing | Spline for curvature; avoid Lanczos at edges |
+| `average` | Footprint | Exact area-mean conservation; anti-aliased | **Mandatory for downsampling** ($\Delta x_t > \Delta x_s$) |
+| `max` / `min` | Footprint | Preserves cell extrema | Bathymetric shoal bias (`max` for $+z\uparrow$, `min` for $+d\downarrow$) |
+
+```{python}
+#| label: fig-ch08-projection-resampling
+#| fig-cap: "Projection distortion and resampling artifacts: (a) Web Mercator area/linear scale vs. 1-arc-second geographic cell width ratio and UTM bounds; (b) 2 m ridge-and-scarp profile resampled to a shifted grid showing nearest stair-stepping, bilinear crest loss, and Keys cubic Gibbs ringing."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+lat_deg = np.linspace(0.0, 75.0, 300)
+lat_rad = np.radians(lat_deg)
+e2 = 0.00669437999014
+geo_ew_ratio = np.cos(lat_rad)
+web_k = np.sqrt(1.0 - e2 * np.sin(lat_rad)**2) / np.cos(lat_rad)
+web_h = ((1.0 - e2 * np.sin(lat_rad)**2)**1.5) / ((1.0 - e2) * np.cos(lat_rad))
+web_area = web_k * web_h
+
+dx = 2.0
+x_src = np.arange(0.0, 42.0, dx)
+def profile(x):
+    return 14.0 * np.exp(-((x - 10.0) / 3.2)**2) + np.where(x >= 24.0, 8.0, 0.0)
+
+z_src = profile(x_src)
+x_fine = np.linspace(2.0, 38.0, 400)
+z_true = profile(x_fine)
+x_tgt = np.arange(2.0 + 0.42 * dx, 37.5, dx * 1.03)
+
+def keys_cubic(x_q, xg, zg, a=-0.5):
+    h = xg[1] - xg[0]
+    out = np.empty_like(x_q)
+    for k_i, x in enumerate(x_q):
+        u = (x - xg[0]) / h
+        i = int(np.floor(u))
+        t = u - i
+        val = 0.0
+        for m in range(-1, 3):
+            j = np.clip(i + m, 0, len(zg) - 1)
+            d = abs(m - t)
+            w = ((a + 2)*d**3 - (a + 3)*d**2 + 1) if d <= 1 else ((a*d**3 - 5*a*d**2 + 8*a*d - 4*a) if d < 2 else 0.0)
+            val += w * zg[j]
+        out[k_i] = val
+    return out
+
+z_near = z_src[np.clip(np.round((x_tgt - x_src[0]) / dx).astype(int), 0, len(z_src) - 1)]
+z_bilin = np.interp(x_tgt, x_src, z_src)
+z_cubic = keys_cubic(x_tgt, x_src, z_src)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.0), dpi=150)
+ax1.plot(lat_deg, web_area, color="#c0392b", lw=2.2, label="Web Mercator area s (~sec^2 phi)")
+ax1.plot(lat_deg, web_k, color="#d95f02", lw=2.0, ls="--", label="Web Mercator linear k (~sec phi)")
+ax1.plot(lat_deg, geo_ew_ratio, color="#2b5c8f", lw=2.0, label="Geographic 1\" E-W / N-S (~cos phi)")
+ax1.axhspan(0.9992, 1.0020, color="#1b9e77", alpha=0.35, label="UTM scale band (0.9996-1.0010)")
+ax1.axvline(60.0, color="#555555", ls=":", lw=1.1)
+ax1.annotate("60 N: s = 3.99x\n(30 deg -> 16.1 deg)", xy=(60.0, 3.99), xytext=(20.0, 6.8),
+             arrowprops=dict(arrowstyle="->", color="#c0392b"), fontsize=8)
+ax1.set_xlabel("Geodetic Latitude phi (deg)")
+ax1.set_ylabel("Scale or Width Ratio")
+ax1.set_ylim(0.0, 12.0)
+ax1.set_title("(a) Latitude Dependence of Distortion")
+ax1.legend(fontsize=7.3, loc="upper left")
+ax1.grid(alpha=0.25)
+
+ax2.plot(x_fine, z_true, color="#111111", lw=1.5, alpha=0.45, label="True profile")
+ax2.plot(x_tgt, z_near, "s-", ms=3.3, lw=1.1, color="#7570b3", label="Nearest (stair-step)")
+ax2.plot(x_tgt, z_bilin, "o-", ms=3.3, lw=1.5, color="#1b9e77", label="Bilinear (crest loss)")
+ax2.plot(x_tgt, z_cubic, "^-", ms=3.3, lw=1.5, color="#d95f02", label="Keys cubic (ringing)")
+ax2.annotate("Crest -2.2 m", xy=(10.5, float(np.max(z_bilin[x_tgt < 18]))), xytext=(2.5, 15.5),
+             arrowprops=dict(arrowstyle="->", color="#1b9e77"), fontsize=8)
+ax2.annotate("Undershoot -0.59 m", xy=(22.4, float(np.min(z_cubic[(x_tgt > 19) & (x_tgt < 24.5)]))),
+             xytext=(19.0, -1.3), arrowprops=dict(arrowstyle="->", color="#d95f02"), fontsize=8)
+ax2.set_xlabel("Distance x (m)")
+ax2.set_ylabel("Elevation z (m)")
+ax2.set_ylim(-1.8, 17.5)
+ax2.set_title("(b) Resampling Artifacts (dx = 2 m)")
+ax2.legend(fontsize=7.3, loc="upper right")
+ax2.grid(alpha=0.25)
+
+plt.tight_layout()
+plt.show()
+```
+
+Follow the **reproject once, late** rule (@sec-ch29): transform 3D point clouds prior to gridding, or retain native rasters and warp once to the final grid using `-ct`, `-tr dx dy -tap`, `-et 0.0`, and explicit `-srcnodata`.
+
+**Tiling, zone seams, and registration.** USGS 3DEP delivers $1^\circ$ geographic tiles and $10\text{ km}$ UTM tiles buffered across zone edges; Copernicus DEM narrows longitudinal columns across latitude bands ($3\,600$ below $50^\circ$, $2\,400$ for $50^\circ\text{–}60^\circ$, $1\,800$ for $60^\circ\text{–}70^\circ$) [@ads2024copernicus]; web pyramids (`OGC 2D-TMS` [@ogc2022ogc]) split between `XYZ` (north-down) and `TMS` (south-up, $y_{\text{TMS}} = 2^z - 1 - y_{\text{XYZ}}$); and Discrete Global Grid Systems (@sec-ch41) replace rectangular tiles with equal-area cells. Never merge across UTM zones without reprojecting to one CRS, switch to Polar Stereographic poleward of $84^\circ\text{ N}/80^\circ\text{ S}$, and center local projections across $\pm 180^\circ$. Finally, check **`RasterPixelIsArea` vs. `RasterPixelIsPoint`** (`GTRasterTypeGeoKey` in GeoTIFF 1.1 [@ogc2019ogc]; `AREA_OR_POINT` in GDAL; pixel vs. gridline `-r` in GMT [@sec-ch31]). Point registration places samples *at* coordinate nodes, so GDAL shifts corners by $-\tfrac{1}{2}\Delta$ internally; misreading it shifts a DEM diagonally by half a pixel ($15\text{ m}$ on $30\text{ m}$ grids, or $5.5\text{ m}$ vertically on $20^\circ$ slopes).
+
+::: {.callout-caution title="Case File: The Half-Pixel Shift and SRTM Tile Overlaps"}
+SRTM $1''$ tiles (`N45W122`) store $3\,601\times 3\,601$ `RasterPixelIsPoint` samples sharing boundary rows and columns at integer degrees. Early derived products re-gridded them onto $3\,600\times 3\,600$ area-registered tiles, simultaneously resampling elevations and adding a $15\text{ m}$ diagonal offset that confounded SRTM's true $\sim 9\text{ m}$ CE90 geolocation error [@rodriguez2006global]. Inspect `gdalinfo`: for `N45W122`, a properly shifted `AREA` corner reads `-122.000138889`, whereas `-122.0000000` flags a missing half-cell offset.
+:::
+
+## Mathematical Foundations
+
+This section summarizes the governing equations used across geodetic and terrain workflows (see the [Notation Reference](../front-matter/notation.qmd) and @sec-app-b).
+
+### Ellipsoidal Conversions and Topocentric Jacobian
+
+From $(a, f)$, $e^2 = 2f - f^2$, $e'^2 = e^2/(1 - e^2)$, $N(\varphi) = a/\sqrt{1 - e^2\sin^2\varphi}$, and $M(\varphi) = a(1-e^2)/(1-e^2\sin^2\varphi)^{3/2}$ (@sec-ch07), forward geodetic-to-ECEF conversion (with ellipsoidal height $h = -d$ positive upward) is:
+
+$$
+X = \bigl(N(\varphi) + h\bigr)\cos\varphi\cos\lambda, \qquad Y = \bigl(N(\varphi) + h\bigr)\cos\varphi\sin\lambda, \qquad Z = \bigl(N(\varphi)(1 - e^2) + h\bigr)\sin\varphi.
+$$ {#eq-ch08-ecef-fwd}
+
+Inverting $(X, Y, Z) \to (\varphi, \lambda, h)$ gives $\lambda = \operatorname{atan2}(Y, X)$ and $p = \sqrt{X^2 + Y^2}$. Bowring's method [@bowring1985accuracy] initializes $\tan\beta_0 = \frac{bZ}{ap}\bigl(1 + \frac{e'^2 b}{\sqrt{p^2 + Z^2}}\bigr)$ and evaluates:
+
+$$
+\tan\varphi = \frac{Z + e'^2 b\sin^3\beta_0}{p - e^2 a\cos^3\beta_0}, \qquad h = p\cos\varphi + Z\sin\varphi - a\sqrt{1 - e^2\sin^2\varphi},
+$$ {#eq-ch08-bowring}
+
+achieving $<0.55\text{ mm}$ error in one pass and $<1\text{ nm}$ after one update $\tan\beta_1 = (1-f)\tan\varphi$; closed-form quartic [@vermeille2002direct] and Halley [@fukushima2006transformati] solvers avoid branching on GPUs. Differentiating @eq-ch08-ecef-fwd maps ECEF increments and $\boldsymbol{\Sigma}_{\text{ECEF}}$ into terrestrial `ENU`:
+
+$$
+\begin{bmatrix} dE \\ dN \\ dU \end{bmatrix} = \underbrace{\begin{bmatrix} -\sin\lambda & \cos\lambda & 0 \\ -\sin\varphi\cos\lambda & -\sin\varphi\sin\lambda & \cos\varphi \\ \cos\varphi\cos\lambda & \cos\varphi\sin\lambda & \sin\varphi \end{bmatrix}}_{\mathbf{J}_{\text{ECEF}\to\text{ENU}}} \begin{bmatrix} dX \\ dY \\ dZ \end{bmatrix}, \qquad \boldsymbol{\Sigma}_{\text{ENU}} = \mathbf{J}_{\text{ECEF}\to\text{ENU}}\,\boldsymbol{\Sigma}_{\text{ECEF}}\,\mathbf{J}_{\text{ECEF}\to\text{ENU}}^\top.
+$$ {#eq-ch08-jacobian-enu}
+
+### 14-Parameter Time-Dependent Helmert Transformation
+
+Frame evolution between epoch $t$ and reference epoch $t_0$ obeys:
+
+$$
+\mathbf{X}_{\text{target}}(t) = \mathbf{T}(t) + \bigl(1 + s(t)\bigr)\,\mathbf{R}\bigl(\boldsymbol{\theta}(t)\bigr)\,\mathbf{X}_{\text{source}}(t), \qquad p(t) = p(t_0) + \dot{p}\,(t - t_0),
+$$ {#eq-ch08-helmert}
+
+for $p \in \{T_x, T_y, T_z, s, \theta_x, \theta_y, \theta_z\}$ ($1\text{ mas} = 4.8481368\times 10^{-9}\text{ rad}$, $1\text{ ppb} = 10^{-9}$). Linearized **Position Vector** (`EPSG:1033`/`1053`) and **Coordinate Frame** (`EPSG:1032`/`1056`) matrices negate off-diagonals:
+
+$$
+\mathbf{R}_{\text{PV}}(\boldsymbol{\theta}) = \begin{bmatrix} 1 & -\theta_z & +\theta_y \\ +\theta_z & 1 & -\theta_x \\ -\theta_y & +\theta_x & 1 \end{bmatrix}, \qquad \mathbf{R}_{\text{CF}}(\boldsymbol{\theta}) = \mathbf{R}_{\text{PV}}^\top = \begin{bmatrix} 1 & +\theta_z & -\theta_y \\ -\theta_z & 1 & +\theta_x \\ +\theta_y & -\theta_x & 1 \end{bmatrix}.
+$$ {#eq-ch08-helmert-conv}
+
+### Combined Scale Factor and Foot-Unit Error
+
+With projection scale $k$, Euler curvature radius $R_\alpha = MN/(M\sin^2\alpha + N\cos^2\alpha)$, and ellipsoidal height $h = H + N$:
+
+$$
+\text{CSF} = k \cdot \frac{R_\alpha}{R_\alpha + h}, \qquad D_{\text{grid}} = \text{CSF}\cdot D_{\text{ground}}, \qquad \Delta E_{\text{foot}} = E_{\text{ft}}\left(\frac{1200}{3937} - 0.3048\right) \approx E_{\text{ft}}\cdot 6.096012\times 10^{-7}\text{ m}.
+$$ {#eq-ch08-csf}
+
+### Metric Tensor, Slope Scaling, and Horizontal-to-Vertical Coupling
+
+The projection Jacobian $\mathbf{J}_{\text{proj}}$ mapping $[N\cos\varphi\,d\lambda,\, M\,d\varphi]^\top \mapsto [dx, dy]^\top$ defines the covariant metric tensor $\mathbf{G} = (g_{ij}) = (\mathbf{J}_{\text{proj}}^{-1})^\top \mathbf{J}_{\text{proj}}^{-1}$ and contravariant $\mathbf{G}^{-1} = (g^{ij}) = \mathbf{J}_{\text{proj}}\mathbf{J}_{\text{proj}}^\top$ [@snyder1987map]:
+
+$$
+ds_{\text{ell}}^2 = g_{11}\,dx^2 + 2g_{12}\,dx\,dy + g_{22}\,dy^2, \qquad \tan^2\beta_{\text{true}} = g^{11}\left(\frac{\partial z}{\partial x}\right)^2 + 2g^{12}\left(\frac{\partial z}{\partial x}\right)\left(\frac{\partial z}{\partial y}\right) + g^{22}\left(\frac{\partial z}{\partial y}\right)^2.
+$$ {#eq-ch08-metric-tensor}
+
+On conformal grids ($g_{11}=g_{22}=k^{-2}, g_{12}=0$) with convergence $\gamma \approx (\lambda-\lambda_0)\sin\varphi$, true slope and aspect follow:
+
+$$
+\tan\beta_{\text{true}} = \text{CSF}(\varphi,\lambda,h)\,\tan\beta_{\text{grid}}, \qquad \psi_{\text{true}} = \bigl(\psi_{\text{grid}} + \gamma(\varphi,\lambda)\bigr) \pmod{360^\circ}.
+$$ {#eq-ch08-geodesic-slope}
+
+On the same conformal grid ($h \approx 0$), Laplacian curvature scales as $\nabla_{\text{true}}^2 z = k^2 \nabla_{\text{grid}}^2 z$, and 3D surface area (governing benthic rugosity $R = dA_{\text{3D}}/dA_{\text{true}}$ with $dA_{\text{true}} = k^{-2}\,dx\,dy$) scales as $dA_{\text{3D}} = k^{-2}\sqrt{1 + k^2\tan^2\beta_{\text{grid}}}\,dx\,dy$.
+
+Any horizontal shift $\Delta\mathbf{x} = (\Delta E, \Delta N)^\top$ (azimuth $\psi_{\text{shift}}$) plus height bias $\Delta h$ projects across slope $\beta$ and downslope aspect $\psi_{\text{aspect}}$ into apparent vertical error [@nuth2011registration]:
+
+$$
+\Delta z_{\text{apparent}} \approx -\nabla z \cdot \Delta\mathbf{x} + \Delta h = \|\Delta\mathbf{x}\|\tan\beta\,\cos(\psi_{\text{shift}} - \psi_{\text{aspect}}) + \Delta h.
+$$ {#eq-ch08-slope-coupling}
+
+## Validation, Error Budgets, and Uncertainty
+
+Horizontal frame, epoch, and projection errors are structured biases that corrupt DEM-of-difference (DoD) budgets and terrain derivatives. Major error mechanisms include missing realizations (`EPSG:4326` $2\text{ m}$ ensemble), omitted epochs ($1\text{–}10\text{ cm}\cdot\text{yr}^{-1}$), silent null transforms ($1\text{–}2\text{ m}$), WGS 84 hub chaining ($\sim 5\text{ m}$), swapped Helmert signs ($\sim 1.8\text{ m}$), foot/ground-scaling errors ($1\text{–}280\text{ m}$), Web Mercator or geographic slope/area bias, and half-pixel offsets. Via @eq-ch08-slope-coupling and @sec-ch05, horizontal uncertainty $\sigma_H$ inflates total vertical variance on slope $\beta$ as $\sigma_{z,\text{total}}^2 = \sigma_{z,0}^2 + \sigma_{\text{datum},h}^2 + \tan^2\beta\,\sigma_H^2$.
+
+**Verification protocol.** (1) Audit WKT2 (`gdalsrsinfo -o wkt2_2019`), `AREA_OR_POINT` vs. tile origin (`gdalinfo`), 10-digit `LENGTHUNIT`, and `projinfo --3d` for non-ballpark pipelines. (2) Run $A \to B \to A$ round-trip checks with `cct` ($<1\text{ mm}$) and `gdalwarp` (half the round-trip RMS bounds one-way resampling loss). (3) Assess $\ge 30$ independent checkpoints (@asprs2024pas; @sec-ch46) for $\text{RMSE}_x, \text{RMSE}_y, \text{RMSE}_r$, and mean offset $(\mu_E, \mu_N)$, or fit Nuth–Kääb co-registration (@eq-ch08-slope-coupling) in `xdem` [@glaciohack2024xdem] to isolate shifts like $(\pm\tfrac{1}{2}\Delta, \pm\tfrac{1}{2}\Delta)$. (4) Cross-check projected areas against GeographicLib `Planimeter` [@karney2013algorithms].
+
+::: {.callout-note title="Worked Example: Oregon Coast Datum Mismatch (ITRF2020 vs. NAD83(2011))"}
+Comparing a 2020 airborne LiDAR DEM ($\varphi = 45.000^\circ\text{ N}, \lambda = -124.000^\circ\text{ E}$) in **ITRF2020 (`2020.00`)** against an untransformed **NAD83(2011) (`2010.00`)** baseline on $32.0^\circ$ west- and east-facing bluffs ($\tan 32^\circ = 0.6249$):
+
+Evaluating `proj.db` (`EPSG:9989` $\to$ `EPSG:6319` at $t=2020.0$) gives $\mathbf{X}_{\text{NAD83}} - \mathbf{X}_{\text{ITRF2020}} = (+0.998, -1.189, +0.039)^\top\text{ m}$. Rotating via @eq-ch08-jacobian-enu yields $\Delta E = +1.492\text{ m}$, $\Delta N = -0.274\text{ m}$ ($1.517\text{ m}$ at azimuth $100.4^\circ$), and $\Delta U = +0.330\text{ m}$. By @eq-ch08-slope-coupling, the uncompensated shift injects $-0.932 + 0.330 = -0.602\text{ m}$ on the west cliff and $+0.932 + 0.330 = +1.262\text{ m}$ on the east slope—a **$1.86\text{ m}$ dipole** masking true coastal change.
+:::
+
+::: {.callout-important title="Uncertainty Budget: Horizontal Position of a 1 m Coastal LiDAR DEM"}
+Indicative $1\sigma$ horizontal budget for a $1\text{ m}$ LiDAR DEM in `NAD83(2011)` / UTM Zone 10N checked against CORS-tied RTK points (@sec-ch11, @sec-ch17):
+
+| Component | $1\sigma$ ($\text{m}$) | Character | Source |
+|---|---|---|---|
+| GNSS/INS trajectory & boresight ($1\,500\text{ m}$ AGL) | $0.12$ | Per-strip bias + scatter | @sec-ch17 |
+| RTK checkpoint survey (CORS-tied) | $0.025$ | Random | @sec-ch11 |
+| NAD83(2011) realization residual | $0.015$ | Negligible local residual | NGS |
+| **Total (consistent frame, epoch, and unit)** | **$0.123$** | $\text{THU}_{95\%} \approx 0.30\text{ m}$ | RSS of rows 1–3 |
+| *Omitted 14.5 yr epoch drift (Eureka, CA)* | *$0.286$* | *Directional plate drift* | `proj.db` `2010.0` $\to$ `2024.5` |
+| *Half-cell registration error ($1\text{ m}$ grid)* | *$0.707$* | *Diagonal ($\pm 0.5, \pm 0.5\text{ m}$)* | Area vs. point error |
+| *Silent null `NAD83` $\leftrightarrow$ `WGS 84` transform* | *$1.57$* | *Systematic bias* | `EPSG:9989` vs. `EPSG:6339` |
+:::
+
+## Historical Evolution
+
+Horizontal referencing evolved from astro-geodesy to four-dimensional reference pipelines (full chronology in @sec-app-c; ⟨H⟩ marks milestones from @schwehr2024gis). Around 240 BCE, Eratosthenes combined solar zenith angles with Nile pacing to estimate Earth's radius; Hipparchus (~140 BCE) formalized spherical trigonometry, the $(\varphi, \lambda)$ graticule, and equinox precession. In 1569, Gerardus Mercator mapped loxodromes as straight lines via isometric latitude [@snyder1993flattening].
+
+The **Principal Triangulation of Great Britain** (1791–1853) ⟨H⟩ introduced Ramsden's $1''$ great theodolite and Colby's thermal-compensation bars [@owen1992ordnance]. Regional ellipsoids—Airy (1830), Bessel (1841), Clarke (1866)—anchored origin-station datums such as **NAD27** (1927, Meades Ranch) ⟨H⟩, while the 1884 Meridian Conference fixed Greenwich and **UTM** (1942) ⟨H⟩ adapted Gauss–Krüger (1912) [@kruger1912konforme] to $6^\circ$ zones.
+
+Satellite geodesy exposed $100\text{–}600\text{ m}$ classical geocenter offsets, motivating **GRS80** (1980) [@moritz1980geodetic], **WGS 84** (1984) [@nima2000department], and **ITRF** (1988 onward). **EPSG** (1985/1993) ⟨H⟩ standardized geodetic registries, Snyder's *Working Manual* (1987) ⟨H⟩ [@snyder1987map] and Evenden's `proj` (1983/1990) ⟨H⟩ [@evenden1990cartographic] unified projection code, and Karney took Transverse Mercator and geodesics to nanometers [@karney2011transverse; @karney2013algorithms]. Finally, **PROJ 6+ / GDAL 3+** (2018–2019) replaced `+towgs84` hubs with **WKT2:2019** [@iso191622019iso] late-binding pipelines [@evers2017transformati], followed by the **December 31, 2022 U.S. Survey Foot retirement** [@nist2020deprecation] and the **2026–2027 NSRS transition** [@ngs2017blueprint].
+
+## Software Ecosystem
+
+Practitioners rely on an interoperable geodetic and resampling stack (full catalog in @sec-app-f):
+
+- **PROJ (v9+) & `pyproj`:** Late-binding `proj.db` pipelines (`projinfo`, `cct`), 14-parameter Helmert, GTG grids (`projsync`), and Tissot factors (`proj -V`). *Caveat:* Missing grids silently fall back to ballpark transforms in `cs2cs` unless `allow_ballpark=False` or explicit `cct` pipelines are used.
+- **GDAL (`gdalwarp`, `gdalsrsinfo`, `gdaldem`):** Inverse pull-mapping warper with `-ct`, epoch flags, `-r` kernels, and `-tap`. *Caveat:* `gdalwarp` defaults to `-r near` when `-r` is omitted, and `gdaldem slope -s` uses a single scalar unsuitable for multi-row geographic rasters.
+- **GeographicLib:** Double-precision ($<15\text{ nm}$) geodesics and `Planimeter` ellipsoidal areas [@karney2013algorithms]. *Caveat:* Static ellipsoid geometry only; apply datum/epoch shifts beforehand.
+- **NGS HTDP / NCAT & National Converters (CSRS-PPP, AUSPOS, LINZ, GSI):** Authoritative frame/epoch and deformation tools [@pearson2013introducing]. *Caveat:* HTDP models horizontal velocities far more reliably than vertical rates.
+- **`xdem` / `demcoreg` & GMT (`grdproject`, `grdconvert`):** Nuth–Kääb co-registration [@glaciohack2024xdem] and GMT `-r` registration conversions [@wessel2019generic]. *Caveat:* GMT's "gridline" matches GDAL `PixelIsPoint`, while "pixel" matches `PixelIsArea`.
+- **Commercial Suites (Esri PE, Blue Marble GeoCalc, Trimble Business Center / Leica Infinity):** Enterprise WKT2/PE grids, offshore audit locks, and site calibrations. *Caveat:* Undocumented "site calibrations" can mask datum discrepancies inside local planes.
+
+## Standards and Guides
+
+Chapter conventions align with active geodetic and mapping standards (master registry in @sec-app-d):
+
+- **CRS Encoding:** **ISO 19111:2019** (`OGC 18-005r4`) [@iso191112019iso]; **ISO 19162:2019** (WKT2:2019, `OGC 18-010r7`) [@iso191622019iso]; **OGC GeoTIFF 1.1** (`19-008r4`) [@ogc2019ogc]; **OGC 2D-TMS v2.0** (`17-083r4`) [@ogc2022ogc].
+- **Geodesy & National Frameworks:** **IERS Conventions (2010)** [@petit2010iers]; **NGA WGS 84 Standard** (`NGA.STND.0036`, G2139/G2296) [@nga2014department]; **NGS Blueprint Parts 1 & 3** (NOS NGS 62 & 67; NATRF2022–MATRF2022) [@ngs2017blueprint; @ngs2019blueprint]; **NGS SPCS2022** (NOS NGS 13) [@dennis2018state]; **NIST/NOAA U.S. Survey Foot Deprecation** (`85 FR 62698`, Dec 31, 2022) [@nist2020deprecation]; **ICSM GDA2020 Manual v1.8** [@icsm2023geocentric].
+- **Product Accuracy:** **ASPRS Positional Accuracy Standards Ed. 2, v2** (2024; $\text{RMSE}_H$, $\text{RMSE}_{3D}$) [@asprs2024pas]; **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs]; **IHO S-44 Ed. 6.2.0** (Oct 2024) [@iho2024s44] and **IHO S-102 Ed. 3.0.0** (Dec 2024) [@iho2024s102].
+
+## Common Pitfalls
+
+- **Tagging modern DEMs with bare `EPSG:4326`** $\to$ invokes the $2\text{ m}$ WGS 84 ensemble and drops epoch $t$ $\to$ specify realization codes (`EPSG:9989`, `9755`, `10606`) and WKT2 `EPOCH[...]`.
+- **Equating NAD83(2011) or ETRS89 with WGS 84 / ITRF2020** $\to$ silent null shift leaves $1.0\text{–}2.2\text{ m}$ horizontal and $0.4\text{–}1.3\text{ m}$ height biases $\to$ verify non-zero pipelines via `projinfo`.
+- **Swapping Position Vector (`1033`/`1053`) and Coordinate Frame (`1032`/`1056`) signs** $\to$ doubles rotational shift ($\sim 1.8\text{ m}$ in CONUS) $\to$ check against known control points.
+- **Confusing U.S. Survey Feet with International Feet** $\to$ $2\text{ ppm}$ error across million-foot false eastings shifts DEMs by $1.2\text{–}4.0\text{ m}$ $\to$ inspect `LENGTHUNIT` to 10 digits and enforce $0.3048\text{ m}$ post-2022.
+- **Treating Modified State Plane / ground grids as official State Plane** $\to$ scaling by $\text{GSF}$ about $(0,0)$ shifts grids by hundreds of meters $\to$ encode via WKT2 `DERIVEDPROJCRS` or SPCS2022 LDPs.
+- **Computing planar slope or area on geographic (`4326`) or Web Mercator (`3857`) grids** $\to$ understates slope by $\cos\varphi$ ($50\%$ at $60^\circ$) and inflates area by $\sec^2\varphi$ ($4\times$ at $60^\circ$) $\to$ project to conformal/equal-area CRSs first.
+- **Omitting `-r` in `gdalwarp` on continuous DEMs** $\to$ defaults to nearest-neighbor stair-stepping and plaid striping $\to$ use `-r bilinear` or `-r cubicspline` (`-r average` for coarsening; `-r max` for shoal-biased $+z\uparrow$ bathymetry).
+- **Chaining sequential raster reprojections ($A \to B \to C$)** $\to$ compounds low-pass smoothing and shifts crests/shoals $\to$ reproject once from the native archive with `-tap`.
+- **Ignoring `PixelIsPoint` vs. `PixelIsArea` registration** $\to$ creates a $\tfrac{1}{2}\Delta$ diagonal shift ($15\text{ m}$ on $30\text{ m}$ grids) $\to$ check `AREA_OR_POINT` and `gdalinfo` origin against tile names.
+- **Swapping EPSG $(\varphi,\lambda)$ vs. GIS $(\lambda,\varphi)$ or `NED` vs. `ENU` axes** $\to$ transposes grids or inverts depths into ridges $\to$ enforce `always_xy=True` and check vertical signs.
+
+## Key Takeaways
+
+- Every horizontal coordinate requires **frame**, **realization**, and **epoch** $(X, Y, Z, t)$; bare `EPSG:4326` is a $2\text{ m}$ ensemble, whereas modern WGS 84 (`G2139`, `G2296`) matches ITRF2014/ITRF2020 within centimeters.
+- The modernized U.S. NSRS (**NATRF2022–MATRF2022**, final beta September 15, 2026; legacy submission deadline January 13, 2027; official release 2027) eliminates NAD83's $\sim 2.2\text{ m}$ geocenter offset by tying directly to ITRF2020 at `2020.00`.
+- Audit late-binding pipelines (`projinfo`, `cct`), verify Position Vector vs. Coordinate Frame signs, and use distortion grids (`NADCON5`, `NTv2`) rather than Helmert fits for classical datums.
+- Reconcile ground-vs.-grid distances via $\text{CSF} = k \cdot R_\alpha/(R_\alpha + h)$ or SPCS2022 LDPs, never scale $Z$ by horizontal $\text{CSF}$, and enforce the post-2022 retirement of the U.S. Survey Foot ($0.3048\text{ m}$ exact).
+- Match projections to operators—conformal for slopes/curvature (adding convergence $\gamma$ to aspect), equal-area for basins/volumes, Web Mercator for display tiles only—and reproject once from native archives onto aligned grids (`-tap`).
+- Horizontal offsets $\Delta\mathbf{x}$ convert to vertical DEM error through slope ($\Delta z \approx -\nabla z \cdot \Delta\mathbf{x}$), making datum verification and Nuth–Kääb co-registration essential for change detection and uncertainty budgets.
