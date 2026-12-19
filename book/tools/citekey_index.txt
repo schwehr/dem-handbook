@@ -1498,3 +1498,11 @@ shreve1972movement | Shreve (1972) subglacial hydraulic potential equation gover
 maussion2019open | Maussion et al. (2019) Open Global Glacier Model (OGGM) v1.1 flowline ice-thickness inversion framework.
 jenkins2010observations | Jenkins et al. (2010) Autosub AUV sub-ice-shelf cavity multibeam observations beneath Pine Island Glacier.
 wahlin2021pathways | Wahlin et al. (2021) AUV Ran sub-ice-shelf cavity bathymetry and warm-water pathway mapping beneath Thwaites Ice Shelf.
+scus1993daubert | U.S. Supreme Court decision establishing the Daubert reliability standard for expert scientific testimony under Federal Rule of Evidence 702.
+scus1946causby | U.S. Supreme Court decision establishing landowner rights in the immediate superadjacent airspace against repeated low-altitude overflights.
+iho2014c51 | IHO C-51 TALOS Manual (5th edition, 2014) providing technical guidance on UNCLOS baselines, datums, and Article 76 continental shelf limits.
+clcs1999guidelines | UN CLCS/11 guidelines setting evidentiary expectations for bathymetric accuracy, sound-speed control, and Foot of the Continental Slope analysis under UNCLOS Article 76.
+ec2023highvalue | EU implementing regulation designating Elevation among Earth-observation high-value datasets required to be published free of charge under CC BY 4.0 or equivalent.
+faa2010part77 | 14 CFR Part 77 federal regulation governing notice of proposed construction/alteration (FAA Form 7460-1) and obstruction standards for navigable airspace.
+faa2025order826019k | FAA Order 8260.19K defining instrument flight procedure obstacle data integration and obstacle accuracy codes (including code 1A: +-20 ft horizontal / +-3 ft vertical).
+faa2026ac7074601n | FAA Advisory Circular AC 70/7460-1N specifying obstruction marking and lighting standards for structures evaluated under 14 CFR Part 77.

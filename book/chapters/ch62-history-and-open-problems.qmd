@@ -1,3 +1,303 @@
 # Historical Synthesis and Open Problems for the Next Decade {#sec-ch62}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 12) -->
+*Part XII closes the handbook by synthesizing twenty-three centuries of measuring the Earth's shape into quantitative rules for auditing inherited data, then setting a concrete engineering and validation agenda for 2026–2036.*
+
+**In this chapter.** You will place any elevation dataset in its technological era and reconstruct what its producers could know about horizontal control, vertical reference, measurement physics, and surface semantics. You will track how accuracy improved $1\text{–}2$ orders of magnitude between 1900 and 2025 while point density, coverage, and latency moved by $3+$ orders, and apply five recurring historical laws that still govern pipelines today. Looking ahead, you will prepare workflows for the **Modernized NSRS (2027)** transition and kinematic global frames, evaluate the autonomous-platform and policy requirements behind **Seabed 2030**, address open multi-resolution **Discrete Global Grid System (DGGS)** problems, enforce calibrated **uncertainty-propagating machine learning**, and adopt **dynamic, multi-horizon, cloud-native standards**.
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is **positive upward ($\uparrow$)**, **depth** ($d$) is **positive downward ($\downarrow$)** with $z = -d$ on a shared datum, and local frames follow $\text{ENU}$ or $\text{NED}/\text{FRD}$ as stated.
+
+## Historical Synthesis: Measuring the Shape of the Earth
+
+Every DEM or bathymetric surface records the instruments, datums, and computing limits of its era. Reading that lineage is a frontline validation skill (@sec-ch47). Chronological dates are anchored in @sec-app-c; items tagged `⟨H⟩` follow @schwehr2024gis.
+
+### From Meridian Arcs and National Triangulations to Geopotential Heights
+
+Elevation begins with the figure of the Earth [@smith1997introduction; @torge2023geodesy]. Around 240 BCE, Eratosthenes paired a solar zenith difference ($\approx 7.2^\circ$) between Syene and Alexandria with an overland pacing baseline ($\approx 5{,}000\text{ stadia}$) to estimate circumference within $2\%\text{–}15\%$ depending on the *stadion* length—proving early that baseline scale dominates angular error. Ptolemy's underestimate propagated into Renaissance navigation, whereas al-Biruni ($\sim 1025$) replaced long baselines with horizon-dip geometry from a mountain of known height.
+
+Modern geodesy began with **triangulation**: Snellius measured one baseline near Leiden and chained angles across Holland (*Eratosthenes Batavus*, 1617), and Picard achieved $\sim 0.1\%$ accuracy with telescopic sights between Paris and Amiens, supplying the radius for Newton's *Principia*. When Cassini's French arc suggested a prolate Earth contradicting Newton's oblate prediction, the Académie des Sciences dispatched Maupertuis to Lapland and Bouguer and La Condamine to Peru. Lapland's longer meridional degree proved oblateness, while Chimborazo plumb-line deflections launched physical geodesy and isostasy. Delambre and Méchain then surveyed Dunkirk to Barcelona to realize the **metre** (internationalized by the 1875 Metre Convention `⟨H⟩`), leaving a concealed $0.2\text{ mm}$ shortfall [@alder2002measure]—demonstrating that hidden errors bake into enduring standards.
+
+Nineteenth-century states turned triangulation into permanent infrastructure: Britain's Principal Triangulation (`⟨H⟩`, @owen1992ordnance), the U.S. Coast Survey (`⟨H⟩`, @theberge1989coast), and India's Great Trigonometrical Survey [@keay2000great]. Its computers announced Peak XV (Everest) as $29{,}002\text{ ft}$ ($8{,}840\text{ m}$ vs. $8{,}848.86\text{ m}$) from sights $>170\text{ km}$ away, where unmodeled atmospheric refraction imposed $\sim 50\text{ m}$ ($1\sigma$) uncertainty—making the $9\text{ m}$ residual partly luck. Meanwhile, @gauss1809theoria formalized **least squares**, distributing misclosures and yielding an *a posteriori* precision estimate (@sec-ch05). Arc solutions fitted to Airy (`⟨H⟩`), Bessel, Clarke (`⟨H⟩`), and Hayford ellipsoids persist in archives, shifting $10\text{–}250\text{ m}$ horizontally relative to WGS 84 (@sec-ch08).
+
+Heights arose separately from **spirit levelling** off tide gauges. Holding $26$ gauges fixed at local mean sea level in North America's **Sea Level Datum of 1929 (NGVD29)** forced $\sim 0.5\text{ m}$ of Pacific–Atlantic sea-surface topography into continental marks as distortion. Listing named the **geoid** (1873) and Helmert linked levelled increments to gravity potential $W$ (@sec-ch07, @sec-ch09). The resulting triad $h = H + N$ (@eq-ch62-geoid-arc) still causes errors whenever GNSS ellipsoidal heights $h$ are labeled orthometric elevations $H$.
+
+### Depth, Air, and Space: Three Revolutions in Measurement Density
+
+Early bathymetry relied on weighted lines biased deep by current drift [@deacon1971scientists; @dierssen2014bathymetry]. Maury's 1853 North Atlantic chart contoured at $1{,}000\text{-fathom}$ intervals from $\sim 200$ cable-route soundings, and HMS *Challenger* collected $492$ deep soundings across $127{,}000\text{ km}$ with celestial positions uncertain to tens of kilometres. After *Titanic* (`⟨H⟩`), acoustic echo sounding emerged via Behm's patent (`⟨H⟩`), Fessenden (1914), and the *Meteor* expedition ($67{,}000$ soundings revealing the Mid-Atlantic Ridge), introducing sound-speed bias in $d = c\,t/2$ (@sec-ch19). Marie Tharp and Bruce Heezen bridged sparse tracks with **physiographic diagrams** (`⟨H⟩`, @heezen1959floors)—geologically right about seafloor spreading, yet mostly extrapolated between lines. **Multibeam sonar** (`⟨H⟩`), reaching commerce via **SeaBeam** (`⟨H⟩`, @renard1979sea) and **Hydrosweep DS** (`⟨H⟩`), flipped hydrography from too few soundings to too many, driving **CUBE** [@calder2003automatic] and the uncertainty-bearing **BAG** format [@calder2005open; @onswg2022bathymetric]. Orbiting radar altimeters (**Seasat**, **GEOSAT** `⟨H⟩`) enabled @smith1997global (`⟨H⟩`) to invert sea-surface gravity slopes into $2'$ predicted bathymetry—explaining why most **GEBCO** (`⟨H⟩`) cells remain inferred rather than sounded ahead of **Seabed 2030** [@mayer2018nippon].
+
+Subaerial mapping progressed from perspective geometry (Lambert `⟨H⟩`), balloon photography (`⟨H⟩`), and optical-mechanical stereoplotters to analytical bundle adjustment (@sec-ch20). The 1947 **NMAS** [@ubb1947united] ($90\%$ within $\frac{1}{2}$ contour interval) governed quadrangle maps later digitized into early DEMs. Radar (`⟨H⟩`) gained synthetic aperture (`⟨H⟩`), **TOPEX/Poseidon** altimetry (`⟨H⟩`, $\sim 2\text{ cm}$ precision), and interferometry [@zebker1986topographic]. Once the **laser** [@maiman1960stimulated] (`⟨H⟩`) and **lidar** (`⟨H⟩`) converged with **GPS** (`⟨H⟩`, @parkinson1996globala)—with **Selective Availability** turned off May 2, 2000 (`⟨H⟩`)—and strapdown **INS** (`⟨H⟩`), airborne scanning lidar replaced digitized contours, pioneered nationally by the Netherlands' AHN-1 (@sec-ch17).
+
+Spaceborne **SRTM** (`⟨H⟩`, @farr2007shuttle; @rodriguez2006global) mapped $80\%$ of land in eleven days ($5\text{–}9\text{ m}$ RMSE vs. $16\text{ m}$ $90\%$ spec) and normalized free global DEMs. **TanDEM-X** [@krieger2007tandem; @zink2021tandem] delivered $12\text{ m}$ bistatic X-band topography (underpinning Copernicus DEM), while photon-counting **ICESat-2** (`⟨H⟩`, @markus2017ice; @neumann2019ice) and waveform **GEDI** (`⟨H⟩`, @dubayah2020global) serve as global validation ties. Concurrently, **Structure from Motion (SfM)** (`⟨H⟩`, @westoby2012structure) paired with drones (`⟨H⟩`) democratized centimetre DSMs while forcing practitioners to relearn camera calibration and doming errors.
+
+### Computing, Institutions, and Five Recurring Historical Laws
+
+Elevation models track computing theory—**Shannon's** sampling theorem [@shannon1948mathematical] (`⟨H⟩`, @sec-ch38) and **Kalman's** filter [@kalman1960approach] (`⟨H⟩`, @sec-ch12). Key software and data-structure milestones run from @miller1958terrain's DTM, **CGIS** (`⟨H⟩`, @tomlinson1967introduction), **SYMAP** (`⟨H⟩`, @chrisman2006charting; @foresman1998history), and **VICAR**/`pixel` (`⟨H⟩`, @billingsley1965video) through DTED, **quadtrees** (`⟨H⟩`, @finkel1974quad), and **TINs** (`⟨H⟩`, @peucker1978triangulated) to **ARC/INFO** (`⟨H⟩`), **GRASS** (`⟨H⟩`), **PROJ** (`⟨H⟩`), **GMT** (`⟨H⟩`, @wessel2019generic), **MB-System** (`⟨H⟩`), **GDAL** (`⟨H⟩`, @warmerdam2008geospatial), and **PDAL** (`⟨H⟩`, @butler2021pdal). Encodings progressed from GeoTIFF (`⟨H⟩`) and **LAS** (`⟨H⟩`, @asprs2019las) to cloud-native **COG** [@ogc2023cloud], **STAC** (`⟨H⟩`, @hanson2021spatiotempor), **COPC** (`⟨H⟩`, @hobuinc2021cloud), **Zarr** (`⟨H⟩`, @zdt2023zarr), and **Earth Engine** (`⟨H⟩`, @gorelick2017google), before **PointNet** [@qi2017pointnet] and learned terrain models (`CoastalDEM`, `FABDEM`, `DeltaDTM`, `GEDTM30`, `FathomDEM`) launched ML elevation processing (@sec-ch37).
+
+Institutions evolved in three waves: scientific standardization (IUGG, FIG, ISPRS, IHO, ASPRS `⟨H⟩`), interoperability/quality standards (FGDC `⟨H⟩`, OGC `⟨H⟩`, ISO/TC 211, INSPIRE `⟨H⟩`, OSGeo `⟨H⟩`), and open-data mandates (SRTM, Landsat, Copernicus `⟨H⟩`, USGS 3DEP). From 1900 to 2025 (@tbl-ch62-then-now; @fig-ch62-frontier), vertical accuracy improved $1\text{–}2$ orders of magnitude while density, coverage, and latency moved $3+$ orders—yet five patterns recurred across every era:
+
+1. **Every new sensor was first over-trusted.** Champions tested benign sites while older references were too coarse to catch canopy bias, sound-speed drift, or SfM doming.
+2. **Every datum change created a decade of mixed data (@tbl-ch62-datums).** Metadata led or lagged transformations, silently mixing realizations.
+3. **Archives were perpetually under-funded.** Raw analogue echograms and 1990s lidar clouds vanished while gridded deliverables survived, blocking reprocessing.
+4. **Error budgets rarely traveled with data.** Until CUBE/BAG, S-102, and height-error masks, products reported at most one unstratified RMSE.
+5. **Standards followed disasters.** *Titanic* drove SOLAS (`⟨H⟩`); the 2005 USS *San Francisco* grounding (`⟨H⟩`, @usnavy2005command) accelerated CATZOC/source diagrams; Katrina and Gulf subsidence [@shinkle2004rates] accelerated gravimetric geoid modernization.
+
+| Capability | 1900 | 1950 | 1980 | 2000 | 2025 |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Horizontal control** | Triangulation ($1{:}50\text{k}\text{–}100\text{k}$) | Invar triangulation ($1{:}200\text{k}$) | EDM; Doppler ($\sim 1\text{ m}$) | GPS RTK ($\text{cm}$); SA-off ($10\text{ m}$) | GNSS RTK/PPP-AR ($1\text{–}3\text{ cm}$) |
+| **Height control** | Levelling to local MSL | 1st-order levelling (NGVD29) | Levelling + geoid ($\text{dm}$) | GPS + GEOID99 ($\approx 5\text{ cm}$) | GNSS + gravimetric geoid ($1\text{–}3\text{ cm}$) |
+| **Land accuracy ($1\sigma$)** | Plane table (several $\text{m}$) | Stereoplotters ($1.5\text{–}3\text{ m}$) | Contour DEMs ($3\text{–}7\text{ m}$) | Lidar ($15\text{–}30\text{ cm}$); SRTM ($5\text{–}9\text{ m}$) | Lidar ($5\text{–}10\text{ cm}$); global ($2\text{–}4\text{ m}$) |
+| **Depth measurement** | Lead line ($\sim \%$ deep bias) | Single-beam ($\approx 1\%$ depth) | SeaBeam (16 beams, $\approx 0.5\%$) | MBES 100+ beams (Order 1) | MBES 400+ beams, CUBE (Exclusive) |
+| **Land density / post** | Spot heights ($\sim 1\text{ km}^{-2}$) | Contours ($\sim 10^{-3}\text{–}10^{-2}\text{ m}^{-2}$) | $30\text{–}90\text{ m}$ posts | Lidar $0.1\text{–}1\text{ pt}\cdot\text{m}^{-2}$ | Lidar $8\text{–}50\text{ pt}\cdot\text{m}^{-2}$; SfM $100+$ |
+| **Global coverage** | National; ocean $<0.1\%$ | Continental; tracks | DTED-1 partial globe | SRTM $80\%$ land; ocean $\approx 6\%$ | Copernicus $30\text{ m}$; ocean $28.7\%$ |
+| **Latency & uncertainty** | Years–decades; none | Years; NMAS class | Months–years; single RMSE | Weeks–months; NSSDA/BAG | Days–weeks; per-pixel $\sigma$, TVU/THU |
+
+: Evolution of best-practice elevation mapping capabilities from 1900 to 2025. {#tbl-ch62-then-now}
+
+| Datum Transition | Overlap Window | Typical Horizontal Shift | Typical Vertical Shift |
+| :--- | :--- | :--- | :--- |
+| **NAD27 $\to$ NAD83 (1986)** | 1986 – c. 2000 | $10\text{–}100\text{ m}$ | n/a |
+| **NGVD29 $\to$ NAVD88** | 1991 – c. 2005 | n/a | $-0.4$ to $+1.5\text{ m}$ (CONUS) |
+| **ED50 $\to$ ETRS89** | 1990s – 2010s | $100\text{–}250\text{ m}$ | n/a |
+| **GDA94 $\to$ GDA2020** | 2017 – present | $\approx 1.8\text{ m}$ | $\approx 0.1\text{ m}$ |
+| **NAD83/NAVD88 $\to$ NSRS 2027** | 2020s – 2030s | $1\text{–}2\text{ m}$ | $0.1\text{–}1.0\text{ m}$ (smooth regional) |
+
+: Historical and ongoing datum transitions showing multi-year overlap windows and typical shifts. {#tbl-ch62-datums}
+
+```{python}
+#| label: fig-ch62-frontier
+#| fig-cap: "Historical capability trajectory and correlated change-detection penalty (seed 42): (a) 1900–2025 vertical accuracy (1σ) versus effective sample density across land, seafloor, and spaceborne regimes; (b) 95 % Level of Detection (LoD95) for basin-mean change (per-epoch 1σ = 0.08 m) under naive independent scaling versus correlated errors of length l."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.2), dpi=150)
+
+eras = ["1900\nPlane Table", "1950\nStereoplot", "1980\nContour DEM", "2000\nLidar", "2025\nLidar"]
+dens_land = np.array([1.0, 2e3, 1.1e3, 3e5, 2e7])
+acc_land = np.array([5.0, 2.0, 4.0, 0.22, 0.06])
+dens_sea = np.array([0.05, 5.0, 5e3, 5e5, 1e7])
+acc_sea = np.array([15.0, 5.0, 1.5, 0.40, 0.10])
+
+ax1.loglog(dens_land, acc_land, "-o", color="#1b4f72", lw=2.0, ms=6, label="Land (operational)")
+ax1.loglog(dens_sea, acc_sea, "--s", color="#117864", lw=1.8, ms=5.5, label="Seafloor ~100 m")
+ax1.scatter([1.1e3, 1.1e3, 2e4], [6.5, 2.5, 0.20], marker="^", s=55, color="#b03a2e", zorder=5,
+            label="Spaceborne (SRTM, CopDEM, ICESat-2)")
+
+offsets = [(1.3, 1.15), (1.2, 1.15), (0.28, 1.25), (0.22, 0.55), (0.14, 1.28)]
+for i, txt in enumerate(eras):
+    ax1.annotate(txt, (dens_land[i], acc_land[i]),
+                 xytext=(dens_land[i]*offsets[i][0], acc_land[i]*offsets[i][1]),
+                 fontsize=7.3, color="#1b4f72")
+for lbl, pt, xy in [("SRTM", (1.1e3, 6.5), (1.5e3, 8.0)),
+                    ("CopDEM 30 m", (1.1e3, 2.5), (1.6e3, 2.6)),
+                    ("ICESat-2", (2e4, 0.20), (2.8e4, 0.21))]:
+    ax1.annotate(lbl, pt, xytext=xy, fontsize=7.2, color="#b03a2e")
+
+ax1.set(xlabel=r"Sample Density ($\mathrm{pts\cdot km^{-2}}$)", ylabel=r"Vertical Uncertainty $1\sigma$ ($\mathrm{m}$)",
+        title="(a) 1900–2025 Capability Frontier", xlim=(0.02, 8e7), ylim=(0.03, 30.0))
+ax1.grid(True, which="both", ls=":", alpha=0.45)
+ax1.legend(loc="lower left", fontsize=7.3, framealpha=0.92)
+
+areas_km2 = np.logspace(-2, 2, 120)
+areas_m2 = areas_km2 * 1e6
+sigma_diff = np.sqrt(2.0) * 0.08
+ax2.loglog(areas_km2, 1.96 * sigma_diff / np.sqrt(areas_m2), "k:", lw=1.8, label="Naive white noise (1 m)")
+for ell, col in [(20.0, "#117864"), (100.0, "#1b4f72"), (500.0, "#b03a2e")]:
+    n_eff = np.maximum(1.0, areas_m2 / (np.pi * ell**2))
+    ax2.loglog(areas_km2, 1.96 * sigma_diff / np.sqrt(n_eff), lw=2.0, color=col,
+               label=rf"Correlated ($\ell = {int(ell)}\,\mathrm{{m}}$)")
+
+ax2.axhline(0.066, color="#7d3c98", ls="--", lw=1.3, label="11 yr @ 6 mm/yr (6.6 cm)")
+ax2.set(xlabel=r"Averaging Area $A$ ($\mathrm{km^2}$)", ylabel=r"Mean-Change $\mathrm{LoD}_{95}$ ($\mathrm{m}$)",
+        title="(b) Basin-Mean LoD95 vs. Correlation Length", ylim=(5e-5, 0.4))
+ax2.grid(True, which="both", ls=":", alpha=0.45)
+ax2.legend(loc="lower left", fontsize=7.3, framealpha=0.92)
+plt.tight_layout()
+plt.show()
+```
+
+## Reference Frames and the NSRS 2027 Transition
+
+In North America, the defining transition of the decade is NGS's **Modernized NSRS**, replacing static NAD83 and levelled NAVD88 with four plate-fixed geometric frames—**NATRF2022**, **PATRF2022**, **CATRF2022**, and **MATRF2022**—paired with a single geopotential datum (**NAPGD2022**), gravimetric geoid (**GEOID2022**), and **SPCS2022** [@ngs2017blueprint; @ngs2019blueprint; @ngs2021blueprint]. NGS released the final public beta suite on **September 15, 2026** (`beta.ngs.noaa.gov`), set the legacy NSRS submission deadline for **January 13, 2027**, and targets official FGCS adoption in **2027**, following official U.S. Survey Foot retirement on **December 31, 2022** (International Foot = `0.3048 m` exact) [@nist2020deprecation]. Globally, **ITRF2020** [@altamimi2023itrf2020a] embeds post-seismic deformation, Europe aligns ETRS89 via ETRF2020, Australia pairs GDA2020 with kinematic ATRF, and the IAG **IHRS/IHRF** anchors physical heights to $W_0 = 62\,636\,853.4\text{ m}^2\cdot\text{s}^{-2}$ [@sanchez2016conventional].
+
+Three operational gaps remain open: (1) **1–2 cm gravimetric geoids** in coastal deltas and steep relief where GRAV-D airborne gravity leaves short-wavelength terrain anomalies; (2) **time-dependent CRS plumbing**, since EPSG, PROJ, and **OGC GGXF 1.0** [@ogc2024ggxf] encode velocity grids that most desktop GIS packages and DEM rasters still omit (@sec-ch06, @sec-ch42); and (3) **archive re-referencing**, because smooth NAVD88-to-NAPGD2022 transformations cannot recover unknown bench-mark subsidence [@zilkoski1992results; @shinkle2004rates] between 1980s levelling and legacy lidar flights.
+
+::: {.callout-warning title="Definitions That Bite: Two Meanings of Orthometric Height Across 2027"}
+Across the NSRS 2027 cutover, "orthometric height" denotes either a levelled Helmert height fitted to a hybrid geoid (`NAVD88` + `GEOID18`) or $H = h - N$ from GNSS plus a gravimetric geoid (`NAPGD2022` + `GEOID2022`). Both are labeled "elevation above sea level," yet diverge smoothly by $0.1\text{–}1.0\text{ m}$. Always record frame realization, geoid model name, epoch, and observation method.
+:::
+
+## Closing the Ocean Gap: Seabed 2030 and Autonomous Observation
+
+The Nippon Foundation–GEBCO **Seabed 2030** project [@mayer2018nippon] targets complete global ocean-floor grids ($100\text{ m}$ cells $<1{,}500\text{ m}$ depth, up to $800\text{ m}$ in deep basins) by 2030. Mapped coverage rose from $\approx 6\%$ (2017) to **26.1 %** at `GEBCO_2024` [@gcg2024gebco], **27.3 %** at `GEBCO_2025` [@gbcg2025gebco], and **28.7 %** at `GEBCO_2026` (April 2026) [@gbcg2026gebco]. Mapping the remaining $>71\%$ with crewed ships alone would demand hundreds of ship-years [@wolfl2019seafloor].
+
+Two technological waves close specific observability gaps while creating new validation demands (@sec-ch19, @sec-ch21, @sec-ch22):
+
+- **Next-generation spaceborne sensors.** **SWOT** Ka-band interferometry [@biancamaria2016swot; @fu2024surface] measures inland river slopes ($10\text{ cm}$ over $1\text{ km}^2$, $21\text{-day}$ repeat), converting DEM hydro-conditioning into an empirical check despite steep-bank layover. **NISAR** (launched July 2025) [@rosen2021nasa] delivers $12\text{-day}$ L/S-band coherence for $\text{mm}\cdot\text{yr}^{-1}$ vertical land motion (@sec-ch10), while ESA's P-band **Biomass** (`⟨H⟩`, launched April 2025) [@quegan2019european] probes sub-canopy tropical terrain against ionospheric phase distortion. Meanwhile, **ICESat-2** and **GEDI** exceed design lives with no funded green-wavelength topo-bathymetric successor [@nationalacadem2018thriving], airborne single-photon/Geiger-mode lidars require dedicated noise protocols [@usgs2025lbs], $30\text{–}50\text{ cm}$ constellations (`WorldView Legion` `⟨H⟩`, `Pléiades Neo` `⟨H⟩`) supply on-demand stereo DSMs, and hyperspectral missions (`EMIT` `⟨H⟩`, `PACE` `⟨H⟩`) separate benthic albedo from depth in **IHO B-13 Ed. 1.0.0** SDB [@iho2024b13].
+- **Autonomous marine fleets and resilient PNT.** Uncrewed surface vessels (`USVs`) and `AUV` swarms cut ship-day cost, leaving three unsolved bottlenecks: subsea `USBL`/`INS` drift over deep runs (@sec-ch13), underway sound-speed profiling without CTD stops, and automated ping-level QC. Underneath all platforms, routine GNSS jamming/spoofing accelerates chip-scale atomic clocks, **LEO-PNT**, and long-horizon **quantum** inertial/gravity sensors (@sec-ch11, @sec-ch12).
+
+Because most unmapped waters lie inside Exclusive Economic Zones under **UNCLOS Part XIII** [@unitednations1982united], closing Seabed 2030 hinges equally on policy: sovereign in-country processing, **IHO B-12 Ed. 3.0.0** Crowdsourced Bathymetry [@iho2023b12], and **NOAA BlueTopo / National Bathymetric Source** supersession grids [@nocs2024bluetopo] that ingest $400\text{ m}$ public grids where full-resolution data remain restricted.
+
+## Discrete Global Grid Systems for Global Multi-Resolution Elevation
+
+Planar map projections tear at $\pm 180^\circ$ and inflate polar areas by $\sec^2\varphi$ (@sec-ch08). **Discrete Global Grid Systems (DGGS)**—standardized in **OGC Topic 21** [@ogc2017topic], **ISO 19170-1:2021** [@iso1917012021iso], and OGC API – DGGS—index the sphere or ellipsoid with hierarchical integer cells (`Google S2`, `Uber H3`, `rHEALPix`, `ISEA3H`; @sahr2003geodesic; @veach2017geometry; @brodsky2018uber; @gibb2016rhealpix; @sec-ch41). Operationalizing DGGS-native global elevation requires solving five concrete problems:
+
+1. **Preventing spherical mapping blunders.** Normalizing ECEF $(X, Y, Z)$ directly onto a unit sphere injects geocentric latitude, shifting points up to $21.4\text{ km}$ at $45^\circ$ (@sec-ch41); global terrain pipelines must convert to geodetic $(\varphi, \lambda, h)$ or adopt authalic ellipsoidal tessellations (`rHEALPix`, `ISEA`).
+2. **Eliminating multi-resolution roll-up leakage.** In Aperture-7 `H3` hexagons, parent edges bisect peripheral children, leaking $1/14 \approx 7.14\%$ across boundaries and smearing cliffs if rolled up via `cell_to_parent`; each resolution must be aggregated directly from source elevation pixels.
+3. **Suppressing extreme-value bias and guarding pentagons.** Raw cell minima (`min(z)`) over $n$ noisy samples bias downward by $\approx \sigma_z\sqrt{2\ln n}$; DGGS elevation schemas must store quantiles (`p01`, `median`, `p99`), effective sample count $n_{\text{eff}}$, and uncertainty roll-ups while handling the $12$ topological pentagons.
+4. **Binding ITRF epochs to static cell IDs.** For cells $<10\text{ m}$ (`S2` $\ge 20$, `H3` $\ge 11$), crustal motion ($2\text{–}7\text{ cm}\cdot\text{yr}^{-1}$; @sec-ch10) moves features across fixed cell boundaries, requiring epoch- and velocity-tagged DGGS records.
+5. **Extending 2D DGGS to 3D/4D multi-horizon columns.** Representing fluid mud, water-column sound speed, and urban bridges requires standardized vertical prism extensions (`DGGS + z`).
+
+## Uncertainty-Propagating Machine Learning and Trustworthy Benchmarks
+
+Geospatial foundation models (`Clay 1.0` `⟨H⟩`, `TorchGeo`, @stewart2022torchgeo; @tuia2025artificial) and learned global DTMs (`CoastalDEM`, @kulp2018coastaldem; `FABDEM`, @hawker2022global; `DeltaDTM`, @pronk2024deltadtm; `GEDTM30`, @ho2025gedtm30; `FathomDEM`, @uhe2025fathomdem) strip canopy and buildings from $30\text{ m}$ global DSMs. Left uncalibrated, learned void-filling and super-resolution re-enact the **Tharp–Heezen problem** globally: plausible relief indistinguishable by eye from measured terrain (@sec-ch37, @sec-ch38).
+
+::: {.callout-caution title="Case File: Training-Domain Extrapolation in Global ML DTMs"}
+@hawker2022global's `FABDEM` removed forest and building bias from Copernicus `GLO-30` using random forests trained on lidar from a limited set of countries, lowering mean absolute error in forested test areas from $\sim 5.2\text{ m}$ to $\sim 2.9\text{ m}$ and in built-up areas from $\sim 1.6\text{ m}$ to $\sim 1.1\text{ m}$. Out-of-distribution tests in tropical peatlands, informal settlements, and high-relief mountains outside the training pool observed larger errors and occasional spurious artifacts. Learned terrain accuracy holds strictly within its training **area of applicability** [@meyer2021predicting], requiring every ML DEM to publish a spatial applicability mask.
+:::
+
+Five technical standards make ML elevation modeling trustworthy:
+
+- **The three-layer rule:** Every inferred or ML-corrected product must ship elevation $z$, calibrated uncertainty $\sigma_z$ (plus correlation length $\ell$), and a measured-versus-inferred provenance flag.
+- **Calibrated intervals:** **Conformal prediction** [@angelopoulos2023conformal], **strictly proper scoring rules**, and probability integral transform (PIT) checks [@gneiting2007strictly] verify that stated $95\%$ intervals cover $95\%$ of held-out truth (@eq-ch62-ml-horizon).
+- **Regional block validation:** Random pixel splits leak neighboring swath autocorrelation [@roberts2017cross; @ploton2020spatial]; benchmarks must hold out entire physiographic regions and publish area-of-applicability bounds [@meyer2021predicting; @meyer2022machine].
+- **Physics-informed and Gaussian-process hybrids:** Embedding drainage monotonicity and angle-of-repose constraints [@reichstein2019deep] prevents spurious dams/pits, while sparse GPU **Gaussian processes** yield posterior variance scaling naturally with sample sparsity (@sec-ch31, @sec-ch39).
+- **DEMIX intercomparison and licence provenance:** Building on open-DEM evaluations [@schumann2018need; @uuemaa2020vertical], **DEMIX** [@guth2021terminology; @bielski2024demix; @guth2024ranking] ranks global DEMs on standardized tiles using stratified `NMAD` and `LE95`, while **OGC TrainingDML-AI** [@ogc2023trainingdml], datasheets [@gebru2021datasheets], and model cards [@mitchell2019cards] track training licences to prevent legal contamination.
+
+## Dynamic, Multi-Horizon, and Cloud-Native Standards
+
+Next-decade elevation infrastructure transitions static single-surface tiles into dynamic, ontology-tagged, cloud-native bundles (@fig-ch62-architecture):
+
+```{mermaid}
+%%| label: fig-ch62-architecture
+%%| fig-cap: "Target architecture for next-decade elevation infrastructure: dynamic multi-sensor streams enter kinematic frames, resolve into ontology-tagged 4D multi-horizon stacks, and publish through cloud-native uncertainty-bearing formats."
+flowchart LR
+    OBS["Multi-Sensor Observations (LiDAR, MBES, InSAR, SWOT, USV)"] -->|"Kinematic Frame + GGXF"| FRM["Time-Stamped Datum (ITRF2020 / NSRS 2027 / IHRF)"]
+    FRM -->|"Ontology + Non-Crossing"| MOD["4D Multi-Horizon Stack (Value, Sigma, Flag, Epoch)"]
+    MOD -->|"Three-Layer Rule"| FMT["Cloud-Native Formats (S-102, COG, COPC, Zarr/Icechunk)"]
+    FMT -->|"ISO 19157 + PROV"| CAT["Quality-First STAC 1.1 Catalogs and Raw Archives"]
+```
+
+1. **4D change as the native product.** Rolling national lidar, `NISAR`, and repeat satellite stereo replace static snapshots with elevation time series $z(\mathbf{x}, t)$ decomposed into trend, seasonality, and step offsets [@hugonnet2021accelerated; @hugonnet2022uncertainty; @sec-ch36], demanding per-pixel epoch bands and cross-sensor surface reconciliation.
+2. **Surface ontology and multi-horizon standards.** Because hydrologists, pilots, and mariners require conflicting treatments of bridges, culverts, dams, and fluid mud (@sec-ch04, @sec-ch32), standards must replace generic "bare-earth" labels with a **machine-readable surface ontology** (`DTM-H`, `Ortho-DEM`, `Nautical Bottom`), paired with 3D solids (`CityGML 3.0` / `CityJSON` [@ledoux2019cityjson; @ledoux2026computationa]) and **multi-horizon elevation stacks** obeying non-crossing inequalities (@eq-ch62-ml-horizon)—from `PIANC Report No. 121` nautical depth ($\rho = 1{,}200\text{ kg}\cdot\text{m}^{-3}$, $\tau_y = 70\text{–}100\text{ Pa}$; @pianc2014harbour; @sec-ch24) to subsurface utilities and multi-tier highways (@sec-ch54).
+3. **Cloud-native, uncertainty-bearing, quality-first infrastructure.** Marine **IHO S-100 Ed. 5.2.0**, **S-102 Ed. 3.0.0** [@iho2024s100; @iho2024s102], validation spec **S-158:102 Ed. 1.0.0** [@iho2025s158], and **NOAA BlueTopo** [@nocs2024bluetopo] lead on land via **COG** [@ogc2023cloud], **COPC** [@hobuinc2021cloud], **Zarr v3** [@zdt2023zarr] + transactional **Icechunk** (`⟨H⟩`, @earthmover2024icechunk), and **STAC 1.1** (`⟨H⟩`). Encoding **ISO 19157-1:2023** [@iso2023iso] checkpoints and **W3C PROV** [@moreau2013prov] enables discovery by *tested* accuracy, while preserving raw waveforms and sonar costs $\sim 1\%\text{–}3\%$ of acquisition per decade versus $100\%$ for irrecoverable re-survey. Balancing statutory openness [@epc2007directive] against 3D GDPR privacy [@epc2016regulation; @sec-ch59] and closing "lidar deserts" likewise requires teaching geodesy and error budgets before deep learning.
+
+## Mathematical Foundations
+
+Four core equations link classical geodesy, correlated 4D change detection, conformal ML calibration, and multi-horizon topology (@sec-app-b):
+
+**Meridional flattening and geopotential height.** First-order meridional degree length $L(\varphi) \approx \bar{L}(1 - 2f + 3f\sin^2\varphi)$ yields flattening $f$ from two arcs $(\varphi_1, L_1)$ and $(\varphi_2, L_2)$, while physical height $H$ ties to geopotential number $C = W_0 - W_P = \int g\,dn$ ($W_0 = 62\,636\,853.4\text{ m}^2\cdot\text{s}^{-2}$ [@sanchez2016conventional]):
+$$
+f \approx \frac{L_2 - L_1}{3\bar{L}\left(\sin^2\varphi_2 - \sin^2\varphi_1\right)}, \qquad H = \frac{C}{\bar{g}} = \frac{W_0 - W_P}{\bar{g}} = h - N.
+$$ {#eq-ch62-geoid-arc}
+
+**Effective sample size and Level of Detection for correlated change.** Differencing epochs $z_1, z_2$ over area $A$ with pixel uncertainties $\sigma_1, \sigma_2$, datum-transform uncertainty $\sigma_{\text{dat}}$, and spatial correlation length $\ell$ yields effective independent patches $n_{\text{eff}}$ [@rolstad2009spatially; @hugonnet2022uncertainty]:
+$$
+n_{\text{eff}} \approx \max\!\left(1,\, \frac{A}{k_{\text{corr}}\,\pi\ell^2}\right) \;\; (k_{\text{corr}}=1\text{ Gaussian},\; 2\text{ exp.}), \qquad \mathrm{LoD}_{95}(\overline{\Delta z}) = 1.96\sqrt{\frac{\sigma_1^2 + \sigma_2^2}{n_{\text{eff}}} + \sigma_{\text{dat}}^2}.
+$$ {#eq-ch62-neff-lod}
+
+**Conformal regional coverage and multi-horizon ordering.** Out-of-sample ML prediction intervals $\hat{C}_{1-\alpha}$ over held-out regions $\Omega_{\text{test}}$ [@angelopoulos2023conformal] and stacked physical horizons $\{z_k\}_{k=0}^K$ (@sec-ch24) satisfy:
+$$
+\mathbb{P}_{\Omega_{\text{test}}}\!\left(z_{\text{ref}}(\mathbf{x}) \in \hat{C}_{1-\alpha}(\mathbf{x})\right) \ge 1 - \alpha, \qquad z_0(\mathbf{x}, t) \ge z_1(\mathbf{x}, t) \ge \dots \ge z_K(\mathbf{x}, t) \quad \forall (\mathbf{x}, t).
+$$ {#eq-ch62-ml-horizon}
+
+## Validation, Error Budgets, and Uncertainty
+
+For pre-2005 datasets lacking error metadata, reconstruct the budget from four era questions: (1) *Positioning* (triangulation $\to$ tens of metres regionally correlated; aerotriangulation $\to$ block-wise sub-metre; post-1995 GPS $\to$ realization-dependent); (2) *Height tie* (tide gauge, stereo control, or GNSS + hybrid geoid); (3) *Measurement primitive* (contours, single-beam pings, laser returns); and (4) *Intended surface* (operator-judged ground vs. canopy-biased early lidar or DSM). Each predicts an intake test: histogram $(z \bmod \Delta Z_{\text{CI}})/\Delta Z_{\text{CI}}$ for contour terracing (peak/mean $> 2.0$ diagnoses terracing vs. $1.0\text{–}1.3$ for lidar), regress crossing-line bathymetric differences against depth $d$ (slope $\propto d$ isolates sound speed), stratify residuals by land cover (woodland-only positive bias flags canopy penetration failure), and check GNSS control marks for smooth datum offsets.
+
+```python
+"""Check legacy contour terracing and package a 3-layer uncertainty COG."""
+import numpy as np, rasterio
+
+def terracing_ratio(dem_path: str, ci_m: float = 20 * 0.3048) -> float:
+    with rasterio.open(dem_path) as src:
+        z = src.read(1, masked=True).compressed().astype(float)
+    hist, _ = np.histogram(np.mod(z, ci_m) / ci_m, bins=20, range=(0.0, 1.0))
+    return float(hist.max() / hist.mean())  # > 2.0 indicates contour terracing
+
+def write_3layer_cog(dtm_path: str, out_path: str, s_meas: float = 0.10, s_fill: float = 2.0) -> None:
+    with rasterio.open(dtm_path) as src:
+        z, prof, nd = src.read(1).astype("float32"), src.profile.copy(), src.nodata
+    inferred = np.isnan(z) if (nd is None or np.isnan(nd)) else (z == nd)
+    for k in ("tiled", "blockxsize", "blockysize", "interleave"):
+        prof.pop(k, None)
+    prof.update(count=3, dtype="float32", driver="COG", compress="deflate", nodata=nd, blocksize=512)
+    with rasterio.open(out_path, "w", **prof) as dst:
+        dst.write(z, 1)
+        dst.write(np.where(inferred, s_fill, s_meas).astype("float32"), 2)
+        dst.write(inferred.astype("float32"), 3)  # 0 = measured, 1 = inferred
+        dst.update_tags(VERTICAL_DATUM="NAPGD2022 (GEOID2022)", EPOCH="2027.5")
+```
+
+Through 2030, validation must also handle **moving references** (epoch/VLM reconciliation), **spaceborne reference floors** (`ICESat-2`/`GEDI` $0.1\text{–}0.5\text{ m}$ flat-$1\sigma$ uncertainty breaching $3\times$ superiority in rough terrain), and **inferred-pixel testing** via provenance flags on held-out geographic blocks (@sec-ch05, @sec-ch46).
+
+::: {.callout-important title="Uncertainty Budget: Legacy 7.5′ Contour DEM vs. 2015 and 2030 Airborne Lidar DTMs"}
+Representative $1\sigma$ vertical error terms (metres, open flat terrain unless noted):
+
+| Component | 1985–1995 USGS 7.5′ (20 ft CI) | 2015 Static Lidar (`NAVD88`) | 2030 Target (`NAPGD2022`) | Mitigation |
+| :--- | :--- | :--- | :--- | :--- |
+| **Trajectory / control / source** | $1.8\text{ m}$ ($\sigma \approx 0.3\text{ CI}$) | $0.03\text{–}0.05\text{ m}$ | $0.02\text{–}0.03\text{ m}$ | PPP-AR, LEO-PNT, IMUs |
+| **Calibration / interpolation** | $0.5\text{–}2.0\text{ m}$ (terracing) | $0.014\text{–}0.036\text{ m}$ | $0.014\text{ m}$ | Strip adjustment; SPL |
+| **Ground class / canopy** | $+0.5\text{–}3.0\text{ m}$ forest bias | $0.02\text{–}0.05\text{ m}$ (open) | $0.02\text{ m}$ (audited ML) | Regional class QC |
+| **Geoid model** | $0.0\text{–}1.5\text{ m}$ (VERTCON) | $0.02\text{–}0.05\text{ m}$ (hybrid) | $0.01\text{–}0.02\text{ m}$ | `GEOID2022` gravimetric |
+| **Datum epoch / VLM** | $0.0\text{–}0.5\text{ m}$ ($40\text{–}60\text{ yr}$) | $0.00\text{–}0.10\text{ m}$ (ignored) | $0.01\text{–}0.02\text{ m}$ | Kinematic + `NISAR` VLM |
+| **Combined $1\sigma$ (RSS)** | **$2.0\text{–}2.7\text{ m}$** ($4\text{–}7\text{ m}$ forest $30\%$) | **$0.044\text{–}0.14\text{ m}$** | **$0.035\text{–}0.048\text{ m}$** | Explicit epoch/VLM terms |
+:::
+
+::: {.callout-note title="Worked Example: Reconciling a 2016 NAVD88 DTM with a 2027 NAPGD2022 Survey"}
+A delta city subsiding at $6\text{ mm}\cdot\text{yr}^{-1}$ compares a 2016 lidar DTM on `NAVD88 (GEOID12B)` ($\mathrm{RMSE}_V = 0.08\text{ m}$; legacy Ed. 1 NVA $1.96 \times 0.08 = 0.157\text{ m}$) against a 2027 `NAPGD2022` DTM ($\mathrm{RMSE}_V = 0.08\text{ m}$), where the local datum offset is $0.60\text{ m}$ with transformation uncertainty $\sigma_{\text{dat}} = 0.03\text{ m}$ ($1\sigma$).
+
+1. **Single-cell detection fails:** After removing the $0.60\text{ m}$ datum shift, @eq-ch62-neff-lod ($n_{\text{eff}} = 1$) gives $\mathrm{LoD}_{95} = 1.96\sqrt{0.08^2 + 0.08^2 + 0.03^2} = \mathbf{0.23\text{ m}}$, burying the $11\text{-yr}$ subsidence signal ($0.066\text{ m}$) in pixel noise.
+2. **Spatial averaging hits the datum floor:** With correlation length $\ell = 100\text{ m}$ (@fig-ch62-frontier b), averaging over $A = 1\text{ km}^2$ yields $n_{\text{eff}} \approx 10^6 / (\pi \cdot 100^2) = 31.8$ (Gaussian), cutting random differencing error to $0.020\text{ m}$. However, fully correlated $\sigma_{\text{dat}} = 0.030\text{ m}$ raises $\mathrm{LoD}_{95} = 1.96\sqrt{0.020^2 + 0.030^2} = \mathbf{0.071\text{ m}}$—requiring direct stable-GNSS or InSAR ties rather than a regional transform grid alone.
+:::
+
+## Historical Evolution
+
+Synthesizing elevation history alongside forward research agendas evolved from nineteenth-century geodetic retrospectives into formal international roadmapping (@sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis). Delambre and Helmert [@torge2023geodesy] treated historical meridian arcs as error diagnostics for improved reference ellipsoids—a lens extended to national surveys by @owen1992ordnance, @theberge1989coast, and ocean cartography by @deacon1971scientists and @dierssen2014bathymetry. In geospatial computing, @foresman1998history and @chrisman2006charting traced how `SYMAP`, `CGIS` (`⟨H⟩`), `DTED`, and `GRASS` (`⟨H⟩`) embedded mid-century assumptions inside modern raster structures.
+
+Decade-ahead roadmapping emerged across three modern streams: (1) NOAA NGS's **Modernized NSRS Blueprints** [@ngs2017blueprint; @ngs2019blueprint; @ngs2021blueprint] charting the shift to kinematic geopotential frames; (2) the U.S. National Academies' **2018 Decadal Survey** [@nationalacadem2018thriving], prioritizing Surface Topography and Vegetation continuity after ICESat-2 (`⟨H⟩`) and GEDI (`⟨H⟩`); and (3) **Seabed 2030** [@mayer2018nippon; @wolfl2019seafloor] and **DEMIX** [@guth2021terminology; @bielski2024demix]. Recent milestones in @schwehr2024gis—**STAC 1.1** (`⟨H⟩`), **Icechunk** (`⟨H⟩`), **Clay 1.0** (`⟨H⟩`), and **ESA Biomass** (`⟨H⟩`)—anchor cloud-native provenance, open benchmarks, and physics-aware ML.
+
+## Software Ecosystem
+
+Reconciling legacy archives with next-decade dynamic and ML-enabled workflows spans open libraries, agency platforms, and commercial tools (@sec-app-f):
+
+- **`PROJ` ($\ge 7$) and `GDAL` / `rasterio`:** Time-dependent CRSs, `OGC GGXF 1.0` velocity grids, multi-band `COG` packaging, and legacy `DTED`/`USGS DEM` decoding. *Caveat:* Default installs omit external `proj-data` datum grids, silently degrading transforms.
+- **`PDAL` and `MB-System`:** Cloud-native `COPC` pipelines (`PDAL`) and swath bathymetry processing back to classic SeaBeam (`MB-System`). *Caveat:* Readers cannot infer missing vertical datums or sound-speed casts.
+- **`GRASS GIS` (`r.surf.contour`) and `GMT`:** Reproducing legacy contour interpolation (`GRASS`) and continuous-curvature bathymetric gridding (`GMT` [@wessel2019generic]). *Caveat:* Verify `gridline` versus `pixel` registration explicitly.
+- **`xdem` and `GPyTorch` / `GPflow`:** Co-registration, spatially correlated error budgets ($n_{\text{eff}}$), and scalable Gaussian-process DEMs [@glaciohack2024xdem]. *Caveat:* Heteroscedastic variograms require masking unstable terrain.
+- **`TorchGeo`, `Clay`, and `Hypothesis`:** Geospatial ML loaders [@stewart2022torchgeo], foundation backbones, and property-based pipeline tests [@maciver2019hypothesis]. *Caveat:* Default loaders split randomly rather than regionally and omit conformal calibration.
+- **`Icechunk` / `Zarr v3` and `s2geometry` / `h3-py`:** Content-addressed tensor stores [@earthmover2024icechunk] and 64-bit DGGS indexing. *Caveat:* Spherical DGGS libraries displace ECEF coordinates by $21.4\text{ km}$ unless converted to geodetic $(\varphi, \lambda)$ first.
+- **Agency & cloud tools (`NGS NCAT` / `HTDP` / `VDatum`, `NOAA BlueTopo`, `Google Earth Engine`):** Authoritative U.S. datum shifts, bathymetric supersession mosaics, and `ICESat-2`/`GEDI` benchmarking. *Caveat:* Keep local open-format exports to avoid cloud API lock-in.
+- **Commercial suites (`TerraSolid`, `Trimble Inpho`, `ArcGIS Pro`, `CARIS HIPS/SIPS`, `QPS Qimera`):** Production LiDAR, stereo, and hydrographic `CUBE`/`BAG`/`S-102` workflows. *Caveat:* Terrestrial suites rarely output calibrated per-pixel uncertainty bands by default.
+
+## Standards and Guides
+
+Cross-era auditing and next-decade interoperability rely on these standards (master registry in @sec-app-d):
+
+- **NGS Modernized NSRS Blueprints [@ngs2017blueprint; @ngs2019blueprint; @ngs2021blueprint] & NIST U.S. Survey Foot Deprecation [@nist2020deprecation]:** `NATRF2022`–`MATRF2022`, `NAPGD2022`, `GEOID2022`, `SPCS2022` (beta Sept 15, 2026; legacy cutoff Jan 13, 2027; official target 2027), and exact `0.3048 m` International Foot.
+- **IAG IHRS/IHRF ($W_0 = 62\,636\,853.4\text{ m}^2\cdot\text{s}^{-2}$) [@sanchez2016conventional] & OGC GGXF 1.0 [@ogc2024ggxf]:** Global physical heights and gridded geodetic deformation models.
+- **IHO S-44 Ed. 6.2.0 (2024) [@iho2024s44], S-100 Ed. 5.2.0 (2024) [@iho2024s100], S-102 Ed. 3.0.0 (2024) [@iho2024s102], S-158:102 Ed. 1.0.0 (2025) [@iho2025s158], S-4 Ed. 4.10.0 (2026) [@iho2026s4], B-12 Ed. 3.0.0 (2023) [@iho2023b12], B-13 Ed. 1.0.0 (2024) [@iho2024b13], plus NOAA HSSD (2025/2026) [@noaa2025hssd] & FPM [@noaa2020fpm]:** Complete hydrographic survey, uncertainty grid, validation, CSB, and SDB governance.
+- **USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs] & ASPRS Positional Accuracy Standards Ed. 2 (2023; v2, 2024) [@asprs2023asprs; @asprs2024pas]:** Direct $\mathrm{RMSE}_V/\mathrm{RMSE}_H$ strata reporting (retiring Ed. 1 $1.96\times\mathrm{RMSE}_V$ thresholds) and single-photon/Geiger-mode lidar rules.
+- **Legacy benchmarks — U.S. NMAS (1947) [@ubb1947united], FGDC CSDGM [@fgdc1998content], FGDC NSSDA [@fgdc1998geospatial], NOS *Hydrographic Manuals* [@hawley1928hydrographic; @umbach1976hydrographic]:** Reference keys for interpreting pre-2000 accuracy claims.
+- **ISO 19170-1:2021 / OGC Topic 21 [@iso1917012021iso; @ogc2017topic], ISO 19157-1:2023 [@iso2023iso], STAC 1.1, W3C PROV [@moreau2013prov], OGC TrainingDML-AI [@ogc2023trainingdml], PIANC Report 121 [@pianc2014harbour], CityGML 3.0 / CityJSON [@ledoux2019cityjson], EU INSPIRE / High-Value Datasets [@epc2007directive]:** DGGS tessellation, quality-first catalogs, ML training provenance, nautical depth, and 3D urban ontology.
+
+## Common Pitfalls
+
+- **Whiggish confidence** $\to$ assuming current global defaults (`Copernicus DEM`, `EGM2008`) are final $\to$ document tested strata, limitations, and raw source lineage.
+- **Equating NMAS or S-44 1st-edition classes with RMSE** $\to$ NMAS $90\%$ within $\frac{1}{2}\text{ CI}$ approximates $\sigma \approx 0.3\text{ CI}$ $\to$ convert explicitly and label as an estimate.
+- **Trusting datum tags during transitions** $\to$ metadata routinely lag NSRS/datum switches for a decade $\to$ verify deliveries against stable GNSS control benchmarks.
+- **Ignoring spatial correlation in change detection** $\to$ naive $1/\sqrt{N}$ scaling exaggerates confidence by orders of magnitude $\to$ compute $n_{\text{eff}}$ via correlation length $\ell$ and keep $\sigma_{\text{dat}}$ outside the root.
+- **Shipping uncalibrated ML elevation as measurement** $\to$ synthetic void-fill looks identical to observations once gridded $\to$ enforce the three-layer rule (value, calibrated $\sigma$, provenance flag).
+- **Validating ML models on random pixel splits** $\to$ adjacent lidar swaths leak terrain across folds $\to$ enforce regional block cross-validation and ship area-of-applicability masks.
+- **Rolling up `H3` parent statistics via `cell_to_parent`** $\to$ Aperture-7 edge leakage shifts cliff means by up to $1/14$ of scarp relief $\to$ aggregate every level directly from source elevation data.
+- **Discarding raw trajectories, waveforms, and water-column sonar** $\to$ archiving costs $\sim 1\%\text{–}3\%$ per decade while re-survey costs $100\%$ and forfeits past epochs $\to$ budget raw archival storage upfront.
+- **Waiting for a universal surface ontology** $\to$ hydrologists, pilots, and mariners require distinct surfaces $\to$ declare explicit inclusion/exclusion predicates in product metadata now.
+- **Relying solely on proprietary cloud APIs as an archive** $\to$ services deprecate and licences change $\to$ keep an open-format (`COG`, `COPC`, `Zarr`), open-tool (`GDAL`, `PDAL`, `PROJ`) local path.
+
+## Key Takeaways
+
+- Knowing a dataset's historical era bounds what it could know about positioning, height reference, measurement primitive, and surface definition, enabling targeted intake forensics.
+- Accuracy moved $1\text{–}2$ orders of magnitude from 1900 to 2025 while density, coverage, and latency moved $3+$ orders—yet over-trusting new sensors, decade-long mixed-datum transitions, and under-funded archives recurred throughout.
+- **NSRS 2027** (`NATRF2022`–`MATRF2022`, `NAPGD2022`, `GEOID2022`) and kinematic global frames (`ITRF2020`, `IHRF`) fix real tilts and subsidence, requiring time-stamped formats (`OGC GGXF 1.0`, `PROJ`) and intake datum checks through the 2030s.
+- Closing **Seabed 2030** from $28.7\%$ (`GEBCO_2026`) depends on USV/AUV fleets, underway sound-speed and QC automation, `IHO B-12` crowdsourced bathymetry, and UNCLOS data-sharing treaties alongside `SWOT`, `NISAR`, and `Biomass`.
+- Global **DGGS** elevation architectures remove polar and antimeridian distortions only when pipelines prevent the $21.4\text{ km}$ ECEF shift, eliminate `H3` roll-up leakage, and bind ITRF epochs to fine cells.
+- Trustworthy **ML terrain modeling** requires the three-layer rule, conformal regional calibration, physics-informed priors, **DEMIX** intercomparison, and **OGC TrainingDML-AI** licence provenance.
+- Future-proofing elevation products requires shipping **uncertainty-bearing cloud-native formats** (`S-102`, `COG`, `COPC`, `Zarr`/`Icechunk`), publishing checkpoints in quality-first `STAC 1.1` catalogs, and archiving raw observations with calibration.

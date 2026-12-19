@@ -1,3 +1,362 @@
 # Legal, Sovereignty, Privacy, National Security, and Ethics {#sec-ch59}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 12) -->
+*This chapter examines the legal, geopolitical, privacy, and ethical rules governing elevation and bathymetric data from acquisition through release, showing how physical surfaces acquire statutory force, liability, and social consequence (engineering and policy guidance, not legal counsel).*
+
+**In this chapter.** You will trace how low-water lines, mean high water, and the $2{,}500\text{ m}$ isobath act as maritime and property boundaries under UNCLOS Articles 5, 76, and 121, *Borax* (1935), and accretion-versus-avulsion law, and quantify how statutory datums and retired units shift coastal lines. You will audit open, share-alike, non-commercial, and satellite EULA licences against derivative contamination, structure specification-backed contracts and *Daubert*-defensible provenance, and evaluate licensure and chart or flood-map liability. You will also navigate classified bathymetry, Kyl–Bingaman, China's `GCJ-02` offset, India's thresholds, ITAR/EAR controls, GNSS jamming, GDPR privacy, redaction artefacts, CARE data sovereignty, looting risks, lidar deserts, and release governance.
+
+## Maritime, Coastal, and Property Boundaries
+
+Elevation numbers acquire legal force wherever water, terrain, or depth defines sovereign jurisdiction, title, or regulatory compliance ([Notation Reference](../front-matter/notation.qmd); @sec-ch08; @sec-ch09).
+
+### UNCLOS Baselines, Islands, and the Extended Continental Shelf
+
+The 1982 United Nations Convention on the Law of the Sea (UNCLOS; in force 1994) [@unitednations1982united] anchors the $12\text{ nmi}$ territorial sea, $24\text{ nmi}$ contiguous zone, and $200\text{ nmi}$ ($370.4\text{ km}$) exclusive economic zone (EEZ) to the **baseline**. Article 5 defines the normal baseline as the low-water line on large-scale charts officially recognized by the coastal state—typically Lowest Astronomical Tide (LAT) in IHO member states or Mean Lower Low Water (MLLW) in the United States (@sec-ch09). A new topobathymetric lidar survey alters no legal limit until the state updates its official chart and deposits the baseline with the UN (Article 16); Articles 7 and 10 additionally govern straight baselines and bay closures.
+
+Decimetre vertical accuracy carries high stakes near drying features. Under Article 13, a naturally formed **low-tide elevation** (dry at low tide, submerged at high tide) within the territorial-sea breadth of land may serve as a baseline point, projecting up to $12\text{ nmi}$ of territorial sea. **Article 121** separates **islands**, which generate an EEZ and continental shelf, from **rocks** incapable of sustaining human habitation or economic life, which generate only a territorial sea; in the 2016 South China Sea award (*Philippines v. China*, PCA Case 2013-19), the tribunal assessed features individually and ruled that artificial reclamation cannot upgrade a low-tide elevation or rock into an island.
+
+**Article 76** turns deep bathymetry and sediment thickness into sovereign limits for an **Extended Continental Shelf (ECS)** beyond $200\text{ nmi}$ [@prescott2005maritime]. A coastal state extends its shelf to the outer margin via the more seaward of two formulas anchored to the **foot of the continental slope (FOS)**—the point of maximum change in gradient at its base (@eq-ch59-fos):
+
+1. **Hedberg formula:** $60\text{ nmi}$ seaward of the FOS.
+2. **Gardiner (Irish) formula:** Points where sedimentary thickness is at least $1\%$ of the shortest distance to the FOS.
+
+Both are capped by the more favourable of two **constraint lines** (Article 76(5)): $350\text{ nmi}$ from the baselines or $100\text{ nmi}$ seaward of the **$2{,}500\text{ m}$ isobath** ($d = 2{,}500\text{ m}$, $+d \downarrow$). Because the FOS is a second-derivative quantity sensitive to gridding and smoothing (@sec-ch31), and the $2{,}500\text{ m}$ isobath shifts with sound-speed errors (@sec-ch19), submissions to the Commission on the Limits of the Continental Shelf (CLCS) follow the IHO/IAG/IOC TALOS Manual (IHO C-51, 5th ed.) [@iho2014c51] and CLCS Guidelines (CLCS/11) [@clcs1999guidelines], documenting sound-speed casts, uncertainty grids, and slope-gradient sensitivity.
+
+Customary law treats normal baselines as **ambulatory**: as sea level rises, low-water lines retreat and atoll states risk losing zone-generating capacity [@schofield2019islands]. Recent international legal scholarship and the Pacific Islands Forum's 2021 *Declaration on Preserving Maritime Zones* favour freezing properly deposited limits, turning the *survey of record*—datum, tidal epoch, and provenance—into a permanent sovereign artefact (@sec-ch44).
+
+### Tidal Boundaries, Avulsion, and Statutory Datums and Units
+
+On land, the common-law boundary between private upland and public tidelands was fixed by *Borax Consolidated, Ltd. v. City of Los Angeles* (1935) [@scus1935borax] as **mean high water (MHW)**, defined statistically as the average of all high waters over the $18.6\text{-year}$ lunar nodal cycle—the **National Tidal Datum Epoch (NTDE)** [@shalowitz1962shore; @noscoops2000tidal]. State rules vary: Massachusetts, Maine, New Hampshire, Delaware, Pennsylvania, and Virginia use **mean low water (MLW)**; Texas uses higher high tide for Spanish-grant lands; Hawaii uses the vegetation or debris line. On a $1:100$ beach face, Boston's $1.3\text{ m}$ MHW–MLW range spans $130\text{ m}$ horizontally.
+
+Inland river borders follow the **thalweg** (deepest continuous channel) or main channel centreline: gradual **accretion** or erosion shifts the title line with the channel, whereas sudden **avulsion** (a flood cutoff or breach) freezes the boundary in its pre-avulsion track (*Nebraska v. Iowa*, 1892). Multi-temporal bathymetry and LiDAR DTMs supply the forensic proof distinguishing the two (@sec-ch36). On mountain borders, glacier retreat has forced bilateral updates (Italy–Austria 2006; Switzerland–Italy 2023–2024 near the Matterhorn), while fixed lake coordinates inherit horizontal datum shifts (up to $\sim 100\text{ m}$ between NAD27 and NAD83 in the western United States; @sec-ch08).
+
+::: {.callout-warning title="Definitions That Bite: Coastal Lines, Datums, and Retired Feet"}
+On one coastal parcel, three distinct legal heights coexist: **MHW** (title boundary, NTDE average), the USACE **ordinary high-water mark (OHWM)** for Clean Water Act jurisdiction in non-tidal waters (a physical shelving/vegetation indicator under 33 CFR 328.3(c)(7), not a datum), and the FEMA **Base Flood Elevation (BFE)** ($1\%$-annual-chance water surface in NAVD88). Mixing them—or mixing **NGVD29** with **NAVD88** (diverging $-0.4\text{ to }+1.5\text{ m}$ across the conterminous U.S.) or ignoring **NAPGD2022** modernization [@ngs2021blueprint]—invalidates plats and flood appeals. Likewise, the **U.S. survey foot** ($1200/3937\text{ m}$) was retired on December 31, 2022 in favour of the **international foot** ($0.3048\text{ m}$ exact) [@nist2019deprecation]; the $2\text{ ppm}$ difference shifts State Plane northings by $\sim 1\text{ m}$ and persists in legacy records alongside **grid-versus-ground** scale discrepancies.
+:::
+
+Statutory elevations extend into 3D space (@sec-ch52; @sec-ch53; @sec-ch54). FEMA's **Elevation Certificate** [@fema2023national] certifies a structure's lowest floor relative to BFE; a $0.3\text{ m}$ error alters NFIP premiums by thousands of dollars yearly, while certified QL1/QL2 LiDAR DTMs support **Letter of Map Amendment (LOMA)** and **Letter of Map Revision (LOMR)** appeals [@fema2022guidelines]. Around airports, 14 CFR Part 77 [@faa2010part77] requires FAA Form 7460-1 obstacle filings (submitted via the OE/AAA portal, with marking and lighting under AC 70/7460-1N [@faa2026ac7074601n]) in feet above mean sea level with explicit obstacle accuracy codes under FAA Order 8260.19K (code 1A is $\pm 20\text{ ft}$ horizontal / $\pm 3\text{ ft}$ vertical) [@faa2025order826019k]. Zoning heights ("average finished grade" vs. pre-development DTM grade), solar-access DSM sightlines, severed mineral depths, and **airspace trespass** over residential curtilage—anchored by *United States v. Causby* (1946) [@scus1946causby] for repeated low overflights ($83\text{ ft}$)—all convert elevation into enforceable bounds.
+
+## Licensing, Intellectual Property, and Contractual Specifications
+
+### Public Domain, Open Licences, and Derivative Contamination
+
+Intellectual property terms govern how datasets may be fused, redistributed, or commercialized (@sec-ch48; @sec-app-e). Works of U.S. federal employees (USGS 3DEP, SRTM, NOAA CUDEM, ICESat-2) carry no domestic copyright (17 U.S.C. §105), and the OPEN Government Data Act (2018) mandates open machine-readable release. State/local agencies, federal contractors without assignment clauses, and foreign mapping agencies retain copyright or **Crown copyright** (e.g., UK Environment Agency LiDAR under **Open Government Licence v3**, unlike commercial Ordnance Survey tiers; @tbl-ch59-licences).
+
+| Product / Source | Licence / Regime | Commercial Use | Contamination / Derivative Risk | Key Operational Constraint |
+|---|---|---|---|---|
+| **USGS 3DEP / SRTM / NOAA** | U.S. Public Domain (17 U.S.C. §105) | Permitted | None | Verify contractor sub-deliverables |
+| **GEBCO / OpenTopography** | Attribution / `CC0 1.0` / `CC BY` | Permitted | Attribution; per-dataset | Preserve source tags in TID |
+| **Copernicus GLO-30/90** | ESA/Airbus Copernicus Licence | Permitted | Attribution; restricted `EEA-10` | `EEA-10` limited to eligible EU users [@ads2024copernicus] |
+| **ALOS AW3D30** | JAXA Terms of Use | Permitted | Attribution; terms acceptance | Raw tile redistribution constrained |
+| **FABDEM** | `CC BY-NC-SA 4.0` | **Prohibited** | **Share-Alike + NC contamination** | Segregate from commercial/ML stacks [@hawker2022global] |
+| **MERIT DEM & Hydro** | `CC BY-NC 4.0` or `ODbL 1.0` | **Permitted under `ODbL 1.0`** | **NC or `ODbL` share-alike** on derived data | Select `ODbL 1.0` for commercial use [@yamazaki2017high; @yamazaki2019merit] |
+| **CoastalDEM (free tier)** | Non-commercial research licence | **Prohibited** | Paid commercial tier required | Keep research and commercial separate [@kulp2018coastaldem] |
+| **OpenStreetMap (water/shore)** | `ODbL 1.0` | Permitted | Share-alike on derived *databases* | Hydro-flattening polygons may trigger ODbL |
+| **Commercial Stereo (ArcticDEM/REMA)** | Imagery EULA $\to$ `CC BY 4.0` DEM | Permitted on DEM | Pure $(x,y,z)$ exempt from image EULA | Do not redistribute raw pixel radiance [@porter2018arcticdem; @howat2019reference] |
+
+: Licensing posture and derivative constraints for major elevation inputs (full registry in @sec-app-e). {#tbl-ch59-licences}
+
+Two legal mechanisms trap pipelines [@cho2005geographic; @scassa2013legal]. First, **NC-SA contamination**: filtering `FABDEM` (`CC BY-NC-SA 4.0`) binds outputs to non-commercial share-alike terms, while training super-resolution or DSM-to-DTM ML models on mixed `3DEP` and `NC` tiles places weights and outputs in contested territory (@sec-ch37; @sec-ch38). Second, **database-right asymmetry**: U.S. law excludes bare facts from copyright (*Feist*, 1991), whereas the EU **sui generis database right** (Directive 96/9/EC) protects compilation investment—underpinning `ODbL 1.0` and Copernicus terms. Building on INSPIRE (2007/2/EC) [@epc2007directive], the EU **Open Data Directive** (2019/1024) and **Implementing Regulation (EU) 2023/138** [@ec2023highvalue] designate "Elevation" a **high-value dataset**, mandating free national DTMs via APIs under `CC BY 4.0` or equivalent from June 2024. Software splits into permissive (`MIT`, `BSD`, `Apache 2.0`—GDAL, PROJ, PDAL) and copyleft (`LGPL`—GMT, LASzip; `GPL`—QGIS, GRASS GIS); pipelines should track inputs via an **SPDX bill of materials** and isolate NC data.
+
+### Licensure, Liability, and Specifications as Contract Law
+
+Statutory licensure separates GIS analysis from **authoritative surveying**. Certifying elevation surfaces for boundaries, ALTA/NSPS (2021) plats, NFIP Elevation Certificates, or engineering grading legally requires a **Professional Land Surveyor (PLS/RPLS)** or PE seal; state boards actively enforce against unlicensed drone firms advertising accuracy-rated DSMs (*360 Virtual Drone Services v. Ritter*, 4th Cir. 2024). Hydrography relies on NSPS/THSOA **Certified Hydrographer** and **IHO Category A/B** credentials alongside ASPRS certifications.
+
+When elevation errors cause groundings, collisions, or flooding, liability hinges on **sovereign immunity** and **duty of care**. Under the U.S. Federal Tort Claims Act (28 U.S.C. §§1346(b), 2680(a)), the **discretionary function exception** shields agency policy choices (such as survey allocation), whereas operational negligence in published aids or charts is actionable (*Indian Towing Co. v. United States*, 1955 [@scus1955indian]; *De Bardeleben Marine Corp. v. United States*, 1971 [@ucafc1971bardeleben], where *Notices to Mariners* satisfied due care). Private contractors hold zero sovereign immunity; commercial approach-chart publishers have even faced strict product liability (*Aetna v. Jeppesen*, 1981; *Brocklesby v. United States*, 1985), and "as-is" disclaimers fail against gross negligence or third parties. Once a provider discovers a defect, a **duty to warn** attaches immediately, making versioned errata logs essential (@sec-ch44).
+
+::: {.callout-caution title="Case File: Flood-Map Currency and Disclosure Failures"}
+Federal audits of FEMA's flood mapping—the 2010 GAO review (GAO-11-17) [@ugao2010fema] and 2017 DHS OIG audit (OIG-17-110) [@usdepartmentof2017fema]—found that FEMA could not demonstrate currency or accuracy for a large share of effective Flood Insurance Rate Maps and failed to disclose terrain vintage and accuracy to property owners. The primary legal vulnerability was not coarse legacy terrain alone, but presenting unvalidated flood boundaries as authoritative without documented uncertainty.
+:::
+
+Incorporating a specification into a contract makes it binding law. Citing **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs] imports density, classification, hydro-flattening, and **ASPRS Positional Accuracy Standards Edition 2 (v2, 2024)** [@asprs2024pas] rules—folding checkpoint uncertainty $\sigma_{\text{cp}}$ into $\text{RMSE}_V$ in quadrature (@eq-ch59-asprs-ed2) across $M \ge 30$ checkpoints per land-cover stratum, superseding Edition 1's $1.96 \times \text{RMSE}_V$ NVA statistic. Hydrographic contracts under **IHO S-44 Edition 6.2.0** [@iho2024s44] or **NOAA HSSD (v2025.0.00+)** must name the survey order or project matrix, while **USACE EM 1110-2-1003** [@usace20131110] ties dredging payment to before/after volumes. Contracts should specify independent vs. contractor checkpoints, graduated remedies, raw trajectory ownership, and format versions (`LAS 1.4 R15`, `COG 1.0`, `S-102 Ed. 3.0.0`). Aviation terrain pipelines must meet **RTCA DO-200B / EUROCAE ED-76A** [@rtca2015standards] and **ICAO Annex 15 eTOD** [@icao2018annex] integrity levels ($10^{-3}$ routine, $10^{-5}$ essential, $10^{-8}$ critical), while **SOLAS Chapter V Regulation 19** mandates official charts (@sec-ch53).
+
+### Evidentiary Admissibility and Provenance
+
+In boundary, flood, mining, landslide, and construction litigation, expert DEM testimony in U.S. federal courts must satisfy **Federal Rule of Evidence 702** and ***Daubert v. Merrell Dow Pharmaceuticals, Inc.* (1993)** [@scus1993daubert] (mirrored by England's CPR Part 35 and Australian expert codes), proving testability, peer review, known error rate, controlling standards, and general acceptance. Unvalidated national DEMs fail *Daubert*; independent checkpoints (@sec-ch46), documented co-registration (@sec-ch36), and forensic validation (@sec-ch47) hold. Chain of custody requires archiving raw trajectories, boresights, software versions, logs, and cryptographic hashes (`PROV-DM`, `PREMIS`, STAC; @sec-ch44), plus control checks for digitized contour maps.
+
+## National Security, Sovereignty, and Operational Restrictions
+
+### Classified Bathymetry, Dual Use, and Electronic Warfare
+
+Topographic and seafloor data originated as military intelligence [@postnikov2002maps; @davies2017red]. Soviet public maps (1930s–1991) warped rivers and coordinates while General Staff sheets kept true geometry—showing how secret distortion corrupts civil engineering. Civilian precision opened via GPS (1983), removal of **Selective Availability** on May 2, 2000 ⟨H⟩ (@sec-ch11), and global $1^{\prime\prime}$ ($\approx 30\text{ m}$) **SRTM** release (2014–2015) [@farr2007shuttle]. Yet terrain remains **dual-use**: **TERCOM** [@golden1980terrain], line-of-sight analysis, and trafficability use the same DEMs as flood hydraulics, though once global $30\text{ m}$ DEMs and sub-metre imagery exist, restricting civil terrain yields diminishing security gains at high disaster-response cost [@schumann2018need].
+
+**Bathymetry** remains the most classified surface because submarine stealth, acoustic shadow zones, cable security, and underwater **Terrain-Relative Navigation (TRN)** depend on sub-$100\text{ m}$ morphology in chokepoints like the GIUK Gap, Luzon Strait, and Strait of Hormuz (@sec-ch13; @sec-ch19). Naval offices (NAVOCEANO, UKHO, SHOM) sanitize multibeam holdings via downsampling ($\ge 500\text{ m}$), synthetic noise, or excision, whereas **Nippon Foundation–GEBCO Seabed 2030** [@mayer2018nippon] expanded mapped coverage from $\approx 6\%$ in 2017 to **$28.7\%$ at `GEBCO_2026`** [@gbcg2026gebco] via resolution-tiered grids. Offshore, **UNCLOS Part XIII** requires coastal-state consent (and Article 249 data sharing) for marine scientific research in foreign EEZs; China and India treat hydrographic surveys as consent-required MSR (driving the 2001 *Bowditch* and 2009 *Impeccable* incidents) whereas the United States asserts high-seas freedom [@usdepartmentof2010preserving].
+
+Since 2022, **electronic warfare** in the Baltic, Black Sea, Eastern Mediterranean, and Red Sea has made GNSS interference a daily hazard [@c4ads2019above; @humphreys2008assessing]. **Jamming** breaks RTK/PPK carrier-phase fixes and drives IMU drift (@sec-ch12), while **spoofing** fabricates coherent displaced trajectories. Resilient surveys log raw observables ($C/N_0$, AGC), fly tactical-grade INS, and check ground control; conversely, encrypted onboard DEMs power **unjammable TRN** for aircraft and AUVs. Flights also face **UAS geofences** and foreign-hardware bans under 14 CFR Part 107 and EU Regulation 2019/947 [@euasa2019commission].
+
+### Resolution Caps, Coordinate Obfuscation, and Localization Laws
+
+States enforce mapping sovereignty through statutory caps, coordinate shifts, and localization rules:
+
+- **Kyl–Bingaman Amendment (U.S. NDAA FY1997, §1064) ⟨H⟩ & 15 CFR Part 960:** Barred NOAA Commercial Remote Sensing Regulatory Affairs (CRSRA) from licensing U.S. imagery over Israel finer than foreign commercial sources—capping imagery and derived stereo DEMs at $2.0\text{ m}$ GSD until July 2020, when foreign availability lowered the cap to $0.40\text{ m}$. Under revised 15 CFR Part 960 (2020), spaceborne licenses span Tiers 1–3 with temporary "shutter control" reserved for novel Tier 3 sensors.
+- **China (`GCJ-02` & `BD-09`):** China's Surveying and Mapping Law (2017) bans unapproved foreign surveying, classifies high-resolution DEMs as state secrets, and mandates the non-linear **`GCJ-02` ("Mars Coordinates")** shift (plus Baidu's `BD-09`), offsetting WGS 84 positions by **$50\text{–}700\text{ m}$** while leaving $z$ unshifted—producing severe road-to-DEM misalignment ("China GPS Shift").
+- **India (DST Guidelines, February 15, 2021) [@governmentofin2021guidelines]:** Replaced permits with numeric **thresholds**: terrestrial data finer than **$1\text{ m}$ horizontal or $3\text{ m}$ vertical**, gravity finer than $1\text{ mGal}$, and bathymetry finer than $10\text{ m}$ within $500\text{ m}$ of shore ($100\text{ m}$ beyond) may be created/owned only by Indian entities, must reside on Indian servers, and may reach foreign users only via APIs.
+- **Disputed Borders and Artificial Features:** Global portals decouple terrain grids from political vectors so neutral or regional borders overlay without warping elevation, though rapid reef reclamation (e.g., South China Sea airfields raised from $z < 0\text{ m}$ to $> +3\text{ m}$) quickly dates static DEMs.
+
+### Export Controls on Sensors, Algorithms, and Cloud Transfers
+
+Survey sensors and correlation code fall under U.S. **ITAR** (22 CFR 120–130, Munitions List) and **EAR** (15 CFR 730–774, Commerce Control List aligned with the **Wassenaar Arrangement**), alongside EU Regulation 2021/821. ITAR Category XII controls military IMUs (gyro bias $<0.001^\circ\cdot\text{hr}^{-1}$, accelerometer $<10\,\mu g$), **TERCOM/SITAN** software, and high-resolution Interferometric Synthetic Aperture Sonar (InSAS). EAR controls dual-use IMUs (`ECCN 7A003`), high-altitude/velocity GNSS (`7A005`), LiDAR/laser systems (`6A005`/`6A008`), swath sonars (`6A001`), and submersibles (`8A001`). **Deemed exports** occur whenever controlled technical data are shared with foreign nationals domestically or uploaded to foreign cloud regions.
+
+## Privacy, Indigenous Sovereignty, Equity, and Ethics
+
+### Elevated-View Exposure, Inference, and Dual-Domain Anonymization
+
+High-density ($5\text{–}10\text{ cm}$) UAS LiDAR, oblique SfM, **3D Gaussian Splatting (3DGS)** [@kerbl2023gaussian], and mobile mapping bypass 2D street-level privacy norms [@monmonier2002spying; @zook2007creative]. Airborne DSMs peer over fences into residential **curtilage** (pools, sheds, skylights), indoor/mobile SLAM resolves floor plans and silhouettes at $2\text{–}5\text{ mm}$ spacing (@sec-ch14), and DSM change flags unpermitted extensions—powering both municipal tax audits (e.g., France's 2022 aerial-AI pool detection recovering $\sim\text{€}10\text{ million}$) and informal-settlement demolition.
+
+In Europe, **GDPR** (2016/679) [@epc2016regulation] treats identifiable faces, plates, and 3D silhouettes as personal data (Article 4(1)), mandating lawful basis, **data minimization** (Article 5(1)(c)), and Impact Assessments (Article 35) backed by fines up to $\text{€}20\text{ million}$ or $4\%$ of global turnover; California's CCPA/CPRA and Canada's PIPEDA govern geolocation similarly. U.S. Fourth Amendment doctrine allowed naked-eye overflights (*Ciraolo*, 1986; *Riley*, 1989; *Dow Chemical*, 1986) but barred non-public sensors revealing interiors (*Kyllo*, 2001) and persistent aggregated tracking (*Carpenter*, 2018; *Leaders of a Beautiful Struggle*, 4th Cir. 2021), while state laws (Texas Gov. Code ch. 423; Florida §934.50) restrict private-property drone imaging.
+
+| Redaction Method | Target Layer | Privacy Effect | Technical Artefact / Failure Mode |
+|---|---|---|---|
+| **RGB face/plate blurring** | Street/oblique textures | Conceals optical identity | Misses small oblique faces; 3D gait remains |
+| **Cluster / dynamic removal** | Mobile/TLS point clouds | Strips pedestrians & vehicles | Leaves $0.5\text{ m} \times 1.8\text{ m}$ ground voids (@sec-ch27) |
+| **Parcel flattening / masking** | DSM / DTM rasters | Erases sensitive sites | Mask edges advertise site; breaks drainage (@sec-ch33) |
+| **Spatial coarsening ($10\text{–}30\text{ m}$)** | DSM / DTM rasters | Hides small sheds | Destroys engineering slope; large earthworks remain |
+| **Uncorrelated white noise** | DSM / DTM rasters | Perturbs single cells | **Fails:** averages out as $\sigma_z/\sqrt{n}$ over footprints |
+| **Aggregate / differential privacy** | Block statistics | Bounds re-identification | Preserves totals; unusable as physical terrain |
+
+: Technical redaction methods and their geometric, hydrological, and security artefacts. {#tbl-ch59-redaction}
+
+Every redaction leaves detectable **artefacts** (@tbl-ch59-redaction) and remains exposed to the **mosaic effect**—exemplified by the 2018 Strava heatmap exposing military patrol routes [@hern2018fitness], whose 3D analogue is multi-epoch DSM differencing revealing earthworks. Flattening parcels advertises hidden sites and dams flow routing; white noise averages out over footprints (@eq-ch59-snr-redaction). Producers should fly only the resolution fit for purpose (@sec-ch03), expire raw identifiable scans on strict schedules, and log redactions in metadata (@sec-ch44).
+
+```bash
+# Auditable PDAL redaction: drop vendor moving class 64 and
+# small above-ground clusters (0.3 m < HAG < 2.5 m) for pedestrians/vehicles.
+pdal pipeline redact_mms.json
+```
+
+```json
+{
+  "pipeline": [
+    "mms_street.laz",
+    {"type": "filters.assign", "value": "Classification = 0 WHERE Classification == 64"},
+    {"type": "filters.smrf"},
+    {"type": "filters.hag_nn", "count": 8},
+    {"type": "filters.cluster", "tolerance": 0.3, "min_points": 20,
+     "where": "HeightAboveGround > 0.3 && HeightAboveGround < 2.5"},
+    {"type": "filters.expression",
+     "expression": "!(ClusterID > 0 && HeightAboveGround > 0.3 && HeightAboveGround < 2.5)"},
+    {"type": "writers.las", "filename": "mms_street_redacted.laz",
+     "compression": true, "minor_version": 4, "dataformat_id": 6}
+  ]
+}
+```
+
+### Indigenous Data Governance, Heritage Looting, and Lidar Deserts
+
+Surveys across traditional lands invoke the **CARE Principles for Indigenous Data Governance** (Collective benefit, Authority to control, Responsibility, Ethics) [@carroll2020care; @carroll2021operationali] alongside FAIR [@wilkinson2016fair], Canada's **OCAP®**, and U.S. consultation statutes (NHPA §106, ARPA). Because canopy-penetrating LiDAR reveals unrecorded burials and earthworks—the **Archaeological Looting Paradox**, echoed offshore by multibeam wrecks protected under the **UNESCO 2001 Convention** [@unesco2001convention] and karst bat hibernacula under the Federal Cave Resources Protection Act—teams must co-design benefit sharing, repatriation, coordinate fuzzing, class coarsening, or credentialed repositories with Tribal Historic Preservation Officers pre-flight.
+
+High-accuracy terrain mirrors global inequality. North America, Europe, Japan, and Australasia hold national LiDAR, while much of Africa, South/Southeast Asia, and Latin America depend on $30\text{ m}$ radar DEMs with multi-metre canopy bias in flat floodplains—**lidar deserts** [@schumann2018need; @hawker2018perspectives]. ML super-resolution and DTM models trained in temperate regions risk **algorithmic redlining** when unstated errors distort insurance and disaster aid. Producers should label inferred versus measured cells, publish stratified accuracy, and support capacity building (IHO Capacity Building, NF–GEBCO training, OpenTopography).
+
+### Environmental Footprint and Release Governance
+
+Deep $12\text{ kHz}$ multibeam sonars overlap marine-mammal hearing and were judged by an IWC panel the most plausible trigger for the 2008 Madagascar whale stranding [@southall2013final]; permits (U.S. MMPA, UK JNCC, Australia EPBC) require observers, soft starts, and shutdowns. Low UAS flights stress wildlife [@muleropazmany2017unmanned], while large airborne campaigns and ML training incur real carbon footprints [@strubell2019energy] belonging in cost engineering (@sec-ch28).
+
+Producers should embed six controls: (1) **tiered access with declassification schedules**, (2) **open `STAC` metadata for closed data**, (3) **independent audits of restricted DEMs**, (4) **responsible-use statements** [@mitchell2019cards; @gebru2021datasheets], (5) **community review**, and (6) **a pipeline release review** (@fig-ch59-governance-pipeline; @sec-app-g).
+
+```{mermaid}
+%%| label: fig-ch59-governance-pipeline
+%%| fig-cap: "End-to-end legal, sovereignty, privacy, and ethics release-review workflow from acquisition planning through tiered publication."
+flowchart LR
+    Plan["Survey Plan & Ingestion"] --> Sov["Sovereignty, MSR, Export (ITAR/EAR) & Geofence Check"]
+    Sov --> Comm["CARE/OCAP Community Review & Wildlife Permits"]
+    Comm --> Lic["SPDX Licence BOM & NC/ODbL Pipeline Segregation"]
+    Lic --> Val["Validation: ASPRS Ed. 2 / S-44 / Daubert Provenance"]
+    Val --> Threat["Release Review: Privacy, Heritage, Dual-Use & Mosaic Risk"]
+    Threat --> Tier{"Access & Mitigation"}
+    Tier -->|"Low Risk / Open Mandate"| Pub["Public Release (CC0 / CC BY) + Stratified Uncertainty"]
+    Tier -->|"Parcel / Heritage / Security Risk"| Red["Tiered Access, Class Coarsening & Open STAC Metadata"]
+    Pub --> RUR["Responsible-Use Statement & Versioned Errata Log"]
+    Red --> RUR
+```
+
+## Mathematical Foundations
+
+**UNCLOS Article 76 Foot of Slope and Margin Formulas.** Writing elevation positive upward ($z = -d$, with depth $+d \downarrow$) along seaward profile $x$ across the base-of-slope domain $\Omega_{\text{base}}$, the Foot of the Continental Slope (FOS) locates maximum positive gradient change [@unitednations1982united; @iho2014c51]:
+$$
+x_{\text{FOS}} = \arg\max_{x \in \Omega_{\text{base}}} \left(\frac{d^2 z}{dx^2}\right) = \arg\min_{x \in \Omega_{\text{base}}} \left(\frac{d^2 d}{dx^2}\right)
+$$ {#eq-ch59-fos}
+The Gardiner outer edge satisfies sediment thickness $h_{\text{sed}}(x) \ge 0.01\,\|x - x_{\text{FOS}}\|$, bounded by the outer constraint $\max\big(350\text{ nmi}\text{ from baseline},\; d^{-1}(2{,}500\text{ m}) + 100\text{ nmi}\big)$.
+
+**Coastal Horizontal Boundary Shift.** On a planar slope of inclination $\beta$ ($\tan\beta = |\partial z/\partial x|$), any vertical datum bias, transfer uncertainty, epoch lag, or sound-speed error $\Delta z$ shifts the horizontal boundary by:
+$$
+\Delta x = \frac{\Delta z}{\tan\beta}
+$$ {#eq-ch59-boundary-shift}
+
+**ASPRS Edition 2 Contractual Acceptance Metric.** Under ASPRS Positional Accuracy Standards Edition 2 (v2, 2024) [@asprs2024pas] and USGS LBS 2025 rev. A [@usgs2025lbs], contractual vertical accuracy folds checkpoint uncertainty $\sigma_{\text{cp}}$ in quadrature with discrepancies $\Delta z_i = z_{\text{DEM},i} - z_{\text{cp},i}$ over $M \ge 30$ checkpoints:
+$$
+\text{RMSE}_{V,\text{total}} = \sqrt{\frac{1}{M}\sum_{i=1}^{M}\Delta z_i^2 + \frac{1}{M}\sum_{i=1}^{M}\sigma_{\text{cp},i}^2}
+$$ {#eq-ch59-asprs-ed2}
+
+**Footprint Detectability Under Privacy Noise Injection.** For a structure of height $h_f$ spanning $n$ grid cells with additive noise variance $\sigma_z^2$ and spatial correlation matrix $\mathbf{C}$ ($C_{ij} = \exp(-r_{ij}/L_c)$), the footprint-averaged noise $\sigma_{\bar{n}}$ and effective sample count $n_{\text{eff}}$ obey:
+$$
+\sigma_{\bar{n}} = \sigma_z \sqrt{\frac{\mathbf{1}^\top \mathbf{C}\,\mathbf{1}}{n^2}} = \frac{\sigma_z}{\sqrt{n_{\text{eff}}}}, \qquad \text{SNR} = \frac{h_f}{\sigma_{\bar{n}}} = \frac{h_f \sqrt{n_{\text{eff}}}}{\sigma_z}
+$$ {#eq-ch59-snr-redaction}
+For white noise ($\mathbf{C} = \mathbf{I}$, $n_{\text{eff}} = n$), averaging boosts $\text{SNR}$ by $\sqrt{n}$; against two-epoch differencing ($\text{LoD}_{95} = 1.96\sqrt{\sigma_1^2 + \sigma_2^2} / \sqrt{n_{\text{eff}}}$), only correlation lengths $L_c$ matching the structure scale push $\text{SNR}$ below $k \approx 3$ (@fig-ch59-boundaries-and-privacy).
+
+```{python}
+#| label: fig-ch59-boundaries-and-privacy
+#| fig-cap: "Quantitative mechanics of elevation governance: (a) horizontal boundary shift vs. vertical bias across coastal and continental-margin slopes (Eq. 2); (b) footprint-averaged SNR of a 4 m x 6 m (2.7 m high) building extension on a 0.5 m DSM under uncorrelated vs. spatially correlated privacy noise (Eq. 4)."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.2, 4.4), dpi=150)
+
+# Panel (a): Horizontal shift vs vertical bias across slope regimes
+dz = np.logspace(-2, 1.3, 200)
+slopes = [
+    (50, "1:50 Steep Beach", "#1f77b4", "-"),
+    (100, "1:100 Gentle Beach / Floodplain", "#2ca02c", "--"),
+    (200, "1:200 Continental Slope", "#d95f02", "-."),
+    (1000, "1:1,000 Abyssal Apron", "#7570b3", ":"),
+]
+for inv_s, label, col, ls in slopes:
+    ax1.loglog(dz, dz * inv_s, color=col, ls=ls, lw=2.0, label=label)
+
+milestones = [
+    (0.08, 0.08 * 50, "Tidal RSS\n(0.08 m -> 4.0 m)", (0.014, 15.0), "#1f77b4"),
+    (0.30, 0.30 * 100, "BFE Cert Error\n(0.30 m -> 30 m)", (0.28, 3.2), "#2ca02c"),
+    (10.0, 10.0 * 200, "2,500 m Isobath\n(10 m -> 2.0 km)", (2.0, 260.0), "#d95f02"),
+]
+for x0, y0, txt, xyt, col in milestones:
+    ax1.scatter([x0], [y0], color=col, s=36, zorder=5)
+    ax1.annotate(txt, xy=(x0, y0), xytext=xyt, fontsize=8.0,
+                 bbox=dict(boxstyle="round,pad=0.18", fc="white", ec="none", alpha=0.88),
+                 arrowprops=dict(arrowstyle="->", lw=0.9, color="#333333"))
+
+ax1.set_title("(a) Horizontal Boundary Shift vs. Vertical Bias", fontsize=10.2, fontweight="bold")
+ax1.set_xlabel(r"Vertical Bias or Uncertainty $\Delta z$ (m)")
+ax1.set_ylabel(r"Horizontal Boundary Shift $\Delta x$ (m)")
+ax1.set_xlim(0.01, 20.0)
+ax1.set_ylim(0.3, 30000.0)
+ax1.grid(True, which="both", alpha=0.25)
+ax1.legend(loc="upper left", fontsize=7.6, frameon=True)
+
+# Panel (b): Privacy redaction SNR for 4 m x 6 m x 2.7 m extension on 0.5 m DSM
+xs = np.arange(0.25, 4.0, 0.5)
+ys = np.arange(0.25, 6.0, 0.5)
+X, Y = np.meshgrid(xs, ys)
+pts = np.column_stack([X.ravel(), Y.ravel()])
+dists = np.linalg.norm(pts[:, None, :] - pts[None, :, :], axis=-1)
+n_cells = len(pts)
+h_f = 2.7
+
+sigma_add = np.linspace(0.08, 3.0, 200)
+ax2.semilogy(sigma_add, h_f * np.sqrt(n_cells) / sigma_add, color="#b22222", lw=2.2,
+             label=rf"White Noise ($L_c = 0$, $n_{{\mathrm{{eff}}}} = {n_cells}$)")
+
+for Lc, col, ls in [(1.0, "#d95f02", "--"), (2.0, "#2b5c8f", "-."), (5.0, "#1b7837", ":")]:
+    C = np.exp(-dists / Lc)
+    n_eff = (n_cells ** 2) / np.sum(C)
+    ax2.semilogy(sigma_add, h_f * np.sqrt(n_eff) / sigma_add, color=col, ls=ls, lw=2.0,
+                 label=rf"Correlated ($L_c = {Lc:.0f}\text{{ m}}$, $n_{{\mathrm{{eff}}}} = {n_eff:.1f}$)")
+
+ax2.axhline(3.0, color="#333333", lw=1.1, ls="--")
+ax2.text(0.10, 2.55, r"Detection Threshold ($k = 3$)", ha="left", va="top", fontsize=8.0,
+         bbox=dict(boxstyle="round,pad=0.15", fc="white", ec="none", alpha=0.85))
+ax2.scatter([0.30, 3.0], [h_f * np.sqrt(n_cells) / 0.30, h_f * np.sqrt(n_cells) / 3.0],
+            color="#b22222", s=32, zorder=5)
+ax2.annotate("SNR = 88.2\n(trivially detected)", xy=(0.30, 88.2), xytext=(0.72, 105.0),
+             fontsize=8.0, arrowprops=dict(arrowstyle="->", lw=0.9, color="#333333"))
+ax2.annotate("SNR = 8.8\n(still detected)", xy=(2.98, 8.82), xytext=(2.25, 19.0),
+             fontsize=8.0, arrowprops=dict(arrowstyle="->", lw=0.9, color="#333333"))
+
+ax2.set_title("(b) Privacy Noise Failure Over a 4 m x 6 m Footprint", fontsize=10.2, fontweight="bold")
+ax2.set_xlabel(r"Added Vertical Noise Standard Deviation $\sigma_z$ (m)")
+ax2.set_ylabel("Footprint-Averaged Extension SNR")
+ax2.set_xlim(0.0, 3.08)
+ax2.set_ylim(1.0, 350.0)
+ax2.grid(True, which="both", alpha=0.25)
+ax2.legend(loc="upper right", fontsize=7.6, frameon=True)
+
+plt.tight_layout()
+plt.show()
+```
+
+## Validation, Error Budgets, and Uncertainty
+
+Legal and ethical failures are validation failures in formal dress. Four checks anchor governance to reproducible metrics (@sec-ch46; @sec-ch47):
+
+1. **Site tidal-datum transfer.** *Borax* MHW lines require a 30-day simultaneous local gauge comparison with a NOAA control station via the modified range-ratio method [@noaa2003computationa; @swanson1974variability], propagating control, transfer, levelling, epoch-trend, and beach-intersection uncertainties in quadrature.
+2. **Contractual acceptance.** Scripts verify CRS identity, reject NoData voids, stratify NVA/VVA, fold $\sigma_{\text{cp}}$ via @eq-ch59-asprs-ed2, and archive code versions and SHA-256 hashes for *Daubert* admissibility.
+3. **CLCS sensitivity.** Article 76 submissions bound depth uncertainty by recomputing the $2{,}500\text{ m}$ isobath and FOS under perturbed sound-speed profiles and smoothing scales.
+4. **Redaction and regional audits.** Release reviews compute footprint SNR (@eq-ch59-snr-redaction), test texture-anonymizer miss rates, and stratify accuracy by region and land cover rather than reporting one national RMSE.
+
+::: {.callout-important title="Uncertainty Budget: Open-Coast Tidal MHW Boundary Determination"}
+Representative $1\sigma$ vertical components for locating MHW via a 30-day simultaneous gauge transfer [@swanson1974variability; @noaa2003computationa]:
+
+| Component | Typical $1\sigma$ (m) | Controlling Mechanism |
+|---|---|---|
+| NTDE datum at control station | $0.01\text{–}0.02$ | $19\text{-year}$ harmonic series |
+| Simultaneous datum transfer ($30\text{ d}$) | $0.03\text{–}0.05$ | Degrades ($\ge 0.10\text{ m}$) in estuaries |
+| Levelling / RTK-GNSS to benchmark | $0.01\text{–}0.03$ | Geodetic tie from temporary gauge |
+| Epoch lag (sea-level trend) | $0.02\text{–}0.08$ | $2\text{–}4\text{ mm}\cdot\text{yr}^{-1}$ over $10\text{–}20\text{ yr}$ |
+| Beach intersection survey | $0.02\text{–}0.05$ | Sensor noise and micro-topography |
+| **Vertical Total (RSS)** | **$0.04\text{–}0.11$** | Quadrature combination |
+| **Horizontal ($1:50$ / $1:500$ slope)** | **$2.2\text{–}5.6$ / $22\text{–}56$** | Amplified by $1/\tan\beta$ (@eq-ch59-boundary-shift) |
+:::
+
+::: {.callout-note title="Worked Example: Isobath Sensitivity, ASPRS Ed. 2 Acceptance, and Noise Masking"}
+**Part A (UNCLOS $2{,}500\text{ m}$ isobath bias).** On a $1:200$ continental slope ($\beta \approx 0.29^\circ$), a $0.4\%$ sound-speed error over $2{,}500\text{ m}$ depth causes a $+10\text{ m}$ bias ($+d \downarrow$). By @eq-ch59-boundary-shift, the isobath shifts landward by $\mathbf{2{,}000\text{ m}}$ ($\approx 1.08\text{ nmi}$), altering sovereign area by $\mathbf{600\text{ km}^2}$ along a $300\text{ km}$ margin ($\mathbf{3{,}000\text{ km}^2}$ at $1:1{,}000$).
+
+**Part B (ASPRS Ed. 2 quadrature).** A USGS QL1 contract caps NVA $\text{RMSE}_{V,\text{total}} \le 0.100\text{ m}$. If $30$ RTK checkpoints ($\sigma_{\text{cp}} = 0.025\text{ m}$) yield $\text{RMSE}_{\Delta z} = 0.097\text{ m}$, @eq-ch59-asprs-ed2 gives $\sqrt{0.097^2 + 0.025^2} = \mathbf{0.1002\text{ m}}$, failing acceptance despite a sub-$0.10\text{ m}$ raw discrepancy.
+
+**Part C (White-noise masking).** Adding uncorrelated noise $\sigma_z = 0.30\text{ m}$ to a $0.5\text{ m}$ DSM over a $4\text{ m} \times 6\text{ m}$ extension ($h_f = 2.7\text{ m}$, $n = 96$) gives $\sigma_{\bar{n}} = 0.0306\text{ m}$ and $\text{SNR} = \mathbf{88.2}$ (@eq-ch59-snr-redaction). Even $\sigma_z = 3.0\text{ m}$ white noise leaves $\text{SNR} = \mathbf{8.82} > 3$ while ruining hydrology; concealing it requires correlated noise ($L_c = 5\text{ m} \implies n_{\text{eff}} = 1.63$, $\text{SNR} = \mathbf{2.30}$ at $\sigma_z = 1.5\text{ m}$) or tiered access.
+:::
+
+## Historical Evolution
+
+Property boundaries historically prioritized monuments and witness trees (since the 1785 U.S. Public Land Survey System) before coordinates entered law via 1930s State Plane systems and 1990s GNSS (@sec-app-c). Tidal boundary law matured through *Borax* (1935) [@scus1935borax] and Shalowitz (1962–1964) [@shalowitz1962shore], while **UNCLOS** (1982; in force 1994) ⟨H⟩ turned chart datums and the $2{,}500\text{ m}$ isobath into sovereign instruments audited by CLCS from 1997 [@unitednations1982united].
+
+Through the Cold War, detailed topography remained military—exemplified by Soviet distorted civilian maps [@postnikov2002maps; @davies2017red] and the **Kyl–Bingaman Amendment** (1997) ⟨H⟩—motivating critical cartography's scrutiny of map power [@harley1989deconstructi]. Openness and spatial data infrastructures grew via civilian GPS (1983), removal of **Selective Availability** (May 2, 2000) ⟨H⟩, **INSPIRE** (2007) ⟨H⟩ [@epc2007directive], global $1^{\prime\prime}$ **SRTM** (2014–2015), critical analyses of open data infrastructures [@kitchin2014revolution], the OPEN Government Data Act (2018), and **EU Implementing Regulation 2023/138** [@ec2023highvalue]. Since 2017, data localization (China 2017, India 2021), GNSS spoofing, NC-SA ML licensing conflicts, **GDPR** (2016), and **CARE** (2020) [@carroll2020care] have reshaped operational governance.
+
+## Software Ecosystem
+
+Governance workflows combine auditable open-source utilities with specialized maritime and anonymization tools (@sec-app-f):
+
+- **`GDAL/OGR`, `QGIS`, & `GeographicLib`/`PostGIS`:** Reprojection, geodesic EEZ envelopes, and masking — *caveat:* projected buffers miscompute maritime zone limits; use geodesic arcs.
+- **`PDAL` [@butler2021pdal] & `CloudCompare`:** JSON pipelines (`filters.cluster`, `filters.hag_nn`) for object removal — *caveat:* leaves ground occlusion voids that must be logged.
+- **`GMT`:** $2{,}500\text{ m}$ isobath contouring (`grdcontour`) and FOS gradients — *caveat:* derivative extrema vary with spline tension.
+- **`NOAA VDatum`, `NGS NCAT`, & `UTide`/`pytides`:** Datum transfers and harmonic tidal computation — *caveat:* VDatum covers U.S. coastal waters only.
+- **`SPDX` tools, `reuse`, `STAC`/`pystac`, & `OpenDP`:** Licence BOMs, open metadata for closed surveys, and differentially private aggregates — *caveat:* differential privacy does not apply directly to continuous DEMs.
+- **`RTKLIB` & `gnss-interference` monitors:** Raw observable ($C/N_0$, AGC) forensics — *caveat:* requires logging raw `RINEX`/baseband observables during collection.
+- **`CARIS LOTS` & `Geocap Seafloor/Shelf`:** Commercial Article 76 FOS, Hedberg, and Gardiner packages — *caveat:* treaty wizards encode specific legal interpretations.
+- **Commercial Anonymizers (Brighter AI, Celantur):** Automated face/plate blurring — *caveat:* closed neural models require miss-rate audits on oblique views.
+
+## Standards and Guides
+
+Key legal, technical, and governance standards governing elevation practice (master registry in @sec-app-d):
+
+- **UNCLOS (1982) [@unitednations1982united], IHO C-51 TALOS (5th ed., 2014) [@iho2014c51], & CLCS/11 (1999) [@clcs1999guidelines]:** Baselines, Article 121 islands/rocks, Article 76 ECS, and Part XIII MSR consent.
+- **IHO S-44 Ed. 6.2.0 (2024) [@iho2024s44], S-102 Ed. 3.0.0 [@iho2024s102], S-4 Ed. 4.10.0 [@iho2026s4], B-12 Ed. 3.0.0 [@iho2023b12], & B-13 Ed. 1.0.0 [@iho2024b13]:** Hydrographic survey orders, gridded bathymetry, charting, crowdsourced, and SDB rules.
+- **USGS LBS 2025 rev. A [@usgs2025lbs], ASPRS Positional Accuracy Standards Ed. 2 v2 (2024) [@asprs2024pas], & USACE EM 1110-2-1003 [@usace20131110]:** LiDAR contracts, checkpoint quadrature, and dredging payment surveys.
+- **NOAA NOS CO-OPS 1 & 2 [@noscoops2000tidal; @noaa2003computationa] & NIST/NGS Survey Foot Deprecation (2019/2022) [@nist2019deprecation]:** NTDE datum transfers and international-foot mandate.
+- **FEMA Elevation Guidance [@fema2022guidelines; @fema2023national], 14 CFR Part 77 [@faa2010part77], FAA Order 8260.19K [@faa2025order826019k], FAA AC 70/7460-1N [@faa2026ac7074601n], FAA AC 150/5300-18B [@ufaa2009general], RTCA DO-200B [@rtca2015standards], & ICAO Annex 15 [@icao2018annex]:** Flood certificates, obstacle filings, NGS airport surveys, and aviation terrain integrity.
+- **EU GDPR (2016/679) [@epc2016regulation], INSPIRE (2007/2/EC) [@epc2007directive], Reg. (EU) 2023/138 [@ec2023highvalue], & EU UAS Reg. 2019/947 [@euasa2019commission]:** PII protection, open high-value elevation data, and UAS zones.
+- **India DST Guidelines (2021) [@governmentofin2021guidelines], U.S. ITAR (22 CFR 120–130) & EAR (15 CFR 730–774), & 15 CFR Part 960:** National thresholds, export controls, and CRSRA satellite licensing.
+- **CARE Principles [@carroll2020care], OCAP®, UNESCO 2001 [@unesco2001convention], & JNCC (2017) Marine Mammal Guidelines:** Indigenous sovereignty, underwater heritage, and wildlife protection.
+
+## Common Pitfalls
+
+- **Transferring MHW directly from a distant primary tide station** $\to$ tidal range and datum offsets shift by decimetres along coasts $\to$ run a 30-day simultaneous local gauge comparison and report RSS uncertainty.
+- **Treating a new survey as the legal UNCLOS baseline** $\to$ Article 5 recognizes only the low-water line on officially deposited charts $\to$ check deposit status and archive chart editions.
+- **Mixing U.S. survey feet and international feet in State Plane coordinates** $\to$ $2\text{ ppm}$ introduces $\sim 1\text{ m}$ northing errors $\to$ audit CRS units on every table and enforce `0.3048 m`.
+- **Embedding `CC BY-NC(-SA)` (`FABDEM`, `CoastalDEM`, or `CC BY-NC` `MERIT`) or `ODbL` inputs in commercial stacks** $\to$ terms propagate to adaptations and potentially ML weights $\to$ maintain an SPDX BOM, comply with `ODbL` share-alike where permitted, and isolate `NC` workflows.
+- **Delivering accuracy-rated DSMs without checking surveying statutes** $\to$ boards enforce licensure against unlicensed mapping firms $\to$ verify local PLS/PE rules before bidding.
+- **Citing "IHO S-44" or "USGS LBS" without edition, order, or acceptance protocol** $\to$ orders are minimums and checkpoint rules govern liability $\to$ specify editions, matrix/QL, $\ge 30$ checkpoints, and remedies.
+- **Adding uncorrelated white noise to a DSM for privacy** $\to$ footprint averaging keeps high SNR ($\propto \sqrt{n}$) while breaking hydrology $\to$ use tiered access and licence governance instead.
+- **Flattening isolated sensitive sites in a public DEM** $\to$ sharp masks advertise hidden coordinates and dam drainage $\to$ coarsen the entire feature class uniformly and log edits.
+- **Mobilizing sensors across borders without MSR, threshold, or ITAR/EAR clearance** $\to$ unconsented EEZ surveys, India/China breaches, or controlled IMUs risk seizure $\to$ clear diplomatic and export checks pre-deployment.
+- **Trusting "fixed" GNSS trajectories in jamming/spoofing zones** $\to$ spoofed tracks look healthy while teleporting positions $\to$ log raw observables ($C/N_0$, AGC), coast with INS, and check ground control.
+- **Publishing LiDAR over Indigenous lands or ruins without consultation** $\to$ bare-earth hills expose tombs to looters and violate CARE/OCAP $\to$ establish THPO agreements and restricted tiers pre-flight.
+- **Reporting one national RMSE for ML or global DEMs** $\to$ temperate training hides multi-metre errors in tropical deltas $\to$ stratify accuracy by region and land cover.
+
+## Key Takeaways
+
+- An elevation has legal meaning only alongside its **datum, epoch, unit, method, uncertainty, and provenance**; omitting any turns boundaries, flood certificates, and *Daubert* exhibits into liabilities.
+- **UNCLOS Articles 5, 76, and 121** convert chart datums, low-tide elevations, the $2{,}500\text{ m}$ isobath, and the Foot of Slope into sovereign jurisdiction, demanding sound-speed control, curvature stability, and permanent archival.
+- **Licences propagate:** segregate `NC`/`SA` global DEMs (`FABDEM`, `CoastalDEM`, or `CC BY-NC` `MERIT`) from commercial stacks (or honour `ODbL 1.0` share-alike for `MERIT`), respect EU `CC BY` attribution, and separate pure $(x,y,z)$ stereo DEMs from restricted imagery pixels.
+- **Specifications become contract law:** cite exact editions (`USGS LBS 2025 rev. A`, `ASPRS Ed. 2`, `IHO S-44 Ed. 6.2.0`), fold $\sigma_{\text{cp}}$ in quadrature, maintain versioned errata, and preserve hashes for litigation.
+- **Security and sovereignty constrain collection:** clear ITAR/EAR rules, India's $1\text{ m}/3\text{ m}$ thresholds, China's `GCJ-02` shift, foreign EEZ MSR consent, and raw-observable forensics against GNSS spoofing.
+- **3D privacy is an inference problem, not a blurring problem:** white-noise masking and parcel cutouts fail mathematically and break drainage; combine resolution minimization, dual-domain MMS scrubbing, tiered access, and open `STAC` metadata.
+- **Equity, wildlife, and CARE governance belong in survey design:** counter lidar deserts with stratified uncertainty, embed community and heritage safeguards pre-flight, and budget acoustic/UAS wildlife mitigations and carbon costs.

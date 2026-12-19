@@ -1,3 +1,357 @@
 # Survey and Product Specifications: A Guided Crosswalk {#sec-ch60}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 12) -->
+*Part XII bridges the legal frameworks of @sec-ch59 and the software catalog of @sec-ch61 by dissecting the codified specifications that define fitness for use across marine, terrestrial, aviation, and multi-purpose elevation products.*
+
+**In this chapter.** A specification turns the operational fitness principles of @sec-ch03 into enforceable acquisition, processing, and acceptance rules. You will analyze the nine-part anatomy shared by elevation standards and contrast prescriptive contracts against performance-based regimes. You will navigate the hydrographic hierarchy—**IHO S-44 Edition 6.2.0**, **NOAA HSSD** and **Field Procedures Manual (FPM)**, **USACE EM 1110-2-1003**, and **IHO S-100 / S-102 Edition 3.0.0 / S-158:102**—alongside **USGS Lidar Base Specification (2025 rev. A)**, **ASPRS Positional Accuracy Standards Edition 2 (v2)**, geodetic control standards, **ICAO Annex 15 / PANS-AIM (Doc 10066)**, and **INSPIRE / ISO 19157-1:2023**. Rather than memorizing disconnected tables, you will crosswalk these standards by their **acceptance test logic**, convert confidence metrics safely where normality holds, diagnose crosswalk failures, and write lean project specifications by reference.
+
+## Anatomy and Philosophy of Elevation Specifications
+
+Every mature elevation specification shares a nine-part skeleton. **Scope** declares what is regulated and excluded; **surface definitions** establish the physical referent (bare earth, canopy top, seafloor sounding, or grid node) and carry more contractual risk than accuracy tables (@sec-ch04). **Accuracy tiers** state horizontal and vertical bounds at a named statistic and confidence level. **Coverage and density** specify spatial completeness ($100\%$ ensonification or $8\text{ pls}\cdot\text{m}^{-2}$), while **feature detection** sets the smallest resolvable discrete object—explicit mainly in hydrographic and aviation standards. **Calibration and QC** mandate tests (patch tests, boresight, crosslines, swath overlap); **deliverables**, **metadata**, and **acceptance tests** define formats, provenance schemas, validation samples, and failure remedies.
+
+Two design philosophies divide the field: **prescriptive** specifications dictate *how* to survey (line spacing, flight altitude, pulse rate), simplifying compliance checks while constraining innovation; **performance-based** specifications dictate *what* the result must satisfy (propagated uncertainty, object detection, checkpoint $\text{RMSE}$), leaving method to the contractor and shifting weight onto independent validation (@sec-ch46). **IHO S-44** [@iho2024s44], **ASPRS Edition 2** [@asprs2024pas], and **USGS LBS** [@usgs2025lbs] are performance-based. Per the [Notation Reference](../front-matter/notation.qmd), subaerial **elevation** ($z, h, H$) is **positive upward ($\uparrow$)** and **water depth** ($d$) is **positive downward ($\downarrow$)** ($z = -d$ on a common zero). Because the edition in force at contract award binds legally (@sec-ch59), reading inter-edition change logs reveals past operational failures.
+
+::: {.callout-warning title="Definitions That Bite: Orders, Quality Levels, Accuracy Classes, and Areas"}
+Saying "the dataset meets Order 1a / QL2 / 10 cm / Area 2" conflates four distinct constructs:
+
+1. **IHO S-44 *Order*** bundles uncertainty, feature detection, and coverage and is **selected by the hydrographic office** for navigational risk—not earned by a sensor.
+2. **USGS LBS *Quality Level*** bundles bare-earth $\text{RMSE}_z$ with pulse spacing ($\text{ANPS}$), pulse density ($\text{ANPD}$), classification, and hydro-flattening.
+3. **ASPRS Ed. 2 *Accuracy Class*** ($10\text{ cm}$ class) is purely a tested open-ground $\text{RMSE}_V$ threshold with checkpoint uncertainty folded in quadrature, independent of density or detection.
+4. **ICAO eTOD *Area*** (Areas 1–4) is a statutory aerodrome zone carrying $90\%$ error bounds and certified data-chain integrity.
+:::
+
+@fig-ch60-test-logic organizes these specifications by **acceptance test logic**—the exact quantity verified at delivery.
+
+```{mermaid}
+%%| label: fig-ch60-test-logic
+%%| fig-cap: "Crosswalk of major elevation specifications organized by acceptance test logic rather than headline tolerances."
+flowchart TD
+    ROOT["Specification Acceptance Test Logic"]
+    ROOT --> HYDRO["1. Per-Sounding TPU Model + Crosslines"]
+    ROOT --> PROD["2. Schema, Metadata, and RAT Gates"]
+    ROOT --> TOPO["3. External Checkpoints + Swath Overlap"]
+    ROOT --> AERO["4. Process Integrity + 90% Bounds"]
+
+    HYDRO --> H1["IHO S-44 Ed. 6.2.0: 95% TVU/THU + Cube Detection"]
+    HYDRO --> H2["NOAA HSSD / FPM: VR-BAG, 4%-8% Crosslines, DTON"]
+    HYDRO --> H3["USACE EM 1110-2-1003: Channel Payment Tolerances"]
+
+    PROD --> P1["IHO S-100 Ed. 5.2.0 / S-102 Ed. 3.0.0: HDF5 (+d down)"]
+    PROD --> P2["IHO S-158:102 Ed. 1.0.0: Automated Validation Checks"]
+    PROD --> P3["INSPIRE D2.8.II.1 / ISO 19157-1:2023: Six Quality Elements"]
+
+    TOPO --> T1["USGS LBS 2025 rev. A: QL0-QL3 + Swath + Class 20/21"]
+    TOPO --> T2["ASPRS Ed. 2 v2: RMSE_V / RMSE_H, M >= 30, Quadrature"]
+
+    AERO --> A1["ICAO Annex 15 / Doc 10066: Areas 1-4 (LE90 / CE90)"]
+    AERO --> A2["RTCA DO-200B / DO-276C: Routine 10^-3 to Essential 10^-5"]
+```
+
+## Hydrographic Survey and Bathymetric Product Specifications
+
+Hydrographic standards reverse terrestrial testing: each sounding carries a modeled **Total Propagated Uncertainty (TPU)**, and chart products bias toward the shoalest seabed (@sec-ch02, @sec-ch53).
+
+### IHO S-44 Edition 6.2.0 and the S-100 / S-102 / S-158:102 Stack
+
+The International Hydrographic Organization's *Standards for Hydrographic Surveys*, **S-44**, stands at **Edition 6.2.0** (October 2024; superseding Ed. 6.1.0 of 2022 and Ed. 6.0.0 of March 2020) [@iho2024s44]. Its five orders—**Exclusive**, **Special**, **Order 1a**, **Order 1b**, and **Order 2**—combine $95\%$ **Total Horizontal Uncertainty** ($\text{THU}_{\max}$), depth-dependent $95\%$ **Total Vertical Uncertainty** ($\text{TVU}_{\max}$), cubic **feature detection**, **feature search**, and **bathymetric coverage** (@tbl-ch60-s44).
+
+| S-44 Ed. 6.2.0 Order | $\text{THU}_{\max}$ ($95\%$) | $\text{TVU}_{\max}$: $a_{\text{IHO}},\, b_{\text{IHO}}$ | Cubic Feature Detection | Feature Search | Bathymetric Coverage |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Exclusive** | $1.0\text{ m}$ | $0.15\text{ m},\; 0.0075$ | $> 0.5\text{ m}$ cube | $200\%$ | $200\%$ |
+| **Special** | $2.0\text{ m}$ | $0.25\text{ m},\; 0.0075$ | $> 1.0\text{ m}$ cube | $100\%$ | $100\%$ |
+| **Order 1a** | $5.0\text{ m} + 0.05\,d$ | $0.50\text{ m},\; 0.013$ | $> 2.0\text{ m}$ ($d \le 40\text{ m}$); $10\%\,d$ ($> 40\text{ m}$) | $100\%$ | $\le 100\%$ |
+| **Order 1b** | $5.0\text{ m} + 0.05\,d$ | $0.50\text{ m},\; 0.013$ | Not required | Recommended | $5\%$ |
+| **Order 2** | $20.0\text{ m} + 0.10\,d$ | $1.00\text{ m},\; 0.023$ | Not required | Not required | $5\%$ |
+
+: IHO S-44 Edition 6.2.0 survey orders at $95\%$ confidence [@iho2024s44]. {#tbl-ch60-s44}
+
+Three mechanics govern S-44 compliance. First, the **Survey Matrix** lets offices mix parameters independently (e.g., Special Order TVU with Order 1b coverage); a Matrix contract is not interchangeable with a named Order. Second, **bathymetric coverage** (fraction of seabed ensonified) is distinct from **feature search** (fraction swept to resolve the stated cube; $200\%$ requires two independent passes). Third, S-44's test logic checks that every accepted sounding's **modeled** $95\%$ TPU [@hare2011modelling] satisfies @eq-ch60-s44-tpu—so optimistic sound-speed or motion uncertainty inputs can pass TPU gates while masking real biases.
+
+Companion IHO documents link surveys to charts: **S-67** [@iho2020mariners] explains **CATZOC** quality zones in **S-57** Electronic Navigational Charts [@iho2000iho]; **S-4 Edition 4.10.0** (March 2026) [@iho2026s4] governs international chart rules (alongside C-51 and C-13); **B-12 Edition 3.0.0** (2023) [@iho2023b12] covers **Crowdsourced Bathymetry** (complemented by GEBCO's B-11 Cookbook); and **B-13 Edition 1.0.0** (March 2024) [@iho2024b13] guides **Satellite-Derived Bathymetry (SDB)** (@sec-ch22).
+
+Operational product exchange is migrating to **IHO S-100 Edition 5.2.0** (July 2024) [@iho2024s100]. **S-102 Edition 3.0.0** (December 2024 operational; Ed. 3.1.0 in development by S-102PT) [@iho2024s102] defines the HDF5 `BathymetryCoverage` grid with mandatory per-node $95\%$ `uncertainty` and a `QualityOfBathymetryCoverage` Raster Attribute Table. Crucially, **S-102 Ed. 3.0.0 encodes positive-down depth ($+d\downarrow$, fill `1000000.0`, negative drying heights)**—opposite **BAG v2.0.1** ($+z\uparrow$) [@onswg2022bathymetric] and early S-102 drafts (@sec-ch42). **IHO S-158:102 Edition 1.0.0** (December 2025) [@iho2025s158] specifies the automated validation checks (schema, CRS, attributes, bounds) required before ECDIS release.
+
+### NOAA HSSD, Field Procedures Manual, and National Engineering Specs
+
+NOAA's Office of Coast Survey operationalizes S-44 via the **Hydrographic Surveys Specifications and Deliverables (HSSD)** and **Field Procedures Manual (FPM)**. The modernized HSSD (launched **2024** [@nocs2024hydrographic]; **v2025.0.00**, January 2025 [@noaa2025hssd]; **2026** updates covering coverage-deviation documentation, holiday justifications, **NBS / BlueTopo** [@nocs2024bluetopoa], and **S-100** alignment) assigns areas to **Object Detection** ($0.5\text{ m}$ grids at $0\text{–}20\text{ m}$ depth, $0.25\text{ m}$ under Exceptional Quality Metrics, resolving $1\text{ m}$ cubes), **Complete Coverage** ($1.0\text{ m}$ at $0\text{–}40\text{ m}$ doubling by depth band to $16.0\text{ m}$ at $288\text{–}640\text{ m}$, or **VR-BAG** [@calder2011design]), and **Set Line Spacing**.
+
+Unlike S-44 alone, HSSD enforces empirical checks: orthogonal **crosslines** ($\ge 4\%$ of mainscheme length for multibeam Complete/Object Detection; $\ge 8\%$ for Set Line Spacing) must agree within $\text{TVU}_{\max}(d)$ at $\ge 95\%$ of compared nodes. HSSD also mandates CUBE gridding [@calder2003automatic], **Designated Sounding** shoal overrides, **24-hour Danger to Navigation (DTON)** reporting, and a **Descriptive Report (DR)**. Because grid rules and attributes evolve annually, citing a stale edition fails automated Pydro/QC Tools checks. The companion **FPM** (April 2014 PDF; living online manual since 2020) [@noaa2020fpm] details calibration procedures: **patch tests** ($\delta\phi, \delta\theta, \delta\psi, \delta t_{\text{lat}}$), SVP/MVP cast criteria, and **Ellipsoidally Referenced Surveys (ERS)** via VDatum (@sec-ch09, @sec-ch25).
+
+For navigation channels and **dredging payment**, **USACE EM 1110-2-1003** (November 2013, Table 3-1) [@usace20131110] sets $95\%$ depth-accuracy tolerances of $\pm 0.15\text{ m}$ ($\pm 0.5\text{ ft}$) for inland navigation ($< 4.6\text{ m}$ / $15\text{ ft}$ depth) and $\pm 0.24\text{ m}$ ($\pm 0.8\text{ ft}$) at $95\%$ ($0.06\text{–}0.09\text{ m}$ / $0.2\text{–}0.3\text{ ft}$ repeatability/bias) for coastal deep- and shallow-draft dredging and clearance surveys—alongside $0.9\text{ m} \times 0.9\text{ m}$ ($3\text{ ft} \times 3\text{ ft}$) hard-bottom vs. $1.5\text{ m} \times 1.5\text{ m}$ ($5\text{ ft} \times 5\text{ ft}$) soft-bottom volume-matrix binning and $2\text{–}5\text{ m}$ horizontal limits—prescribing unbiased volume computation rather than shoal-biased gridding (@sec-ch03, @sec-ch55). Internationally, New Zealand's **HYSPEC**, Canada's **CHS Guidelines**, the **UKHO/MCA** specs, and Australia's **HIPP** inherit S-44 orders while adding national metadata and S-100 deliverables. Legacy smooth sheets follow **Hawley (1928)** [@hawley1928hydrographic] (sextant fixes $10\text{–}50\text{ m}$, lead lines with sparse coverage) and **Umbach (1976)** [@umbach1976hydrographic] (microwave fixes $\pm 5\text{–}15\text{ m}$ at $1\sigma$, analog single-beam traces $\pm 0.3\text{ m}$).
+
+## Terrestrial LiDAR, Photogrammetry, and Geodetic Control
+
+Terrestrial specifications test an interpolated bare-earth surface and swath alignment against independent external checkpoints.
+
+### USGS Lidar Base Specification (2025 rev. A)
+
+Evolving from USGS TM 11-B4 (v1.0, 2012; v1.3, 2018) [@heidemann2012lidar; @heidemann2018lidar] to an online living standard (**2024 rev. A**, January 2024 [@usgs2024lidar]; **2025 rev. A**, June 2025 [@usgs2025lbs]), the **USGS Lidar Base Specification (LBS)** governs 3DEP acquisitions [@stoker2022accuracy]. **LBS 2025 rev. A** added **ASPRS Class 20** (ignored ground), **Class 21** (snowpack), and **MSHR NoData** alignment rules. Its **Quality Levels (QL0–QL3)** bundle vertical $\text{RMSE}_z$ with $\text{ANPS}$ and $\text{ANPD}$ (@tbl-ch60-lbs, related by @eq-ch60-chi2).
+
+| USGS Quality Level | Non-Vegetated Vertical $\text{RMSE}_z$ | $\text{ANPS}$ | $\text{ANPD}$ | Typical Bare-Earth DEM Cell |
+| :--- | :---: | :---: | :---: | :---: |
+| **QL0** | $\le 5.0\text{ cm}$ | $\le 0.35\text{ m}$ | $\ge 8.0\text{ pls}\cdot\text{m}^{-2}$ | $0.25\text{–}0.50\text{ m}$ |
+| **QL1** | $\le 10.0\text{ cm}$ | $\le 0.35\text{ m}$ | $\ge 8.0\text{ pls}\cdot\text{m}^{-2}$ | $0.50\text{ m}$ |
+| **QL2** | $\le 10.0\text{ cm}$ | $\le 0.71\text{ m}$ | $\ge 2.0\text{ pls}\cdot\text{m}^{-2}$ | $1.0\text{ m}$ |
+| **QL3** | $\le 20.0\text{ cm}$ | $\le 1.41\text{ m}$ | $\ge 0.5\text{ pls}\cdot\text{m}^{-2}$ | $2.0\text{ m}$ |
+
+: USGS Lidar Base Specification 2025 rev. A Quality Levels [@usgs2025lbs]. QL0 and QL1 share pulse density/spacing and differ only in $\text{RMSE}_z$. {#tbl-ch60-lbs}
+
+The LBS also mandates intra-/inter-swath relative accuracy checks, **ASPRS LAS 1.4 R15** (July 2019; R14 added classes 19–22) [@asprs2019las] classification (`1`, `2`, `7`, `9`, `17`, `18`, `20`, `21`), and **hydro-flattening** of lakes $\ge 2\text{ acres}$ ($\approx 8{,}094\text{ m}^2$) and rivers $\ge 30\text{ m}$ ($\approx 100\text{ ft}$) wide (@sec-ch33). Since 2024 rev. A, the LBS aligns testing with **ASPRS Edition 2**: it retains the **NVA** and **VVA** labels, raises minimum checkpoints from $20$ to **$M \ge 30$**, folds checkpoint uncertainty into reported $\text{RMSE}_z$, drops $1.96 \times \text{RMSE}_z$ NVA framing, and reports VVA without pass/fail.
+
+### ASPRS Positional Accuracy Standards Edition 2 (v2) and National Counterparts
+
+**ASPRS Positional Accuracy Standards, Edition 2** (2023; **Version 2, June 2024**) [@asprs2024pas; @abdullah2023asprs] marks a structural shift from legacy standards:
+
+- **Direct RMSE Classes:** Horizontal ($\text{RMSE}_H$), vertical ($\text{RMSE}_V$), and **3D** ($\text{RMSE}_{3D}$) accuracy classes replace scale- and contour-based rules.
+- **Retirement of Legacy Multipliers:** Edition 2 drops the $1.9600\,\text{RMSE}_V$ NVA multiplier and $3\times$ VVA pass/fail cap of **Edition 1 (2014/2015)** [@asprs2015asprs], along with **FGDC NSSDA (1998)** [@fgdc1998geospatial] ($\text{Accuracy}_z = 1.96\,\text{RMSE}_z$, $20$ points), **NDEP (2004)** [@ndep2004guidelines] (FVA/SVA/CVA and $95\text{th}$-percentile vegetated testing), and **NMAS (1947)** [@ubb1947united] ($90\%$ within $1/30\text{ in}$ horizontal at map scale and half-contour vertical).
+- **Quadrature Checkpoint Uncertainty:** Minimum checkpoints rise to $M \ge 30$ (scaling to $120$ for $> 10{,}000\text{ km}^2$), checkpoint uncertainty $\sigma_{\text{cp}}$ is folded in quadrature (@eq-ch60-asprs-quadrature), VVA is reported "as found," and **Low Confidence Area Polygons** flag obscured ground (@sec-ch46).
+
+Peer standards include **FEMA** flood guidelines (requiring QL2+) [@fema2022guidelines], **USACE EM 1110-1-1000** (2015) [@usace20151110], Australia's **ICSM** specs [@icsm2010icsm], Canada's **CanElevation**, UK Environment Agency, Dutch **AHN**, Nordic national specs, and the ASPRS Ed. 2 UAS addendum (@sec-ch20).
+
+### Geodetic Control and the Modernized NSRS Transition
+
+Control standards anchor every survey (@sec-ch25). Classical **FGCC (1984)** levelling orders [@fgcc1984standards] bound relative precision at $b\sqrt{K}$ ($b = 0.5\text{–}2.0\text{ mm}\cdot\text{km}^{-1/2}$). **NOAA TM NOS NGS-58** [@zilkoski1997guidelines] and **NGS-59** [@zilkoski2008guidelines] have been superseded for OPUS Projects by **NOAA TM NOS NGS 92 (2024)** [@zenk2024classifications], alongside **ISO 17123** instrument tests and **IGS/CORS** rules. Two North American frame changes govern active contracts (@sec-ch08, @sec-ch09): (1) the **U.S. Survey Foot** was deprecated/retired **December 31, 2022** [@nist2020deprecation] in favor of the exact **International Foot** (`0.3048 m`); and (2) **NGS Modernized NSRS** (`NATRF2022`/`PATRF2022`/`CATRF2022`/`MATRF2022`, `NAPGD2022`, `GEOID2022`, `SPCS2022`) [@ngs2019blueprint] released its final public beta **September 15, 2026** (`beta.ngs.noaa.gov`), with a **January 13, 2027** legacy submission deadline ahead of projected official FGCS adoption in **2027**.
+
+## Aviation and Product Data Specifications
+
+Aviation and broad product specs focus on **data-chain integrity**, **obstacle bounding**, and **ISO data-quality reporting**.
+
+### ICAO Annex 15, PANS-AIM (Doc 10066), and Aeronautical Integrity
+
+**ICAO Annex 15** [@icao2018annex] and **PANS-AIM (Doc 10066, Appendix 1)** [@icao2018procedures] (holding numerical tables since Amendment 39, 2018) define **eTOD** across four areas (@tbl-ch60-etod), supported by **Doc 9881** [@icao2010guidelines] and EUROCONTROL's TOD Manual.
+
+| eTOD Area | Geographic Scope | Post Spacing | Terrain Vert. ($90\%$) | Terrain Horiz. ($90\%$) | Integrity Level |
+| :--- | :--- | :---: | :---: | :---: | :--- |
+| **Area 1** | Entire State territory | $3''$ ($\approx 90\text{ m}$) | $30\text{ m}$ | $50\text{ m}$ | Routine ($10^{-3}$) |
+| **Area 2** | Terminal control area ($\sim 45\text{ km}$ ARP) | $1''$ ($\approx 30\text{ m}$) | $3\text{ m}$ | $5\text{ m}$ | Essential ($10^{-5}$) |
+| **Area 3** | Aerodrome movement area | $0.6''$ ($\approx 20\text{ m}$ per ICAO Doc 10066; $\sim 18.5\text{ m}$ at equator) | $0.5\text{ m}$ | $0.5\text{ m}$ | Essential ($10^{-5}$) |
+| **Area 4** | CAT II/III precision approach zone | $0.3''$ ($\approx 9\text{ m}$) | $1\text{ m}$ | $2.5\text{ m}$ | Essential ($10^{-5}$) |
+
+: ICAO PANS-AIM (Doc 10066) eTOD terrain requirements [@icao2018procedures]; obstacle tables define separate tolerances. {#tbl-ch60-etod}
+
+Two features distinguish aviation (@sec-ch53): **$90\%$ confidence ($\text{LE90} / \text{CE90}$)** instead of $95\%$ or $\text{RMSE}$, and **integrity levels** ($10^{-3}$, $10^{-5}$ undetected corruption probability per element) assured via **RTCA DO-200B / EUROCAE ED-76A** [@rtca2015standards] rather than checkpoints. **RTCA DO-276C / EUROCAE ED-98C** [@rtca2015276c] details surface semantics (bare terrain in principle, DSM permitted when declared), and **FAA AC 150/5300-18B** (with Change 1; 18C cancelled 2016) [@ufaa2009general] governs U.S. airport submissions alongside AC 150/5300-16/-17.
+
+### INSPIRE Elevation, ISO 19157, Defense, and Public Product Specifications
+
+Product specs standardize *delivered representations and quality metadata* (@sec-ch44, @sec-ch48):
+
+- **INSPIRE `D2.8.II.1` (v3.0, 2013)** [@ecitwge2013specificatio; @epc2007directive] models grids, TINs, and vectors with mandatory surface type (DTM/DSM), vertical CRS [@iso2019iso], and metadata [@iso2014iso] mapped onto **ISO 19157-1:2023** [@iso2023iso] elements (completeness, logical consistency, positional accuracy, thematic accuracy, temporal quality, usability), recommending $\text{RMSE}$ or $\text{LE90}$.
+- **Copernicus DEM Handbook** [@ads2024copernicus] specifies GLO-30/GLO-90 at $< 4\text{ m}$ $\text{LE90}$ vertical and $< 6\text{ m}$ $\text{CE90}$ horizontal, ranked highest among $1''$ global DEMs in DEMIX [@bielski2024demix].
+- **DTED (`MIL-PRF-89020B`, 2000)** [@nga2000mil] sets Levels 0–2 (Level 2: $1''$, $18\text{ m}$ $\text{LE90}$, $23\text{ m}$ $\text{CE90}$), extended by NGA HRE/HRTe. **OGC CityGML 3.0** [@ogc2021ogc] covers 3D city relief (@sec-ch54), while **IHO S-102 Ed. 3.0.0** [@iho2024s102] and **S-158:102 Ed. 1.0.0** [@iho2025s158] enforce per-node uncertainty and automated product validation.
+
+## Crosswalk by Test Logic and Project Specification Design
+
+@tbl-ch60-crosswalk aligns the major standards by **what actually passes or fails acceptance**.
+
+| Specification | Primary Test Logic | Confidence / Metric | Surface & Sign | Feature Detection | Coverage / Density |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **IHO S-44 Ed. 6.2.0** [@iho2024s44] | Per-sounding TPU $\le \text{TVU}_{\max}, \text{THU}_{\max}$ | $95\%$ TPU | Soundings ($+d\downarrow$) | $0.5\text{–}2.0\text{ m}$ cubes (Excl–1a) | $5\%\text{–}200\%$ seafloor |
+| **NOAA HSSD / FPM** [@noaa2025hssd; @noaa2020fpm] | TPU + $4\%\text{–}8\%$ crosslines + VR-BAG + DR | $95\%$ TVU; $95\%$ node agreement | Soundings/BAG ($+z\uparrow$ in BAG) | Object Detection vs. Complete | Resolution by depth band |
+| **IHO S-100 / S-102 Ed. 3.0.0 + S-158:102** [@iho2024s102; @iho2025s158] | Automated HDF5 schema, RAT, and metadata checks | Per-node $95\%$ uncertainty | `BathymetryCoverage` ($+d\downarrow$) | `QualityOfBathymetryCoverage` RAT | Tiled product grid |
+| **USGS LBS 2025 rev. A** [@usgs2025lbs] | Swath relative QC + stratified checkpoints + LAS/DEM rules | $\text{RMSE}_z$ (NVA); VVA reported | Bare-earth DTM ($+z\uparrow$, Class 2) | None (Class 17/20/21 rules) | $\text{ANPS}, \text{ANPD}$ (QL0–QL3) |
+| **ASPRS Ed. 2 v2** [@asprs2024pas] | External checkpoints ($M \ge 30$) + $\sigma_{\text{cp}}$ quadrature | $\text{RMSE}_V, \text{RMSE}_H, \text{RMSE}_{3D}$ | Any specified product ($+z\uparrow$) | None (Low Confidence Polygons) | Not specified |
+| **ICAO Annex 15 / Doc 10066** [@icao2018annex; @icao2018procedures] | DO-200B process integrity + $90\%$ bounds | $\text{LE90} / \text{CE90}$ + $10^{-3}/10^{-5}$ | Bare terrain or declared DSM ($+z\uparrow$) | Separate obstacle tables | Post spacing $0.3''\text{–}3''$ |
+| **INSPIRE / ISO 19157-1:2023** [@ecitwge2013specificatio; @iso2023iso] | Conformance across six data-quality elements | $\text{RMSE}$ or $\text{LE90}$ recommended | Attributed DTM or DSM ($+z\uparrow$) | Completeness omission/commission | Resolution attribute ($1\text{ m}$ rec.) |
+
+: Crosswalk by acceptance test logic across hydrographic, terrestrial, aviation, and product specifications. Master edition table resides in @sec-app-d. {#tbl-ch60-crosswalk}
+
+Three traps break naive crosswalks: (1) **confidence conversion** (@eq-ch60-conversions) assumes zero-bias normal errors that fail under canopy or tilt; (2) **surface and sign mismatches** compare raw $+d\downarrow$ soundings against interpolated $+z\uparrow$ bare-earth grids or declared DSMs; and (3) **incommensurable sampling**, where sonar coverage ($\%$) and cube detection have no analogue in LiDAR pulse density ($\text{pls}\cdot\text{m}^{-2}$).
+
+::: {.callout-note title="Worked Example: Crosswalking a Joint Topo-Bathymetric LiDAR Contract"}
+A coastal county procures one topobathy LiDAR survey to serve FEMA floodplain mapping (**USGS LBS 2025 rev. A QL2**: bare-earth $\text{RMSE}_z \le 0.10\text{ m}$) and a nearshore chart update (**IHO S-44 Ed. 6.2.0 Order 1a** + **S-102 Ed. 3.0.0**). At $d = 5.0\text{ m}$, Order 1a allows $\text{TVU}_{\max}(5.0) = \sqrt{0.50^2 + (0.013 \times 5.0)^2} = 0.504\text{ m}$ at $95\%$ ($\sigma_{\text{eq}} \approx 0.257\text{ m}$)—looser vertically than QL2, yet requiring **$100\%$ feature search for $2.0\text{ m}$ cubes** governed by $532\text{ nm}$ group-index travel time ($n_g \approx 1.357\text{–}1.365$) and water clarity $K_d$ (@sec-ch18). The contract must cite LBS 2025 rev. A QL2 and ASPRS Ed. 2 v2 ($M \ge 30$ checkpoints) on land ($+z\uparrow$), cite S-44 Order 1a for submerged TPU and $2\text{ m}$ feature search verified by an independent multibeam patch, define the shoreline splice (@sec-ch33), and validate the exported $+d\downarrow$ S-102 grid via **S-158:102 Ed. 1.0.0**.
+:::
+
+### Reading Specifications Critically and Writing by Reference
+
+Standards omit **effective spatial resolution** (@sec-ch38), **spatially correlated errors** along flight swaths (@sec-ch39), and **temporal validity** (@sec-ch35), and they lag single-photon/Geiger-mode LiDAR [@stoker2016evaluation] and ML classifiers. When authoring a project spec, **reference rather than copy**—name exact standard, edition, and tier—then append only use thresholds (@sec-ch03), ambiguous surface rules (bridges, culverts, water; @sec-ch32, @sec-ch33), acquisition windows, independent checkpoint plans, archival deliverables, acceptance criteria, and a deviation procedure. Never write "or better" without a test or cite conflicting standards without stating precedence. Effective compliance requires a pre-acquisition **QA/QC plan**, **independent verification** walled off from production, a real-time **deviation log**, requirement-by-requirement sign-off, and a post-project review.
+
+## Mathematical Foundations
+
+**IHO S-44 Ed. 6.2.0 uncertainty bounds.** For order constants $(a_{\text{IHO}}, b_{\text{IHO}})$ and positive-down depth $d > 0$ [@iho2024s44]:
+
+$$
+\mathrm{TVU}_{\max}(d) = \sqrt{a_{\text{IHO}}^2 + (b_{\text{IHO}}\,d)^2}, \qquad \mathrm{THU}_{\max}(d) = c_{\text{THU}} + p_{\text{THU}}\,d
+$$ {#eq-ch60-s44-tpu}
+
+A sounding passes when modeled $\mathrm{TVU}_{95\%} = 1.9600\,\sqrt{\sigma_{\text{range}}^2 + \sigma_{\text{ssp}}^2 + \sigma_{\text{tide}}^2 + \sigma_{\text{heave}}^2 + \sigma_{\text{att}}^2 + \sigma_{\text{draft}}^2 + \dots} \le \mathrm{TVU}_{\max}(d)$.
+
+**ASPRS Ed. 2 v2 accuracy and checkpoint quadrature.** Given $M$ checkpoints with residuals $e_i = \hat{z}_i - z_{\text{ref},i}$ (@sec-ch05, [Notation Reference](../front-matter/notation.qmd)), mean $\mu_e$, standard deviation $\sigma_e$, and checkpoint survey uncertainty $\sigma_{\text{cp}}$ [@asprs2024pas]:
+
+$$
+\mathrm{RMSE}_{V,\text{obs}} = \sqrt{\frac{1}{M}\sum_{i=1}^M e_i^2} \approx \sqrt{\sigma_e^2 + \mu_e^2}, \qquad \mathrm{RMSE}_{V,\text{reported}} = \sqrt{\mathrm{RMSE}_{V,\text{obs}}^2 + \sigma_{\text{cp}}^2}, \qquad \mathrm{RMSE}_{3D} = \sqrt{\mathrm{RMSE}_x^2 + \mathrm{RMSE}_y^2 + \mathrm{RMSE}_z^2}
+$$ {#eq-ch60-asprs-quadrature}
+
+**Gaussian crosswalk conversions.** Under unbiased ($\mu_e = 0$), independent normal errors with $\sigma_z = \mathrm{RMSE}_V$ and isotropic horizontal $\sigma_x = \sigma_y = \sigma_H$ ($\mathrm{RMSE}_r = \sqrt{2}\,\sigma_H$):
+
+$$
+\mathrm{LE95} = 1.9600\,\sigma_z, \qquad \mathrm{LE90} = 1.6449\,\sigma_z, \qquad \mathrm{CE95} = 1.7308\,\mathrm{RMSE}_r = 2.4477\,\sigma_H, \qquad \mathrm{CE90} = 1.5175\,\mathrm{RMSE}_r = 2.1460\,\sigma_H
+$$ {#eq-ch60-conversions}
+
+Here $\mathrm{LE95}/\mathrm{LE90} = 1.1916$ and $\mathrm{CE95}/\mathrm{CE90} = 1.1406$ (e.g., ICAO Area 4 $1.0\text{ m}$ $\text{LE90} \approx 1.19\text{ m}$ $\text{LE95} \approx 0.608\text{ m}$ $\sigma_z$; S-44 Special at $d = 10\text{ m}$ gives $0.261\text{ m}$ $\text{TVU} \approx 0.133\text{ m}$ $\sigma_z$). With bias $\mu_e \neq 0$ or heavy tails [@hohle2009accuracy; @zandbergen2008positional], replace Gaussian factors with $|\mu_e| + 1.9600\,\sigma_e$ or empirical $Q_{0.95}(|e|)$ and $\mathrm{NMAD}$.
+
+**Spacing, slope coupling, and $\chi^2$ sample uncertainty.** Under LBS [@usgs2025lbs], $\mathrm{ANPS} = 1/\sqrt{\mathrm{ANPD}}$; on slope $\alpha$, horizontal error $\sigma_H$ projects into vertical variance ([Notation Reference](../front-matter/notation.qmd)):
+
+$$
+\mathrm{ANPS} = \frac{1}{\sqrt{\mathrm{ANPD}}}, \qquad \sigma_{z,\text{total}}^2 = \sigma_{z,0}^2 + \tan^2\alpha\cdot\sigma_H^2, \qquad \sqrt{\frac{M}{\chi^2_{M,\,0.975}}} \le \frac{\sigma_z}{\widehat{\mathrm{RMSE}}_V} \le \sqrt{\frac{M}{\chi^2_{M,\,0.025}}}
+$$ {#eq-ch60-chi2}
+
+At $M = 30$, the two-sided $95\%$ $\chi^2$ interval spans $[0.799,\,1.337]$ ($-20.1\%$ to $+33.7\%$).
+
+## Validation, Error Budgets, and Uncertainty
+
+Five failure modes recur when specifications meet real surveys: (1) **$M = 30$ sampling variance**, where the $95\%$ $\chi^2$ confidence band on $\sigma_z / \widehat{\mathrm{RMSE}}_V$ spans $[0.799,\,1.337]$ (@eq-ch60-chi2) and true $\sigma_z = 0.085\text{ m}$ still exceeds a $0.10\text{ m}$ cap in $\sim 8\%$ of random draws (@fig-ch60-crosswalk-allowances); (2) **open-ground NVA bias**, leaving canopy error hidden unless VVA residuals and Low Confidence Polygons are inspected; (3) **optimistic S-44 TPU inputs**, requiring empirical HSSD crosslines and reference surfaces; (4) **non-normality**, invalidating $1.9600$ / $1.6449$ multipliers; and (5) **epoch/frame drift** across subsidence and the **NGS Modernized NSRS (2027)** transition (@sec-ch10, @sec-ch35).
+
+```{python}
+#| label: fig-ch60-crosswalk-allowances
+#| fig-cap: "(a) Equivalent 1-sigma vertical allowances across IHO S-44 Ed. 6.2.0 orders (TVU_max / 1.9600 vs. water depth d), USGS LBS Quality Levels / ASPRS Ed. 2 classes, and ICAO eTOD Areas 3–4 (LE90 / 1.6449) assuming unbiased Gaussian errors. (b) Two-sided 95% chi-square confidence band on true sigma_z relative to observed RMSE_hat (sigma_z / RMSE_hat, @eq-ch60-chi2) vs. checkpoint count M, showing the shift from legacy M = 20 to ASPRS Ed. 2 / LBS 2025 M = 30 and the Monte Carlo false-rejection rate at true sigma_z = 0.085 m."
+
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.stats import chi2
+
+rng = np.random.default_rng(42)
+depths = np.linspace(0.0, 50.0, 250)
+
+s44_orders = [
+    ("S-44 Exclusive (a=0.15, b=0.0075)", 0.15, 0.0075, "#1B9E77"),
+    ("S-44 Special (a=0.25, b=0.0075)", 0.25, 0.0075, "#D95F02"),
+    ("S-44 Order 1a/1b (a=0.50, b=0.013)", 0.50, 0.0130, "#7570B3"),
+    ("S-44 Order 2 (a=1.00, b=0.023)", 1.00, 0.0230, "#E7298A"),
+]
+
+M_vals = np.arange(10, 121)
+ci_lo = np.sqrt(M_vals / chi2.ppf(0.975, M_vals))
+ci_hi = np.sqrt(M_vals / chi2.ppf(0.025, M_vals))
+
+draws = rng.normal(0.0, 0.085, size=(10000, 30))
+rmse_draws = np.sqrt(np.mean(draws**2, axis=1))
+fail_rate = np.mean(rmse_draws > 0.10)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.0, 4.1), constrained_layout=True)
+
+for label, a, b, col in s44_orders:
+    sig_eq = np.hypot(a, b * depths) / 1.9600
+    ax1.plot(depths, sig_eq, color=col, lw=2.0, label=label)
+
+ax1.axhline(0.05, color="#2B2B2B", ls="--", lw=1.3, label="LBS QL0 / ASPRS 5 cm (0.050 m)")
+ax1.axhline(0.10, color="#2B2B2B", ls="-.", lw=1.3, label="LBS QL1/QL2 / ASPRS 10 cm (0.100 m)")
+ax1.axhline(0.20, color="#666666", ls=":", lw=1.5, label="LBS QL3 / ASPRS 20 cm (0.200 m)")
+ax1.axhline(0.50 / 1.6449, color="#A6761D", ls="--", lw=1.3, label="ICAO eTOD Area 3 (0.5 m LE90 -> 0.304 m)")
+ax1.axhline(1.00 / 1.6449, color="#A6761D", ls=":", lw=1.5, label="ICAO eTOD Area 4 (1.0 m LE90 -> 0.608 m)")
+
+ax1.set_xlim(0, 50)
+ax1.set_ylim(0, 1.18)
+ax1.set_xlabel("Water depth d (m, +d down) or flat terrain")
+ax1.set_ylabel("Equivalent 1-sigma allowance (m)")
+ax1.set_title("(a) Equivalent 1-Sigma Allowances Across Domains")
+ax1.legend(fontsize=6.6, loc="upper left", ncol=1, frameon=True)
+ax1.grid(alpha=0.25)
+
+ax2.fill_between(M_vals, ci_lo, ci_hi, color="#1F77B4", alpha=0.22, label="95% chi-square CI on sigma_z / RMSE_hat")
+ax2.plot(M_vals, ci_lo, color="#1F77B4", lw=1.5)
+ax2.plot(M_vals, ci_hi, color="#1F77B4", lw=1.5)
+ax2.axhline(1.0, color="black", lw=1.0, ls="--", label="Ratio = 1 (sigma_z = RMSE_hat)")
+ax2.axvline(20, color="#D95F02", lw=1.4, ls=":", label="Legacy NSSDA / ASPRS Ed. 1 (M = 20)")
+ax2.axvline(30, color="#1B9E77", lw=1.6, ls="-.", label="ASPRS Ed. 2 / LBS 2025 (M = 30)")
+ax2.scatter([20, 30], [ci_hi[M_vals == 20][0], ci_hi[M_vals == 30][0]], color=["#D95F02", "#1B9E77"], zorder=5, s=28)
+ax2.annotate(
+    f"M=30: [0.80x, 1.34x]\n(sigma=0.085 m fails 0.10 m {fail_rate*100:.1f}% of runs)",
+    xy=(30, ci_hi[M_vals == 30][0]),
+    xytext=(40, 1.48),
+    fontsize=7.2,
+    arrowprops=dict(arrowstyle="->", color="#1B9E77", lw=1.1),
+)
+
+ax2.set_xlim(10, 120)
+ax2.set_ylim(0.65, 1.90)
+ax2.set_xlabel("Independent checkpoint count M")
+ax2.set_ylabel("Ratio true sigma_z / RMSE_hat")
+ax2.set_title("(b) Checkpoint Sample Uncertainty vs. M")
+ax2.legend(fontsize=6.8, loc="upper right", frameon=True)
+ax2.grid(alpha=0.25)
+plt.show()
+```
+
+::: {.callout-important title="Uncertainty Budget: End-to-End QL2 Airborne LiDAR Acceptance Budget"}
+Typical $1\sigma$ component magnitudes on flat, open terrain tested against **USGS LBS 2025 rev. A QL2** / **ASPRS Ed. 2 $10\text{ cm}$** ($\mathrm{RMSE}_{V,\text{reported}} \le 0.10\text{ m}$):
+
+| Error Source | $1\sigma$ ($\text{m}$) | Contractual Mechanism |
+| :--- | :---: | :--- |
+| Checkpoint survey (RTN / static GNSS) | $0.02\text{–}0.03$ | Folded in quadrature under ASPRS Ed. 2 (@eq-ch60-asprs-quadrature) |
+| LiDAR ranging, scan angle, boresight | $0.03\text{–}0.05$ | Flight altitude and strip adjustment |
+| Aircraft GNSS/INS trajectory | $0.03\text{–}0.06$ | Dominant term; degrades near RF interference |
+| Geoid / vertical datum transformation | $0.01\text{–}0.03$ | Systematic bias if base/geoid unmatched |
+| Grid interpolation at checkpoint ($\Delta s = 1.0\text{ m}$) | $0.01\text{–}0.03$ | Micro-relief and ground-point spacing |
+| **Root-Sum-Square Total ($\mathrm{RMSE}_{V,\text{reported}}$)** | **$0.05\text{–}0.09$** | Narrow margin below the $0.10\text{ m}$ ceiling |
+:::
+
+::: {.callout-tip title="Try It: Auditing One Checkpoint File Across ASPRS Ed. 2, Legacy Ed. 1, and ICAO 90%"}
+Evaluate one stratified checkpoint CSV against **ASPRS Ed. 2 / LBS 2025 rev. A** ($\mathrm{RMSE}_V$ with $\sigma_{\text{cp}}$ quadrature and $\chi^2$ interval), **legacy Ed. 1** ($1.9600\,\mathrm{RMSE}_V$ vs. empirical $Q_{0.95}$), and **ICAO** ($Q_{0.90}$). Divergences $> 15\%$ between $Q_{0.95}$ and $1.9600\,\mathrm{RMSE}_V$ signal non-normality.
+
+```python
+import numpy as np
+import pandas as pd
+from scipy.stats import chi2, shapiro
+
+cp = pd.read_csv("checkpoints_with_dtm.csv")  # columns: stratum, z_cp, sigma_cp, z_dtm
+cp["e"] = cp["z_dtm"] - cp["z_cp"]           # +z up residual
+
+for stratum, g in cp.groupby("stratum"):
+    m = len(g)
+    e = g["e"].to_numpy()
+    rmse_obs = np.sqrt(np.mean(e**2))
+    cp_var = np.mean(g["sigma_cp"].to_numpy() ** 2)
+    rmse_rep = np.sqrt(rmse_obs**2 + cp_var)
+    lo = np.sqrt(rmse_obs**2 * (m / chi2.ppf(0.975, m)) + cp_var)
+    hi = np.sqrt(rmse_obs**2 * (m / chi2.ppf(0.025, m)) + cp_var)
+    q90, q95 = np.percentile(np.abs(e), [90, 95])
+    _, p_norm = shapiro(e) if 3 <= m <= 5000 else (np.nan, np.nan)
+    print(
+        f"{stratum:8s} M={m:3d} bias={e.mean():+.3f} sd={e.std(ddof=1):.3f} "
+        f"RMSE_V={rmse_rep:.3f} [{lo:.3f},{hi:.3f}] "
+        f"Q90={q90:.3f} Q95={q95:.3f} 1.96*RMSE={1.96*rmse_rep:.3f} p_norm={p_norm:.3f}"
+    )
+```
+:::
+
+## Historical Evolution
+
+Specifications evolved from testing *inked sheets* to auditing *per-node uncertainty models* [@schwehr2024gis] (full chronology in @sec-app-c). The **NMAS (1947)** [@ubb1947united] tested printed maps ($90\%$ within $1/30\text{ in}$ horizontally at scale and half-contour vertically). On water, **Hawley (1928)** [@hawley1928hydrographic] and **Umbach (1976)** [@umbach1976hydrographic] preceded **IHO S-44** (1968), whose 4th edition (1998) introduced $\sqrt{a^2+(bd)^2}$ at $95\%$, 5th (2008) tightened multibeam detection, and 6th (2020–2024) added Exclusive Order and the Survey Matrix [@iho2024s44]. NOAA operationalized these via the **FPM** (1997 `⟨H⟩`) [@noaa2020fpm] and **HSSD** (2000 `⟨H⟩`) [@noaa2025hssd].
+
+On land, **FGDC** (1990 `⟨H⟩`) and **NSSDA (1998)** [@fgdc1998geospatial] introduced $1.96\,\mathrm{RMSE}_z$ over $20$ checkpoints; **NDEP (2004)** [@ndep2004guidelines] stratified vegetated terrain; **USGS LBS** (2012; **2025 rev. A**) [@usgs2025lbs] coupled accuracy to density and classification; and **ASPRS** (founded 1934 `⟨H⟩`) pivoted from Edition 1 (2015) [@asprs2015asprs] to **Edition 2 v2 (2024)** [@asprs2024pas] with direct $\text{RMSE}$, $M \ge 30$, quadrature $\sigma_{\text{cp}}$, and non-pass/fail VVA. **INSPIRE** (2007 `⟨H⟩`; 2013) [@ecitwge2013specificatio] aligned quality metadata with **ISO 19157** [@iso2023iso], **ICAO** shifted eTOD into **PANS-AIM Doc 10066** (2018) [@icao2018procedures], and IHO deployed **S-102 Ed. 3.0.0** (2024) [@iho2024s102] and **S-158:102 Ed. 1.0.0** (2025) [@iho2025s158].
+
+## Software Ecosystem
+
+Compliance workflows combine open-source validators with commercial suites (cataloged in @sec-app-f):
+
+- **Open-source / agency:** NOAA **HydrOffice QC Tools** and **Pydro** automate HSSD grid QA, feature scans, and crosslines (*caveat:* tailored to NOAA HSSD profiles); **`s100py`** and **S-158:102** validators check HDF5 schemas and coverage RATs (*caveat:* verify validator version against S-102 Ed. 3.0.0 vs. 3.1.0); **PDAL** and **`lidR`** script LBS density and overlap audits (*caveat:* no turnkey signed report); **`xdem`** and **`demcoreg`** compute stratified checkpoint statistics (*caveat:* analyst supplies $\sigma_{\text{cp}}$); **MB-System** and **GDAL** inspect headers and crosslines (*caveat:* GDAL `S102` defaults to `+d down` without `-oo DEPTH_OR_ELEVATION=ELEVATION`).
+- **Commercial:** **CARIS HIPS/SIPS** and **QPS Qimera** compute S-44/HSSD TPU and CUBE statistics (*caveat:* preset order tables may lag edition updates); **TerraScan/TerraMatch** and **GeoCue / LP360 QA** generate LBS/ASPRS reports (*caveat:* templates may default to legacy Ed. 1 $1.96\times$ multipliers).
+
+## Standards and Guides
+
+Principal active standards cited here (master registry in @sec-app-d):
+
+- **Hydrographic:** IHO **S-44 Ed. 6.2.0** (Oct 2024) [@iho2024s44], **S-100 Ed. 5.2.0** [@iho2024s100], **S-102 Ed. 3.0.0** [@iho2024s102], **S-158:102 Ed. 1.0.0** [@iho2025s158], **S-4 Ed. 4.10.0** [@iho2026s4], **S-67** [@iho2020mariners], **B-12 Ed. 3.0.0** [@iho2023b12], **B-13 Ed. 1.0.0** [@iho2024b13]; NOAA **HSSD** [@noaa2025hssd] and **FPM** [@noaa2020fpm]; USACE **EM 1110-2-1003** [@usace20131110].
+- **Terrestrial & Control:** USGS **LBS 2025 rev. A** [@usgs2025lbs]; ASPRS **Ed. 2 v2** [@asprs2024pas] and **LAS 1.4 R15** [@asprs2019las]; **FGDC NSSDA** [@fgdc1998geospatial]; **NDEP** [@ndep2004guidelines]; **FEMA** [@fema2022guidelines]; **USACE EM 1110-1-1000** [@usace20151110]; **FGCC (1984)** [@fgcc1984standards]; **NOAA TM NOS NGS 92** [@zenk2024classifications]; **U.S. Survey Foot** retirement [@nist2020deprecation] and **NSRS 2022** Blueprints [@ngs2019blueprint].
+- **Aviation & Product:** **ICAO Annex 15** [@icao2018annex], **Doc 10066** [@icao2018procedures], **Doc 9881** [@icao2010guidelines]; **RTCA DO-200B** [@rtca2015standards] and **DO-276C** [@rtca2015276c]; **FAA AC 150/5300-18B** [@ufaa2009general]; **INSPIRE D2.8.II.1** [@ecitwge2013specificatio]; **ISO 19157-1:2023** [@iso2023iso]; **Copernicus DEM Handbook** [@ads2024copernicus]; **MIL-PRF-89020B** [@nga2000mil]; **OGC CityGML 3.0** [@ogc2021ogc].
+
+## Common Pitfalls
+
+- **Equating target class with achieved accuracy** $\to$ QL2 specifies $\mathrm{RMSE}_z \le 0.10\text{ m}$ contractually, not per-tile truth $\to$ inspect the project validation report and $M$.
+- **Mixing $90\%$, $95\%$, and $\text{RMSE}$** $\to$ numbers differ by $1.645\times$ to $1.960\times$ $\to$ convert via @eq-ch60-conversions only after checking normality and zero bias.
+- **Assuming S-102 Ed. 3.0.0 uses BAG $+z\uparrow$** $\to$ double or missed negation inverts shoals and trenches $\to$ validate $+d\downarrow$ with **S-158:102** and GDAL `-oo DEPTH_OR_ELEVATION=ELEVATION`.
+- **Enforcing legacy Ed. 1 $1.96\times$ / $3\times$ VVA caps on Ed. 2 or LBS 2025 contracts** $\to$ sparks false rejections $\to$ verify contract edition; fold $\sigma_{\text{cp}}$ in quadrature (@eq-ch60-asprs-quadrature).
+- **Assuming S-44 Orders describe equipment** $\to$ orders are office-selected risk tiers bundling coverage and cube search $\to$ audit both TPU and detection.
+- **Trusting S-44 TPU without crosslines** $\to$ optimistic model inputs hide refraction or latency $\to$ require empirical crosslines and reference surfaces.
+- **Testing only flat NVA pavement** $\to$ conceals canopy, marsh, and slope errors $\to$ stratify VVA and steep terrain; publish Low Confidence Polygons.
+- **Treating $M = 30$ as decisive** $\to$ the $95\%$ $\chi^2$ band spans $-20\%$ to $+34\%$ $\to$ report confidence bounds or enlarge $M$ near tolerances.
+- **Ignoring U.S. Survey Foot retirement and NSRS 2022 transitions** $\to$ injects $2\text{ ppm}$ scale or decimeter frame offsets $\to$ mandate International Foot (`0.3048 m`) and lock geoid/epoch.
+- **Specifying "or better" or dual conflicting standards** $\to$ creates unverifiable terms $\to$ state exact edition, test metric, and precedence.
+
+## Key Takeaways
+
+- **Crosswalk by test logic:** S-44/HSSD test per-sounding TPU and crosslines; S-102/S-158:102 test HDF5 schemas and coverage attributes; LBS/ASPRS Ed. 2 test interpolated surfaces against external checkpoints; ICAO eTOD tests DO-200B integrity and $90\%$ bounds.
+- **Separate accuracy, density, detection, and coverage:** ASPRS classes measure $\text{RMSE}$; USGS QLs bundle $\text{RMSE}$ with $\text{ANPS}/\text{ANPD}$; S-44 orders bundle TPU with seafloor coverage and cubic feature search.
+- **Lock vertical sign conventions:** S-44 and S-102 Ed. 3.0.0 encode positive-down depth ($+d\downarrow$), whereas BAG, LBS, ASPRS, and ICAO encode positive-up elevation ($+z\uparrow$).
+- **Apply current 2023–2026 editions:** ASPRS Ed. 2 v2 (2024) and LBS 2025 rev. A use direct $\text{RMSE}$, $M \ge 30$, quadrature $\sigma_{\text{cp}}$, and non-pass/fail VVA; S-44 Ed. 6.2.0 (2024), S-102 Ed. 3.0.0 (2024), and S-158:102 Ed. 1.0.0 (2025) modernize digital hydrography.
+- **Test normality before converting bounds:** Gaussian multipliers break under bias and vegetated tails, where empirical $Q_{0.95}(|e|)$ and $\text{NMAD}$ govern.
+- **Write specs by reference and audit every gate:** Name exact edition and tier, append only missing surface/window/sample/remedy clauses, and enforce independent verification.

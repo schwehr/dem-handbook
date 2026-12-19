@@ -1,3 +1,398 @@
 # Software Landscape by Operational Task {#sec-ch61}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 12) -->
+*Within Part XII's governance framework alongside legal constraints (@sec-ch59) and specification crosswalks (@sec-ch60), this chapter organizes the elevation software ecosystem by operational task—providing the comparative map behind every chapter's Software Ecosystem section and pointing to @sec-app-f for the full sortable catalog.*
+
+**In this chapter.** You will evaluate elevation tools across licensing models, governance foundations, format fidelity, and pipeline automation rather than vendor claims. You will compare open-source, free-but-closed, and commercial toolchains across eight operational domains: core substrate libraries (`GDAL`, `PROJ`, `PDAL`, `GMT`), geodesy and GNSS/INS trajectories, LiDAR (`PDAL`, `LAStools`, `lidR`, `TerraSolid`), hydrography (`MB-System`, `Kluster`, `CARIS`, `Qimera`), photogrammetry (`ASP`, `COLMAP`, `ODM`, `Metashape`), InSAR (`ISCE2`, `SNAP`, `MintPy`, `GAMMA`), terrain analysis and change detection (`GRASS`, `WhiteboxTools`, `QGIS`, `xdem`, `CloudCompare`), and cloud execution (`Google Earth Engine`, `Dask`, `xarray`, `Zarr`/`IceChunk`). Finally, you will treat software as an error source—applying slope-regression diagnostics, round-trip conformance tests, environment pinning, and exit strategies to keep deliverables auditable over multi-decade lifecycles.
+
+## Evaluating an Elevation Software Stack
+
+Every digital elevation deliverable inherits two uncertainty budgets: one from the physical sensor and environment, and one from the software stack that ingests, transforms, filters, and grids the data. Evaluating that stack starts with licensing, because licence class determines whether algorithms can be audited and re-executed decades after a survey closes [@coetzee2020open; @steiniger20132012].
+
+Three licensing models partition the field:
+
+1. **Open source (OSI-approved):** Source code is readable, auditable, modifiable, and redistributable under permissive (`MIT`, `BSD`, `Apache 2.0`) or copyleft (`LGPL`, `MPL-2.0`, `CeCILL-B`, `GPL`, `AGPL`) terms. Only open source lets teams audit floating-point math, patch datum defects, and guarantee long-term execution.
+2. **Free but closed ("freeware"):** Zero purchase price with withheld source code (`VDatum`, `Pydro`, `HEC-RAS`, `FUSION`, vendor viewers, and "community editions"). *Freeware is not open source*: continuity depends entirely on an owner's budget or roadmap.
+3. **Commercial:** Proprietary licences—perpetual, subscription, node-locked, floating, or cloud-hosted—usually paired with maintenance SLAs or hardware support.
+
+Score every candidate tool across five operational axes:
+
+- **Governance and bus factor:** Inspect release cadence, test coverage, multi-employer maintainers, and foundation homes. **OSGeo** (`GDAL`, `PROJ`, `GEOS`, `PDAL`, `GRASS GIS`, `QGIS`) and **NumFOCUS** (`NumPy`, `SciPy`, `xarray`, `Dask`, `Jupyter`) enforce open governance that single-maintainer tools lack [@coetzee2020open].
+- **Format fidelity:** Verify lossless round-tripping of `ASPRS LAS 1.4` PDRF 6–10 with extra bytes [@asprs2019las], `COPC` [@hobuinc2021cloud], `COG` overviews [@ogc2023cloud], `IHO S-102` and `BAG` uncertainty bands [@iho2024s102; @onswg2022bathymetric], and `ISO 19162:2019` (`WKT2`) compound CRSs (@sec-ch42; [@iso191622019iso]).
+- **Scriptability and provenance:** GUI-only tools cannot enter CI/CD gates (@sec-ch45) or lineage logs (@sec-ch29). Prefer declarative pipelines (`PDAL` JSON, `SNAP` XML) or Python/R/CLI APIs.
+- **Numerical transparency:** Confirm documented control over resampling kernels, `PixelIsArea` vs. `PixelIsPoint` tags, NoData rules, and datum fallbacks.
+- **Exit path:** Require open-format export for every intermediate trajectory, classified cloud, uncertainty grid, and metadata asset.
+
+```{mermaid}
+%%| label: fig-ch61-substrate
+%%| fig-cap: "Layered dependency architecture of modern elevation software: a shared open-source geodetic and I/O substrate (PROJ, GDAL/OGR, GEOS, PDAL) underpins both open-source toolchains and commercial production suites."
+flowchart TB
+    subgraph Core["Shared Open-Source Substrate"]
+        PROJ["PROJ and PROJ-data (ISO 19111 Pipelines and Grids)"]
+        GEOS["GEOS (Planar Topology and Predicates)"]
+        GDAL["GDAL/OGR (Raster/Vector I/O, COG, BAG, Warping)"]
+        PDAL["PDAL (Point-Cloud Pipelines, LAS/LAZ/COPC)"]
+        PROJ --> GDAL
+        GEOS --> GDAL
+        GDAL --> PDAL
+        PROJ --> PDAL
+    end
+
+    subgraph OpenApps["Open-Source Domain Applications"]
+        QGIS["QGIS and GRASS GIS (Terrain, Hydro, Cartography)"]
+        HydroOpen["MB-System and NOAA Kluster (Multibeam Sonar)"]
+        SciPy["xarray, Dask, xdem, MintPy, ASP (Arrays and Sensors)"]
+    end
+
+    subgraph ClosedApps["Commercial and Free-Closed Suites (Embedded Core)"]
+        CommGIS["ArcGIS Pro and Global Mapper"]
+        CommHydro["CARIS HIPS/SIPS and QPS Qimera"]
+        CommLidar["TerraSolid, LP360, Metashape, FME"]
+    end
+
+    GDAL --> QGIS
+    GDAL --> SciPy
+    PDAL --> SciPy
+    GDAL --> HydroOpen
+    GDAL --> CommGIS
+    PROJ --> CommHydro
+    GDAL --> CommHydro
+    GDAL --> CommLidar
+    PROJ --> CommLidar
+```
+
+As @fig-ch61-substrate illustrates, "open versus closed" is largely an application-layer distinction: nearly every commercial GIS, photogrammetry, and hydrographic suite embeds `GDAL`, `PROJ`, or `GEOS` internally while adding proprietary GUIs, calibrated sensor models, and workflow orchestration on top.
+
+::: {.callout-tip title="Rule of Thumb: Maintain an Auditable Open Fallback"}
+For every pipeline step entering a contract deliverable, maintain and annually test an open-source fallback that reproduces the output within its stated uncertainty budget—even when production runs commercially. Where physics are genuinely proprietary (bathymetric LiDAR waveform decomposition or tightly coupled GNSS/INS smoothing), mitigate lock-in by archiving raw observables alongside intermediate trajectories or point clouds.
+:::
+
+## Core Substrate, Geodesy, and Trajectory Tooling
+
+### Core Raster, Vector, and Point-Cloud Libraries (`GDAL`, `PROJ`, `PDAL`, `GMT`)
+
+Four libraries form the shared infrastructure of elevation computing:
+
+- **`GDAL/OGR` (`MIT`; OSGeo):** Released by Frank Warmerdam in 2000 [@warmerdam2008geospatial], `GDAL` handles ~200 raster/vector drivers (`GeoTIFF`/`COG`, `NetCDF`, `HDF5`/`S-102`, `BAG`, `GPKG`), lazy `VRT` mosaics, and `rasterio` Python bindings. *Caveat:* `gdalwarp` defaults to nearest-neighbor resampling (`-r near`), inducing staircase errors on slopes unless overridden (@sec-ch31).
+- **`PROJ` (`MIT`; OSGeo):** Descending from Gerald Evenden's 1983 USGS routines [@evenden1990cartographic], `PROJ` 6+ runs `ISO 19111` transformation pipelines [@evers2017transformati; @iso191112019iso] with epoch shifts (@sec-ch10) and `PROJ-data` vertical grids. *Caveat:* Missing local grids trigger silent accuracy fallbacks or vertical no-ops unless verified with `projinfo` and `PROJ_NETWORK`.
+- **`PDAL` (`BSD`; OSGeo):** Point-cloud counterpart to `GDAL` [@butler2021pdal], executing JSON pipelines across `LAS`/`LAZ`, `COPC`, `EPT`, and `E57` with ground filters (`SMRF`, `PMF`, `CSF`) and `HAG` normalization. Its JSON pipelines double as provenance logs. *Caveat:* No GUI editor; `laspy` (`BSD`) is faster for lightweight Python-only attribute slicing.
+- **`GMT` / `PyGMT` (`LGPL`) and Array/R Stacks:** `GMT` [@wessel2019generic] remains the marine-geophysics standard for tensioned splines (`surface`) and `blockmedian` decimation (*caveat:* track explicit `-r` gridline-vs.-pixel registration). Python uses `xarray`/`rioxarray`/`Dask` [@hoyer2017xarray; @rocklin2015dask] (@sec-ch45); R uses `terra`, `sf`, `gstat` [@pebesma2004multivariabl], and `lidR` [@roussel2020lidr].
+
+### Geodesy, Vertical Datums, and GNSS/INS Trajectories
+
+Vertical datum discrepancies usually trace to missing transformation grids rather than wrong equations (@sec-ch09). `PROJ` with `PROJ-data` executes horizontal and vertical grid shifts wherever agencies publish open grids (increasingly standardized under `OGC GGXF`). In US coastal waters, NOAA's `VDatum` (free, closed Java) transforms ellipsoidal, orthometric (`NAVD88`), and tidal datums with regional uncertainties, while open `vyperdatum` exposes VDatum grids through `PROJ`. NGS tools—`HTDP`, `NCAT`, `GEOID18`, and the modernized NSRS beta suite (`NATRF2022`, `NAPGD2022`, `GEOID2022`, final public beta September 2026 ahead of 2027 adoption)—sit beside `GeographicLib`'s `GeoidEval` (`MIT`) and proprietary engines (`Esri Projection Engine`, `Blue Marble GeoCalc`, `Trimble`). Cross-tool height differences of $1\text{–}10\text{ cm}$ typically stem from differing geoid epochs or Helmert-vs.-grid paths.
+
+Trajectory estimation (@sec-ch11, @sec-ch12) marks the sharpest open-versus-commercial divide. Open GNSS engines excel at receiver-level solutions: `RTKLIB` (`BSD-2`, plus `demo5`; @takasu2009development) handles RTK/PPK/PPP; `PRIDE PPP-AR` (`GPL`; @geng2019pride) fixes PPP ambiguities; `gnssrefl` (`GPL`; @larson2024gnssrefl) derives snow/water heights from multipath; `GAMIT/GLOBK` (free academic/government), `Bernese`, and `GipsyX` solve networks; and `OPUS`/`CSRS-PPP`/`AUSPOS` provide static control. Conversely, tightly coupled GNSS/INS Kalman smoothing for LiDAR and mobile mapping lives in commercial suites (`Applanix POSPac MMS`, `NovAtel Inertial Explorer`, `Trimble Business Center`, `Leica Infinity`). Because open tools cannot easily reproduce proprietary IMU error tables, always archive raw GNSS/IMU logs alongside smoothed `SBET` trajectories. @tbl-ch61-core summarizes the licensing split and primary operational caveats across these core substrate, geodetic, and trajectory tools.
+
+| Task Area | Open-Source Path | Free-Closed / Service | Commercial Standard | Primary Operational Caveat |
+|---|---|---|---|---|
+| **Raster / Vector I/O** | `GDAL/OGR` (`MIT`), `rasterio` (`BSD`) | `QGIS` binaries bundle `GDAL` | `ArcGIS Pro`, `Global Mapper`, `FME` | `gdalwarp` defaults to nearest neighbor; set `-r` explicitly |
+| **CRS & Datums** | `PROJ` (`MIT`), `vyperdatum`, `GeographicLib` | `VDatum`, `HTDP`, `NCAT` | `GeoCalc`, Esri Projection Engine | Missing grids trigger silent fallbacks; verify via `projinfo` |
+| **Point-Cloud I/O** | `PDAL` (`BSD`), `laspy` (`BSD`) | Vendor SDK readers (`RiVLib`) | `LAStools` (closed tools), `LP360` | Unlicensed `LAStools` closed tools inject deliberate noise |
+| **Gridding & Geostats** | `GMT` (`LGPL`), `gstat` (`GPL`), `GSTools` (`LGPL`) [@muller2022gstools] | `MICRODEM` | `Surfer`, `ArcGIS Geostatistical Analyst` | Spline tension and pixel/gridline registration alter volumes |
+| **GNSS / Trajectory** | `RTKLIB` (`BSD-2`), `PRIDE PPP-AR` (`GPL`) | `OPUS`, `CSRS-PPP`, `AUSPOS` | `POSPac MMS`, `Inertial Explorer` | Open stacks lack tightly coupled lidar-grade INS smoothing |
+
+: Core substrate, geodetic transformation, and trajectory processing tools by licensing model. {#tbl-ch61-core}
+
+## Sensor-Specific Production Chains
+
+### Airborne, Bathymetric, and Terrestrial LiDAR
+
+LiDAR workflows divide into point-cloud conditioning (@sec-ch30) and sensor-specific strip/waveform calibration (@sec-ch17, @sec-ch18):
+
+- **`PDAL` (`BSD`) vs. `LAStools` (mixed) vs. `lidR` (`GPL-3`):** `PDAL` excels at auditable, format-complete pipelines (`COPC`, `LAS 1.4` PDRF 6–10). `LAStools` [@isenburg2013laszip] splits its suite: `laszip`, `lasinfo`, and `las2las` are `LGPL`, whereas `lasground`, `lasclassify`, `lasheight`, and `blast2dem` are closed commercial tools that *deliberately inject noise and seam artifacts* if run unlicensed. `lidR` [@roussel2020lidr] leads ALS forestry research in R (`LAScatalog`), though poorly chunked catalogs exhaust RAM quickly.
+- **`CloudCompare` (`GPL`), `WhiteboxTools` (`MIT`), `Open3D` (`MIT`), and `FUSION` (free-closed):** `CloudCompare` handles interactive inspection, ICP alignment, and `M3C2` differencing [@lague2013accurate] (*caveat:* GUI-first with limited CLI). `WhiteboxTools` [@lindsay2016whitebox] offers fast LiDAR/terrain tools (with newer tools in commercial extensions); `Open3D` provides Python/C++ geometry; `FUSION` remains common in US forestry despite closed source.
+- **Commercial & Sensor Front-Ends:** `TerraSolid` (`TerraScan`/`TerraMatch`, on MicroStation/Spatix) leads airborne strip adjustment and production classification; `LP360` (`GeoCue`) serves US QA; `RealWorks` and `Cyclone` anchor TLS; and vendor suites (`RiPROCESS`, `LMS`) handle raw boresight/waveform reduction. Bathymetric LiDAR stays vendor-locked through air-water refraction (`Chiroptera`/`HawkEye` `LSS`, `RiHYDRO`) before reaching open `LAS 1.4` tools.
+
+### Sonar and Hydrographic Processing
+
+Multibeam (MBES) workflows (@sec-ch19, @sec-ch51) center on `IHO S-44` [@iho2024s44] and `S-102` [@iho2024s102] compliance:
+
+- **`MB-System` (`GPL`):** Begun in 1993 `⟨H⟩` [@caress1996improved], `MB-System` is the open multibeam/sidescan reference—ingesting dozens of sonar formats, editing attitude and sound-speed profiles (`mbeditviz`), and gridding (`mbgrid`). It offers an independent audit path from raw sonar files, though its X11 editors feel dated.
+- **`Kluster` (`CC0 1.0`, NOAA) & `HydrOffice` / `Pydro` (`LGPL` / free-closed):** `Kluster` modernizes open MBES processing on `xarray`/`Dask` for cloud-scalable ray-tracing and TPU from `.all`/`.kmall` streams, while `HydrOffice` and `Pydro` automate NOAA `HSSD` QC checks (*caveat:* NOAA-centric conventions).
+- **`CARIS HIPS and SIPS` vs. `QPS Qimera` (commercial):** `CARIS` (with `BASE Editor`/`HPD`) dominates hydrographic-office charting chains at high cost and closed project formats. `Qimera` (with `Qinsy`/`Fledermaus`) matches `CARIS` on `CUBE` estimation [@calder2003automatic] and TPU with faster interactive editing; `Hypack`, `EIVA NaviSuite`, `Teledyne PDS`, and `BeamworX` serve small-boat, dredging, and offshore surveys.
+
+### Photogrammetry, Structure from Motion, and Satellite Stereo
+
+Optical 3D reconstruction (@sec-ch20) splits between UAV/close-range `SfM` and pushbroom orbital stereo:
+
+- **`Ames Stereo Pipeline` (`ASP`, `Apache 2.0`):** NASA's `ASP` [@beyer2018ames; @shean2016automated] dominates pushbroom/RPC satellite and planetary stereo (`parallel_stereo`, `bundle_adjust`, `jitter_solve`, `pc_align`, `point2dem`), alongside `SETSM` [@noh2015automated] (`ArcticDEM`/`REMA`). *Caveat:* Heavy CLI parameterization requires careful bundle-weight tuning.
+- **`COLMAP` (`BSD`) + `OpenMVS` (`AGPL`) vs. `MicMac` (`CeCILL-B`) vs. `OpenDroneMap` (`AGPL`):** `COLMAP` [@schonberger2016structure] is the computer-vision SfM/MVS benchmark but outputs un-georeferenced local coordinates unless constrained by `GCP`s or RTK priors. `MicMac` [@rupnik2017micmac] delivers rigorous bundle adjustment and uncertainty propagation at the cost of a steep learning curve; `ODM`/`WebODM` packages accessible drone pipelines, though dense matching over vegetation lags commercial suites.
+- **Commercial:** `Agisoft Metashape` leads small/medium UAV SfM via usability and Python scripting (*caveat:* reports errors on fitted `GCP`s unless independent checkpoints are flagged). `Pix4D`, `iTwin Capture`, and `RealityCapture` lead corridor and city-mesh production; `Inpho`, `Correlator3D`, `SOCET GXP`, and `ERDAS IMAGINE` anchor metric aerial mapping.
+
+### Synthetic Aperture Radar and InSAR Time Series
+
+Because bistatic DEM generation (`TanDEM-X`) runs largely inside agencies, radar workflows (@sec-ch21) center on interferometric displacement:
+
+- **`ISCE2` (`Apache 2.0`):** NASA/JPL's reference processor [@rosen2012insar] handles `Sentinel-1` TOPS, `ALOS-2`, and `NISAR` (*caveat:* complex compiled builds benefit from containers).
+- **ESA `SNAP` (`S1TBX`, `GPL`):** Accessible GUI and XML `gpt` graph runner (*caveat:* Java memory bottlenecks on large stacks; pin versions to prevent graph drift).
+- **`GMTSAR` (`GPL`), `MintPy` (`GPL`), and `LiCSBAS` (`GPL`):** `GMTSAR` [@sandwell2011open] integrates interferometry with `GMT`; `MintPy` [@yunjun2019small] and `LiCSBAS` invert unwrapped stacks from `ISCE2`/`GMTSAR`/`GAMMA` into `SBAS` time series with phase-closure checks, remaining bounded by upstream unwrapping errors.
+- **Commercial (`GAMMA`, `SARscape`):** `GAMMA` leads commercial/research rigor and sensor breadth at high licence cost and non-portable scripting; `SARscape` embeds InSAR inside `ENVI`.
+
+@tbl-ch61-sensors compares the leading open-source, free-closed, and commercial tools across these four sensor-specific production domains.
+
+| Operational Task | Open-Source Leader(s) | Free-Closed | Commercial Standard(s) | Key Selection Trade-Off |
+|---|---|---|---|---|
+| **LiDAR Conditioning** | `PDAL`, `lidR`, `CloudCompare`, `WhiteboxTools` | `FUSION` | `TerraSolid`, `LP360`, `LAStools` (closed), `RiPROCESS` | `PDAL` wins on reproducibility/provenance; `TerraSolid` wins on manned strip adjustment |
+| **Multibeam Hydrography** | `MB-System`, NOAA `Kluster`, `HydrOffice` | `Pydro` | `CARIS HIPS/SIPS`, `QPS Qimera`, `Hypack`, `EIVA` | `MB-System`/`Kluster` provide transparent ray-tracing; `CARIS`/`Qimera` dominate charting chains |
+| **Photogrammetry & Stereo** | `ASP`, `COLMAP`, `MicMac`, `OpenDroneMap`, `SETSM` | — | `Metashape`, `Pix4D`, `RealityCapture`, `SOCET GXP` | `ASP` dominates pushbroom/satellite stereo; `Metashape`/`ODM` serve frame UAV workflows |
+| **SAR / InSAR** | `ISCE2`, `SNAP S1TBX`, `GMTSAR`, `MintPy`, `LiCSBAS` | — | `GAMMA`, `SARscape` | `ISCE2`+`MintPy` form the open TOPS-to-SBAS chain; `GAMMA` leads multi-sensor commercial services |
+
+: Comparative landscape across sensor-specific elevation production domains. {#tbl-ch61-sensors}
+
+## Terrain Analysis, Change Detection, Machine Learning, and Visualization
+
+### DEM Analysis and Hydrologic Conditioning
+
+Once points become surfaces, terrain and hydrologic engines diverge in flow-routing algorithms, memory scaling, and default semantics (@sec-ch31, @sec-ch52):
+
+- **`GRASS GIS` (`GPL`; OSGeo):** Begun in 1982 and released in 1984 `⟨H⟩` [@neteler2012grass], `GRASS` offers the deepest open terrain and hydrologic suite (`r.watershed`, `r.terraflow`, `r.sim.water`, `r.geomorphon`, `r.param.scale`) with strict topological discipline (*caveat:* `Location`/`Mapset` workspaces add scripting friction).
+- **`WhiteboxTools` (`MIT`):** Built by John Lindsay [@lindsay2016whitebox], `WhiteboxTools` excels at fast Rust-compiled least-cost depression *breaching*, hydro-conditioning, and LiDAR tools (*caveat:* single-origin governance and newer tools split into paid extensions).
+- **`QGIS` (`GPL`; OSGeo):** Launched in 2002 `⟨H⟩`, `QGIS` is the universal desktop orchestrator uniting `GDAL`, `GRASS`, `SAGA` (`GPL` morphometry specialist), and `WhiteboxTools` (*caveat:* plugin maintenance varies).
+- **`TauDEM` (`GPL`), `RichDEM` (`GPL`), `TopoToolbox`, and `LSDTopoTools`:** `TauDEM` [@tarboton1997method] scales $D_\infty$ routing via MPI; `RichDEM` [@barnes2016parallel] executes parallel Priority-Flood (@sec-ch45); `TopoToolbox` [@schwanghart2014topotoolbox] and `LSDTopoTools` specialize in tectonic geomorphology.
+- **Commercial (`ArcGIS Pro`, `Global Mapper`, `Surfer`):** `ArcGIS Pro` (`Spatial Analyst`/`Arc Hydro`) is the agency standard and `Global Mapper` an agile generalist; both differ from `GDAL` on default resampling and NoData coercion.
+
+### Change Detection, Co-Registration, and Validation
+
+Multi-epoch differencing (@sec-ch36, @sec-ch46) requires removing sub-pixel alignment offsets and modeling spatial correlation:
+
+- **`xdem` (`Apache 2.0`) and `demcoreg` (`MIT`):** Maintained by GlacioHack [@glaciohack2024xdem], `xdem` modernizes `demcoreg` [@shean2016automated] with Nuth–Kääb co-registration [@nuth2011registration], ICP, deramping, and variogram $N_{\text{eff}}$ uncertainty [@hugonnet2022uncertainty] (*caveat:* fast-evolving API requires version pinning).
+- **`CloudCompare M3C2` (`GPL`) and `py4dgeo` (`MIT`):** Compute 3D surface-normal distances with per-point confidence intervals on steep rock faces—interactively (`M3C2`; @lague2013accurate) or programmatically in Python (`M3C2-EP`; @zahs2022corresponden).
+- **`GCD` (open/free), `MICRODEM` (free), and `DEMIX`:** `GCD` implements spatially variable DoD thresholding [@wheaton2010accounting]; `MICRODEM` and `DEMIX` [@bielski2024demix; @guth2024ranking] benchmark global DEMs; commercially, `TerraMatch`, `Cyclone 3DR`, and `RealWorks` align strips and scans.
+
+### Machine Learning, Visualization, and Planetary Toolchains
+
+Geospatial ML (@sec-ch37) pairs `PyTorch`/`TensorFlow`/`scikit-learn` with `TorchGeo` (`MIT`; @stewart2022torchgeo), `Raster Vision` (`Apache 2.0`), `Open3D-ML`, and `Pointcept` (`MIT`), alongside commercial `ArcGIS` Deep Learning and `eCognition`. All models require validation on *held-out geographies* rather than random patches, plus pinned seeds and training licences (@sec-ch59).
+
+Visualization (@sec-ch50, @sec-ch51) spans `QGIS`/`GMT` print maps, `RVT` (`Apache 2.0`; @kokalj2017airborne) sky-view factor/openness, `Blender` (`GPL`) 3D shading, `Potree` (`BSD-2`; @schutz2016potree), `CesiumJS` (`Apache 2.0`), and `cmcrameri` (`MIT`; @crameri2020misuse) perceptually uniform colormaps, alongside commercial `Eduard`, `Fledermaus`, and `Terragen`. Planetary pipelines (@sec-ch58) combine USGS `ISIS`, NAIF `SPICE` [@acton1996ancillary], `ALE`/`usgscsm`, `ASP`, and `IAU_2015` codes [@hare2018interoperabi] against commercial `SOCET GXP/SET`. @tbl-ch61-analysis summarizes the tool options and key operational caveats across terrain analysis, change detection, geospatial ML, and visualization.
+
+| Task Area | Open-Source Leader(s) | Free-Closed | Commercial Standard(s) | Key Operational Caveat |
+|---|---|---|---|---|
+| **Terrain & Hydrology** | `GRASS GIS`, `WhiteboxTools`, `QGIS`, `TauDEM`, `RichDEM` | `HEC-RAS` | `ArcGIS Pro` (`Spatial Analyst`), `Global Mapper` | Default resampling, pit-breaching vs. filling, and NoData rules diverge |
+| **Change Detection & QA** | `xdem`, `py4dgeo`, `CloudCompare` (`M3C2`), `GCD` | `MICRODEM` | `TerraMatch`, `Cyclone 3DR` | Unmodeled horizontal shifts produce slope-correlated height biases |
+| **Geospatial ML** | `TorchGeo`, `Pointcept`, `Open3D-ML`, `Raster Vision` | — | `ArcGIS` Deep Learning, `eCognition` | Random tile splits inflate apparent accuracy via spatial autocorrelation |
+| **Visualization & Web** | `QGIS`, `GMT`, `RVT`, `Blender`, `Potree`, `CesiumJS`, `cmcrameri` | `JMARS` (planetary) | `Eduard`, `Fledermaus`, `Surfer`, `Terragen` | Rainbow palettes create false breaklines; prefer `cmcrameri` |
+
+: Terrain analysis, change detection, machine learning, and visualization software comparison. {#tbl-ch61-analysis}
+
+## Data Management, Cloud Platforms, and Governance
+
+### Cloud-Native Catalogs and Array Execution: Earth Engine, Dask, and Zarr
+
+Open cloud-native discovery and streaming (@sec-ch44, @sec-ch45) rely on `pystac`/`stac-fastapi` (`Apache 2.0`; @hanson2021spatiotempor), `COPC`/`Entwine`, `DuckDB` spatial (`MIT`) over `STAC GeoParquet`, `TiTiler` (`MIT`), `PostGIS` (`GPL`), and `Apache Sedona` [@yu2019spatial]. At the distributed-compute layer, two paradigms compete:
+
+1. **Managed Serverless Platforms (`Google Earth Engine`):** Prototyped in 2009 `⟨H⟩` and launched in 2010 [@gorelick2017google], `GEE` pairs petabytes of public DEMs (`SRTM`, `Copernicus`, `AW3D30`, `3DEP`) with a lazy server-side `DAG` driven from JavaScript or Python (`geemap`; @wu2020geemap). *Strength:* Zero cluster administration and automatic pyramid padding. *Caveat:* `GEE` is **closed-source** (free for research/education; commercially licensed since 2022), non-portable outside Google's backend, and evaluates zoom-pyramid overviews unless `scale` or `crsTransform` is explicitly pinned (@sec-ch45).
+2. **Portable Open Stacks (`Dask` + `xarray` + `Zarr`/`IceChunk`):** Combining `AWS Open Data`, `Copernicus Data Space`, or `Planetary Computer` STAC catalogs (its hosted Hub retired in 2024) with `xarray`, `rioxarray`, `Dask` [@rocklin2015dask], `Zarr v3` [@zdt2023zarr], and `IceChunk` [@earthmover2024icechunk] ensures full auditability, vendor independence, and ACID multi-writer snapshots (`IceChunk`). *Caveat:* Engineers manage chunk alignment, `map_overlap` halos, and cluster write locks explicitly.
+
+### Operational Software Governance and Procurement
+
+Pin exact environments (`conda-forge`/`mamba`, `pixi` lock files, or `OCI` containers) because unpinned `PROJ-data` or `GDAL` upgrades drift heights by centimeters. Track copyleft constraints (`GPL`/`AGPL`), commercial export-control clauses, and single-maintainer bus factors inside an `SPDX` software bill of materials alongside the data BOM (@sec-ch59). Buy commercial software only for validated physics or SLA-backed scale that open paths cannot match—never to avoid learning geodesy, never for a GUI-only pipeline step, and never without open-format exits at every milestone.
+
+::: {.callout-warning title="Definitions That Bite: Freeware, Mixed-License Traps, and Closed Cloud Engines"}
+Three recurring misunderstandings derail elevation pipelines:
+
+1. **Freeware is not open source:** Tools such as `VDatum`, `HEC-RAS`, `FUSION`, and `Pydro` cost nothing yet prohibit source inspection and redistribution; if funding ends or binary dependencies break, workflows stall without recourse.
+2. **Mixed-licence traps:** In `LAStools`, `laszip` and `las2las` are `LGPL`, whereas `lasground` and `lasclassify` are proprietary—and running the closed tools without a licence *intentionally adds random noise and seam artifacts* to elevation outputs.
+3. **Closed cloud execution:** `Google Earth Engine` provides free research access to open public DEMs, yet its execution engine is proprietary; long-term scientific auditability requires pinning `scale`/`crs`, archiving exact asset IDs, and exporting intermediate rasters to `COG` or `Zarr`.
+:::
+
+## Mathematical Foundations
+
+Following the [Notation Reference](../front-matter/notation.qmd), elevation $z(x, y)$ is positive upward ($+z \uparrow$) on a North-up East–North–Up ($\text{ENU}$) raster with cell spacing $\Delta s$ and local gradient $\nabla z = [z_x, z_y]^\top$.
+
+**Slope-Regression Detection of Sub-Pixel Registration Shifts.** Suppose Tool B evaluates or exports a surface with an effective horizontal sampling offset $\boldsymbol{\delta} = [\delta_x, \delta_y]^\top$ relative to Tool A plus a constant vertical offset $\Delta z_0$ (for example, $\delta_x = \pm 0.5\,\Delta s$ from a `PixelIsArea` versus `PixelIsPoint` mismatch combined with a geoid-grid offset $\Delta z_0$), such that $z_B(\mathbf{x}) \approx z_A(\mathbf{x} + \boldsymbol{\delta}) + \Delta z_0$. First-order Taylor expansion models the inter-tool vertical residual $\Delta z(\mathbf{x}) = z_B(\mathbf{x}) - z_A(\mathbf{x})$ as a linear function of local terrain slopes:
+$$
+\Delta z(\mathbf{x}) = \Delta z_0 + \delta_x\,z_x(\mathbf{x}) + \delta_y\,z_y(\mathbf{x}) + \epsilon(\mathbf{x})
+$$ {#eq-ch61-halfcell}
+Ordinary least squares regression of $\Delta z$ on $[1, z_x, z_y]^\top$ across sloped terrain simultaneously isolates systematic datum/geoid bias ($\widehat{\Delta z}_0$) and sub-pixel tool registration shifts ($\hat{\delta}_x, \hat{\delta}_y$). (Note that if Tool B's *grid origin* is shifted East by $+\delta_x^{\text{grid}}$ while querying at fixed coordinates $\mathbf{x}$, the sampled terrain point shifts West, giving $\delta_x = -\delta_x^{\text{grid}}$.)
+
+**Tool-Induced Vertical Uncertainty Budget.** Treating software processing choices as independent random or unmodeled systematic discrepancy components across a heterogeneous project domain yields an effective software-induced vertical variance:
+$$
+\sigma_{\text{tool}}^2 = \sigma_{\text{reg}}^2 + \sigma_{\text{resamp}}^2 + \sigma_{\text{crs}}^2 + \sigma_{\text{num}}^2, \qquad \sigma_{\text{reg}}^2 \approx \left(\delta_x^2 + \delta_y^2\right)\,\overline{\|\nabla z\|_2^2}
+$$ {#eq-ch61-tool-tpu}
+where $\sigma_{\text{reg}}$ captures registration mismatches scaled by RMS terrain slope $\tan\alpha = \|\nabla z\|_2$, $\sigma_{\text{resamp}}$ captures kernel smoothing and nearest-neighbor aliasing, $\sigma_{\text{crs}}$ captures transformation-path and geoid-grid differences, and $\sigma_{\text{num}}$ captures version-to-version algorithmic or floating-point drift.
+
+**Serial Pipeline Continuity and Open-Fallback Redundancy.** For an operational workflow spanning $K$ sequential software stages where stage $k$ has independent annual continuity probability $p_k \in (0, 1]$ (reflecting maintainer survival, licence continuity, and OS/ABI compatibility), end-to-end pipeline survival without disruption equals $P_{\text{chain}} = \prod_{k=1}^K p_k$. Introducing a tested, independent open-source fallback path with continuity $p_{k,\text{alt}}$ for a vulnerable commercial or single-maintainer stage raises that stage's effective availability to:
+$$
+p_k^{\text{eff}} = 1 - (1 - p_k)(1 - p_{k,\text{alt}})
+$$ {#eq-ch61-reliability}
+For example, a five-stage commercial pipeline with $p_k = 0.92$ per stage yields $P_{\text{chain}} = 0.92^5 = 0.659$ ($34.1\%$ annual disruption risk), whereas maintaining an independent open fallback ($p_{k,\text{alt}} = 0.98$) at each stage lifts $p_k^{\text{eff}} = 0.9984$ via @eq-ch61-reliability and raises $P_{\text{chain}}$ to $0.992$.
+
+## Validation, Error Budgets, and Uncertainty
+
+Software must be validated like a physical sensor (@sec-ch05, @sec-ch46). Five recurring mechanisms generate nearly all tool-induced discrepancies in elevation workflows:
+
+1. **Grid registration conventions (`PixelIsArea` vs. `PixelIsPoint`):** Confusing cell-corner (`AREA`) and cell-center (`POINT`) tags in GeoTIFF, NetCDF, or `GMT` (`-r`) shifts grids by $0.5\,\Delta s$ per axis—$0.50\text{ m}$ on a $1\text{ m}$ grid, producing a systematic $0.088\text{ m}$ vertical bias on a $10^\circ$ ($\tan 10^\circ = 0.176$) slope.
+2. **Silent resampling and gridding defaults:** `gdalwarp` defaults to nearest neighbor, whereas desktop GUIs often default to bilinear or cubic; gridding engines diverge on search radius, spline tension, and block averaging. Downsampling $1\text{ m} \to 5\text{ m}$ via nearest neighbor versus block-averaging changes slope distributions by tens of percent.
+3. **Divergent CRS and geoid transformation paths:** One tool may select a 7-parameter Helmert approximation while another fetches a national `NTv2`/`NADCON`/`GGXF` grid or uses a different geoid epoch (`GEOID12B` vs. `GEOID18` vs. `GEOID2022`). Always audit `projinfo -s EPSG:src -t EPSG:dst --spatial-test intersects` and compare transformed checkpoint samples across two independent engines.
+4. **Version and dependency drift:** Upgrading `PDAL` ground filters, `GDAL` warp NoData masks, or `PROJ-data` grids alters outputs even when user scripts remain frozen. Gate every container upgrade against a frozen synthetic benchmark.
+5. **Silent attribute coercion and data loss:** Unlicensed `LAStools` injects noise; careless exports strip `LAS 1.4` extra bytes, overwrite `IHO BAG`/`S-102` uncertainty bands, or coerce `-9999` NoData sentinels into `0.0` elevation. Verify every export with byte- and header-level round trips.
+
+The shell script below implements a low-cost round-trip check across two tools (`GDAL` vs. a second GIS or GUI export) to expose half-cell shifts and resampling bias before production:
+
+```bash
+# Round-trip reprojection test (EPSG:32611 -> EPSG:32610 -> EPSG:32611) with explicit bilinear kernel
+gdalwarp -t_srs EPSG:32610 -r bilinear -tr 1 1 dem_utm11.tif tmp_utm10.tif
+gdalwarp -t_srs EPSG:32611 -r bilinear -tr 1 1 \
+  -te $(gdalinfo -json dem_utm11.tif | python3 -c \
+  "import json,sys;c=json.load(sys.stdin)['cornerCoordinates'];print(*c['lowerLeft'],*c['upperRight'])") \
+  tmp_utm10.tif roundtrip_gdal.tif
+gdal_calc.py -A dem_utm11.tif -B roundtrip_gdal.tif --calc="B-A" \
+  --NoDataValue=-9999 --outfile=resid_gdal.tif
+gdalinfo -stats resid_gdal.tif | grep -E "MINIMUM|MAXIMUM|MEAN|STDDEV"
+gdalinfo dem_utm11.tif | grep -i AREA_OR_POINT   # Confirm parity with the second tool
+```
+
+@fig-ch61-roundtrip-audit executes both diagnostics quantitatively on a deterministic $1\text{ m}$ synthetic multi-scale terrain hill ($A = 60\text{ m}$, $\sigma = 22\text{ m}$ Gaussian plus $2.5\text{ m}$ harmonic relief). In Panel (a), applying @eq-ch61-halfcell to 400 checkpoints recovers a simulated $+0.50\text{ m}$ East `PixelIsPoint`/`PixelIsArea` half-cell shift and $+0.030\text{ m}$ geoid bias as $\hat{\delta}_x = +0.5016\text{ m}$ and $\widehat{\Delta z}_0 = +0.0300\text{ m}$ ($R^2 = 0.9965$). In Panel (b), a $1\text{ m} \to 3\text{ m} \to 1\text{ m}$ resampling round trip reveals that nearest-neighbor defaults inflate steep-slope ($\ge 35^\circ$) RMSE to $1.070\text{ m}$ (overall $0.889\text{ m}$, max $3.265\text{ m}$), compared with $0.228\text{ m}$ steep-slope ($0.237\text{ m}$ overall) for bilinear and $0.008\text{ m}$ for bicubic interpolation.
+
+```{python}
+#| label: fig-ch61-roundtrip-audit
+#| fig-cap: "Automated software verification on a 1 m synthetic multi-scale hill (A = 60 m, sigma = 22 m plus 2.5 m harmonic relief). (a) Ordinary least squares regression of inter-tool checkpoint residuals against East-West slope isolates a +0.50 m half-cell registration shift (recovered 0.5016 m) and +0.030 m geoid offset (recovered 0.0300 m, R^2 = 0.9965). (b) Resampling kernel impact across a 1 m -> 3 m -> 1 m round trip: nearest-neighbor defaults inflate steep-slope (>= 35 deg) RMSE to 1.070 m versus 0.228 m (bilinear) and 0.008 m (bicubic)."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.ndimage import map_coordinates
+
+rng = np.random.default_rng(42)
+
+A, sigma, dx = 60.0, 22.0, 1.0
+coords = np.arange(-80, 81) * dx
+X, Y = np.meshgrid(coords, np.flip(coords))
+Z_true = (
+    A * np.exp(-(X**2 + Y**2) / (2.0 * sigma**2))
+    + 2.5 * np.sin(2.0 * np.pi * X / 16.0) * np.cos(2.0 * np.pi * Y / 18.0)
+)
+zx_true = np.gradient(Z_true, dx, axis=1)
+zy_true = -np.gradient(Z_true, dx, axis=0)
+
+# (a) Half-cell shift + geoid bias regression over 400 checkpoints
+py = rng.uniform(20.0, 140.0, size=400)
+px = rng.uniform(20.0, 140.0, size=400)
+z_A = map_coordinates(Z_true, [py, px], order=3, mode="nearest")
+z_B = (
+    map_coordinates(Z_true, [py, px + 0.5], order=3, mode="nearest")
+    + 0.030
+    + rng.normal(0.0, 0.005, size=400)
+)
+zx_cp = map_coordinates(zx_true, [py, px], order=3, mode="nearest")
+zy_cp = map_coordinates(zy_true, [py, px], order=3, mode="nearest")
+resid = z_B - z_A
+
+M = np.column_stack([np.ones_like(zx_cp), zx_cp, zy_cp])
+beta, *_ = np.linalg.lstsq(M, resid, rcond=None)
+r2 = 1.0 - np.sum((resid - M @ beta) ** 2) / np.sum((resid - np.mean(resid)) ** 2)
+
+# (b) 1 m -> 3 m -> 1 m round-trip resampling comparison
+c_coarse = np.arange(-75.0, 75.01, 3.0)
+Xc, Yc = np.meshgrid(c_coarse, np.flip(c_coarse))
+c_fine = np.arange(-60.0, 60.01, 1.0)
+Xf, Yf = np.meshgrid(c_fine, np.flip(c_fine))
+Z_sub = Z_true[20:141, 20:141]
+slope_deg = np.degrees(np.arctan(np.hypot(zx_true[20:141, 20:141], zy_true[20:141, 20:141])))
+
+kernels = [(0, "Nearest"), (1, "Bilinear"), (3, "Bicubic")]
+rmse_all, rmse_flat, rmse_steep = [], [], []
+for order, _ in kernels:
+    Z_c = map_coordinates(Z_true, [80.0 - Yc, 80.0 + Xc], order=order, mode="nearest")
+    Z_rt = map_coordinates(Z_c, [(75.0 - Yf) / 3.0, (75.0 + Xf) / 3.0], order=order, mode="nearest")
+    err = Z_rt - Z_sub
+    rmse_all.append(np.sqrt(np.mean(err**2)))
+    rmse_flat.append(np.sqrt(np.mean(err[slope_deg < 15.0] ** 2)))
+    rmse_steep.append(np.sqrt(np.mean(err[slope_deg >= 35.0] ** 2)))
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11.0, 4.3), dpi=150)
+
+ax1.scatter(zx_cp, resid, s=14, alpha=0.55, color="#2b5c8f", edgecolors="none", label="400 checkpoints")
+x_line = np.linspace(zx_cp.min(), zx_cp.max(), 100)
+ax1.plot(x_line, beta[0] + beta[1] * x_line, color="#b22222", lw=2.0,
+         label=rf"OLS: $\hat{{\delta}}_x={beta[1]:.3f}\ \mathrm{{m}}$, $\widehat{{\Delta z}}_0={beta[0]:.3f}\ \mathrm{{m}}$ ($R^2={r2:.3f}$)")
+ax1.axhline(0.0, color="0.5", ls=":", lw=0.9)
+ax1.set_xlabel(r"East–West Terrain Slope $z_x$ ($\mathrm{m}\cdot\mathrm{m}^{-1}$)")
+ax1.set_ylabel(r"Inter-Tool Residual $z_B - z_A$ (m)")
+ax1.set_title("(a) Half-Cell Registration Slope Diagnostic")
+ax1.grid(alpha=0.25)
+ax1.legend(loc="upper left", fontsize=8.2)
+
+x_pos = np.arange(len(kernels))
+w = 0.25
+ax2.bar(x_pos - w, rmse_flat, width=w, color="#4daf4a", label=r"Gentle ($< 15^\circ$)")
+ax2.bar(x_pos, rmse_all, width=w, color="#377eb8", label="All interior cells")
+ax2.bar(x_pos + w, rmse_steep, width=w, color="#e41a1c", label=r"Steep ($\geq 35^\circ$)")
+for idx, val in enumerate(rmse_all):
+    ax2.text(idx, val + 0.025, f"{val:.3f} m", ha="center", va="bottom", fontsize=8.2)
+ax2.set_xticks(x_pos)
+ax2.set_xticklabels([k[1] for k in kernels])
+ax2.set_ylabel("Round-Trip Vertical RMSE (m)")
+ax2.set_title(r"(b) 1 m $\rightarrow$ 3 m $\rightarrow$ 1 m Kernel Sensitivity")
+ax2.set_ylim(0, 1.22)
+ax2.grid(axis="y", alpha=0.25)
+ax2.legend(loc="upper right", fontsize=8.2)
+
+plt.tight_layout()
+plt.show()
+```
+
+::: {.callout-note title="Worked Example: Diagnosing a 7.1 cm Inter-Tool Discrepancy on a 1 m DTM"}
+Two agencies evaluated 40 surveyed checkpoints against the identical $1\text{ m}$ bare-earth `GeoTIFF` and reported mean vertical offsets differing by $7.1\text{ cm}$: Office A extracted cell heights with `GDAL` (`gdallocationinfo`, nearest-cell `PixelIsArea` origin), while Office B used a desktop GUI applying bilinear interpolation under a `PixelIsPoint` assumption. Regressing $z_B - z_A$ against terrain gradient via @eq-ch61-halfcell yielded $\hat{\delta}_x = 0.49\text{ m}$ ($\approx 0.5\,\Delta s$, $R^2 = 0.83$). Across checkpoints averaging an $8\%$ east-facing slope, half-cell shifting accounted for $0.49\text{ m} \times 0.08 \approx 0.039\text{ m}$ ($3.9\text{ cm}$), with the remaining $\approx 3.2\text{ cm}$ arising from bilinear smoothing versus nearest-cell lookup across convex terrain shoulders. Enforcing `AREA_OR_POINT=Area` and explicit bilinear sampling in both pipelines eliminated the discrepancy to $< 0.5\text{ cm}$.
+:::
+
+::: {.callout-important title="Uncertainty Budget: Tool-Induced Vertical Discrepancy on a 1 m DTM"}
+Representative software-induced discrepancy magnitudes observed in round-trip audits on a $1\text{ m}$ terrain grid (measure project-specific values with synthetic benchmarks):
+
+| Discrepancy Source | Representative Vertical Magnitude | Diagnostic Signature & Mitigation |
+|---|---|---|
+| Half-cell registration shift ($\sigma_{\text{reg}}$) | $0.5\,\Delta s \cdot \tan\alpha$ ($\approx 0.04\text{ m}$ at $8\%$ slope) | Non-zero $(z_x, z_y)$ slope coefficient in @eq-ch61-halfcell; enforce `AREA_OR_POINT` parity |
+| Resampling kernel choice ($\sigma_{\text{resamp}}$) | $0.01\text{–}0.25\text{ m}$ on moderate/steep slopes | Nearest vs. bilinear/bicubic round-trip diff; specify `-r bilinear`/`cubic` explicitly |
+| Geoid / vertical grid mismatch ($\sigma_{\text{crs}}$) | $0.01\text{–}0.10\text{ m}$ systematic bias | `projinfo` path check; pin `PROJ_DATA` grid bundle across tools |
+| Datum path (Helmert vs. grid) | $0.05\text{–}1.0\text{ m}$ horizontal $\to$ height via $\tan\alpha$ | Inspect transformation pipelines; ban legacy `+proj=` strings |
+| NoData / dtype coercion ($\sigma_{\text{num}}$) | Gross (`-9999` $\to$ `0`) or $\pm 0.5\text{ LSB}$ quantization | Residual histogram tails and header diff; preserve `Float32` and explicit `nodata` |
+
+Combined in quadrature (@eq-ch61-tool-tpu) without gross NoData coercion, typical uncalibrated tool standard deviation across sloped $1\text{ m}$ terrain reaches $\sigma_{\text{tool}} \approx \sqrt{0.04^2 + 0.05^2 + 0.04^2} = 0.075\text{ m}$ ($\text{LE95} = 1.47\text{ dm}$)—large enough to fail `USGS LBS` NVA tolerances (`RMSE_V <= 0.10 m`) on an otherwise compliant LiDAR survey.
+:::
+
+## Historical Evolution
+
+Terrain software began inside mainframe institutions: Harvard's **SYMAP** (1960s) rendered surfaces on line printers; **ARC/INFO** (1982) `⟨H⟩` established Esri's vector-and-grid commercial baseline; and the US Army's **GRASS** (released 1984) `⟨H⟩` delivered the first enduring open-source raster GIS [@neteler2012grass; @schwehr2024gis]. Gerald Evenden initiated **PROJ** at USGS in 1983 (`PROJ.4` in 1994) `⟨H⟩` [@evenden1990cartographic], followed by **GMT** (1988) [@wessel2019generic] and **MB-System** (1993) `⟨H⟩` [@caress1996improved] as scriptable C toolchains for marine geophysics and multibeam bathymetry.
+
+During the 1990s, desktop suites and monolithic production systems—`CARIS`, `TerraSolid`, `SOCET SET`, and `ERDAS`—locked workflows inside proprietary project formats, while the **Open Geospatial Consortium (OGC)** (1994) `⟨H⟩` began standardizing interoperable interfaces. The structural turning point arrived in 2000 when Frank Warmerdam released **GDAL/OGR** `⟨H⟩` [@warmerdam2008geospatial], joined by **GEOS** (2002) `⟨H⟩`, **QGIS** (2002) `⟨H⟩`, and **OSGeo** (2006) `⟨H⟩`. Rather than competing purely at the application layer, open libraries became the shared I/O and coordinate substrate embedded inside almost every commercial product.
+
+The 2010s shifted elevation software toward point clouds, planetary-scale cloud compute, and agency-released open processors: **Google Earth Engine** (prototyped 2009 `⟨H⟩`, launched 2010) [@gorelick2017google], **PDAL** (2011) [@butler2021pdal], **ISCE** [@rosen2012insar], **SNAP**, and **Ames Stereo Pipeline** [@beyer2018ames]. In the 2020s, cloud-native specifications (`COG`, `COPC`, `STAC`, `Zarr`, `IceChunk`), open validation libraries (`xdem`, `py4dgeo`), and geospatial machine learning (`TorchGeo`, `Pointcept`) consolidated around an open-core architecture—leaving proprietary differentiation concentrated at hardware-tied sensor edges (GNSS/INS smoothing and bathymetric waveforms). See @sec-app-c for the complete chronology.
+
+## Software Ecosystem
+
+While the preceding sections map domain-specific software across the elevation lifecycle (see @sec-app-f for the complete sortable index), reproducible execution depends on environment managers, translators, and vendor format readers:
+
+- **`conda-forge` / `mamba` and `pixi`:** Declarative cross-platform package managers resolving compiled C/C++ GIS stacks (`GDAL`, `PDAL`, `PROJ`, `ISCE2`) with deterministic lock files. *Caveat:* Mixing `PyPI` wheels with `conda-forge` binaries frequently breaks shared `libgdal`/`libproj` ABI links.
+- **`Docker` / `Podman` (`OCI` containers):** Immutable OS-level snapshots (`ghcr.io/osgeo/gdal`, `pdal/pdal`) freezing compilers and runtime libraries for decades. *Caveat:* Default `PROJ_NETWORK=ON` configurations fetch grids dynamically over HTTP, breaking offline bit-reproducibility unless `proj-data` is baked inside the image.
+- **`Nix` (`nixpkgs`):** Functional, hash-addressed package builds guaranteeing bit-identical dependency trees across hosts. *Caveat:* High onboarding complexity for occasional GIS scripters.
+- **`Riegl RiVLib` and `Kongsberg KMALL` SDKs (free, closed):** Vendor-supplied format libraries that remain the only authoritative readers for raw proprietary LiDAR waveforms or sonar datagrams. *Caveat:* Binary-only ABI coupling requires archiving the exact SDK tarball alongside raw survey files.
+- **`Safe Software FME` and `ArcGIS Pro Conda` (commercial):** Industrial ETL translation engines and vendor-managed Python environments. *Caveat:* Multi-format translations can silently coerce `NoData`, drop `LAS 1.4` extra bytes, or alter `WKT2` vertical datums unless checked with automated round-trip tests.
+
+## Standards and Guides
+
+Software selection, provenance, and round-trip conformance rest on explicit open-source governance and geospatial format specifications (see @sec-app-d for the master registry):
+
+- **Open-Source Governance & Software Citation:** Open Source Initiative *Open Source Definition*; `OSGeo` *Project Incubation Criteria*; `SPDX` Specification (`ISO/IEC 5962:2021`) for software bills of materials; FAIR data principles [@wilkinson2016fair]; and software citation principles [@smith2016software].
+- **Coordinate & Datum Interoperability:** `ISO 19111:2019` [@iso191112019iso] and `ISO 19162:2019` (`OGC WKT2`) [@iso191622019iso] governing `PROJ` 6+ transformation pipelines.
+- **Format Conformance Targets:** `ASPRS LAS 1.4 R15` [@asprs2019las], `COPC 1.0` [@hobuinc2021cloud], `OGC GeoTIFF 1.1` [@ogc2019ogc], `OGC Cloud Optimized GeoTIFF 1.0` [@ogc2023cloud], and `ONSWG BAG` [@onswg2022bathymetric] as mandatory targets for byte- and header-level round-trip audits.
+- **Accuracy & Product Validation Targets:** `ASPRS Positional Accuracy Standards Edition 2` (v2, 2024) [@asprs2024pas], `USGS Lidar Base Specification 2025 rev. A` [@usgs2025lbs], and `IHO S-44 Ed. 6.2.0` [@iho2024s44], `S-100 Ed. 5.2.0` [@iho2024s100], `S-102 Ed. 3.0.0` [@iho2024s102], and `S-158:102 Ed. 1.0.0` [@iho2025s158].
+
+## Common Pitfalls
+
+- **Confusing freeware with open source** $\to$ institutional tools (`VDatum`, `HEC-RAS`, `Pydro`, `FUSION`) withhold source code and can change terms or stall without notice $\to$ classify dependencies by OSI licence and maintain an open fallback path.
+- **Running unlicensed `LAStools` processing binaries** $\to$ closed modules (`lasground`, `lasclassify`) deliberately add noise and seam artifacts to outputs $\to$ purchase valid licences or substitute `PDAL` and `lidR`.
+- **Trusting `gdalwarp` or GUI resampling defaults** $\to$ `GDAL` defaults to nearest neighbor while GUIs silently apply bilinear or cubic kernels, distorting steep slopes by $> 1\text{ m}$ in round trips $\to$ specify `-r bilinear` or `-r cubic` explicitly in every script.
+- **Ignoring `PixelIsArea` vs. `PixelIsPoint` registration** $\to$ cross-tool mismatches shift grids by $0.5\,\Delta s$ per axis, generating slope-correlated elevation biases $\to$ enforce `AREA_OR_POINT` parity and audit residuals via @eq-ch61-halfcell.
+- **Deploying unpinned `conda` or container environments** $\to$ silent `PROJ-data` grid or `GDAL` kernel updates drift heights between runs $\to$ freeze lock files (`pixi`/`mamba`), bake `proj-data` into `OCI` images, and run frozen benchmark regressions on upgrades.
+- **Building production steps around GUI-only clicks** $\to$ parameter choices vanish from lineage, blocking audits and repeats $\to$ script via `PDAL` JSON, `Python`/`R`, `SNAP` XML graphs, or exported tool logs.
+- **Treating closed cloud platforms (`Google Earth Engine`) as permanent archives** $\to$ execution logic is non-portable and interactive calls evaluate zoomed-out overview pyramids $\to$ pin explicit `scale`/`crsTransform`, log asset IDs/dates, and export milestone `COG`/`Zarr` outputs.
+- **Evaluating `Metashape` or `SfM` accuracy on control points (`GCP`s)** $\to$ bundle adjustment overfits GCPs and hides doming or focal-length errors $\to$ withhold independent surveyed checkpoints for accuracy reporting.
+- **Assuming `PROJ` always applies the authoritative vertical grid** $\to$ missing local geoid files trigger silent fallback operations or zero vertical shift $\to$ run `projinfo` and verify `PROJ_DATA` / `PROJ_NETWORK` before production.
+- **Ignoring single-maintainer bus factor and proprietary project-file lock-in** $\to$ abandoned academic tools or lapsed vendor licences strand historical deliverables $\to$ audit maintainer diversity and archive raw inputs plus open-format outputs (`LAZ`/`COPC`, `COG`, `BAG`, `GPKG`) at every milestone.
+
+## Key Takeaways
+
+- Organize elevation software by operational task, pairing an auditable open-source path (`GDAL`, `PROJ`, `PDAL`, `MB-System`/`Kluster`, `ASP`/`COLMAP`, `ISCE2`/`MintPy`, `GRASS`/`WhiteboxTools`/`xdem`, `Dask`/`Zarr`) with free-closed and commercial tools where each is justified.
+- Nearly all commercial and open geospatial suites sit atop a shared open-source core (`PROJ`, `GDAL/OGR`, `GEOS`, `PDAL`); real vendor lock-in concentrates in sensor-specific edges (tightly coupled GNSS/INS smoothing, bathymetric waveforms) and proprietary project metadata.
+- Licence class, foundation stewardship (`OSGeo`, `NumFOCUS`), format fidelity (`LAS 1.4`, `COG`, `COPC`, `S-102`, `WKT2`), and scriptability predict decade-scale reliability far better than feature checklists.
+- Validate software like physical instrumentation: slope-regression diagnostics (@eq-ch61-halfcell) isolate half-cell shifts and geoid biases simultaneously, while round-trip reprojection and resampling benchmarks catch kernel and `AREA_OR_POINT` defects before delivery.
+- Pin every pipeline via `pixi`/`conda-forge` lock files and immutable `OCI` containers with baked `proj-data` grids, and track licences and export constraints in an `SPDX` bill of materials.
+- Buy commercial software for validated physics or SLA-backed scale that open chains cannot yet match—never to avoid learning geodetic fundamentals, and never without archiving raw inputs and milestone products in open formats.
