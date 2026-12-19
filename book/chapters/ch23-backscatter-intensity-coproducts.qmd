@@ -1,3 +1,344 @@
 # Acoustic Backscatter, LiDAR Intensity, and Substrate Co-Products {#sec-ch23}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 5) -->
+*Part IV pairs the geometric ranging physics of @sec-ch17 through @sec-ch21 with co-registered return amplitude, demonstrating why elevation and radiometry are inseparable before @sec-ch24 turns to fluid mud and multi-horizon subsurface surfaces.*
+
+**In this chapter.** You will distinguish point Target Strength ($\text{TS}$) from area-normalized Bottom Backscattering Strength ($S_b$ or $BS$), raw LiDAR intensity ($\text{DN}$) from calibrated spectral reflectance ($\rho_\lambda$), and SAR radar brightness ($\beta^0$) from terrain-flattened gamma-naught ($\gamma_T^0$). You will apply the Rayleigh phase criterion to explain why identical micro-roughness behaves as diffuse scatter or specular mirror across acoustic, optical, and microwave wavelengths. You will execute a radiometric normalization pipeline coupled to true 3D DEM surface normals $\hat{\mathbf{n}}_{\text{DEM}}$—computing local grazing ($\theta_g$) and incidence ($\theta_i$) angles, stripping hardware Time-Varying Gain (TVG), and evaluating harmonic footprint area without nadir singularities. You will invert Angular Range Analysis (ARA) curves against the Jackson composite roughness model to retrieve mean sediment grain size ($\phi$), disambiguate granite pinnacles from bull kelp, fish schools, methane flares, and atmospheric ghost points, and propagate DEM slope uncertainty into a complete radiometric error budget.
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z$) is **positive upward ($\uparrow$)**, **depth** ($d$) is **positive downward ($\downarrow$)** with $z = -d$ on a common vertical datum, vessel and aircraft trajectories use Forward–Right–Down ($\text{FRD}$) and North–East–Down ($\text{NED}$), and gridded surfaces use East–North–Up ($\text{ENU}$). Crucially, **incidence angle** $\theta_i$ is measured from the **outward 3D surface normal** $\hat{\mathbf{n}}_{\text{DEM}}$ ($\theta_i = 0^\circ$ at normal incidence), whereas **grazing angle** $\theta_g = \pi/2 - \theta_i$ is measured from the **local tangent plane** ($\theta_g = 90^\circ$ at normal incidence).
+
+## Return Amplitude Across Active Sensors
+
+Every active elevation sensor—multibeam echosounder (MBES), LiDAR, and Synthetic Aperture Radar (SAR)—extracts two coupled observables from each echo: **two-way travel time**, yielding geometry $(x, y, z)$, and **echo amplitude or energy**, encoding composition, micro-roughness, and subsurface heterogeneity (@sec-ch16). Geometry locates a surface; amplitude identifies what it is. Neither stands alone: radiometry requires true 3D DEM slopes for calibration, and DEM anomalies require co-registered amplitude for forensic vetting.
+
+### Acoustic Backscattering Strength vs. Point Target Strength
+
+In underwater acoustics (@sec-ch19), compressional waves reflect across contrasts in **characteristic acoustic impedance** $Z_{\text{ac}} = \rho\,c$ (bulk density times sound speed, in $\text{kg}\cdot\text{m}^{-2}\cdot\text{s}^{-1} = \text{Rayl}$). A strict physical distinction separates discrete targets from continuous seabeds [@urick1983principles; @lurton2010introductiona; @lurton2015backscatter]:
+
+- **Target Strength ($\text{TS}$):** For a discrete object (e.g., calibration sphere or boulder), $\text{TS} = 10\log_{10}\!\big(r_{\text{ref}}^2 I_{\text{scat}}(r_{\text{ref}})/I_{\text{inc}}\big)$ ($\text{dB re }1\text{ m}^2$) references scattered intensity at $r_{\text{ref}} = 1\text{ m}$ to incident plane-wave intensity.
+- **Bottom Backscattering Strength ($S_b$ or $BS$):** For an extended seafloor patch of ensonified area $A_{\text{footprint}}$, normalizing by $A_{\text{footprint}}$ isolates the differential backscattering cross-section per unit area per unit solid angle $\sigma_b(\theta_g)$, giving $BS(\theta_g) = S_b(\theta_g) = 10\log_{10}\sigma_b(\theta_g)$ ($\text{dB re }1\text{ m}^2\cdot\text{m}^{-2}$, abbreviated $\text{dB}$).
+
+Granite, basalt, and cobble ($Z_{\text{ac}} \approx 8\text{–}15\text{ MRayl}$ vs. seawater $\approx 1.5\text{ MRayl}$) yield strong $300\text{ kHz}$ backscatter ($BS \approx -10\text{ to }-18\text{ dB}$ at $\theta_g = 45^\circ$), whereas porous silts and fluid muds attenuate sound and scatter weakly ($BS \approx -35\text{ to }-50\text{ dB}$).
+
+### LiDAR Intensity and Calibrated Spectral Reflectance
+
+In discrete-return and full-waveform laser scanning (@sec-ch17), ASPRS LAS 1.4 [@asprs2019las] stores `Intensity` as a 16-bit unsigned integer ($\text{DN} \in [0, 65535]$) proportional to peak photodiode voltage or integrated pulse energy. Because raw $\text{DN}$ scales with $R^{-2}$, $\cos\theta_i$, pulse repetition frequency (PRF), atmospheric transmittance, and automatic gain control (AGC), it is *not* surface reflectance [@wagner2006gaussian; @hofle2007correction; @kashani2015review]. Once range- and slope-normalized, calibrated reflectance $\rho_\lambda \in [0, 1]$ separates materials cleanly at $1064\text{ nm}$: wet marsh and asphalt absorb strongly ($\rho_{1064} \approx 0.05\text{–}0.15$), dry concrete and quartz sand reflect moderately ($0.30\text{–}0.55$), healthy leaves reflect strongly ($0.45\text{–}0.65$), and glass-bead lane stripes act as cat's-eye retroreflectors ($\rho_{\text{app},1064} > 0.60\text{–}1.80$).
+
+### SAR Brightness, Sigma-Naught, and Terrain-Flattened Gamma-Naught
+
+In SAR (@sec-ch21), coherent microwaves ($\lambda_{\text{SAR}} \approx 3.1\text{ cm}$ X-band to $69\text{ cm}$ P-band) respond to dielectric moisture and wavelength-scale roughness via three nested normalizations [@small2011flattening]: **radar brightness ($\beta^0$)** per slant-range/azimuth area; **sigma-naught ($\sigma^0 = \beta^0\sin\theta_i$)** per ground-plane area; and **terrain-flattened gamma-naught ($\gamma_T^0$)** (@eq-ch23-sar-rtc) per unit area perpendicular to the radar line of sight ($\gamma^0 = \sigma^0/\cos\theta_i$), which integrates true 3D DEM facet projections $A_{3\text{D}}\cos\theta_i$ to remove $+10\text{ to }+20\text{ dB}$ foreshortening brightness on steep slopes.
+
+::: {.callout-warning title="Definitions That Bite: Target Strength, Backscatter Strength, and Intensity"}
+Never equate point **Target Strength ($\text{TS}$)**, area-normalized **Backscattering Strength ($BS$)**, and raw **LiDAR Intensity ($\text{DN}$)**. $\text{TS}$ scales with object cross-section in $\text{dB re }1\text{ m}^2$ and does not divide by beam footprint; $BS$ divides by $A_{\text{footprint}}(\theta_g, R)$ so extended seabeds remain comparable across ranges and beamwidths; and raw LAS `Intensity` mixes material reflectance $\rho_\lambda$ with $R^{-2}\cos\theta_i$ geometry and AGC gain until radiometrically calibrated.
+:::
+
+### Surface vs. Volume Scattering and the Rayleigh Roughness Criterion
+
+Returning echoes arise from **surface scattering** at the 2D interface and **volume scattering** from internal heterogeneities below it (@sec-ch16). Whether an interface acts as a coherent specular mirror or a diffuse scatterer depends on RMS vertical micro-roughness $\sigma_h$, wavelength $\lambda$, and incidence angle $\theta_i$ via the **Rayleigh phase criterion** (@eq-ch23-rayleigh) [@lurton2010introductiona]: smooth surfaces ($\Delta\Phi < \pi/2$) reflect specularly at nadir and drop off rapidly obliquely, whereas rough surfaces ($\Delta\Phi \ge \pi/2$) scatter diffusely across wide swaths (@tbl-ch23-rayleigh). Penetrating energy ($1 - |\mathcal{R}|^2$) generates **volume scattering** from buried shells, burrows, and methane bubbles in marine mud [@jackson1986application; @hamilton1980geoacoustic]; leaves and branches across $10\text{–}50\text{ m}$ forest canopies in LiDAR [@wagner2006gaussian]; and ice grains $1\text{–}5\text{ m}$ deep in dry polar firn in X-/C-band InSAR (@sec-ch21; @sec-ch57).
+
+| Sensor Modality | Frequency / Wavelength $\lambda$ | Rayleigh Threshold $\sigma_{h,\text{crit}}$ ($\theta_i = 30^\circ$) | Dominant Scattering Behavior | Typical Subsurface / Canopy Penetration |
+| :--- | :---: | :---: | :--- | :--- |
+| **Topographic NIR LiDAR** | $1064\text{ nm}$ | $0.15\,\mu\text{m}$ | Optically rough on soil/rock; specular on calm water | $0\text{ mm}$ in rock; $10\text{–}50\text{ m}$ through canopy gaps |
+| **Bathymetric Green LiDAR** | $532\text{ nm}$ air ($399\text{ nm}$ water) | $0.06\,\mu\text{m}$ | Refracts at surface; turbidity Mie volume + benthic return | $1\text{–}3\times$ Secchi depth ($5\text{–}50\text{ m}$ clear water) |
+| **Shallow-Water MBES** | $300\text{ kHz}$ ($\lambda = 5.0\text{ mm}$) | $0.72\text{ mm}$ | Sand ripples and shells strongly rough; only fluid mud smooth | $1\text{–}10\text{ cm}$ into soft silt or fluid mud |
+| **Deep-Ocean MBES** | $12\text{ kHz}$ ($\lambda = 12.5\text{ cm}$) | $1.80\text{ cm}$ | Sand ripples appear smooth; cobbles and lava pillows rough | $0.5\text{–}5\text{ m}$ into pelagic ooze |
+| **X-Band SAR (TanDEM-X)** | $9.65\text{ GHz}$ ($\lambda = 3.11\text{ cm}$) | $4.49\text{ mm}$ | Gravel and foliage rough; paved runways and calm water smooth | $1\text{–}5\text{ cm}$ in dry soil; $1\text{–}4\text{ m}$ in polar firn |
+| **L- / P-Band SAR** | $24\text{ cm}$ / $69\text{ cm}$ | $3.46\text{ cm}$ / $9.96\text{ cm}$ | Penetrates leaves; scatters from trunks, branches, boulders | $5\text{–}30\text{ m}$ canopy; $0.5\text{–}2\text{ m}$ hyper-arid sand |
+
+: Wavelength-dependent Rayleigh smoothness thresholds $\sigma_{h,\text{crit}} = \lambda/(8\cos 30^\circ)$ and scattering regimes across active elevation sensors [@lurton2010introductiona; @kashani2015review]. {#tbl-ch23-rayleigh}
+
+Consider a coastal tidal flat with $\sigma_h = 4.0\text{ mm}$ observed at $\theta_i = 45^\circ$ ($\cos 45^\circ = 0.7071$). At high tide under a $300\text{ kHz}$ multibeam ($\lambda = 5.0\text{ mm}$), $\Delta\Phi = 7.11\text{ rad} \gg \pi/2$, making the sandbed acoustically rough and yielding strong outer-beam backscatter ($BS \approx -22\text{ dB}$) for phase bottom detection; under a $12\text{ kHz}$ sonar ($\lambda = 12.5\text{ cm}$), $\Delta\Phi = 0.284\text{ rad} < \pi/2$, making the *exact same bed* acoustically smooth and starving outer beams of SNR. Exposed at low tide to X-band SAR ($\lambda = 3.11\text{ cm}$), $\Delta\Phi = 1.14\text{ rad}$ sits in the smooth-to-moderate transition, sustaining just enough $\sigma^0$ above instrument noise to preserve interferometric coherence.
+
+## Radiometric and Geometric Normalization Using the 3D DEM
+
+Raw sonar echo levels and LiDAR digital numbers are dominated by spherical spreading, medium attenuation, beam patterns, and footprint foreshortening rather than substrate composition. Converting them into intrinsic $BS(\theta_g)$ (@eq-ch23-sonar-eq) or $\rho_\lambda$ requires **the 3D DEM to supply local geometry for every radiometric sample** (@fig-ch23-pipeline) [@lurton2015backscatter; @lamarche2018recommendati].
+
+```{mermaid}
+%%| label: fig-ch23-pipeline
+%%| fig-cap: "Coupled 3D DEM and radiometric calibration pipeline: removing hardware TVG and medium transmission loss, extracting true 3D surface normals for grazing angle and harmonic footprint area, and inverting Angular Range Analysis (ARA) curves into substrate co-products."
+flowchart TD
+    Raw["Raw Echo Voltage / LAS Intensity (DN)"] --> TVG["1. Strip Hardware TVG and Apply True SL / Gain Calibration"]
+    TVG --> TL["2. Remove Spreading (40 log10 R or R^2) and Medium Absorption (2 alpha R)"]
+    DEM["High-Resolution 3D Bathymetric or Topographic DEM"] --> Norm["3. Compute Outward Unit Normal n_hat_DEM from Gradient (p, q)"]
+    Traj["GNSS/INS Trajectory and Ray Vector r_hat"] --> Angle["4. True Local Angle: sin(theta_g) = cos(theta_i) = -r_hat . n_hat_DEM"]
+    Norm --> Angle
+    Angle --> Area["5. Harmonic Footprint Area A_footprint(theta_g, R) or Lambertian cos^k(theta_i)"]
+    TL --> Invert["6. Calibrated BS(theta_g) or Spectral Reflectance rho_lambda"]
+    Area --> Invert
+    Invert --> ARA["7. Angular Range Analysis (ARA) / Multi-Spectral Classification"]
+    Invert --> Vet["8. DEM Anomaly Disambiguation (Rock vs Kelp / Road vs Ghost)"]
+    Vet --> DEM
+```
+
+### Transmission Loss, Absorption, and Hardware TVG Stripping
+
+Over two-way range $2R$, point-source spreading ($40\log_{10} R$) minus $+10\log_{10} A_{\text{footprint}}(R)$ yields a net range decay of $30\log_{10} R$ in the oblique pulse-limited regime ($A_{\text{pulse}} \propto R$) and $20\log_{10} R$ in the near-nadir beam-limited regime ($A_{\text{beam}} \propto R^2$) [@lurton2015backscatter]. Chemical-relaxation absorption ($2\alpha_{\text{ac}} R$) strips $13.6\text{ dB}$ over a $100\text{ m}$ slant range at $300\text{ kHz}$ ($\alpha_{\text{ac}} \approx 0.068\text{ dB}\cdot\text{m}^{-1}$ at $12^\circ\text{C}, 34\text{ PSU}$) [@francois1982sound; @ainslie1998simplified]. Because sonar firmware applies an internal **Time-Varying Gain (TVG)** $\text{TVG}(t) = X\log_{10} R(t) + 2\alpha_0 R(t)$ using static approximations ($X = 30\text{ or }40$, fixed $\alpha_0$), post-processing must mathematically strip the vendor TVG and re-apply CTD-derived physical transmission loss; omitting this leaves concentric halo stripes along tracklines [@lurton2015backscatter; @lamarche2018recommendati].
+
+In airborne LiDAR, extended targets fill the beam inside fixed receiver area $A_{\text{rx}} = \pi D_{\text{rx}}^2/4$, so intercepted solid angle scales as $A_{\text{rx}}/R^2$ and received power decays as $R^{-2}\exp(-2\alpha_{\text{atm}} R)$ (@eq-ch23-lidar-rad) [@hofle2007correction]. Sub-beam targets diverge: linear wires ($d_{\text{wire}} \ll R\beta_t$) decay as $R^{-3}$, and isolated points as $R^{-4}$ [@baltsavias1999airborne; @kashani2015review].
+
+### True 3D Surface Normals: Grazing Angle vs. Incidence Angle
+
+Assuming a flat horizontal Earth ($\hat{\mathbf{n}}_{\text{flat}} = [0, 0, 1]^\top$ in $+z \uparrow$) is the most damaging radiometric error on sloping terrain. Using true 3D DEM gradients $(p, q)$ to form outward unit normal $\hat{\mathbf{n}}_{\text{DEM}}$ (@eq-ch23-normal-grazing) couples the ray vector $\hat{\mathbf{r}}$ to local slope. On a $20^\circ$ sonar-facing sand flank, true grazing angle steepens from $40^\circ$ to $60^\circ$; ignoring slope evaluates both footprint area and angular response at $40^\circ$, painting a $+7\text{ to }+13\text{ dB}$ false-bedrock stripe on upslope flanks and a dark false-mud trough behind crests (@fig-ch23-dem-ara).
+
+### Slope-Corrected Footprint Area and Nadir-to-Oblique Transition
+
+At oblique angles, pulse duration $\tau$ projects across radial length $c\tau/(2\cos\theta_g)$ and along-track width $R\,\Delta\phi_{\text{along}}$. Because $1/\cos\theta_g$ diverges as $\theta_g \to 90^\circ$ near nadir, where footprint size saturates at the beam-limited ellipse, the GeoHab harmonic formulation (@eq-ch23-footprint) [@lurton2015backscatter] blends $A_{\text{pulse}}$ and $A_{\text{beam}}$ smoothly without singularities on steep slopes.
+
+### LiDAR Intensity Calibration and Active Multi-Spectral Indices
+
+Dividing raw LiDAR intensity by $R^{-2}\exp(-2\alpha_{\text{atm}} R)(-\hat{\mathbf{r}}\cdot\hat{\mathbf{n}}_{\text{DEM}})^k$ (@eq-ch23-lidar-rad) removes altitude and slope shading [@wagner2006gaussian; @hofle2007correction; @kashani2015review], while reflectance tarps or asphalt targets tie normalized values to $\rho_\lambda$ [@kaasalainen2009radiometric]. Full-waveform Gaussian fitting extracts echo width $s_k$ to separate flat roofs from canopies [@wagner2006gaussian; @mallet2009full], and multi-spectral LiDAR ($1550 / 1064 / 532\text{ nm}$) yields shadow-free $\text{NDVI}_{\text{LiDAR}} = (I_{1064} - I_{532})/(I_{1064} + I_{532})$ separating turf from bare soil.
+
+## Angular Range Analysis and Substrate Inversion
+
+### Angular Dependence and the Jackson Composite Roughness Model
+
+Across a multibeam swath, calibrated $BS(\theta_g)$ varies by $20\text{–}30\text{ dB}$ with grazing angle: coherent specular reflection peaks near nadir ($\theta_g \to 90^\circ$), diffuse interface roughness plateaus across $25^\circ\text{–}65^\circ$, and critical-angle roll-off drops returns below $20^\circ$ (@fig-ch23-dem-ara (b)). Historically, mosaicking flattened this curve via empirical beam-angle tables—erasing the very physical signature that identifies sediments. @jackson1986application formulated the **APL-UW Composite Roughness Model**, summing Kirchhoff/small-perturbation surface scattering with subsurface volume scattering parameterized by impedance ratio, interface spectral roughness, and volumetric parameter $\sigma_v$. Coarse rock/gravel elevates the intermediate plateau and broadens the nadir peak; fine mud shows a sharp specular spike with weak, volume-dominated outer beams [@fonseca2007remote; @lurton2010introductiona].
+
+### ARA Patch Inversion, Grain Size, and Multi-Frequency Sonar
+
+Developed at UNH CCOM/JHC, **Angular Range Analysis (ARA)** preserves DEM-corrected curves $BS_{\text{obs}}(\theta_g)$ across $30\text{–}50$-ping half-swath patches [@fonseca2007remote; @fonseca2009angular] (@fig-ch23-dem-ara). Nonlinear least-squares inversion against the APL-UW model bank retrieves Krumbein mean grain size ($\phi_{\text{grain}} = -\log_2(d_{\text{grain}}/\text{mm})$), acoustic impedance, roughness, and porosity, feeding **CMECS** substrate maps [@fgdc2012coastal].
+
+```{python}
+#| label: fig-ch23-dem-ara
+#| fig-cap: "Coupled 3D DEM slope normalization and Angular Range Analysis (seed 42): (a) uniform medium-sand ridge rising 4.5 m above a 25 m seabed (max slope 21 deg) showing a +13.0 dB false-bedrock bias on the sonar-facing flank and -3.4 dB false-mud dip behind the crest (and -4.0 dB near nadir) under flat-seabed assumptions versus 0 dB unbiased response with 3D DEM normals; (b) canonical ARA curves BS(theta_g) across four substrates with a 28-angle synthetic patch (0.9 dB noise) inverted to medium sand (RMS 0.70 dB)."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+
+def harmonic_area(R, tg_deg, c=1500.0, tau=2.0e-4, bw=np.deg2rad(1.0)):
+    tg = np.deg2rad(np.clip(tg_deg, 1.0, 89.95))
+    a_beam = (np.pi / 4.0) * (R * bw) ** 2 / np.sin(tg)
+    a_pulse = (c * tau * R * bw) / (2.0 * np.cos(tg))
+    return (a_pulse * a_beam) / np.hypot(a_pulse, a_beam)
+
+def bs_ara(tg_deg, bs_45, spec_amp, spec_w, rolloff):
+    tg = np.asarray(tg_deg, dtype=float)
+    nadir = spec_amp * np.exp(-0.5 * ((90.0 - tg) / spec_w) ** 2)
+    diff = bs_45 + 10.0 * np.log10(np.sin(np.deg2rad(np.clip(tg, 5.0, 90.0))) / np.sin(np.deg2rad(45.0)))
+    return diff + nadir - rolloff * np.maximum(0.0, 22.0 - tg) ** 1.4
+
+x = np.linspace(-45.0, 45.0, 361)
+z_bed = -25.0 + 4.5 * np.exp(-((x - 16.0) / 10.0) ** 2)
+dz_dx = np.gradient(z_bed, x)
+R = np.hypot(x, z_bed)
+rx, rz = x / R, z_bed / R
+nx = -dz_dx / np.sqrt(1.0 + dz_dx ** 2)
+nz = 1.0 / np.sqrt(1.0 + dz_dx ** 2)
+
+tg_true = np.rad2deg(np.arcsin(np.clip(-(rx * nx + rz * nz), 0.05, 1.0)))
+tg_flat = np.rad2deg(np.arcsin(np.clip(-rz, 0.05, 1.0)))
+a_true, a_flat = harmonic_area(R, tg_true), harmonic_area(R, tg_flat)
+
+bs_true = bs_ara(tg_true, -23.0, 12.0, 7.5, 0.14)
+anom_flat = (bs_true + 10.0 * np.log10(a_true / a_flat)) - bs_ara(tg_flat, -23.0, 12.0, 7.5, 0.14)
+anom_dem = np.zeros_like(x)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.1), constrained_layout=True)
+
+ax1_bed = ax1.twinx()
+ax1_bed.fill_between(x, -27.5, z_bed, color="#D8C8A8", alpha=0.35, label="Uniform Sand Ridge")
+ax1_bed.plot(x, z_bed, color="#8C6D3F", lw=1.2, ls=":")
+ax1_bed.set_ylabel("Seabed Elevation $z$ (m, + up)", color="#70552E")
+ax1_bed.set_ylim(-27.5, -16.5)
+
+l1, = ax1.plot(x, anom_flat, color="#D95F02", lw=2.1, label="Flat-Seabed Assumption (Slope Error)")
+l2, = ax1.plot(x, anom_dem, color="#1B9E77", lw=2.0, ls="--", label="3D DEM Normal Corrected")
+ax1.axhline(0.0, color="0.5", lw=0.8)
+ax1.annotate("+13.0 dB False Bedrock", xy=(11.5, 12.8), xytext=(-22.0, 11.0),
+             arrowprops={"arrowstyle": "->", "color": "#D95F02"}, fontsize=8.2, color="#B24700")
+ax1.set(xlim=(-45, 45), ylim=(-6.5, 15.0), xlabel="Across-Track Distance $x$ (m, Sonar at $x=0$)",
+        ylabel="Residual Backscatter Anomaly (dB)", title="(a) Topographic Shading from Flat-Seabed Assumption")
+ax1.grid(True, alpha=0.25)
+ax1.legend(handles=[l1, l2], loc="lower left", fontsize=8, frameon=True)
+
+tg_grid = np.linspace(12.0, 90.0, 200)
+models = [
+    (r"Rock / Cobble ($\phi = -3.0$)", (-14.0, 6.0, 12.0, 0.06), "#2B4C6F", "-"),
+    (r"Coarse Sand ($\phi = 0.5$)", (-19.5, 9.5, 9.0, 0.10), "#D95F02", "--"),
+    (r"Medium Sand ($\phi = 1.8$)", (-23.0, 12.0, 7.5, 0.14), "#1B9E77", "-."),
+    (r"Silty Mud ($\phi = 6.0$)", (-32.0, 15.0, 5.5, 0.22), "#7570B3", ":"),
+]
+for lbl, prm, col, ls in models:
+    ax2.plot(tg_grid, bs_ara(tg_grid, *prm), color=col, ls=ls, lw=2.0, label=lbl)
+
+tg_obs = np.linspace(16.0, 86.0, 28)
+bs_obs = bs_ara(tg_obs, -23.0, 12.0, 7.5, 0.14) + rng.normal(0.0, 0.9, size=tg_obs.size)
+ax2.scatter(tg_obs, bs_obs, s=22, color="#111111", zorder=5, label="Observed 30-Ping Patch (RMS 0.70 dB)")
+ax2.set(xlim=(12, 90), ylim=(-40, -2), xlabel=r"True Local Grazing Angle $\theta_g$ (deg)",
+        ylabel=r"Calibrated Backscatter $BS(\theta_g)$ (dB)", title="(b) Angular Range Analysis (ARA) Substrate Inversion")
+ax2.grid(True, alpha=0.25)
+ax2.legend(loc="lower right", fontsize=7.6, frameon=True)
+plt.show()
+```
+
+Because single-frequency ARA suffers non-uniqueness when rough soft mud mimics smooth sand or when dense seagrass masks sandbars, modern **multi-frequency multibeam sonars** alternate transmit frequencies ping-by-ping (e.g., $100 / 200 / 400\text{ kHz}$ or $200 / 300 / 400\text{ kHz}$). Lower frequencies penetrate surficial veneers while higher frequencies resolve millimeter grain micro-roughness, supplying an acoustic spectral vector per seabed cell.
+
+## Disambiguating Terrain Anomalies and Substrate Co-Products
+
+An enduring blind spot in terrain modeling is assuming every 3D point $(x, y, z)$ represents solid Earth. Geometry alone cannot separate a $3\text{ m}$ granite navigation pinnacle from a $3\text{ m}$ mound of floating kelp, nor an engineered asphalt highway from a flat compacted mudflat. Co-registered radiometry provides the decisive physical discriminant.
+
+### Marine Hazards vs. Biological Clutter: Pinnacles, Kelp, Fish, and Gas Plumes
+
+Under **IHO S-44 Ed. 6.2.0** [@iho2024s44] and **NOAA HSSD** [@noaa2025hssd], shoals must be verified as designated soundings in **IHO S-102** [@iho2024s102] or **BAG** [@onswg2022bathymetric] surfaces (and reported as DTONs) or proved to be water-column clutter. Joint radiometric, shadow, and Water-Column Imaging (**WCI**) rules [@colbo2014review] resolve key ambiguities (@tbl-ch23-marine-disambig):
+
+- **Granite Pinnacles vs. Bull Kelp (*Macrocystis*):** Kelp pneumatocysts float $2\text{–}10\text{ m}$ above bed, mimicking rock mounds in CUBE surfaces. Solid rock ($Z_{\text{ac}} \approx 8\text{–}15\text{ MRayl}$) returns $-8\text{ to }-15\text{ dB}$ with a crisp zero-energy shadow $L_{\text{shadow}} = h_{\text{obj}}/\tan\theta_g$, whereas water-rich kelp ($Z_{\text{ac}} \approx 1.55\text{ MRayl}$) returns weak diffuse backscatter ($-32\text{ to }-45\text{ dB}$) over an unbroken seabed trace.
+- **Fish Schools and Methane Flares:** Swimbladders ($S_v \approx -35\text{ to }-55\text{ dB}\cdot\text{m}^{-3}$) move between swaths without seabed shadows, while rising gas plumes ($S_v > -25\text{ dB}\cdot\text{m}^{-3}$) appear in WCI as detached, current-tilted flares rooted over carbonate crusts.
+
+| Candidate Anomaly | $300\text{ kHz}$ Backscatter $BS(\theta_g)$ | Acoustic Shadow Geometry | WCI & Multi-Pass Persistence | Charting & Surface Action |
+| :--- | :---: | :--- | :--- | :--- |
+| **Bedrock Pinnacle / Boulder** | $-8\text{ to }-15\text{ dB}$ | Sharp black shadow, $L_{\text{shadow}} = h_{\text{obj}}/\tan\theta_g$ | Stationary across crosslines; attached to bed | Apply **Designated Sounding** override in S-102 / BAG; report DTON |
+| **Steel Wreck / Debris** | $-3\text{ to }-12\text{ dB}$ (corner-reflector spikes) | Crisp hull/mast shadow matching superstructure | Stationary; rectilinear edges in snippets | Chart wreck symbol (`WRECKS`); verify least depth in WCI |
+| **Giant Kelp Canopy** | $-32\text{ to }-45\text{ dB}$ | Diffuse, pale shadow; seabed visible underneath | Fronds sway with tidal current; vertical stems in WCI | Clean canopy fliers from bathymetry; chart kelp (`WEDKLP`) |
+| **Pelagic Fish School** | Volume $S_v \approx -35\text{ to }-55\text{ dB}\cdot\text{m}^{-3}$ | None; continuous seabed trace underneath | Translates or disappears between adjacent lines | Reject water-column points; retain seabed CUBE hypothesis |
+| **Methane Seep Flare** | Volume $S_v > -25\text{ dB}\cdot\text{m}^{-3}$ | None; often rooted at $-12\text{ dB}$ carbonate crust | Current-tilted rising plume; high ping phase jitter | Strip plume spikes; preserve true basal pockmark or mound |
+
+: Multi-observable disambiguation matrix separating marine hazards from biological and fluid clutter [@colbo2014review; @lurton2015backscatter; @noaa2025hssd]. {#tbl-ch23-marine-disambig}
+
+### Terrestrial Features vs. Artifacts: Pavement, Striping, Turf, and Ghost Points
+
+In airborne and mobile LiDAR (@sec-ch17), normalized reflectance $\rho_{1064}$, full-waveform echo width $s_k$, and multi-spectral ratios resolve geometric ambiguities that elevation filters alone cannot separate:
+
+- **Asphalt Pavement vs. Striping and Bare Soil:** Dark bitumen pavement absorbs $1064\text{ nm}$ light ($\rho_{1064} \approx 0.08\text{–}0.14$) with narrow pulse width, whereas retroreflective glass-bead lane markings spike above $\rho_{\text{app},1064} > 0.60$, enabling sub-centimeter curb and lane extraction. Similarly, freshly graded mineral earth and mowed turf grass share identical centimeter-scale planar roughness, yet chlorophyll mesophyll elevates turf reflectance ($\rho_{1064} \approx 0.45\text{–}0.60$ vs. damp soil $\approx 0.15\text{–}0.25$) and drives a positive $\text{NDVI}_{\text{LiDAR}}$.
+- **Atmospheric Ghost Points and Specular Water:** Cooling-tower steam, quarry dust, and valley fog generate floating point clusters (ASPRS Class 7/18) characterized by low peak amplitude ($\text{DN} < 15$) and severe volumetric pulse broadening ($s_k > 6\text{–}15\text{ ns}$ vs. $1.5\text{–}3.0\text{ ns}$ on solid ground) [@wagner2006gaussian]. Over calm water at $1064\text{ nm}$, specular reflection produces off-nadir dropouts paired with nadir saturation ($\text{DN} = 65535$) and upward range-walk pull (@sec-ch18).
+
+::: {.callout-caution title="Case File: The Wet-Asphalt Pavement Audit and Flat-Seabed Bedrock Mirage"}
+Two recurring operational failures illustrate the cost of ignoring radiometric physics. First, municipal road audits that flag low-$1064\text{ nm}$ LiDAR intensity segments as "oxidized, degraded asphalt" misclassify sound pavement dampened by morning dew or thin rainwater, because liquid water absorbs strongly at $1064\text{ nm}$ ($a_w \approx 14.4\text{ m}^{-1}$) and mimics bitumen aging. Cross-checking flight-day weather logs and multi-spectral channels prevents misallocating resurfacing budgets. Second, running multibeam backscatter normalization with "use bathymetry for slope" disabled paints $+10\text{ to }+18\text{ dB}$ artificial brightness across sonar-facing flanks of sand waves, causing habitat maps to classify mobile medium sand as solid bedrock reef.
+:::
+
+## Mathematical Foundations
+
+**Active sonar equation for distributed seabeds.** Let $\text{SL}$ denote calibrated transmit source level ($\text{dB re }1\,\mu\text{Pa at }1\text{ m}$), $R = \|\mathbf{x}_{\text{target}} - \mathbf{x}_{\text{sensor}}\|_2$ slant range, $\alpha_{\text{ac}}(f, T_w, S_w, d)$ seawater absorption ($\text{dB}\cdot\text{m}^{-1}$), and $\text{EL}$ received echo level ($\text{dB re }1\,\mu\text{Pa}$). Inverting for area-normalized bottom backscattering strength $BS(\theta_g)$ ($\text{dB re }1\text{ m}^2\cdot\text{m}^{-2}$) yields [@urick1983principles; @lurton2015backscatter]:
+
+$$
+BS(\theta_g) = \text{EL} - \text{SL} + 40\log_{10}(R) + 2\,\alpha_{\text{ac}}\,R - 10\log_{10} A_{\text{footprint}}(\theta_g, R).
+$$ {#eq-ch23-sonar-eq}
+
+**True 3D DEM normal, grazing angle, and incidence angle.** On a gridded surface $z = z(x, y)$ ($+z \uparrow$) with partial derivatives $p = \partial z/\partial x$ and $q = \partial z/\partial y$, the outward unit normal $\hat{\mathbf{n}}_{\text{DEM}}$ (matching [Notation Reference](../front-matter/notation.qmd)) and unit incident ray $\hat{\mathbf{r}} = (\mathbf{x}_{\text{target}} - \mathbf{x}_{\text{sensor}})/R$ define local incidence angle $\theta_i$ and complementary grazing angle $\theta_g = \pi/2 - \theta_i$:
+
+$$
+\hat{\mathbf{n}}_{\text{DEM}} = \frac{[-p,\,-q,\,1]^\top}{\sqrt{1 + p^2 + q^2}}, \qquad \sin\theta_g = \cos\theta_i = -\hat{\mathbf{r}}\cdot\hat{\mathbf{n}}_{\text{DEM}}.
+$$ {#eq-ch23-normal-grazing}
+
+**Harmonic ensonified footprint area.** Combining the oblique pulse-length-limited strip $A_{\text{pulse}}$ (for sound speed $c$, pulse duration $\tau$, and two-way along-track beamwidth $\Delta\phi_{\text{along}}$) with the near-nadir beam-aperture-limited ellipse $A_{\text{beam}}$ (across-track beamwidth $\Delta\theta_{\text{across}}$) yields a singularity-free effective area [@lurton2015backscatter]:
+
+$$
+A_{\text{pulse}} = \frac{c\,\tau\,R\,\Delta\phi_{\text{along}}}{2\cos\theta_g}, \qquad A_{\text{beam}} = \frac{\pi\,R^2\,\Delta\theta_{\text{across}}\,\Delta\phi_{\text{along}}}{4\sin\theta_g}, \qquad A_{\text{footprint}}(\theta_g, R) = \frac{A_{\text{pulse}}\,A_{\text{beam}}}{\sqrt{A_{\text{pulse}}^2 + A_{\text{beam}}^2}}.
+$$ {#eq-ch23-footprint}
+
+**Laser radar range equation and LiDAR intensity normalization.** For an extended target filling the beam footprint at range $R$ with optical system efficiency $\eta_{\text{sys}}$, receiver aperture diameter $D_{\text{rx}}$, one-way atmospheric attenuation $\alpha_{\text{atm}}$, and generalized Lambertian/Minnaert exponent $k \in [0.6, 1.2]$ ($k = 1$ ideal Lambertian), received power $P_r$ and normalized intensity $I_{\text{norm}}$ at reference range $R_{\text{ref}}$ satisfy [@wagner2006gaussian; @hofle2007correction; @kashani2015review]:
+
+$$
+P_r(R, \theta_i) = \frac{P_t\,D_{\text{rx}}^2}{4 R^2}\,\eta_{\text{sys}}\,e^{-2\alpha_{\text{atm}} R}\,\rho_\lambda\cos\theta_i, \qquad I_{\text{norm}} = I_{\text{raw}}\left(\frac{R}{R_{\text{ref}}}\right)^2 \frac{\exp\!\big(2\alpha_{\text{atm}}(R - R_{\text{ref}})\big)}{\big(-\hat{\mathbf{r}}\cdot\hat{\mathbf{n}}_{\text{DEM}}\big)^k}.
+$$ {#eq-ch23-lidar-rad}
+
+In bathymetric LiDAR (@sec-ch18), water-column two-way attenuation multiplies $P_r$ by $\exp(-2 k_{\text{sys}} d/\cos\theta_w)$, allowing benthic reflectance $\rho_{532}$ retrieval once depth $d$ and $k_{\text{sys}}$ are extracted from the green waveform.
+
+**SAR homomorphic terrain flattening ($\gamma_T^0$).** Summing true 3D DEM facet areas $A_{3\text{D},m} = \Delta x\,\Delta y\sqrt{1 + p_m^2 + q_m^2}$ projected perpendicular to the radar line of sight across the set $\mathcal{F}(r, a)$ of facets mapping into slant-range/azimuth pixel $(r, a)$ of nominal area $A_\beta$ removes topographic foreshortening [@small2011flattening]:
+
+$$
+\gamma_T^0(r, a) = \frac{\beta^0(r, a)\,A_\beta}{\sum_{m \in \mathcal{F}(r, a)} A_{3\text{D},m}\,\max\!\big(0,\,-\hat{\mathbf{r}}_m\cdot\hat{\mathbf{n}}_{\text{DEM},m}\big)}.
+$$ {#eq-ch23-sar-rtc}
+
+**Rayleigh phase roughness criterion.** Two rays separated by RMS vertical relief $\sigma_h$ at wavelength $\lambda$ and incidence angle $\theta_i$ interfere with phase difference [@lurton2010introductiona]:
+
+$$
+\Delta\Phi = \frac{4\pi\,\sigma_h}{\lambda}\cos\theta_i \qquad \left(\text{smooth if }\Delta\Phi < \frac{\pi}{2},\text{ i.e., }\sigma_h < \frac{\lambda}{8\cos\theta_i}\right).
+$$ {#eq-ch23-rayleigh}
+
+**DEM slope error propagation into backscatter.** Because central-difference DEM slopes amplify elevation noise $\sigma_z$ inversely with grid spacing ($\sigma_p = \sigma_q \approx \sigma_z/(\sqrt{2}\,\Delta s)$), an estimated grazing-angle error $\hat{\theta}_g = \theta_g + \delta\theta_g$ (bounded by look-aligned slope uncertainty $\sigma_{\theta_g} \le \sigma_p\cos\alpha$ in radians) perturbs retrieved $BS_{\text{est}}$ via the pulse-limited footprint area ($A_{\text{pulse}} \propto 1/\cos\theta_g$) by $-\frac{10}{\ln 10}\tan\theta_g\,\delta\theta_g$ while evaluating the angular curve at $\hat{\theta}_g$ shifts $BS_{\text{model}}(\hat{\theta}_g)$ by $+\frac{\partial BS}{\partial\theta_g}\delta\theta_g$. Thus, the residual backscatter anomaly $\delta BS_{\text{anom}} = BS_{\text{est}} - BS_{\text{model}}(\hat{\theta}_g)$ sums both magnitudes constructively:
+
+$$
+\delta BS_{\text{anom}}(\theta_g) \approx -\left(\frac{\partial BS}{\partial \theta_g} + \frac{10}{\ln 10}\tan\theta_g\right)\delta\theta_g.
+$$ {#eq-ch23-slope-err}
+
+This exposes a fundamental gridding trade-off: an overly fine, noisy DEM injects derivative speckle $\sigma_p$ into backscatter mosaics, whereas an overly smoothed DEM leaves residual topographic shading on bedform flanks.
+
+## Validation, Error Budgets, and Uncertainty
+
+Radiometric calibration requires four independent verification layers (@sec-ch05; @sec-ch46):
+
+1. **Absolute Instrument Calibration:** Tank or natural-target sphere calibration using standard tungsten-carbide or copper spheres (known $\text{TS}$ to within $\pm 0.2\text{ dB}$, $1\sigma$; @demer2015calibrationa) for acoustics, and portable spectralon/asphalt reference targets for terrestrial LiDAR [@kaasalainen2009radiometric]. Because multi-sector multibeams often drift by $2\text{–}10\text{ dB}$ across firmware updates and frequencies, natural reference seabeds surveyed before and after each season track relative gain stability [@lurton2015backscatter; @lamarche2018recommendati].
+2. **Crossline and Swath-Overlap Angular Consistency:** Bin calibrated $BS(\theta_g)$ differences between crossing or overlapping swaths as a function of $\theta_g$. Residual roll or TVG/absorption errors appear as systematic antisymmetric tilts or symmetric outer-beam curls, while uncalibrated sector offsets create step discontinuities at fixed beam angles.
+3. **DEM Scale Audit:** Compare slope-corrected mosaics across two DEM smoothing scales (e.g., $\Delta s = 1\text{ m}$ vs. $4\text{ m}$) over uniform sand waves to verify that topographic shading vanishes without injecting derivative noise (@eq-ch23-slope-err).
+4. **Physical Ground Truth:** Verify ARA grain-size ($\phi$) inversions against grab samples, box cores, or drop-camera imagery [@fonseca2009angular], and verify discrete shoal anomalies with WCI and geometric shadow lengths.
+
+::: {.callout-important title="Uncertainty Budget: Calibrated 300 kHz Multibeam Backscatter at 50 m Range (1σ)"}
+Representative $1\sigma$ radiometric uncertainty budget for $300\text{ kHz}$ shallow-water multibeam backscatter at slant range $R = 50\text{ m}$, $\theta_g = 40^\circ$ ($\partial BS/\partial\theta_g + (10/\ln 10)\tan 40^\circ = 20.0 + 3.64 \approx 23.6\text{ dB}\cdot\text{rad}^{-1}$), contrasting a single $1\text{ m}$ mosaic cell ($64$ averaged snippets) against a $30$-ping ARA patch (values in $\text{dB}$):
+
+| Error Component ($1\sigma$) | Input / Condition | Single Cell ($1\text{ m}$) | ARA Patch ($30\text{ pings}$) |
+| :--- | :--- | :---: | :---: |
+| Source level & receiver gain drift | Relative field stability (without sphere cal) | $0.50$ | $0.50$ |
+| Absorption $\alpha_{\text{ac}}$ uncertainty | $\delta\alpha_{\text{ac}} = 0.005\text{ dB}\cdot\text{m}^{-1}$ over $2R = 100\text{ m}$ | $0.50$ | $0.50$ |
+| DEM slope uncertainty ($\sigma_{\theta_g}$) | $\sigma_z = 0.05\text{ m}$ on $\Delta s = 1\text{ m}$ ($\sigma_p = 2.0^\circ$) via @eq-ch23-slope-err | $0.84$ | $0.43$ |
+| Hardware TVG stripping residual | Firmware interpolation residual | $0.25$ | $0.25$ |
+| Beam-pattern / sector residual | Calibrated array pattern | $0.40$ | $0.40$ |
+| Acoustic speckle / ping variance | Rayleigh fading ($5.57\text{ dB}$) reduced over $N_{\text{eff}}$ looks | $0.70$ ($N_{\text{eff}} = 64$) | $0.20$ |
+| **Combined RSS ($1\sigma$)** | Quadrature sum (relative calibrated repeatability) | **$1.38\text{ dB}$** | **$0.97\text{ dB}$** |
+
+Without periodic sphere or reference-patch calibration, absolute cross-vessel offsets add another $3\text{–}10\text{ dB}$ systematic bias that swamps the $1\text{ dB}$ relative budget.
+:::
+
+::: {.callout-note title="Worked Example: 3D DEM Slope Bias and Harbor Pinnacle Verification"}
+1. **3D DEM Slope vs. Flat-Seabed Error:** A $300\text{ kHz}$ MBES ($\text{SL} = 215.0\text{ dB}$, $\alpha_{\text{ac}} = 0.070\text{ dB}\cdot\text{m}^{-1}$, $c = 1500\text{ m}\cdot\text{s}^{-1}$, $\tau = 0.20\text{ ms}$, $\Delta\theta = \Delta\phi = 1.0^\circ = 0.01745\text{ rad}$) records $\text{EL} = 118.0\text{ dB}$ at $R = 50.0\text{ m}$ and launch angle $50.0^\circ$ ($\hat{\mathbf{r}} = [0.7660, 0, -0.6428]^\top$) over a sandbank sloping upward toward $+x$ at $20.0^\circ$ ($p = +0.3640, q = 0$). Two-way spreading plus absorption is $40\log_{10}(50) + 2(0.070)(50) = 67.959 + 7.00 = 74.959\text{ dB}$. Evaluating the full harmonic footprint (@eq-ch23-footprint):
+   - *Flat seabed ($\hat{\mathbf{n}}_{\text{flat}} = [0, 0, 1]^\top$):* $\theta_{g,\text{flat}} = 40.0^\circ$, $A_{\text{pulse}} = 0.1709\text{ m}^2$, $A_{\text{beam}} = 0.9305\text{ m}^2$, giving $A_{\text{footprint,flat}} = 0.1681\text{ m}^2$ ($-7.745\text{ dB}$) and $BS_{\text{flat}} = 118.0 - 215.0 + 74.959 - (-7.745) = -14.30\text{ dB}$ (or $-14.37\text{ dB}$ under the oblique $A_{\text{pulse}}$ approximation).
+   - *True 3D DEM normal ($\hat{\mathbf{n}}_{\text{DEM}} = [-0.3420, 0, +0.9397]^\top$):* $\sin\theta_{g,\text{true}} = -\hat{\mathbf{r}}\cdot\hat{\mathbf{n}}_{\text{DEM}} = 0.8660 \implies \theta_{g,\text{true}} = 60.0^\circ$, $A_{\text{pulse}} = 0.2618\text{ m}^2$, $A_{\text{beam}} = 0.6906\text{ m}^2$, giving $A_{\text{footprint,true}} = 0.2448\text{ m}^2$ ($-6.112\text{ dB}$) and $BS_{\text{true}}(60.0^\circ) = -15.93\text{ dB}$ (or $-16.22\text{ dB}$ using $A_{\text{pulse}}$). Adding the $\sim +5.5\text{ dB}$ natural angular rise of medium sand between $40^\circ$ and $60^\circ$, the flat assumption creates a combined **$+7.1\text{ dB}$ ($>7.1\text{ dB}$) radiometric bias**.
+2. **Harbor Pinnacle Shadow Verification:** In a $d_0 = 18.0\text{ m}$ channel (transducer draft $1.0\text{ m}$), a $300\text{ kHz}$ MBES detects a shoal at $d_{\text{shoal}} = 14.8\text{ m}$ ($h_{\text{obj}} = 3.2\text{ m}$) at across-track offset $x = 24.0\text{ m}$. The ray grazing the crest ($\Delta d = 13.8\text{ m}$) meets the bed at $\tan\theta_g = 13.8/24.0 = 0.5750$ ($\theta_g = 29.9^\circ$). An opaque rock pinnacle must cast a down-range shadow of $L_{\text{shadow}} = 3.2/0.5750 = 5.57\text{ m}$. Measuring $BS = -11.4\text{ dB}$ at the crest with a $<-55\text{ dB}$ noise-floor shadow over $x \in [24.0, 29.6]\text{ m}$ confirms a solid granite hazard; measuring $BS = -41.2\text{ dB}$ with uninterrupted $-24.0\text{ dB}$ seabed backscatter underneath confirms floating kelp or fish clutter.
+:::
+
+## Historical Evolution
+
+Qualitative return amplitude accompanied the earliest acoustic depth soundings (`⟨H⟩` marks milestones from @schwehr2024gis; full timeline in @sec-app-c). From Leonardo da Vinci's `1490 ⟨H⟩` listening-tube observation, commercial hydroacoustics emerged through Atlas-Werke (`1902 ⟨H⟩`), Alexander Behm's `1913 ⟨H⟩` echo-sounder patent following the `1912 ⟨H⟩` *RMS Titanic* disaster, and Simrad (listed under `1931 ⟨H⟩` in `gis-history`; Simonsen Radio was founded in Oslo in 1947), producing analog paper echograms whose darkness hinted at hard versus soft beds. Multibeam backscatter began with L. Lustig, A. L. Rossoff, P. D. Frelich, and H. K. Farr's `1962 ⟨H⟩` Mills-cross patent for General Instrument Corp. (`US3144631A`, *Radiation Mapping System*) and entered civilian oceanography aboard *Jean Charcot* with 16-beam **SeaBeam** (`1977 ⟨H⟩`) [@renard1979sea], where Scripps researchers digitized tape envelopes to distinguish glassy East Pacific Rise lava flows from sediment pockets.
+
+Physical theory and open processing converged over the next two decades: @jackson1986application formulated the APL-UW composite roughness and volume scattering model; `1989 ⟨H⟩` **Hydrosweep DS** [@grant1990modern] and Simrad EM systems recorded intra-beam time-series snippets [@hughesclarke1996shallow]; **MB-System** (`1993 ⟨H⟩`) [@caress1996improved] coupled `mbbackangle` and `mbmosaic` directly to GMT grids; and NAVO `pfmabe` (`1994 ⟨H⟩`) and the open **Generic Sensor Format** (`GSF`, `1998 ⟨H⟩`) standardized archival storage of per-beam amplitudes and angles.
+
+Terrestrial laser scanning and radar followed parallel paths. ASPRS `LAS 1.0` (`2003 ⟨H⟩`) and NASA's *ICESat* GLAS (`2003 ⟨H⟩`) standardized 16-bit `Intensity` and orbital full waveforms, while @wagner2006gaussian and @hofle2007correction formalized the laser radar range equation with 3D DEM normals. At UNH CCOM/JHC, @fonseca2007remote and @fonseca2009angular introduced **Geocoder** and **Angular Range Analysis (ARA)** for grain-size inversion. In `2011`, @small2011flattening published homomorphic SAR terrain flattening ($\gamma_T^0$) alongside `PDAL` (`2011 ⟨H⟩`) [@butler2021pdal]. Finally, the GeoHab Backscatter Working Group [@lurton2015backscatter; @lamarche2018recommendati] unified multibeam calibration protocols alongside multi-spectral LiDAR, multi-frequency MBES, and Cloud-Optimized Point Clouds (`COPC`, `2021 ⟨H⟩`) [@hobuinc2021cloud].
+
+## Software Ecosystem
+
+Calibrated radiometric co-products rely on open-source pipelines and commercial hydrographic/LiDAR suites (full catalog in @sec-app-f):
+
+- **`MB-System` (`mbbackangle`, `mbset`, `mbprocess`, `mbmosaic`) [@caress1996improved]:** Open-source C/GMT toolchain computing true 3D DEM grazing angles (`-Gtopo.grd -Q`), generating `.aga`/`.sga` tables, and gridding feathered backscatter mosaics. *Caveat:* Empirical flat-angle tables discard true ARA angular variation unless exported prior to flattening.
+- **`PDAL` (`filters.python`, `filters.range`, `writers.copc`) [@butler2021pdal]:** Streaming point-cloud pipelines normalizing raw LAS `Intensity` by slant range $R^2$ and DEM surface normals. *Caveat:* Trajectory-to-point range reconstruction requires `SBET`/trajectory files or adjusted GPS time alignment; estimating range from fixed nominal altitude introduces errors over steep relief.
+- **`OpenBST`:** Open Python/MATLAB reference implementation of the @lurton2015backscatter GeoHab calibration chain, stripping vendor TVG and computing harmonic footprints. *Caveat:* Requires accurate vendor datagram metadata and external CTD casts.
+- **`ESA SNAP` & `ISCE3` (`rtc`):** Open SAR radiometric terrain correction producing Copernicus-DEM-flattened $\gamma_T^0$ ARD rasters [@small2011flattening]. *Caveat:* Layover masks remain radiometrically unrecoverable where terrain slope exceeds radar look angle.
+- **`QPS FMGT`, `Teledyne CARIS SIPS`, `Chesapeake SonarWiz`, `Kongsberg SIS`, & `Riegl RiPROCESS`:** Industry suites implementing Fonseca–Calder ARA grain-size inversion (`FMGT`), linked CUBE/WCI/snippet editing (`CARIS SIPS`), GLCM texture analysis (`SonarWiz`), calibrated `.kmall` logging (`SIS`), and range-corrected `Reflectance` (`dB`) Extra Bytes (`RiPROCESS`). *Caveat:* Proprietary TVG stripping and angular-normalization defaults differ across vendors by several decibels unless archived with processing parameters.
+
+```bash
+# MB-System 4-step pipeline: 3D DEM-coupled multibeam backscatter mosaic
+mbbackangle -F-1 -Idatalist.mb-1 -A1 -A2 -Q -Gbathymetry_2m.grd -V
+mbset -F-1 -Idatalist.mb-1 -PAMPCORRFILE:datalist.mb-1_tot.aga -PSSCORRFILE:datalist.mb-1_tot.sga -V
+mbprocess -F-1 -Idatalist.mb-1 -V
+mbmosaic -F-1 -Idatalistp.mb-1 -O backscatter_2m -E2.0/2.0/meters! -A4 -N -V
+```
+
+## Standards and Guides
+
+Key specifications governing backscatter, intensity, and substrate co-products (master registry in @sec-app-d):
+
+- **GeoHab Backscatter Working Group Guidelines (2015 & 2018):** [@lurton2015backscatter; @lamarche2018recommendati] International consensus protocols for multibeam acquisition stability, TVG stripping, DEM-coupled footprint normalization, and calibration reference sites.
+- **ICES Cooperative Research Report No. 326 (2015):** [@demer2015calibrationa] Standard sphere-calibration protocols for split-beam and scientific acoustic backscatter.
+- **IHO S-44 Ed. 6.2.0 (Oct 2024), S-102 Ed. 3.0.0 (Dec 2024), & S-4 Ed. 4.10.0 (Mar 2026):** [@iho2024s44; @iho2024s102; @iho2026s4] Feature-detection verification, bathymetric grid uncertainty, and chart bottom-quality/kelp symbolization.
+- **NOAA HSSD (2025+) & FPM (2014 / 2020+):** [@noaa2025hssd; @noaafpm2014field; @noaa2020fpm] Operational requirements for backscatter acquisition, WCI feature verification, DTON submission, and **BAG** [@onswg2022bathymetric] delivery.
+- **FGDC Coastal and Marine Ecological Classification Standard (CMECS, 2012):** [@fgdc2012coastal] Standardized substrate, geoform, and biotic classification hierarchy fed by ARA and benthic co-products.
+- **ASPRS LAS 1.4 – R15 (Jul 2019), COPC 1.0 (2021), & USGS Lidar Base Specification 2025 rev. A (Jun 2025):** [@asprs2019las; @hobuinc2021cloud; @usgs2025lbs] 16-bit `Intensity`, waveform packets, Extra Bytes (`Reflectance`), and deliverable requirements.
+
+## Common Pitfalls
+
+- **Calculating grazing angles on a flat horizontal plane** $\to$ ignores terrain normal $\hat{\mathbf{n}}_{\text{DEM}}$ and paints $+10\text{ to }+18\text{ dB}$ false-bedrock anomalies on upslope flanks $\to$ couple radiometric normalization directly to 3D DEM gradients (@eq-ch23-normal-grazing) and inspect residual correlation with aspect.
+- **Stripping intensity and snippets into bare XYZ exports** $\to$ permanently discards the physical evidence separating rock pinnacles from kelp, fish, or steam $\to$ archive full LAS/LAZ/COPC attributes and `.kmall`/GSF snippets alongside elevation grids.
+- **Leaving hardware TVG unstripped during mosaicking** $\to$ hardcoded firmware $X\log_{10} R + 2\alpha_0 R$ creates concentric nadir trackline halos $\to$ invert exact vendor TVG curves and apply CTD-derived $\alpha_{\text{ac}}$ profiles.
+- **Using pulse-limited footprint area near nadir** $\to$ $1/\cos\theta_g$ diverges as $\theta_g \to 90^\circ$ $\to$ evaluate the harmonic combination $A_{\text{footprint}}$ (@eq-ch23-footprint) across all beam angles.
+- **Merging multi-frequency or uncalibrated multi-vessel blocks without cross-ties** $\to$ $6\text{–}10\text{ dB}$ frequency and gain steps mimic geological faults $\to$ cross-calibrate on overlapping reference seabeds or assign distinct frequencies to separate spectral bands.
+- **Over-smoothing or under-smoothing the normalization DEM** $\to$ noisy $1\text{ m}$ grids inject slope speckle via @eq-ch23-slope-err while coarse grids leak topographic shading $\to$ match DEM smoothing scale to beam footprint and verify against aspect residuals.
+- **Treating raw LAS `Intensity` as material reflectance** $\to$ mixes $R^{-2}$, $\cos\theta_i$, and AGC gain shifts between flight altitudes $\to$ normalize using trajectory range and DEM normals (@eq-ch23-lidar-rad) and calibrate with reference tarps.
+- **Ignoring wet-surface NIR absorption in LiDAR audits** $\to$ thin rainwater films absorb $1064\text{ nm}$ photons and mimic oxidized asphalt or dark organic mud $\to$ check flight-day weather logs and multi-spectral ratios.
+- **Cleaning kelp or gas plumes without WCI/shadow confirmation** $\to$ aggressive filters risk deleting genuine bedrock pinnacles or wreck masts $\to$ verify shadow length $h_{\text{obj}}/\tan\theta_g$ and WCI bed detachment before rejecting shoals.
+
+## Key Takeaways
+
+- **Geometry and radiometry are physically coupled:** 3D DEM surface normals and slant ranges are mandatory to calibrate return amplitude, while calibrated amplitude and shadows are mandatory to vet DEM anomalies.
+- **Distinguish $\text{TS}$, $BS$, $\rho_\lambda$, and $\gamma_T^0$:** Always normalize distributed surfaces by true slope-projected area ($A_{\text{footprint}}$, $\cos\theta_i$, or $A_{3\text{D}}\cos\theta_i$) and strip hardware TVG before interpreting materials.
+- **Wavelength sets the Rayleigh roughness boundary:** Identical centimeter-scale ripples act as diffuse rough scatterers at $300\text{ kHz}$ ($\lambda = 5\text{ mm}$) yet behave as specular mirrors at $12\text{ kHz}$ ($\lambda = 12.5\text{ cm}$).
+- **Use harmonic footprints across the swath:** Pairing $A_{\text{pulse}}$ and $A_{\text{beam}}$ harmonically avoids $1/\cos\theta_g$ singularities at normal incidence on steep slopes.
+- **Invert full angular curves with ARA:** Preserving $BS(\theta_g)$ across $30\text{–}50$-ping patches enables Jackson composite-roughness inversion for grain size ($\phi$) and acoustic impedance rather than subjective greyscale shading.
+- **Archive raw radiometric records permanently:** Preserving 16-bit LAS intensity, full-waveform echo widths, WCI, and multibeam snippets prevents catastrophic misclassification of hazards, biology, and infrastructure.

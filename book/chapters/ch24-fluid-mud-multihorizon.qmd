@@ -1,3 +1,399 @@
 # Fluid Mud, Nautical Depth, and Multi-Horizon Subsurface Surfaces {#sec-ch24}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 5) -->
+*Part V concludes by relaxing the single-surface assumption that underlies all prior ranging modalities (@sec-ch17 through @sec-ch23): in muddy estuaries, peatlands, mine tailings, and layered stratigraphy, elevation is not one sharp boundary but a coupled stack of rheological and physical horizons.*
+
+**In this chapter.** You will analyze why estuarine cohesive flocculation splits single-beam and multibeam bathymetry by $1\text{–}4\text{ m}$ between high ($200\text{ kHz}$) and low ($15\text{–}33\text{ kHz}$) acoustic frequencies, and distinguish Rayleigh $f^4$ volume scattering, visco-inertial attenuation, and complex viscoelastic moduli ($K_b^*$ versus $G^*$). You will apply **PIANC Report No. 121** **nautical depth** criteria ($\rho = 1{,}200\text{ kg}\cdot\text{m}^{-3}$ bulk density and $\tau_y = 70\text{–}100\text{ Pa}$ rheological yield stress), account for Toorman thixotropic kinetics, and integrate dynamic penetrometers, nuclear transmission densitometers, vibrating tuning forks, and nonlinear **parametric sub-bottom profilers** into navigable harbor surfaces. Extending from marine channels to terrestrial peatlands, mine tailings, and bedrock engineering, you will diagnose the cross-over blunder of independent gridding and enforce non-crossing topological inequalities ($z_1 \ge z_2 \ge \dots \ge z_K$) through cumulative isochore gridding, inequality-constrained quadratic programming splines, and 3D implicit potential-field co-kriging.
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is **positive upward ($\uparrow$)**, **depth** ($d$) is **positive downward ($\downarrow$)** with $z = -d$ on a shared datum, and local vessel kinematics follow **North–East–Down ($\text{NED}$)** and **Forward–Right–Down ($\text{FRD}$)**.
+
+## The Fluid Mud Problem and Dual-Frequency Sounding
+
+Every standard DEM, DTM, and DBM (@sec-ch04) assumes a crisp boundary separating two media—air over rock or water over seabed. Across deltaic rivers, tidal ports, wetlands, and engineered basins, that premise fails: a continuous vertical transition zone several meters thick separates clear fluid above from load-bearing solid earth below. Over estuarine **fluid mud**, the depth reported by an echosounder (@sec-ch19) depends on the acoustic frequency transmitted.
+
+### Estuarine Flocculation and the Continuous Density Profile
+
+In turbid estuaries—Rotterdam (Europort), the Scheldt, Loire, Ems, Mississippi Southwest Pass, Amazon mouth, Yangtze, and Guiana coast—cohesive clays (illite, kaolinite, smectite) and organic matter meet saline water [@mcanally2007management]. Dissolved electrolytes compress the electrostatic double layer around clay platelets, aggregating them into porous **flocs** ($d_{\text{floc}} \approx 0.1\text{–}2.0\text{ mm}$). Within the **Estuarine Turbidity Maximum (ETM)**, where landward saline density wedges meet seaward river discharge, flocs settle at slack tide and accumulate in harbor basins at rates exceeding $0.5\text{–}1.0\text{ m}\cdot\text{month}^{-1}$.
+
+Instead of a step interface, bulk density $\rho(d)$ varies continuously across four zones (@fig-ch24-horizon-stacks):
+
+1. **Water column ($\rho \approx 1{,}000\text{–}1{,}025\text{ kg}\cdot\text{m}^{-3}$):** Newtonian fluid ($\eta \approx 10^{-3}\text{ Pa}\cdot\text{s}$) with zero yield strength.
+2. **Upper lutocline ($\rho \approx 1{,}030\text{–}1{,}080\text{ kg}\cdot\text{m}^{-3}$):** A thin ($1\text{–}5\text{ cm}$) sharp gradient where suspended sediment jumps from milligrams to tens of grams per liter.
+3. **Fluid mud layer ($\rho \approx 1{,}080\text{–}1{,}300\text{ kg}\cdot\text{m}^{-3}$):** A hindered-settling floc network behaving as a **non-Newtonian, thixotropic Bingham plastic or Herschel–Bulkley fluid**: gelled at rest, yet liquefying under hull or propeller shear.
+4. **Consolidated seabed ($\rho > 1{,}400\text{–}1{,}800\text{ kg}\cdot\text{m}^{-3}$):** Dewatered clay, silt, or sand with permanent geotechnical shear strength.
+
+```{mermaid}
+%%| label: fig-ch24-horizon-stacks
+%%| fig-cap: "Coupled multi-horizon elevation stacks in marine estuarine fluid mud and terrestrial subsurface engineering, ordered from top to bottom under strict non-crossing inequalities."
+flowchart TD
+    subgraph Marine["Marine and Estuarine Stack (z0 >= z1 >= z2 >= z3 >= z4)"]
+        M0["z0: Sea Surface / Chart Datum (MLLW or LAT)"]
+        M1["z1: Upper Lutocline (200 kHz echo, rho ~ 1030-1080 kg/m^3)"]
+        M2["z2: PIANC Nautical Bottom (rho = 1200 kg/m^3 or tau_y = 70-100 Pa)"]
+        M3["z3: Consolidated Bed (15-33 kHz echo, rho > 1400 kg/m^3)"]
+        M4["z4: Buried Unconformity / Acoustic Basement (SBP / Cores)"]
+        M0 --> M1 --> M2 --> M3 --> M4
+    end
+
+    subgraph Land["Terrestrial and Engineered Stack (z0 >= z1 >= z2 >= z3 >= z4)"]
+        L0["z0: Vegetation Canopy Envelope (First-Return LiDAR DSM)"]
+        L1["z1: Bare Ground or Peat Surface (DTM, seasonal bog breathing)"]
+        L2["z2: Phreatic Water Table (Piezometers / ERT)"]
+        L3["z3: Weathered Regolith / Organic Catotelm (GPR / Probes)"]
+        L4["z4: Competent Bedrock Sub-Base (Seismic Refraction / Boreholes)"]
+        L0 --> L1 --> L2 --> L3 --> L4
+    end
+```
+
+### Dual-Frequency Echosounding: Why $200\text{ kHz}$ and $15\text{–}33\text{ kHz}$ Disagree
+
+Hydrographic launches map muddy channels using **dual-frequency echosounders** transmitting high frequency ($200\text{–}210\text{ kHz}$) and low frequency ($15\text{–}33\text{ kHz}$, or $38\text{ kHz}$) concurrently [@umbach1976hydrographic; @kirby1980definition; @carneiro2020detection]. Both channels match over sand or rock, but over fluid mud they diverge by $1\text{–}4\text{ m}$:
+
+- **High frequency ($200\text{–}210\text{ kHz}$, $\lambda \approx 7.5\text{ mm}$):** Across the lutocline, macro-flocs ($d_{\text{floc}} \approx 0.2\text{–}1.5\text{ mm}$) lie in the **Rayleigh scattering regime** ($k a_{\text{floc}} \ll 1$), where backscatter scales as $f^4$—boosting lutocline volume scatter by $+31.3\text{ dB}$ over $33\text{ kHz}$ (@eq-ch24-rayleigh). Any $200\text{ kHz}$ energy entering the mud is extinguished by visco-inertial absorption ($\alpha_{\text{mud}} \approx 5\text{–}15\text{ dB}\cdot\text{m}^{-1}$), locking detection onto the **upper lutocline** ($d_{\text{lutocline}}$).
+- **Low frequency ($15\text{–}33\text{ kHz}$, $\lambda \approx 45\text{–}100\text{ mm}$):** Rayleigh scatter drops by $>31\text{ dB}$, $>99.8\%$ of incident energy crosses the lutocline gradient, and mud absorption falls to $\alpha_{\text{mud}} \approx 0.5\text{–}1.5\text{ dB}\cdot\text{m}^{-1}$. The pulse penetrates to the **consolidated seabed** ($d_{\text{bed}}$), where a large impedance step ($\Delta Z > 10^6\text{ Pa}\cdot\text{s}\cdot\text{m}^{-1}$) yields the dominant echo.
+
+### The Dredging Economic Trap and Terrestrial Analogues
+
+Charting the $200\text{ kHz}$ lutocline bars deep-draft vessels whenever $d_{\text{lutocline}}$ rises above design depth. Hopper dredging uncompacted fluid mud at \$5–\$20 m$^{-3}$ hauls $80\%\text{–}90\%$ water by volume, only for tidal currents to refill the basin within weeks [@mcanally2007managementa]. Full-scale trials in Europort, Zeebrugge, and Emden proved that hulls transit safely through low-density fluid mud ($\rho \le 1{,}200\text{ kg}\cdot\text{m}^{-3}$) with predictable resistance and zero structural harm [@kirby1980definition; @wurpts2005years].
+
+Identical multi-horizon ambiguities occur on land and inland waters (@sec-ch55, @sec-ch56):
+
+- **Boreal peatlands and coastal marshes:** Saturated peat ($\rho \approx 950\text{–}1{,}050\text{ kg}\cdot\text{m}^{-3}$) overlies glacial till or bedrock by $1\text{–}8\text{ m}$. Topographic LiDAR (@sec-ch17) maps the seasonally breathing moss surface ($10\text{–}50\text{ cm}$ vertical motion; @cahoon2002high; @hladik2012accuracy; @rogers2018improving) that lacks bearing capacity, requiring Ground-Penetrating Radar (GPR, $50\text{–}200\text{ MHz}$; @sec-ch22) and rod probes for the mineral sub-base.
+- **Mine tailings storage facilities (TSFs):** Oil-sands Mature Fine Tailings (MFT) stratify into water, fluid fine tailings ($\rho \approx 1{,}100\text{–}1{,}300\text{ kg}\cdot\text{m}^{-3}$), and consolidated tailings [@icmm2020global; @morgenstern2016funda; @robertson2019report], requiring rheological horizon tracking for storage and stability audits.
+- **Eutrophic lakes and reservoirs:** Organic ooze (*gyttja* and *sapropel*) forms a $0.5\text{–}3\text{ m}$ suspension over pre-impoundment soils, splitting $200\text{ kHz}$ vs. $24\text{ kHz}$ reservoir capacity curves.
+
+::: {.callout-warning title="Definitions That Bite: Acoustic Lutocline vs. Nautical Bottom vs. Consolidated Bed"}
+Never store or label dual-frequency or fluid-mud surfaces as a generic "seabed." Three distinct physical horizons coexist at every $(x, y, t)$:
+
+1. **Upper lutocline ($z_{\text{lutocline}}$):** Optical/high-frequency ($200\text{ kHz}$) turbidity step ($\rho \approx 1{,}030\text{–}1{,}080\text{ kg}\cdot\text{m}^{-3}$); negligible shear strength ($\tau_y \approx 0\text{ Pa}$), governs cooling-water intake siltation and internal-wave drag.
+2. **Nautical bottom ($z_{\text{nautical}}$):** Rheological navigability limit defined by **PIANC Report No. 121** ($\rho = 1{,}200\text{ kg}\cdot\text{m}^{-3}$ or $\tau_y = 70\text{–}100\text{ Pa}$); governs safe commercial **Under-Keel Clearance (UKC)**.
+3. **Consolidated bed ($z_{\text{bed}}$):** Low-frequency ($15\text{–}33\text{ kHz}$) reflection and load-bearing soil/sand horizon ($\rho > 1{,}400\text{ kg}\cdot\text{m}^{-3}, \tau_y \gg 100\text{ Pa}$); governs quay foundations, rock-armor stability, and cable burial.
+:::
+
+## PIANC Nautical Depth, Rheology, and Subsurface Profiling
+
+To break the deadlock between overshoal $200\text{ kHz}$ charts and uncalibrated low-frequency penetration, international maritime engineering shifted the chart surface definition from acoustic reflection to **sediment rheology**.
+
+### PIANC Report No. 121 Criteria and Thixotropic Kinetics
+
+Codified jointly by PIANC and IAPH in 1997 and updated in **PIANC Report No. 121** [@pianc2014harbour], **nautical depth** is the vertical distance from the water surface (or Chart Datum) to the **nautical bottom**: the level where physical bottom characteristics reach a critical threshold beyond which keel contact causes either hull damage or unacceptable loss of controllability and maneuverability. Two operational criteria anchor practice globally:
+
+- **Bulk density proxy ($\rho_{\text{crit}} = 1{,}200\text{ kg}\cdot\text{m}^{-3}$):** Hydrodynamic tow-tank and full-scale trials demonstrated that cohesive mud below specific gravity $1.20$ exerts low yield resistance, adding only $5\%\text{–}10\%$ propeller torque and slight squat modification without impairing rudder control [@kirby1980definition; @pianc2014harbour]. Ports including Rotterdam, Antwerp, Zeebrugge, Dunkirk, and Bordeaux enforce the $\rho = 1{,}200\text{ kg}\cdot\text{m}^{-3}$ isopycnic surface as their legal navigational datum.
+- **Rheological yield stress ($\tau_{y,\text{crit}} = 70\text{–}100\text{ Pa}$):** True resistance to a moving keel depends on shear yield stress $\tau_y$ and plastic viscosity rather than mass density alone. When mineralogy, sand fraction, or organic extracellular polymeric substances (EPS) vary, the density at which fluid mud gels shifts. In the Port of Emden, Germany, @wurpts2005years showed that conditioning mud via periodic agitation and aerobic microbial action keeps $\tau_y < 70\text{ Pa}$ up to $\rho = 1{,}240\text{–}1{,}260\text{ kg}\cdot\text{m}^{-3}$, eliminating mechanical excavation altogether while maintaining navigation safety at $\tau_y \le 100\text{ Pa}$ (dynamic viscosity $\eta \approx 100\text{ Pa}\cdot\text{s}$).
+
+Why does the $\rho\text{–}\tau_y$ curve shift with time? Cohesive mud is **thixotropic**: undisturbed beds rebuild floc bonds over hours to days (increasing $\tau_y$ at constant $\rho$), whereas tidal currents, vessel wakes, or water-injection conditioning break bonds down [@toorman1997modelling]. Consequently, acoustic reflection—which senses bulk density and water compressibility rather than shear strength—must be calibrated against direct in-situ probes.
+
+### In-Situ Rheological Probes and Parametric Sub-Bottom Profilers
+
+Mapping the nautical bottom across a multi-kilometer port channel pairs sparse 1D vertical profiles of density and yield stress with dense 2D underway **parametric sub-bottom profiles** (@tbl-ch24-sensors):
+
+| Sensor Class | Physical Principle | Resolution / Precision | Sampling Mode | Role in Multi-Horizon Stack |
+| :--- | :--- | :--- | :--- | :--- |
+| **Dual-frequency SBES / MBES** ($200\text{ / }15\text{–}33\text{ kHz}$) | Acoustic impedance + Rayleigh $f^4$ floc scatter | $\Delta z \approx 2\text{–}5\text{ cm}$; swath at $200\text{ kHz}$ | Underway swath ($200\text{ kHz}$) + nadir line ($33\text{ kHz}$) | Maps $z_{\text{lutocline}}$ in 3D and $z_{\text{bed}}$ along track |
+| **Parametric SBP** (*Innomar SES*, *Atlas Parasound*) | Nonlinear difference beam ($f_2 - f_1 \approx 4\text{–}15\text{ kHz}$ from $\sim 100\text{ kHz}$ primaries) | $\Delta z \approx 5\text{ cm}$; $<3.5^\circ\text{–}4^\circ$ beam, near-zero sidelobes | Continuous underway 2D lines at $4\text{–}8\text{ kn}$ | Resolves continuous internal mud layering and $z_{\text{bed}}$ |
+| **Free-fall dynamic penetrometer** (*Graviprobe*, *Nimrod*) | Deceleration ($d^2d/dt^2$) + tip piezo tuning fork | $\Delta z \approx 1\text{ cm}$; $\sigma_{\tau_y} \approx 5\text{ Pa}$ ($1\sigma$) | Underway point drops ($10\text{–}30\text{ drops}\cdot\text{h}^{-1}$) | Direct depth of $\tau_y = 70\text{ Pa}$ and $100\text{ Pa}$ horizons |
+| **Vibrating tuning-fork probe** (*RheoTune*, *MudBug*) | Resonant frequency shift ($\propto \rho$) and damping ($\propto \eta, \tau_y$) | $\Delta z \approx 2\text{ cm}$; $\sigma_\rho \approx 10\text{ kg}\cdot\text{m}^{-3}$ ($1\sigma$) | Stationary or slow-tow vertical casts | Simultaneous $\rho(d)$ and Bingham $\tau_y(d)$ calibration |
+| **Nuclear gamma densitometer** (*DensX*, *Navitracker*) | Beer–Lambert $^{137}\text{Cs}$ / $^{241}\text{Am}$ attenuation ($I = I_0 e^{-\mu_m \rho x_{\text{gap}}}$) | $\Delta z \approx 2\text{ cm}$; $\sigma_\rho \approx 5\text{ kg}\cdot\text{m}^{-3}$ ($1\sigma$) | Vertical winch or undulating towed sled | Metrological reference for $\rho = 1{,}200\text{ kg}\cdot\text{m}^{-3}$ |
+
+: Sensor suite for fluid-mud, rheological nautical-depth, and sub-bottom horizon mapping [@mcanally2007managementa; @wunderlich2005high; @carneiro2020detection]. {#tbl-ch24-sensors}
+
+**Parametric sub-bottom profilers** [@wunderlich2005high] overcome the beamwidth-versus-penetration trade-off of linear sonars (@sec-ch19). A conventional linear $15\text{ kHz}$ transducer would require an aperture $>1.5\text{ m}$ across to match a $3.5^\circ$ beamwidth. Instead, a parametric transducer transmits two high-amplitude primary waves near $f_1 \approx 100\text{ kHz}$ and $f_2 \approx 115\text{ kHz}$ ($\text{SL} > 235\text{ dB re }1\,\mu\text{Pa}$ at $1\text{ m}$). Nonlinear compressibility of water along the virtual end-fire zone in front of the transducer self-demodulates the primary envelope, generating a secondary **difference frequency** ($f_{\text{diff}} = f_2 - f_1 \approx 4\text{–}15\text{ kHz}$) that penetrates fluid mud with almost the same narrow beamwidth ($\sim 1.8^\circ\text{–}3.5^\circ$) as the $100\text{ kHz}$ carrier and virtually zero sidelobes. Co-kriging continuous parametric acoustic impedance boundaries against sparse **Graviprobe**, **RheoTune**, or **DensX** profiles bridges the gap between 1D point casts and harbor-wide 2D surfaces.
+
+## Multi-Horizon Subsurface Stacks: Land and Sea
+
+Whether mapping estuarine channels or terrestrial infrastructure corridors, modern projects require **coupled stacks of continuous surfaces** $z_1(\mathbf{x}), z_2(\mathbf{x}), \dots, z_K(\mathbf{x})$ rather than isolated single-band DEMs. On land, civil excavation, road design, and utility corridor engineering (@asce2022standard; @elseicy2022combined) stack canopy DSM ($z_0$), bare-earth DTM ($z_1$), phreatic water table ($z_2$), saprolite/peat base ($z_3$), and competent bedrock ($z_4$). Offshore, port and cable-route surveys stack sea surface/chart datum ($z_0$), upper lutocline ($z_1$), nautical bottom ($z_2$), consolidated bed ($z_3$), and Pleistocene–Holocene unconformities ($z_4$).
+
+### The Cross-Over Blunder in Independent Gridding
+
+**Independent gridding**—interpolating each horizon separately with unconstrained Ordinary Kriging, radial basis functions, or minimum-curvature splines—is the primary failure mode of multi-horizon modeling. Surface sensors (LiDAR, MBES) sample $z_1(\mathbf{x})$ densely while subsurface sensors (boreholes, CPTs, densitometer drops) sample $z_2(\mathbf{x})$ sparsely, giving each interpolant distinct spatial covariance scales. Across borehole gaps, spline overshoot in $z_2(\mathbf{x})$ combined with a channel scour in $z_1(\mathbf{x})$ causes the deeper horizon to rise above the upper surface ($\hat{z}_2(\mathbf{x}) > \hat{z}_1(\mathbf{x})$), predicting bedrock floating above ground or mud above the seabed and producing negative thicknesses ($\Delta\hat{h} < 0$) that crash pile-design and dredge pipelines.
+
+### Enforcing Non-Crossing Topological Constraints
+
+Three architectures guarantee physical ordering $z_1(\mathbf{x}) \ge z_2(\mathbf{x}) \ge \dots \ge z_K(\mathbf{x})$ everywhere in $\Omega$:
+
+1. **Cumulative isochore (thickness) gridding:** Grid the dense reference horizon $z_1(\mathbf{x})$, compute observed non-negative thicknesses $\Delta h_k(\mathbf{x}_i) = z_k(\mathbf{x}_i) - z_{k+1}(\mathbf{x}_i) \ge 0$, interpolate $\Delta h_k(\mathbf{x})$ under positivity (e.g., $\ln\Delta h_k$ or $\max(0, \Delta\hat{h}_k)$), and reconstruct cumulatively via $z_{k+1} = z_k - \Delta\hat{h}_k$. Pinch-outs ($\Delta\hat{h}_k = 0$) remain seamless without crossing.
+2. **Inequality-constrained splines and dual Kriging:** Minimize total bending energy or Kriging variance across all $K$ surfaces simultaneously via Quadratic Programming (QP) subject to nodal inequalities $z_k(\mathbf{x}_g) - z_{k+1}(\mathbf{x}_g) \ge 0$, or clamp sequentially in GMT `surface` via `-Ll`/`-Lu` [@smith1990gridding; @hell2011gridding].
+3. **Implicit 3D potential-field co-kriging:** Model conformable interfaces as disjoint isosurfaces $\Phi(\mathbf{x}, z) = c_k$ ($c_1 > c_2 > \dots > c_K$) of one 3D scalar field fitted by Universal Co-Kriging to contacts and dip/strike vectors $\nabla\Phi$ [@lajaunie1997foliation; @calcagno2008geological; @delavarga2019gempy], enforcing unconformities with **Erode** and **Onlap** pile operators (@tbl-ch24-methods).
+
+| Architecture | Mathematical Enforcement | Pinch-Outs ($\Delta h = 0$)? | 3D Dip / Overhangs? | Representative Software |
+| :--- | :--- | :---: | :---: | :--- |
+| **Cumulative isochore gridding** | Grids $\Delta h_k \ge 0$ (or $\ln\Delta h_k$) and subtracts from $z_1$ | Yes (zero clamp) | No (2.5D scalar stacks) | GDAL/Python, QGIS, SonarWiz |
+| **Bounding-surface / QP spline** | Minimizes $\sum_k \mathbf{z}_k^\top\mathbf{B}\mathbf{z}_k$ s.t. $\mathbf{z}_k \ge \mathbf{z}_{k+1}$ | Yes (active KKT slack) | No (2.5D scalar stacks) | GMT `surface -Ll -Lu`, `scipy.optimize` |
+| **Implicit potential-field co-kriging** | Isosurfaces $\Phi(x,y,z)=c_k$ + Erode/Onlap rules | Yes (pile operators) | Yes (true 3D $\nabla\Phi$) | `GemPy`, GeoModeller, Leapfrog |
+
+: Comparison of non-crossing multi-horizon interpolation architectures [@smith1990gridding; @lajaunie1997foliation; @calcagno2008geological; @delavarga2019gempy]. {#tbl-ch24-methods}
+
+## Mathematical Foundations
+
+### Non-Crossing Inequality-Constrained Horizon Stacks
+
+Let $\Omega \subset \mathbb{R}^2$ carry $K$ ordered horizons $z_1(\mathbf{x}) \ge z_2(\mathbf{x}) \ge \dots \ge z_K(\mathbf{x})$ (positive upward), equivalent to non-negative **isochore thicknesses** $h_k(\mathbf{x}) = z_k(\mathbf{x}) - z_{k+1}(\mathbf{x}) \ge 0$ for $k = 1, \dots, K - 1$. Discretizing $\Omega$ onto $M$ grid nodes yields horizon vectors $\mathbf{z}_k \in \mathbb{R}^M$ stacked into $\mathbf{Z} = [\mathbf{z}_1^\top, \dots, \mathbf{z}_K^\top]^\top \in \mathbb{R}^{KM}$. Minimizing biharmonic thin-plate curvature energy (discretized via symmetric finite-difference matrix $\mathbf{B} = \mathbf{D}_2^\top \mathbf{D}_2 \in \mathbb{R}^{M \times M}$) plus weighted data-misfit penalties against observations $\mathbf{d}_k$ at sample index sets $\mathcal{I}_k$ forms a convex **Quadratic Program (QP)** with slack vectors $\mathbf{s}_k \ge \mathbf{0}$:
+
+$$
+\min_{\mathbf{Z}} \sum_{k=1}^{K} \left( \frac{1}{2}\,\mathbf{z}_k^\top \mathbf{B}\,\mathbf{z}_k + \frac{w_k}{2} \sum_{i \in \mathcal{I}_k} \big(z_{k,i} - d_{k,i}\big)^2 \right) \quad \text{subject to} \quad \mathbf{z}_k - \mathbf{z}_{k+1} - \mathbf{s}_k = \mathbf{0}, \quad \mathbf{s}_k \ge \mathbf{0}.
+$$ {#eq-ch24-qp}
+
+Because $\mathbf{B}$ is positive semidefinite and the inequality constraints $\mathbf{z}_{k+1} - \mathbf{z}_k \le \mathbf{0}$ are linear, any Karush–Kuhn–Tucker (KKT) solution is globally optimal and strictly guarantees non-crossing topology across unobserved gaps (@fig-ch24-noncrossing-qp). Where an erosive paleochannel $z_{\text{erode}}(\mathbf{x})$ truncates older strata or infilling sediments $z_{\text{infill}}(\mathbf{x})$ onlap an older unconformity $z_{\text{base}}(\mathbf{x})$, **Stratigraphic Pile** projections [@calcagno2008geological] enforce:
+
+$$
+z_k^{\text{erode}}(\mathbf{x}) = \min\!\big(z_k^{\text{raw}}(\mathbf{x}),\, z_{\text{erode}}(\mathbf{x})\big), \qquad z_j^{\text{onlap}}(\mathbf{x}) = \max\!\big(z_j^{\text{raw}}(\mathbf{x}),\, z_{\text{base}}(\mathbf{x})\big).
+$$ {#eq-ch24-pile}
+
+```{python}
+#| label: fig-ch24-noncrossing-qp
+#| fig-cap: "Resolving the multi-horizon cross-over blunder along a 300 m coastal cable corridor where continuous multibeam seabed z_1(x) contains an unsampled scour trough at x = 200 m and bedrock z_2(x) is sampled at only three boreholes (x = 0, 100, 300 m): (a) unconstrained natural cubic spline overshoots +0.725 m into the water column above z_1, whereas inequality-constrained biharmonic QP and log-isochore interpolation remain strictly at or below z_1; (b) resulting overburden thickness h(x) = z_1(x) - z_2(x), showing illegal negative thickness under independent gridding."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.interpolate import CubicSpline
+from scipy.optimize import minimize
+
+x = np.linspace(0.0, 300.0, 61)
+z_seabed = -10.0 - 1.2 * np.exp(-((x - 200.0) / 28.0) ** 2)
+obs_x = np.array([0.0, 100.0, 300.0])
+obs_z2 = np.array([-14.0, -10.4, -13.0])
+obs_idx2 = np.array([0, 20, 60])
+
+z2_spline = CubicSpline(obs_x, obs_z2, bc_type="natural")(x)
+obs_h = (-10.0 - obs_z2)  # seabed is -10.0 m at all three boreholes
+h_logiso = np.exp(np.interp(x, obs_x, np.log(obs_h)))
+z2_logiso = z_seabed - h_logiso
+
+M = len(x)
+d2 = np.zeros((M - 2, M))
+for i in range(M - 2):
+    d2[i, i : i + 3] = [1.0, -2.0, 1.0]
+B = d2.T @ d2
+
+def obj_grad(z2):
+    loss = 0.5 * float(z2 @ B @ z2)
+    grad = B @ z2
+    res = z2[obs_idx2] - obs_z2
+    loss += 0.5 * 1e4 * float(np.sum(res**2))
+    grad[obs_idx2] += 1e4 * res
+    return loss, grad
+
+cons = {"type": "ineq", "fun": lambda z2: z_seabed - z2, "jac": lambda z2: -np.eye(M)}
+z0 = np.minimum(np.interp(x, obs_x, obs_z2), z_seabed)
+z2_qp = minimize(obj_grad, z0, method="SLSQP", jac=True, constraints=cons, options={"maxiter": 500, "ftol": 1e-10}).x
+
+fig, (ax1, ax2) = plt.subplots(2, 1, figsize=(8.8, 5.4), sharex=True, gridspec_kw={"height_ratios": [1.4, 1.0]})
+ax1.fill_between(x, -9.2, z_seabed, color="#DCEEF8", alpha=0.8, label="Water Column")
+ax1.plot(x, z_seabed, "#0072B2", lw=2.2, label="Seabed $z_1(x)$ (Continuous MBES)")
+ax1.plot(x, z2_spline, "#D55E00", lw=2.0, ls="--", label="Unconstrained Cubic Spline $z_2(x)$ (Crosses!)")
+ax1.plot(x, z2_qp, "#009E73", lw=2.2, label="Constrained Biharmonic QP $z_2(x)$ ($z_2 \\leq z_1$)")
+ax1.plot(x, z2_logiso, "#6A3D9A", lw=1.8, ls="-.", label="Log-Isochore $z_1(x) - \\Delta h(x)$")
+ax1.scatter(obs_x, obs_z2, s=55, color="#111111", zorder=5, label="Bedrock Boreholes")
+ax1.annotate("Cross-over: $+0.73$ m\nabove seabed", xy=(200, -10.48), xytext=(228, -9.85),
+             arrowprops=dict(arrowstyle="->", color="#D55E00", lw=1.2), fontsize=8.5, color="#B24700")
+ax1.set(ylabel="Elevation $z$ (m, + up)", title="(a) Multi-Horizon Profiles: Independent vs. Constrained Interpolation", ylim=(-15.0, -9.2))
+ax1.grid(True, alpha=0.3); ax1.legend(loc="lower right", ncol=2, fontsize=7.6, frameon=True)
+
+h_spline = z_seabed - z2_spline
+h_qp = z_seabed - z2_qp
+ax2.axhline(0.0, color="#222222", lw=1.2)
+ax2.fill_between(x, h_spline, 0.0, where=(h_spline < 0), color="#D55E00", alpha=0.28, label="Illegal Negative Thickness ($h < 0$)")
+ax2.plot(x, h_spline, "#D55E00", lw=1.8, ls="--", label="Unconstrained Thickness $z_1 - z_{2,\\mathrm{spline}}$")
+ax2.plot(x, h_qp, "#009E73", lw=2.0, label="Constrained QP Thickness ($h \\geq 0$)")
+ax2.plot(x, h_logiso, "#6A3D9A", lw=1.6, ls="-.", label="Log-Isochore Thickness ($h > 0$)")
+ax2.set(xlabel="Profile Distance $x$ (m)", ylabel="Overburden Thickness $h$ (m)", title="(b) Layer Thickness Audit", xlim=(0, 300), ylim=(-1.1, 4.4))
+ax2.grid(True, alpha=0.3); ax2.legend(loc="upper right", ncol=2, fontsize=7.6, frameon=True)
+plt.tight_layout(); plt.show()
+```
+
+### Fluid Mud Rheology and Thixotropic Kinetics
+
+Fluid mud resists shear deformation as a **Herschel–Bulkley** (reducing to **Bingham plastic** at flow index $n_{\text{HB}} = 1$) viscoelastic fluid, modulated by @toorman1997modelling structural kinetics through a dimensionless gelation state $\lambda_{\text{thix}}(t) \in [0, 1]$ ($\lambda_{\text{thix}} = 1$ undisturbed gel; $\lambda_{\text{thix}} \to 0$ fully sheared) under shear rate $\dot{\gamma} = |du/dz|$:
+
+$$
+\tau(\dot{\gamma}, \lambda_{\text{thix}}) = \lambda_{\text{thix}}\,\tau_{y,0} + \big(\eta_\infty + c_{\text{thix}}\,\lambda_{\text{thix}}\big)\dot{\gamma}^{n_{\text{HB}}}, \qquad \frac{d\lambda_{\text{thix}}}{dt} = a_{\text{build}}\big(1 - \lambda_{\text{thix}}\big) - b_{\text{break}}\,\lambda_{\text{thix}}\,\dot{\gamma},
+$$ {#eq-ch24-rheology}
+
+where $\tau_{y,0}$ is the undisturbed yield stress, $\eta_\infty$ is high-shear equilibrium viscosity, and $a_{\text{build}}, b_{\text{break}}$ are aggregation and breakdown rate constants. Under PIANC Report No. 121 [@pianc2014harbour], navigability fails when $\tau_y$ reaches $70\text{–}100\text{ Pa}$.
+
+### Viscoelastic Moduli, Rayleigh Scattering, and the Two-Layer Echo Budget
+
+In an isotropic viscoelastic mud layer of bulk density $\rho_2$, complex bulk modulus $K_b^*(\omega) = K_b'(\omega) + i K_b''(\omega)$, and complex dynamic shear modulus $G^*(\omega) = G'(\omega) + i G''(\omega)$ at angular frequency $\omega = 2\pi f$, compressional (P-wave) and shear (S-wave) complex phase velocities are:
+
+$$
+c_p^*(\omega) = \sqrt{\frac{K_b^*(\omega) + \tfrac{4}{3}G^*(\omega)}{\rho_2}}, \qquad c_s^*(\omega) = \sqrt{\frac{G^*(\omega)}{\rho_2}}, \qquad Z_2(\omega) = \rho_2\,c_p^*(\omega).
+$$ {#eq-ch24-visco}
+
+Equation @eq-ch24-visco explains why echosounders cannot sense $\tau_y$ directly: pore water dominates fluid-mud compressibility ($K_b' \approx 2.2\text{–}2.4\text{ GPa}$), whereas at the PIANC gelation limit ($\tau_y = 70\text{–}100\text{ Pa}$) the shear modulus $|G^*(\omega)|$ is $10^1\text{–}10^5\text{ Pa}$, so $|G^*(\omega)|/K_b' < 10^{-4}$. Thus P-wave speed $c_p \approx \sqrt{K_b'/\rho_2}$ and impedance $Z_2$ shift by $<0.01\%$ when mud gels, while shear waves ($c_s \approx 1\text{–}15\text{ m}\cdot\text{s}^{-1}$) cannot traverse the overlying Newtonian water ($G_{\text{water}}^* = 0$).
+
+Across a planar boundary ($Z_1 \to Z_2$) at normal incidence, pressure reflectivity $R_{12} = (Z_2 - Z_1)/(Z_2 + Z_1)$ yields power reflection $\mathcal{R}_{\text{dB}} = 20\log_{10}|R_{12}| \le 0\text{ dB}$ (distinct from Target Strength in $\text{dB re }1\text{ m}^2$) and transmission $1 - |R_{12}|^2$. Across a lutocline ($\rho_1 = 1{,}020 \to \rho_2 = 1{,}080\text{ kg}\cdot\text{m}^{-3}$, $c \approx 1{,}490\text{ m}\cdot\text{s}^{-1}$), $|R_{12}| = 0.0286$ ($\mathcal{R}_{\text{dB}} = -30.9\text{ dB}$), transmitting $99.92\%$ of energy at both $33$ and $200\text{ kHz}$. The frequency split instead combines **Rayleigh floc backscatter** ($d_{\text{floc}} \ll \lambda$, number density $n_{\text{floc}}$; @lurton2010introductiona) with **visco-inertial mud attenuation** $\alpha_{\text{mud}}(f) \approx \kappa_\alpha f_{\text{kHz}}^n$ ($n \approx 1.0\text{–}1.8$, $\text{dB}\cdot\text{m}^{-1}$; @hamilton1980geoacoustic; @buckingham2000wave):
+
+$$
+\sigma_v(f) = n_{\text{floc}}\,\frac{\pi^4 d_{\text{floc}}^6}{36\,\lambda^4}\left|\frac{\kappa_e - \kappa_0}{\kappa_0} - \frac{3(\rho_{\text{floc}} - \rho_1)}{2\rho_{\text{floc}} + \rho_1}\right|^2 \propto f^4 \implies \Delta S_{v,\text{Rayleigh}}(200\text{ vs. }33\text{ kHz}) = 40\log_{10}\!\left(\frac{200}{33}\right) = +31.30\text{ dB},
+$$ {#eq-ch24-rayleigh}
+
+$$
+\text{EL}_{\text{bed}}(f) = \text{SL} - 20\log_{10}\!\big[2(d_1 + H_{\text{mud}})\big] - 2\alpha_w(f)d_1 - 2\alpha_{\text{mud}}(f)H_{\text{mud}} + 20\log_{10}\!\big(1 - |R_{12}|^2\big) + 20\log_{10}|R_{23}|.
+$$ {#eq-ch24-echo}
+
+Between $d_1 = 12.0\text{ m}$ and a consolidated bed at $d_2 = 15.0\text{ m}$ ($H_{\text{mud}} = 3.0\text{ m}$, $\rho_2 = 1{,}150\text{ kg}\cdot\text{m}^{-3}, c_2 = 1{,}480\text{ m}\cdot\text{s}^{-1}$; $\rho_3 = 1{,}750\text{ kg}\cdot\text{m}^{-3}, c_3 = 1{,}680\text{ m}\cdot\text{s}^{-1}$; $\kappa_\alpha = 0.045\text{ dB}\cdot\text{m}^{-1}\cdot\text{kHz}^{-1}, n=1$), $|R_{23}| = 0.2667$ ($\mathcal{R}_{\text{dB},23} = -11.48\text{ dB}$). At $33\text{ kHz}$, two-way mud attenuation is $8.91\text{ dB}$, returning a strong bed echo; at $200\text{ kHz}$, two-way mud loss reaches $54.00\text{ dB}$ ($-65.48\text{ dB}$ total), extinguishing the bed return while Rayleigh scatter lifts the lutocline echo by $+31.30\text{ dB}$ (@fig-ch24-fluid-mud-acoustics).
+
+```{python}
+#| label: fig-ch24-fluid-mud-acoustics
+#| fig-cap: "Physical basis of dual-frequency acoustic separation in a 3.0 m estuarine fluid mud column: (a) vertical bulk density rho(d) and Bingham yield stress tau_y(d) linking the 200 kHz lutocline (12.0 m), PIANC Report No. 121 nautical bottom (13.8 m at rho = 1200 kg/m^3, tau_y ~ 80 Pa), and 33 kHz consolidated bed (15.0 m); (b) modeled two-way echo level relative to reference source showing 200 kHz extinction inside the mud layer versus clean 33 kHz penetration to the consolidated bed."
+import numpy as np
+import matplotlib.pyplot as plt
+
+d = np.linspace(8.0, 17.0, 600)
+# Smooth physical profile: water 1020 -> lutocline jump 1140 -> mud ramp -> consolidated bed 1750
+lut_step = 0.5 * (1.0 + np.tanh((d - 12.0) / 0.06))
+bed_step = 0.5 * (1.0 + np.tanh((d - 15.0) / 0.10))
+mud_ramp = np.clip((d - 12.0) / 3.0, 0.0, 1.0)
+rho = 1020.0 + 100.0 * lut_step + 130.0 * mud_ramp + 500.0 * bed_step
+# Exponential rheological buildup across mud transition (tau_y ~ 80 Pa near rho = 1200)
+tau_y = 0.5 + 79.5 * np.exp(4.8 * (np.clip((rho - 1200.0) / 140.0, -3.0, 1.2))) * (rho > 1060)
+tau_y = np.clip(tau_y, 0.0, 400.0)
+d_naut = d[np.argmin(np.abs(rho - 1200.0))]
+
+# Echo envelope model (dB relative to peak): lutocline scatter + attenuated bed reflection + noise
+rng = np.random.default_rng(42)
+noise = rng.normal(0.0, 1.2, size=d.shape)
+bed_200_amp, lut_200_amp = -11.48 - 54.00, -20.0
+el_200 = np.maximum(-72.0 + noise,
+                    np.maximum(lut_200_amp * np.exp(-((d - 12.0) / 0.14) ** 2) - 72.0 * (1 - np.exp(-((d - 12.0) / 0.14) ** 2)),
+                               bed_200_amp * np.exp(-((d - 15.0) / 0.18) ** 2) - 72.0 * (1 - np.exp(-((d - 15.0) / 0.18) ** 2))) + noise)
+lut_33_amp, bed_33_amp = lut_200_amp - 31.30, -11.48 - 8.91
+el_33 = np.maximum(-72.0 + noise,
+                   np.maximum(lut_33_amp * np.exp(-((d - 12.0) / 0.18) ** 2) - 72.0 * (1 - np.exp(-((d - 12.0) / 0.18) ** 2)),
+                              bed_33_amp * np.exp(-((d - 15.0) / 0.22) ** 2) - 72.0 * (1 - np.exp(-((d - 15.0) / 0.22) ** 2))) + noise)
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.3), sharey=True)
+ax1.plot(rho, d, "#0072B2", lw=2.3, label="Bulk Density $\\rho$ (kg/m$^3$)")
+ax1.axvline(1200.0, color="#009E73", lw=1.4, ls="--", label="PIANC $1{,}200$ kg/m$^3$")
+ax1.axhline(12.0, color="#D55E00", lw=1.1, ls=":")
+ax1.axhline(d_naut, color="#009E73", lw=1.1, ls="--")
+ax1.axhline(15.0, color="#444444", lw=1.1, ls="-.")
+ax1.set(xlabel="Bulk Density $\\rho$ (kg/m$^3$)", ylabel="Depth $d$ (m, + down)", title="(a) Density & Yield Stress Profile", xlim=(980, 1800), ylim=(17.0, 8.0))
+ax1.grid(True, alpha=0.3)
+ax1_top = ax1.twiny()
+ax1_top.plot(tau_y, d, "#CC79A7", lw=1.8, ls="-.", label="Yield Stress $\\tau_y$ (Pa)")
+ax1_top.set(xlabel="Yield Stress $\\tau_y$ (Pa)", xlim=(-10, 260))
+h1, l1 = ax1.get_legend_handles_labels()
+h2, l2 = ax1_top.get_legend_handles_labels()
+ax1.legend(h1 + h2, l1 + l2, loc="upper right", fontsize=7.5, frameon=True)
+
+ax2.plot(el_200, d, "#D55E00", lw=2.0, label="200 kHz Envelope (Locks 12.0 m)")
+ax2.plot(el_33, d, "#0072B2", lw=2.0, ls="--", label="33 kHz Envelope (Locks 15.0 m)")
+ax2.axhline(12.0, color="#D55E00", lw=1.0, ls=":", label="Upper Lutocline (12.0 m)")
+ax2.axhline(d_naut, color="#009E73", lw=1.2, ls="--", label=f"Nautical Bottom ({d_naut:.1f} m)")
+ax2.axhline(15.0, color="#444444", lw=1.0, ls="-.", label="Consolidated Bed (15.0 m)")
+ax2.axvline(-55.0, color="#777777", lw=1.0, ls=":", label="Detection Threshold (-55 dB)")
+ax2.set(xlabel="Relative Echo Level (dB)", title="(b) Dual-Frequency Echo Separation", xlim=(-76, -8))
+ax2.grid(True, alpha=0.3); ax2.legend(loc="lower left", fontsize=7.4, frameon=True)
+plt.tight_layout(); plt.show()
+```
+
+## Validation, Error Budgets, and Uncertainty
+
+Multi-horizon subsurface surfaces inherit every geodetic, sound-speed, motion, and datum error of single-surface surveys (@sec-ch05, @sec-ch19) plus three horizon-specific uncertainties:
+
+1. **Sediment compressional velocity bias ($c_{\text{mud}}$):** Converting mud two-way travel time at seawater speed $c_w = 1{,}500\text{ m}\cdot\text{s}^{-1}$ injects thickness error $\delta H_{\text{mud}} = H_{\text{mud}}(c_{\text{true}} - c_w)/c_w$. Less than $0.1\%$ biogenic methane drops $c_{\text{true}}$ to $1{,}350\text{–}1{,}420\text{ m}\cdot\text{s}^{-1}$ ($-5\%\text{ to }-10\%$), whereas stiff clay reaches $1{,}600\text{–}1{,}750\text{ m}\cdot\text{s}^{-1}$ ($+7\%\text{ to }+17\%$), requiring core or bar-check calibration.
+2. **Rheological-to-acoustic calibration ($\sigma_{\text{cal}}$):** Co-kriging $\rho = 1{,}200\text{ kg}\cdot\text{m}^{-3}$ or $\tau_y = 70\text{–}100\text{ Pa}$ between sparse Graviprobe/DensX casts via parametric SBP reflectivity combines probe error ($\sigma_{z,\text{probe}} \approx \sigma_\rho / |\partial\rho/\partial d|$) with spatial kriging variance.
+3. **Temporal mobility ($\partial z_{\text{mud}}/\partial t$):** Spring–neap tides, storm waves, and freshets shift fluid-mud thickness by $0.5\text{–}2.0\text{ m}$ within $24\text{–}48\text{ h}$ (@sec-ch35), requiring event-triggered resurveys.
+
+::: {.callout-important title="Uncertainty Budget: Multi-Horizon Nautical Bottom at 15.2 m Depth"}
+For a $15.20\text{ m}$ PIANC nautical-bottom surface mapped in Ellipsoidally Referenced Survey (ERS) mode by $100/15\text{ kHz}$ parametric SBP co-kriged with nuclear transmission densitometer casts ($\partial\rho/\partial d = 100\text{ kg}\cdot\text{m}^{-4}$ near $\rho = 1{,}200\text{ kg}\cdot\text{m}^{-3}$, $H_{\text{mud}} = 1.60\text{ m}$ below the $13.60\text{ m}$ lutocline):
+
+| Error Source | $1\sigma$ Input | Sensitivity / Mechanism | Vertical $\sigma_i$ ($\text{m}$) |
+| :--- | :---: | :--- | :---: |
+| Vessel GNSS / heave + SEP ($\sigma_h, \sigma_w$) | $0.050\text{ m}$ height, $0.050\text{ m}$ SEP | Direct additive datum uncertainty | $0.071$ |
+| Water-column SVP + draft/lever ($\sigma_{c_w}, \sigma_o$) | $0.10\%$ in $13.6\text{ m}$, $0.025\text{ m}$ offset | Nadir beam ($1.0\times d_1\,\sigma_c/c$) | $0.028$ |
+| Mud compressional velocity ($\sigma_{c_{\text{mud}}}/c_{\text{mud}}$) | $2.5\%$ ($37\text{ m}\cdot\text{s}^{-1}$) across $1.60\text{ m}$ | $H_{\text{mud}}\,\sigma_{c_{\text{mud}}}/c_{\text{mud}}$ | $0.040$ |
+| Densitometer $\rho \to d$ inversion ($\sigma_\rho / |\partial\rho/\partial d|$) | $5.0\text{ kg}\cdot\text{m}^{-3}$ at $100\text{ kg}\cdot\text{m}^{-4}$ | Slope of vertical density profile | $0.050$ |
+| Acoustic-to-probe co-kriging ($\sigma_{\text{interp}}$) | $0.065\text{ m}$ between $150\text{ m}$ casts | Spatial kriging std. dev. | $0.065$ |
+| **Combined RSS ($1\sigma$ / $\text{TVU}_{95\%}$)** | — | $1.96\,\sigma_z$ | **$0.119\text{ m}$ / $0.233\text{ m}$** |
+
+Against **IHO S-44 Ed. 6.2.0** [@iho2024s44] at $d = 15.20\text{ m}$, $\text{TVU}_{95\%} = 0.233\text{ m}$ satisfies **Special Order** ($\text{TVU}_{\max} = \sqrt{0.25^2 + (0.0075 \times 15.20)^2} = 0.275\text{ m}$), whereas **Exclusive Order** ($\text{TVU}_{\max} = 0.188\text{ m}$) would require denser densitometer drops and core-calibrated $c_{\text{mud}}$ to halve $\sigma_{\text{interp}}$ and $\sigma_{c_{\text{mud}}}$.
+:::
+
+::: {.callout-note title="Worked Example: Dredging Volume Savings and Under-Keel Clearance Audit"}
+Consider an $8{,}000\text{ m} \times 250\text{ m}$ port approach channel ($A = 2.00 \times 10^6\text{ m}^2$) with required navigable depth $d_{\text{design}} = 14.00\text{ m}$ MLLW. Survey horizons average $\bar{d}_{200} = 12.60\text{ m}$ (lutocline), $\bar{d}_{1200} = 13.85\text{ m}$ (PIANC nautical bottom), and $\bar{d}_{33} = 15.10\text{ m}$ (consolidated clay).
+
+1. **Dredging volume and cost:** Triggering maintenance dredging on the $200\text{ kHz}$ lutocline requires excavating $V_{200} = A\,(14.00 - 12.60) = 2.80 \times 10^6\text{ m}^3$; at a unit contract rate of \$8.50 m$^{-3}$, expenditure reaches \$23.80 million. Triggering dredging on the $\rho = 1{,}200\text{ kg}\cdot\text{m}^{-3}$ nautical bottom removes only $V_{1200} = A\,(14.00 - 13.85) = 0.30 \times 10^6\text{ m}^3$ for \$2.55 million, saving \$21.25 million ($89.3\%$) in one dredging cycle.
+2. **Ship UKC verification:** For a container vessel with static draft $T_{\text{ship}} = 13.40\text{ m}$, dynamic squat and wave allowance $\Delta z_{\text{dyn}} = 0.85\text{ m}$, and required net safety margin $M_{\text{UKC}} = 0.60\text{ m}$ beyond $95\%$ bathymetric uncertainty, required depth is $d_{\text{req}} = 13.40 + 0.85 + 0.60 + \text{TVU}_{95\%} = 14.85\text{ m} + \text{TVU}_{95\%}$. At a berth basin with $d_{\text{lutocline}} = 13.60\text{ m}$ ($\text{TVU}_{95\%} = 0.15\text{ m}$), $d_{\text{nautical}} = 15.20\text{ m}$ ($\text{TVU}_{95\%} = 0.25\text{ m}$), and $d_{\text{bed}} = 16.40\text{ m}$:
+   - Against the $200\text{ kHz}$ lutocline: safe depth $13.60 - 0.15 = 13.45\text{ m} < 14.85\text{ m}$ (vessel blocked by $1.40\text{ m}$).
+   - Against the PIANC nautical bottom: $95\%$-safe depth $15.20 - 0.25 = 14.95\text{ m} \ge 14.85\text{ m}$ (equivalently, $d_{\text{nautical}} = 15.20\text{ m} \ge d_{\text{req}} = 15.10\text{ m}$), so the vessel transits safely with $+0.70\text{ m}$ uncertainty-adjusted dynamic net clearance above $\rho = 1{,}200\text{ kg}\cdot\text{m}^{-3}$ and $+2.15\text{ m}$ nominal dynamic clearance above the hard bed.
+:::
+
+**Verification protocol.** Audit every multi-horizon delivery in four checks: (1) **topological non-crossing check** asserting $\min_{\mathbf{x} \in \Omega}(z_k(\mathbf{x}) - z_{k+1}(\mathbf{x})) \ge 0$ across every grid node; (2) **probe-to-horizon residual check** reporting mean bias, RMSE, and NMAD (@sec-ch05) against held-out Graviprobe/DensX drops or terrestrial boreholes; (3) **crossline comparison** verifying $200\text{ kHz}$ and SBP/probe horizons separately on intersecting lines under different tidal phases; and (4) **temporal age check** stamping each surface with acquisition epoch and survey-to-chart latency.
+
+## Historical Evolution
+
+Multi-horizon subsurface mapping grew from the convergence of mechanical lead-line practice, submarine gravity-flow physics, and 3D implicit geostatistics (`⟨H⟩` marks milestones from @schwehr2024gis; full timeline in @sec-app-c):
+
+- **Lead lines, early sonar, and turbidity currents (to 1952):** From ancient Egyptian plumb bobs (`~3000 BCE ⟨H⟩`) through the 1807 U.S. Survey of the Coast (`1807 ⟨H⟩`) and Commander J. H. Hawley's *Hydrographic Manual* (`1928 ⟨H⟩`; @hawley1928hydrographic), tallow-armed $4\text{–}14\text{ kg}$ lead weights exerted $>10\text{ kPa}$ bearing pressure and sank straight through fluid mud to firm bed. After the *RMS Titanic* (`1912 ⟨H⟩`) and Alexander Behm's echo-sounder patent (`1913 ⟨H⟩`), interwar low-frequency sounders ($10\text{–}30\text{ kHz}$) continued to penetrate soft mud until $200\text{ kHz}$ harbor transducers in the 1950s–1960s produced "fuzzy double bottoms." Meanwhile, @heezen1952turbidity proved that the 1929 Grand Banks telegraph-cable breaks (`1929 ⟨H⟩`) were driven by $70\text{–}90\text{ km}\cdot\text{h}^{-1}$ **turbidity currents**—dense non-Newtonian sediment suspensions [@piper19881929].
+- **The dual-frequency crisis and Nautical Bottom (1974–1997):** NOAA's 4th Edition *Hydrographic Manual* (`1976 ⟨H⟩`; @umbach1976hydrographic) codified dual-trace ($200/33\text{ kHz}$) comparison backed by sounding-pole ground-truthing. Between 1974 and 1980, Europort sea trials with VLCC supertankers and gamma-ray probes led @kirby1980definition to define the **nautical bottom** at $\rho = 1{,}200\text{ kg}\cdot\text{m}^{-3}$, codified internationally by the 1997 PIANC–IAPH consensus.
+- **Bounding splines, implicit geology, and parametric acoustics (1988–present):** **GMT** (`1988 ⟨H⟩`; @smith1990gridding; @wessel2019generic) introduced `-Ll`/`-Lu` bounding-surface tension splines; @lajaunie1997foliation formulated 3D potential-field co-kriging (extended with `Erode`/`Onlap` rules by @calcagno2008geological and open-sourced in `GemPy` by @delavarga2019gempy); **parametric sub-bottom profilers** [@wunderlich2005high] delivered narrow-beam ($<3.5^\circ$) mud profiling; @wurpts2005years validated $70\text{–}100\text{ Pa}$ rheological navigation in Emden; and **PIANC Report No. 121** [@pianc2014harbour] standardized both criteria alongside NetCDF/CF, Zarr, and **IHO S-102** multi-horizon deliverables.
+
+## Software Ecosystem
+
+Processing fluid-mud acoustics, rheological casts, and non-crossing multi-horizon grids bridges seismic reflection, hydrography, and 3D structural modeling (full catalog in @sec-app-f):
+
+- **`segyio` (Equinor) and `SciPy`:** Open-source C/Python library for memory-mapped SEG-Y sub-bottom trace reading paired with Hilbert envelope picking and `scipy.optimize` QP constraints. *Caveat:* SEG-Y trace-header coordinate scalars (`SourceGroupScalar`, bytes 71–72) use negative integers to mean division, and raw SBP traces carry no built-in motion/ERS datum reduction.
+- **GMT (`gmt surface -Ll -Lu` and `gmt grdmath`):** Open-source continuous-curvature spline-in-tension solver [@smith1990gridding; @wessel2019generic] that clamps interpolated horizons strictly between overlying and underlying surface grids. *Caveat:* Operates on 2.5D scalar surfaces only and requires pre-gridded bounding grids.
+- **`GemPy` and `OpendTect`:** `GemPy` [@delavarga2019gempy] provides open-source stochastic 3D implicit potential-field co-kriging with `Erode`/`Onlap` unconformity topology; `OpendTect` performs 2D/3D SEG-Y horizon auto-tracking. *Caveat:* `GemPy` models geological series rather than hydrographic motion/SVP corrections, while `OpendTect` is tuned for petroleum-scale seismic cubes unless scaled for decimeter shallow SBP.
+- **Commercial suites (`Chesapeake SonarWiz SBP`, `Innomar SESWIN/ISE`, `Stema Silas`, `SLB Petrel`, `Seequent Leapfrog`):** Standard platforms for parametric/chirp reflector picking, Graviprobe/RheoTune calibration, PIANC dredge volumetrics, and faulted 3D geological frameworks. *Caveat:* Proprietary acoustic-to-density inversion curves and automated horizon trackers require explicit local probe validation and metadata export when transferring surfaces into S-102 or GIS containers.
+
+```bash
+# Non-crossing 3-horizon GMT workflow: z_bed (z3) <= z_nautical (z2) <= z_lutocline (z1)
+R="-R590000/595000/5750000/5755000"
+gmt blockmedian lutocline_200khz.xyz $R -I2.0 | gmt surface $R -I2.0 -T0.25 -Glut_z1.nc
+gmt blockmedian consolidated_33khz.xyz $R -I2.0 | gmt surface $R -I2.0 -T0.35 -Lulut_z1.nc -Gbed_z3.nc
+gmt blockmedian graviprobe_1200.xyz $R -I2.0 | gmt surface $R -I2.0 -T0.50 -Llbed_z3.nc -Lulut_z1.nc -Gnaut_z2.nc
+gmt grdmath lut_z1.nc naut_z2.nc SUB = navigable_mud_m.nc
+```
+
+```python
+# Pick lutocline and consolidated bed two-way travel times (TWT) from SEG-Y SBP traces
+import numpy as np, segyio
+from scipy.signal import hilbert
+
+with segyio.open("channel_sbp.sgy", ignore_geometry=True) as sgy:
+    twt_ms = sgy.samples
+    lut, bed = np.full(sgy.tracecount, np.nan), np.full(sgy.tracecount, np.nan)
+    for i in range(sgy.tracecount):
+        env = np.abs(hilbert(sgy.trace[i]))
+        hits = np.where(env > np.median(env[:100]) * 3.5)[0]
+        if hits.size:
+            lut[i] = twt_ms[hits[0]]
+            if hits[0] + 50 < env.size:
+                bed[i] = twt_ms[hits[0] + 50 + int(np.argmax(env[hits[0] + 50:]))]
+    ok = np.isfinite(lut) & np.isfinite(bed)
+    assert np.all(bed[ok] >= lut[ok]), "TWT cross-over detected"
+```
+
+## Standards and Guides
+
+Key technical standards governing fluid-mud nautical depth, multi-horizon hydrography, and subsurface data exchange (master registry in @sec-app-d):
+
+- **PIANC Report No. 121 (2014):** [@pianc2014harbour] *Harbour Approach Channels—Design Guidelines*; defines nautical depth operationally at $\rho = 1{,}200\text{ kg}\cdot\text{m}^{-3}$ and $\tau_y = 70\text{–}100\text{ Pa}$.
+- **IHO S-44 Ed. 6.2.0 (October 2024):** [@iho2024s44] Binding $\text{TVU}_{\max}$ and $\text{THU}_{\max}$ uncertainty limits by survey order (Exclusive and Special Order govern port channels).
+- **IHO S-100 Ed. 5.2.0 (2024), S-102 Ed. 3.0.0 (2024), S-158:102 Ed. 1.0.0 (2025), and S-4 Ed. 4.10.0 (2026):** [@iho2024s100; @iho2024s102; @iho2025s158; @iho2026s4] Universal hydrographic model, positive-up bathymetric grid specification, validation checks, and chart portrayal rules for dual/nautical depths alongside **ONS BAG v2.0.1** [@onswg2022bathymetric].
+- **USACE EM 1110-2-1003 (2013) & NOAA HSSD (2025+):** [@usace2013hydrographic; @noaa2025hssd] Navigation dredging survey practice, dual-frequency verification, and uncertainty reporting.
+- **ASCE 38-22 (2022) & ICMM Tailings Standard (2020):** [@asce2022standard; @icmm2020global] Subsurface utility quality levels on land and multi-horizon tailings facility monitoring.
+- **NetCDF/CF Conventions [@eaton2024netcdf], OGC GeoPackage [@ogc2024ogc], and Zarr v3 [@zdt2023zarr]:** Self-describing multi-dimensional arrays bundling stacked horizons $z_k(x, y)$, per-horizon uncertainty $\sigma_{z,k}$, and threshold metadata ($\text{frequency}, \rho_c, \tau_y$).
+
+## Common Pitfalls
+
+- **Frequency-blind stitching** $\to$ mixing $200$ and $33\text{ kHz}$ picks creates $1\text{–}3\text{ m}$ artificial scarps along tracklines $\to$ keep frequency as an immutable attribute and grid horizons separately.
+- **Independent multi-horizon gridding** $\to$ unconstrained splines overshoot across borehole gaps ($h < 0$) $\to$ enforce isochore gridding, GMT `-Ll`/`-Lu` bounds, QP constraints, or implicit potential fields.
+- **Equating acoustic echoes with bearing capacity** $\to$ rock armor sinks through $200\text{ kHz}$ lutoclines ($\tau_y \approx 0\text{ Pa}$) $\to$ verify foundations with Graviprobe/CPT casts.
+- **Using $1{,}500\text{ m}\cdot\text{s}^{-1}$ inside mud** $\to$ gassy mud ($1{,}350\text{–}1{,}420\text{ m}\cdot\text{s}^{-1}$) and stiff clay ($1{,}650\text{–}1{,}750\text{ m}\cdot\text{s}^{-1}$) bias thickness by $10\%\text{–}20\%$ $\to$ calibrate $c_{\text{mud}}$ against cores or bar checks.
+- **Treating $\rho = 1{,}200\text{ kg}\cdot\text{m}^{-3}$ as universal** $\to$ thixotropy and EPS conditioning shift $\tau_y$ at fixed density $\to$ validate the local $\rho\text{–}\tau_y$ curve in situ.
+- **Treating fluid mud as static** $\to$ storms and freshets shift mud horizons by $0.5\text{–}2.0\text{ m}$ in $24\text{–}48\text{ h}$ $\to$ epoch-stamp grids and trigger event resurveys.
+- **Wide-beam linear SBP near harbor walls** $\to$ sidelobes smear vertical quay faces $\to$ deploy narrow-beam ($<3.5^\circ$) parametric profilers.
+- **Mixing $+d \downarrow$ and $+z \uparrow$ signs** $\to$ inverts inequality bounds across land–sea stacks $\to$ standardize to $+z \uparrow$ before constrained gridding.
+- **Dredging watery mud to $200\text{ kHz}$ charts** $\to$ pumps $80\%\text{–}90\%$ water into rapid tidal infill $\to$ manage maintenance dredging to the PIANC nautical bottom.
+
+## Key Takeaways
+
+- Over cohesive fluid mud, peatlands, and tailings, $200\text{ kHz}$ sounders track the upper lutocline via $+31.3\text{ dB}$ stronger Rayleigh $f^4$ floc backscatter and strong mud absorption, while $15\text{–}33\text{ kHz}$ sounders penetrate to the consolidated bed.
+- Because pore-water bulk modulus ($K_b' \approx 2.3\text{ GPa}$) exceeds fluid-mud shear modulus ($|G^*| \sim 10^1\text{–}10^5\text{ Pa}$) by $>10^4\times$, P-waves sense density gradients rather than yield stress $\tau_y$.
+- **PIANC Report No. 121** defines **nautical depth** at $\rho = 1{,}200\text{ kg}\cdot\text{m}^{-3}$ or $\tau_y = 70\text{–}100\text{ Pa}$, mapped by co-kriging narrow-beam **parametric sub-bottom profilers** with Graviprobe, RheoTune, or nuclear DensX casts.
+- Multi-horizon subsurface stacks require non-crossing inequality enforcement ($z_1 \ge z_2 \ge \dots \ge z_K$) via cumulative isochore gridding, QP splines, or 3D implicit potential-field co-kriging to prevent negative-thickness cross-overs.
+- Calibrate mud compressional velocity ($c_{\text{mud}}$) and local $\rho\text{–}\tau_y$ curves against cores or probes, and schedule event-triggered resurveys after storms or freshets.
+- Anchor terrestrial peat, mine tailings, and bedrock stacks to a single documented surface DEM datum and $+z\uparrow$ sign convention before constrained gridding.
+- Validation audits non-crossing topology across every node, propagates mud-velocity and co-kriging uncertainty into an S-44 TVU budget, and records frequency, rheological threshold, and epoch metadata per layer.

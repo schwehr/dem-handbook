@@ -1,3 +1,391 @@
 # Photogrammetry, Stereo Cameras, and Structure from Motion {#sec-ch20}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 5) -->
+*Part IV pairs passive optical triangulation with the active topographic and bathymetric LiDAR systems of @sec-ch17 and @sec-ch18 and underwater sonar in @sec-ch19, before @sec-ch21–@sec-ch24 turn to microwave radar, indirect bathymetry and geophysics, radiometric co-products, and multi-horizon subsurface interfaces.*
+
+**In this chapter.** Passive optical 3D reconstruction is deceptively accessible: modern software generates a dense, photorealistic surface from almost any set of overlapping photographs, regardless of whether the viewing geometry supports metrology. You will formulate central-perspective collinearity, Brown–Conrady lens distortion, electronic rolling-shutter compensation, and pushbroom Rational Polynomial Coefficients (`RPC00B`). You will derive vertical stereo precision and occlusion thresholds from the base-to-height ratio ($B/H$), trace dense matching from Census cost volumes and Semi-Global Matching (`SGM`) to More Global Matching (`MGM`) and deep stereo, and follow the Structure from Motion (`SfM`) pipeline through Sparse Bundle Adjustment (`SBA`) and the Schur complement. You will diagnose and cure nadir radial "doming," handle spaceborne pushbroom jitter and historical film warpage, separate DSMs from bare-earth DTMs, apply 3D Snell refraction for underwater and through-water bathymetry, and audit deliverables against independent checkpoints.
+
+## Camera Models, Calibration, and Shutter Mechanics
+
+Passive optical mapping (@sec-ch16) records only ray *angles* onto a 2D focal plane; range and elevation emerge strictly by intersecting conjugate rays from multiple stations. Coordinates follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z$, $h$, $H$) is **positive upward ($\uparrow$)**, **depth** ($d = -z$) is **positive downward ($\downarrow$)**, and local frames distinguish terrestrial $\text{ENU}$ from aerospace/marine $\text{NED}$.
+
+### Pinhole Projection, Coordinate Conventions, and Brown–Conrady IO
+
+A frame camera is modeled to first order as an ideal central-perspective pinhole: object point $\mathbf{X}_i = [X_i, Y_i, Z_i]^\top$ ($\text{m}$), its undistorted focal-plane image, and perspective center $\mathbf{C}_j = [X_{0j}, Y_{0j}, Z_{0j}]^\top$ ($\text{m}$) are collinear [@kraus2007photogrammet; @forstner2016photogrammet]. Transforming $\mathbf{X}_i$ into camera frame $j$ via rotation $\mathbf{R}_j \in \text{SO}(3)$ yields $\mathbf{X}_{c,ij} = \mathbf{R}_j(\mathbf{X}_i - \mathbf{C}_j) = [X_c, Y_c, Z_c]^\top$, under one of two sign conventions:
+
+- **Computer Vision (`OpenCV`, `COLMAP`, `PROJ`):** $+X_c$ right along columns ($u$), $+Y_c$ down along rows ($v$), and $+Z_c$ *forward* into the scene ($Z_c > 0$).
+- **Classical Photogrammetry (`ASPRS`, `SOCET GXP`, `Inpho`):** $+X_c$ right, $+Y_c$ up, and $+Z_c$ *backward* skyward ($Z_c < 0$), introducing $-f_{\text{cam}}$ in collinearity (@eq-ch20-collinearity).
+
+Perspective division produces normalized coordinates $(x', y')$, mapped by the upper-triangular intrinsic matrix $\mathbf{K}$ to pixels $(u, v)$ via focal lengths $f_x = f_{\text{cam}}/p_x$, $f_y = f_{\text{cam}}/p_y$ ($\text{px}$, for principal distance $f_{\text{cam}}$ and pixel pitch $p_x, p_y$), principal point $(c_x, c_y)$ ($\text{px}$), and skew $s$ (zero on silicon arrays, nonzero on skewed film scanners). These intrinsics form **interior orientation (IO)**; $(\mathbf{C}_j, \mathbf{R}_j)$—or station coordinates and $(\omega, \varphi, \kappa)$—form **exterior orientation (EO)**.
+
+Real lenses deviate from rectilinear projection [@conrady1919decentred; @brown1966decentering; @brown1971close; @luhmann2019close]. The **Brown–Conrady model** (@eq-ch20-brown) separates symmetric radial distortion $(k_1, k_2, k_3)$—where $k_1 < 0$ yields wide-angle barrel distortion and $k_1 > 0$ yields pincushion distortion—from thin-prism decentering distortion $(p_1, p_2)$ caused by misaligned elements (with OpenCV/COLMAP swapping Brown's indices: $p_1 = P_2^{\text{Brown}}$, $p_2 = P_1^{\text{Brown}}$). Consumer wide-angle lenses distort image corners by tens of pixels, bending reconstructed terrain if left unmodeled. IO is solved either by laboratory/testfield **pre-calibration** [@zhang2000flexible] (standard for certified metric cameras) or by **self-calibration** inside block adjustment, where geometric degeneracies arise.
+
+::: {.callout-warning title="Definitions That Bite: Orthophoto Accuracy vs. DEM Accuracy"}
+Orthophoto horizontal error at off-nadir look angle $\theta$ equals $\delta r_{\text{ortho}} = \delta z \tan\theta$ for local DEM error $\delta z$: at a frame corner ($\theta = 35^\circ$), a $2.0\text{ m}$ elevation error shifts roofs by $1.40\text{ m}$. A **true orthophoto** rectifies onto a DSM (placing roofs upright and infilling occluded streets from neighbors), whereas a conventional orthophoto uses a bare-earth DTM (causing buildings to lean). State which surface produced the mosaic.
+:::
+
+### Rolling Shutter CMOS vs. Global Shutter
+
+Large-format aerial cameras (`UltraCam`, `DMC`) use mechanical or global electronic shutters exposing all pixels at one epoch $t_j$. Compact UAV CMOS sensors often use **electronic rolling shutters**, reading rows sequentially over $\Delta t_{\text{read}} \approx 10\text{–}30\text{ ms}$ while translating at $\mathbf{v}_j$ and rotating at $\boldsymbol{\omega}_j$, giving row $v \in [0, H_{\text{px}}]$ a distinct pose:
+
+$$\mathbf{C}(v) = \mathbf{C}(t_j) + \left(\frac{v}{H_{\text{px}}} - \frac{1}{2}\right)\Delta t_{\text{read}}\,\mathbf{v}_j, \qquad \mathbf{R}(v) = \exp\!\left[\left(\frac{v}{H_{\text{px}}} - \frac{1}{2}\right)\Delta t_{\text{read}}\,\boldsymbol{\omega}_j\right]_\times \mathbf{R}_j$$
+
+At $15\text{ m}\cdot\text{s}^{-1}$ and $\Delta t_{\text{read}} = 30\text{ ms}$, top and bottom rows shift by $45\text{ cm}$ ($15\text{–}25\text{ px}$ at $2\text{ cm}$ GSD). A global-shutter assumption injects shear and tilt unless per-image velocity/rotation is modeled in bundle adjustment [@vautherin2016photogrammet], flight speed drops, or a global shutter is used.
+
+### Linear Pushbroom Scanners and Rational Polynomial Coefficients (RPCs)
+
+High-resolution optical satellites (`WorldView`, `GeoEye`, `Pléiades`, `ASTER`, `ALOS PRISM`) and some airborne sensors (`Leica ADS100`) avoid massive 2D focal planes by sweeping **1D linear pushbroom arrays** (often with TDI stages) across-track. Each scanline $l$ has its own epoch $t(l) = t_0 + l\,\Delta t_{\text{line}}$, forming a 1D perspective across-track coupled to continuous orbital trajectory $(\mathbf{C}(t), \mathbf{R}(t))$ along-track [@gupta1997linear].
+
+Because commercial vendors withhold proprietary telemetry, scenes ship with **Rational Polynomial Coefficients (`NITF RPC00B`)** [@grodecki2003block]: ratios of four 20-term cubic polynomials (@eq-ch20-rpc) in normalized $(\varphi, \lambda, h)$ (78 independent coefficients plus 10 normalization constants) matching the rigorous sensor to $< 0.01\text{ px}$. Absolute star-tracker and ephemeris biases ($1\text{–}5''$) still translate ground footprints by $2\text{–}10\text{ m}$; over narrow orbital fields ($< 1.5^\circ$), these map into image space as constant shifts $(\Delta L_0, \Delta S_0)$ or 6-parameter affine drifts removed by **bias-compensated RPC bundle adjustment** [@grodecki2003block; @shean2016automated].
+
+## Stereo Geometry, B/H Trade-Offs, and Dense Matching
+
+### Normal-Case Parallax Precision and Occlusion Limits
+
+In normal nadir stereo, two identical cameras (focal length $f_{\text{cam}}$, pixel pitch $p_{\text{pixel}}$) separated by baseline $B$ at height $H_{\text{agl}}$ measure parallax $p = x_1 - x_2 = f_{\text{cam}} B / H_{\text{agl}}$. With $\text{GSD} = (H_{\text{agl}}/f_{\text{cam}})p_{\text{pixel}}$ and disparity precision $\sigma_{p,\text{px}} = \sigma_p / p_{\text{pixel}}$, variance propagation (@eq-ch20-bh) gives $\sigma_z = (B/H_{\text{agl}})^{-1}\,\text{GSD}\,\sigma_{p,\text{px}}$ and $\sigma_{xy} = \text{GSD}\sqrt{\sigma_{x,\text{px}}^2 + (X/B)^2\sigma_{p,\text{px}}^2}$.
+
+Widening the **base-to-height ratio** $B/H_{\text{agl}}$ (convergence angle $\gamma = 2\arctan(B/(2H_{\text{agl}}))$) sharpens vertical ray intersection, but holding $\sigma_{p,\text{px}}$ constant ignores two degradations (@tbl-ch20-bh-regimes):
+
+- **Canyon and Urban Occlusion:** In a canyon or street of width $w_s$ and wall height $h_b$, inward look angles $\alpha = \arctan(B/(2H_{\text{agl}}))$ leave two monocular dead zones totaling $h_b B/H_{\text{agl}}$, reducing mutually visible floor fraction to $f_{\text{stereo}} = \max(0,\, 1 - \frac{h_b}{w_s}\frac{B}{H_{\text{agl}}})$. The floor vanishes completely once $h_b/w_s \ge (B/H_{\text{agl}})^{-1}$ (@eq-ch20-bh).
+- **Foreshortening and BRDF Shift:** Wide convergence compresses tilted slopes and shifts specular glints and shadows, inflating $\sigma_{p,\text{px}}$ and blunders.
+
+| Stereo Regime | $B/H_{\text{agl}}$ Ratio | Convergence Angle $\gamma$ | Theoretical $\sigma_z$ ($\sigma_{p,\text{px}} = 0.15\text{ px}$) | Max Canyon Aspect $h_b/w_s$ | Typical Terrain and Application |
+| :--- | :---: | :---: | :---: | :---: | :--- |
+| **Very Narrow** | $0.10\text{–}0.20$ | $5.7^\circ\text{–}11.4^\circ$ | $0.75\text{–}1.50\,\text{GSD}$ | $5.0\text{–}10.0$ | Dense urban canyons, deep gorges, canopy gaps |
+| **Moderate** | $0.25\text{–}0.45$ | $14.3^\circ\text{–}25.4^\circ$ | $0.33\text{–}0.60\,\text{GSD}$ | $2.2\text{–}4.0$ | General mountain terrain, UAV blocks, benthic AUV |
+| **Wide** | $0.60\text{–}1.00$ | $33.4^\circ\text{–}53.1^\circ$ | $0.15\text{–}0.25\,\text{GSD}$ | $1.0\text{–}1.67$ | Low-relief plains, deserts, polar ice sheets |
+| **Tri-Stereo (F/N/B)** | $0.20$ & $0.40$ | $11.4^\circ$ & $22.6^\circ$ | $\sim 0.35\,\text{GSD}$ (fused) | $5.0$ (via nadir pairs) | Fuses narrow canyon visibility with wide F–B precision |
+
+: Base-to-height ($B/H_{\text{agl}}$) trade-off between vertical precision and stereo canyon occlusion [@beyer2018ames; @bhushan2021automated]. {#tbl-ch20-bh-regimes}
+
+### Epipolar Rectification and Dense Matching (`SGM`, `MGM`, `PatchMatch`, Deep Stereo)
+
+Ray coplanarity between two frame cameras defines the **Fundamental Matrix** ($\mathbf{u}_2^\top \mathbf{F}\mathbf{u}_1 = 0$) and **Essential Matrix** ($\mathbf{E} = [\mathbf{t}]_\times\mathbf{R}$) [@hartley2004multiple]. **Epipolar rectification** warps both frames onto common image rows ($v_1' = v_2'$), reducing correspondence to 1D disparity $d(u', v') = u_1' - u_2'$. Because pushbroom centers translate continuously, epipolar curves bend slightly [@gupta1997linear]; satellite pipelines resolve this via piecewise local homographies (`s2p`, `CARS`) [@defranchis2014stereo] or map-projection onto a smooth seed DEM (`ASP mapproject`) [@beyer2018ames], stripping $>95\%$ of parallax before matching.
+
+Dense matchers score a 3D cost volume $C(\mathbf{p}, d)$ via Normalized Cross-Correlation (NCC) or the **Census Transform** [@zabih1994non]—comparing bit-strings of relative neighbor intensities via Hamming distance, invariant to monotonic gain/bias shifts—and regularize disparities via four paradigms:
+
+- **Semi-Global Matching (`SGM`):** Approximates 2D smoothness (@eq-ch20-sgm) in $\mathcal{O}(W H D)$ by summing 1D dynamic-programming paths along 8 or 16 rays with slope penalty $P_1$ ($|\Delta d| = 1$) and gradient-scaled jump penalty $P_2$ ($|\Delta d| > 1$) [@hirschmuller2008stereo; @haala2013landscape].
+- **More Global Matching (`MGM`):** Eliminates 1D SGM scanline "streaking" on low-texture snow, sand, and roads by coupling perpendicular neighbor transitions in 2D quadrant sweeps [@facciolo2015mgm].
+- **PatchMatch MVS:** Optimizes per-pixel depth $d$ and normal $\mathbf{n}$ via slanted-plane homographies $\mathbf{H}(d,\mathbf{n})$ and EM multi-view visibility [@bleyer2011patchmatch; @schonberger2016pixelwise], avoiding foreshortening bias on cliffs and roofs.
+- **Deep Stereo (`PSMNet`, `RAFT-Stereo`):** Uses learned feature pyramids and 3D hourglass or recurrent ConvGRU updates [@chang2018pyramid; @lipson2021raft]; sharp on urban edges, yet prone to domain shift and hallucinated surfaces over featureless terrain unless fine-tuned.
+
+Integer disparities $d \in \mathbb{Z}$ quantize slopes into contour "terracing" steps of height $(H_{\text{agl}}/B)\,\text{GSD}$, while simple 3-point parabolas exhibit integer **pixel-locking**. Production pipelines (`ASP`, `MicMac`) apply continuous 2D affine Lucas–Kanade or Bayes-EM sub-pixel refinement ($\sigma_{p,\text{px}} \approx 0.05\text{–}0.15\text{ px}$) and Left–Right consistency checks ($|d_L - d_R| \le 1\text{ px}$).
+
+## Structure from Motion, Bundle Adjustment, and Radial Doming
+
+Whereas classical aerial triangulation starts from known camera calibration and ordered flight strips, **Structure from Motion (`SfM`)** jointly recovers 3D tie points, 6-DoF camera poses, and interior calibration from unordered overlapping photographs (@fig-ch20-sfm-pipeline) [@westoby2012structure; @fonstad2013topographic; @carrivick2016structure].
+
+```{mermaid}
+%%| label: fig-ch20-sfm-pipeline
+%%| fig-cap: "End-to-end photogrammetric SfM, Sparse Bundle Adjustment, Multi-View Stereo, and two-media refractive reconstruction pipeline."
+flowchart LR
+    subgraph S1["1. Feature Extraction and Matching"]
+        F1["Handcrafted Detectors: SIFT, AKAZE, ORB"]
+        F2["Learned Matchers: SuperPoint + LightGlue, LoFTR"]
+    end
+    subgraph S2["2. Epipolar Verification"]
+        GV["5-Pt Essential E and 7/8-Pt Fundamental F with RANSAC / MAGSAC++"]
+    end
+    subgraph S3["3. Pose Graph and Bundle Adjustment"]
+        SFM["Incremental (COLMAP) or Global (OpenMVG / GLOMAP) Initialization"]
+        SBA["Sparse Bundle Adjustment (Schur Complement S) + PPK / GCPs + Obliques"]
+    end
+    subgraph S4["4. Dense Surface and Media Physics"]
+        MVS["SGM / MGM / PatchMatch MVS Fusion and Gridding"]
+        REF["Submerged Dome/Flat-Port or Through-Water Snell Refraction"]
+    end
+    F1 & F2 --> GV --> SFM --> SBA --> MVS --> REF
+```
+
+### Feature Matching, Verification, Incremental vs. Global SfM, and SBA
+
+1. **Keypoints and Matchers:** Classical pipelines extract `SIFT` keypoints [@lowe2004distinctive] filtered by ratio tests, `AKAZE` [@alcantarilla2013fast], or binary `ORB` [@rublee2011orb]. On low-texture snow, sand, mudflats, and seabeds, graph-attention matchers (`SuperPoint`+`SuperGlue`/`LightGlue`) [@detone2018superpoint; @sarlin2020superglue; @lindenberger2023lightglue] and detector-free Transformers (`LoFTR`) [@sun2021loftr] exploit spatial context to recover dense tie networks.
+2. **Geometric Verification:** Outliers ($20\%\text{–}85\%$) are pruned via `RANSAC` [@fischler1981random] or `MAGSAC++` [@barath2020magsac] using 5-point `E` [@nister2004efficient] with `Exif` intrinsics, or 7/8-point `F` and planar Homography (selected via GRIC) [@hartley2004multiple].
+3. **Incremental vs. Global SfM:** **Incremental SfM** (`Bundler`, `COLMAP`) [@snavely2006photo; @schonberger2016structure] grows from a wide-baseline seed via P$n$P, triangulation, and local/global BA—robust to outliers but slower and prone to corridor drift. **Global SfM** (`OpenMVG`, `GLOMAP`) averages all rotations on $\text{SO}(3)$ then solves all translations and points before one BA, running $10\text{–}50\times$ faster and distributing closure error evenly.
+4. **Sparse Bundle Adjustment (`SBA`) and the Schur Complement:** SBA jointly minimizes robust Huber/Cauchy reprojection residuals alongside GNSS/PPK camera centers and GCPs [@triggs2000bundle; @lourakis2009sba; @agarwal2010bundle]. Because tie points never observe one another, the $3N \times 3N$ point Hessian $\mathbf{V}_X$ is $3\times 3$ block-diagonal; eliminating $\delta\mathbf{X}$ via the **Schur complement** (@eq-ch20-schur) leaves a compact camera system $\mathbf{S}$, locking the **7-DoF similarity gauge** (3 translations, 3 rotations, 1 scale) only when GCPs or GNSS positions are added.
+
+### Self-Calibration Pathologies: Nadir Radial Doming and Oblique Mitigation
+
+Unconstrained self-calibration ($f_{\text{cam}}, c_x, c_y, k_1, k_2, p_1, p_2$ free) on a **nadir-only, constant-altitude drone block** over flat terrain creates two projective couplings in $\mathbf{S}$ [@james2014mitigating; @wu2014critical; @carbonneau2017cost; @sanzablanedo2018accuracy]:
+
+- **Focal Length–Altitude Coupling ($\delta f_{\text{cam}} \leftrightarrow \delta H_{\text{agl}}$):** Over flat ground ($\Delta z \ll H_{\text{agl}}$), $\delta f_{\text{cam}}/f_{\text{cam}} = \delta H_{\text{agl}}/H_{\text{agl}}$ leaves image coordinates unchanged; even with fixed PPK camera heights, a $0.15\%$ focal bias shifts the terrain vertically by $-15\text{ cm}$ per $100\text{ m}$ AGL.
+- **Radial Doming/Bowling ($\delta k_1 \leftrightarrow \Delta z_{\text{dome}}(R)$):** By Wu's (2014) concentric-sphere theorem (@eq-ch20-doming), a perturbation $\delta k_1$ is canceled across every nadir ray by progressively tilting camera pitches while bending the ground into a paraboloidal dome $\Delta z_{\text{dome}}(R) = -\eta_{\text{net}}(\delta k_1/H_{\text{agl}})R^2$. Reprojection RMS stays at $0.2\text{–}0.4\text{ px}$ while edge errors grow quadratically to $0.5\text{–}3.8\text{ m}$ across a $1\text{ km}$ block.
+
+Four controls break these modes: (1) **$15^\circ\text{–}25^\circ$ oblique cross-strips** (cutting doming $15\text{–}40\times$); (2) **multi-altitude lines** ($\Delta H_{\text{agl}}/H_{\text{agl}} \ge 25\%$); (3) **RTK/PPK camera centers** (with sub-millisecond exposure sync, as $1\text{ ms}$ at $15\text{ m}\cdot\text{s}^{-1}$ equals $1.5\text{ cm}$) plus **1–3 GCPs** (or 15–20 edge/interior GCPs without PPK [@james2017optimising; @sanzablanedo2018accuracy]); and (4) pre-calibrated locked IO.
+
+### Direct Georeferencing and Independent Checkpoints
+
+Checkpoints withheld from bundle adjustment—never used as GCPs, never used to pick processing runs, and surveyed with independent error sources—provide the only valid accuracy measure. **Direct georeferencing** via GNSS/IMU boresights (@sec-ch12; @sec-ch25) or RTK/PPK drones still requires checkpoints to detect antenna-height blunders, sync latency, or geoid errors (@sec-ch09). SBA-propagated precision maps [@james2017uncertainty] supplement checkpoints but never replace them.
+
+## Satellite Stereo, Historical Imagery, and Surface Failure Modes
+
+### Spaceborne Tri-Stereo, Attitude Jitter, and Continental Products
+
+Modern **along-track** optical satellites collect stereo pairs within $30\text{–}90\text{ s}$ via fixed fore/aft telescopes (`ALOS PRISM`, `ASTER`, `Cartosat-1`) or agile body-slewing (`WorldView`, `Pléiades`, `GeoEye-1`, `SkySat`), enabling **tri-stereo** (fore/nadir/aft) strips that combine wide F–B precision with narrow F–N/N–B canyon visibility [@bhushan2021automated].
+
+Pushbroom satellites experience **attitude jitter** ($1\text{–}50\text{ Hz}$) from reaction wheels and solar-array drives above star-tracker bandwidth [@ayoub2008influence; @girod2017mmaster; @beyer2018ames]. At $H_{\text{agl}} = 600\text{ km}$, $B/H_{\text{agl}} = 0.60$, and scan speed $3{,}000\text{ m}\cdot\text{s}^{-1}$, an unmodeled $1.5\,\mu\text{rad}$ ($0.31''$) $4\text{ Hz}$ pitch ripple shifts rays $\pm 0.90\text{ m}$ along track, imprinting $\pm 1.50\text{ m}$ **cross-track washboard stripes** ($\Lambda = 750\text{ m}$). Spline trajectory solvers (`ASP jitter_solve` on `CSM` models) or spectral destriping (`MMASTER`) remove these waves. Open pipelines (`ASP`, `SETSM`, `s2p`, `CARS`, `MicMac`) [@beyer2018ames; @shean2016automated; @noh2015automated; @defranchis2014automatic; @rupnik2017micmac] generate time-stamped strips (**ArcticDEM** $2\text{ m}$ [@porter2018arcticdem], **REMA** [@howat2019reference], **EarthDEM**) preferable to multi-year composites (**ASTER GDEM v3** $\sim 10\text{–}20\text{ m}$, **AW3D30** $\sim 5\text{ m}$; @sec-ch48; @sec-ch43) for change detection (@sec-ch36) once co-registered on stable terrain [@nuth2011registration; @hugonnet2022uncertainty].
+
+### Historical Imagery ("Structure from History")
+
+Archival aerial photos (1930s onward) and declassified **CORONA** (`KH-4A/B`, 1960–1972) and **HEXAGON** (`KH-9`, 1971–1986, $2\text{–}9\text{ m}$) reconnaissance stereo provide the only pre-altimetry topography [@dehecq2020automated; @maurer2019acceleration]. Scans must be registered to calibrated **fiducial marks** or **reseau grids** to remove $0.05\%\text{–}0.3\%$ film shrinkage and scanner jitter, paired with sweeping panoramic models (`ASP OpticalBar`) where needed, and tied to stable modern features (bedrock, old foundations). After stable-terrain co-registration [@nuth2011registration], Corona/KH-9 DEMs reach $5\text{–}15\text{ m}$ accuracy.
+
+### Image DSM Failure Modes, Photoclinometry, and Neural Radiance Representations
+
+Image matching recovers the **first visible surface**; failures reflect matching physics [@eltner2016image]:
+
+- **Water, Snow, and Sand:** Ripples and specular glint yield false underwater terrain; mask water with `NDWI` (@sec-ch33). Bright snow and sand saturate 8-bit sensors and form craters; shoot 12/14-bit raw and verify against ICESat-2 (@sec-ch17).
+- **Shadows, Occlusion, and Repetitive Texture:** Dark shadows drop contrast; occluded walls create building "skirts" (@sec-ch34); periodic roofs or solar panels of period $\Lambda_{\text{tex}}$ trigger $m$-cycle slips $\Delta z_{\text{alias}} = m(H_{\text{agl}}/B)\Lambda_{\text{tex}}$ ($\pm 4.8\text{ m}$ for $\Lambda_{\text{tex}} = 1.2\text{ m}$ at $B/H_{\text{agl}} = 0.25$).
+- **Moving and Thin Objects:** Vehicles and waves leave ghosts (@sec-ch27); wires and poles narrower than matching patches vanish (@sec-ch32).
+- **Closed Vegetation (DSM Sold as DTM):** Single-ray LiDAR reaches forest soil as $P_{\text{LiDAR}} \approx \exp(-G\,\text{LAI}/\cos\theta)$, whereas stereo requires *two-ray visibility* plus a lit textured patch: $P_{\text{stereo}} \approx \eta_{\text{illum}}\exp[-G\,\text{LAI}(\sec\theta_1 + \sec\theta_2)]$. At $\text{LAI} = 4.0$, $\theta = 20^\circ$, $G = 0.5$, and $\eta_{\text{illum}} = 0.25$, $P_{\text{LiDAR}} = 11.9\%$ versus $P_{\text{stereo}} = 0.35\%$. Ground-filtering an image DSM over forest picks crown hollows, biasing "pseudo-DTMs" $+10\text{ to }+25\text{ m}$ upward (@sec-ch32).
+
+Two related techniques serve non-metrological or specialized roles: **Shape from Shading** (photoclinometry) [@horn1970shape] blends low-frequency stereo DEMs with pixel shading on uniform-albedo planetary regolith (`ASP sfs`, @sec-ch58) [@kirk2003high; @alexandrov2018multiview] and provides shadow-length height checks on Earth; **NeRF** [@mildenhall2020nerf] and **3D Gaussian Splatting (`3DGS`)** [@kerbl2023gaussian] optimize view rendering from `COLMAP` poses (@sec-ch40; @sec-ch50) rather than surface metrology, so floaters bias extracted meshes by centimeters to decimeters [@remondino2023critical].
+
+::: {.callout-caution title="Case File: Reservoir Sediment Volume Blunder from Unmasked Water Glint"}
+A drone SfM shoreline survey reported $4\text{ cm}$ checkpoint $\text{RMSE}_V$ using beach-only checkpoints, yet differencing against prior LiDAR showed $0.5\text{–}1.5\text{ m}$ of spurious "deposition" across the reservoir where MVS matched ripples and glint and Poisson meshing smoothed the noise. Masking water via orthomosaic `NDWI` before gridding (@sec-ch33) restored a valid beach-only sediment budget [@eltner2016image].
+:::
+
+## Two-Media and Underwater Photogrammetry
+
+Subaqueous photogrammetry crosses air ($n_a \approx 1.0003$), glass/acrylic ($n_p \approx 1.49\text{–}1.52$), and water ($n_w \approx 1.333\text{–}1.344$), bending rays via 3D vector Snell's law (@eq-ch20-snell).
+
+### Submerged Housings: Flat-Port Caustics vs. Hemispherical Dome Ports
+
+AUV, ROV, and diver rigs use two viewport types [@treibitz2012flat; @jordt2016refractive; @johnsonroberso2010generation]:
+
+- **Flat Ports:** Narrow underwater FOV by $\sim 25\%$ ($f_{\text{eff}} \approx n_w f_{\text{air}}$), disperse $4\text{–}8\text{ px}$ of lateral color, and **break the single-viewpoint pinhole model** [@treibitz2012flat]. Backward water rays form an axial caustic offset $\Delta z_{\text{axial}}(\theta_a) = d_p(\sqrt{n_w^2 - \sin^2\theta_a}/\cos\theta_a - 1)$ behind the entrance pupil, migrating from $10.20\text{ mm}$ at $0^\circ$ to $16.05\text{ mm}$ at $40^\circ$ ($5.85\text{ mm}$ shift for $d_p = 30\text{ mm}$, $n_w = 1.340$), warping terrain whenever altitude varies unless modeled explicitly [@jordt2016refractive].
+- **Concentric Hemispherical Dome Ports:** Aligning the entrance pupil with the dome center keeps chief rays perpendicular ($\theta = 0^\circ$), eliminating refraction and preserving central perspective; large domes ($R_{\text{out}} \ge 10\text{–}15\text{ cm}$) pair with close-focus/diopter optics to focus the virtual image at $2.94\,R_{\text{out}}$.
+
+Strong red water absorption ($a_R \approx 0.35\text{–}0.50\text{ m}^{-1}$) and column backscatter veil [@akkaynak2018revised; @bryson2016true] restrict sub-meter AUV mapping to $1.0\text{–}3.5\text{ m}$ altitude with laterally offset strobes and range-aware de-scattering (`Sea-thru`) [@akkaynak2019sea].
+
+### Through-Water Airborne and UAV Bathymetry
+
+In clear shallow water ($< 1.0\text{–}1.5\,Z_{\text{SD}}$, $< 2\text{–}5\text{ NTU}$; @sec-ch18), single-medium SfM extends straight air rays to a shallower **apparent depth** $d_{\text{app}} < d_{\text{true}}$ [@lane2003estimation; @dietrich2017bathymetric; @mandlburger2019through; @mandlburger2022review]. By @eq-ch20-snell, Dietrich's (2017) depth ratio $\eta_{\text{eff}}(\theta_a) = \sqrt{n_w^2 - \sin^2\theta_a}/\cos\theta_a$ increases from $n_w \approx 1.334$ at nadir to $1.526$ at $\theta_a = 40^\circ$; multiplying by a constant $1.34\times$ scalar leaves a $5\%\text{–}14\%$ shallow bias at outer angles. Apply **per-ray multi-view Snell correction** (`pyBathySfM`) or two-media bundle adjustment relative to water-surface elevation $z_w(x,y)$, fly under low wind ($< 5\text{ kn}$) and $20^\circ\text{–}35^\circ$ sun with a polarizer, and check against submerged GNSS/sonar points.
+
+## Mathematical Foundations
+
+**Collinearity and Brown–Conrady distortion.** In the computer-vision camera frame ($+Z_c$ forward along optical axis), object point $\mathbf{X}_i$ projects via $\mathbf{X}_{c,ij} = \mathbf{R}_j(\mathbf{X}_i - \mathbf{C}_j) = [X_c, Y_c, Z_c]^\top$ to normalized undistorted ray $(x'_{ij}, y'_{ij}) = (X_c/Z_c, Y_c/Z_c)$ (in classical photogrammetry with $+Z_c$ skyward, focal-plane coordinates $(x, y)$ satisfy the signed ratio with $-f_{\text{cam}}$):
+
+$$
+x'_{ij} = \frac{r_{11,j}(X_i - X_{0j}) + r_{12,j}(Y_i - Y_{0j}) + r_{13,j}(Z_i - Z_{0j})}{r_{31,j}(X_i - X_{0j}) + r_{32,j}(Y_i - Y_{0j}) + r_{33,j}(Z_i - Z_{0j})}, \qquad y'_{ij} = \frac{r_{21,j}(X_i - X_{0j}) + r_{22,j}(Y_i - Y_{0j}) + r_{23,j}(Z_i - Z_{0j})}{r_{31,j}(X_i - X_{0j}) + r_{32,j}(Y_i - Y_{0j}) + r_{33,j}(Z_i - Z_{0j})}
+$$ {#eq-ch20-collinearity}
+
+With $r^2 = x'^2 + y'^2$, Brown–Conrady forward radial and tangential distortion maps $(x', y') \mapsto (x'', y'') \mapsto (u, v)$ [@brown1966decentering; @brown1971close]:
+
+$$
+\begin{aligned}
+x'' &= x'\left(1 + k_1 r^2 + k_2 r^4 + k_3 r^6\right) + 2p_1 x' y' + p_2\left(r^2 + 2x'^2\right), \qquad u = f_x x'' + s y'' + c_x \\
+y'' &= y'\left(1 + k_1 r^2 + k_2 r^4 + k_3 r^6\right) + p_1\left(r^2 + 2y'^2\right) + 2p_2 x' y', \qquad v = f_y y'' + c_y
+\end{aligned}
+$$ {#eq-ch20-brown}
+
+**`NITF RPC00B` and bias compensation.** Normalizing geodetic $(\varphi, \lambda, h)$ to $(U, V, W) \in [-1, 1]^3$ and pixel line/sample $(L, S)$ to $(L_n, S_n)$, the 20-term cubic rational polynomials $P_1\dots P_4$ plus image-space affine bias correction $(\Delta L_0, a_L, a_S; \Delta S_0, b_L, b_S)$ give [@grodecki2003block]:
+
+$$
+L_{\text{obs}} = L_{\text{off}} + L_{\text{scale}}\frac{P_1(U,V,W)}{P_2(U,V,W)} + \Delta L_0 + a_L L + a_S S, \qquad S_{\text{obs}} = S_{\text{off}} + S_{\text{scale}}\frac{P_3(U,V,W)}{P_4(U,V,W)} + \Delta S_0 + b_L L + b_S S
+$$ {#eq-ch20-rpc}
+
+**Normal stereo precision and canyon occlusion.** For flying height $H_{\text{agl}}$, baseline $B$, pixel disparity uncertainty $\sigma_{p,\text{px}}$, and canyon height-to-width ratio $h_b/w_s$:
+
+$$
+\sigma_z = \left(\frac{H_{\text{agl}}}{B}\right)\,\text{GSD}\,\sigma_{p,\text{px}}, \qquad f_{\text{stereo}} = \max\!\left(0,\; 1 - \frac{h_b}{w_s}\frac{B}{H_{\text{agl}}}\right)
+$$ {#eq-ch20-bh}
+
+**SGM cost aggregation.** Along each radial path direction $\mathbf{r}$ at pixel $\mathbf{p}$ and disparity $d$, recursive dynamic programming aggregates matching cost $C(\mathbf{p}, d)$ with slope penalty $P_1$ and discontinuity penalty $P_2 > P_1$ [@hirschmuller2008stereo]:
+
+$$
+L_{\mathbf{r}}(\mathbf{p}, d) = C(\mathbf{p}, d) + \min\!\Big[L_{\mathbf{r}}(\mathbf{p}-\mathbf{r}, d),\; L_{\mathbf{r}}(\mathbf{p}-\mathbf{r}, d\pm 1) + P_1,\; \min_k L_{\mathbf{r}}(\mathbf{p}-\mathbf{r}, k) + P_2\Big] - \min_k L_{\mathbf{r}}(\mathbf{p}-\mathbf{r}, k)
+$$ {#eq-ch20-sgm}
+
+**Sparse Bundle Adjustment and Schur complement.** Minimizing robust reprojection, GNSS camera, and GCP terms (@eq-ch20-schur) produces partitioned Levenberg–Marquardt normal equations with strictly $3\times 3$ block-diagonal point Hessian $\mathbf{V}_X = \operatorname{blkdiag}(\mathbf{V}_1,\dots,\mathbf{V}_N)$, eliminating $\delta\mathbf{X}$ via the Schur complement $\mathbf{S}$ [@triggs2000bundle; @agarwal2010bundle]:
+
+$$
+\begin{bmatrix} \mathbf{U}_c & \mathbf{W}_{cX} \\ \mathbf{W}_{cX}^\top & \mathbf{V}_X \end{bmatrix} \begin{bmatrix} \delta\mathbf{c} \\ \delta\mathbf{X} \end{bmatrix} = \begin{bmatrix} \boldsymbol{\epsilon}_c \\ \boldsymbol{\epsilon}_X \end{bmatrix} \quad \Longrightarrow \quad \underbrace{\left(\mathbf{U}_c - \sum_{i=1}^N \mathbf{W}_{*i}\mathbf{V}_i^{-1}\mathbf{W}_{*i}^\top\right)}_{\mathbf{S}}\delta\mathbf{c} = \boldsymbol{\epsilon}_c - \sum_{i=1}^N \mathbf{W}_{*i}\mathbf{V}_i^{-1}\boldsymbol{\epsilon}_{X,i}
+$$ {#eq-ch20-schur}
+
+**Nadir radial doming.** Under Wu's (2014) concentric-sphere critical configuration, an uncompensated cubic distortion perturbation $\delta k_1$ at radial block distance $R$ and network damping $\eta_{\text{net}} \in (0, 1]$ induces paraboloidal vertical deformation [@james2014mitigating; @wu2014critical]:
+
+$$
+\Delta z_{\text{dome}}(R) = z_{\text{DEM}}(R) - z_{\text{true}}(R) = \Delta z_0 - \eta_{\text{net}}\,\frac{\delta k_1}{H_{\text{agl}}}\,R^2
+$$ {#eq-ch20-doming}
+
+**3D Snell's law and through-water depth ratio.** For unit incident ray $\hat{\mathbf{v}}_a$ crossing interface normal $\hat{\mathbf{n}}$ (pointing from water into air, $\cos\theta_a = -\hat{\mathbf{n}}\cdot\hat{\mathbf{v}}_a > 0$) with refractive ratio $\mu = n_a/n_w$, the refracted underwater ray $\hat{\mathbf{v}}_w$ and Dietrich's (2017) apparent-to-true depth ratio $\eta_{\text{eff}}(\theta_a)$ obey:
+
+$$
+\hat{\mathbf{v}}_w = \mu\,\hat{\mathbf{v}}_a + \left(\mu\cos\theta_a - \sqrt{1 - \mu^2(1 - \cos^2\theta_a)}\right)\hat{\mathbf{n}}, \qquad \eta_{\text{eff}}(\theta_a) = \frac{d_{\text{true}}}{d_{\text{app}}} = \frac{\sqrt{n_w^2 - \sin^2\theta_a}}{\cos\theta_a}
+$$ {#eq-ch20-snell}
+
+## Validation, Error Budgets, and Uncertainty
+
+Photogrammetric DEM errors stratify into three spatially distinct layers (@sec-ch05; @sec-ch46) that cannot be diagnosed from bundle-adjustment reprojection residuals alone:
+
+1. **Random Per-Pixel Matching Noise:** Scales as $(H_{\text{agl}}/B)\,\text{GSD}\,\sigma_{p,\text{px}}$ ($\sim 1\text{–}3\,\text{GSD}$ on well-textured bare terrain), inflates in shadow and low texture, and drops with multi-view fusion and gridding. Internally, skew-ray miss distance $\epsilon_{\text{tri}} = |\mathbf{b}\cdot(\hat{\mathbf{u}}_1 \times \hat{\mathbf{u}}_2)|/\sin\gamma$ (`ASP --errorimage`) flags matching blunders and cross-track attitude jitter stripes [@beyer2018ames].
+2. **Smooth Block Deformation:** Doming, tilts, and orbital jitter ripples are invisible in internal reprojection RMS and require either $\ge 20\text{–}30$ independent checkpoints placed at block edges, corners, and elevation extremes, or quadratic residual fitting against an independent reference DEM (LiDAR or `ICESat-2`) on stable bare terrain.
+3. **Datum and Control Offset:** Inherited directly from GCP survey errors, exposure-sync latency, geoid separation models (@sec-ch09), or uncompensated RPC biases ($\sigma_{z,\text{pose}} \approx 2\text{–}10\text{ m}$ prior to alignment).
+
+**ASPRS Edition 2 (v2, June 2024)** [@asprs2024pas; @abdullah2023asprs] reports $\text{RMSE}_V$ and $\text{RMSE}_H$ directly across non-vegetated (`NVA`) and vegetated (`VVA`) strata ($\ge 30$ checkpoints/class), folding checkpoint survey variance in quadrature; legacy **Edition 1 (2015)** contracts [@asprs2015asprs] instead report $1.9600\times\text{RMSE}_z$ (`NVA`) and 95th-percentile `VVA`. Because stereo outliers create heavy tails, always accompany $\text{RMSE}_V$ with mean bias $\mu_e$ and robust $\text{NMAD}$ [@hohle2009accuracy]. For through-water and AUV bathymetry, total vertical uncertainty $\text{TVU}_{95\%} = 1.9600\sqrt{\sigma_{d,\text{match}}^2 + \sigma_{d,\text{nav}}^2 + \sigma_{d,\text{wave}}^2}$ must satisfy **IHO S-44 Edition 6.2.0** limits ($\sqrt{a_{\text{IHO}}^2 + (b_{\text{IHO}} d)^2}$) [@iho2024s44].
+
+::: {.callout-important title="Uncertainty Budget: UAV SfM Quarry Block vs. WorldView-3 Stereo (1σ)"}
+Representative $1\sigma$ vertical error budgets comparing a PPK-assisted UAV survey ($20\text{ ha}$, $2.5\text{ cm}$ GSD, $80\%/70\%$ overlap, $15^\circ$ oblique cross-strip, 12 GCPs, 30 checkpoints) against a WorldView-3 stereo pair ($0.31\text{ m}$ GSD, $\gamma = 30^\circ$, $B/H = 0.536$, `ASP` MGM):
+
+| Error Component ($1\sigma$) | UAV SfM (PPK + Obliques + GCPs) | WorldView-3 (Raw `RPC00B`) | WorldView-3 (`pc_align` to `ICESat-2`) |
+| :--- | :---: | :---: | :---: |
+| Dense matching precision ($\sigma_{z,\text{match}}$) | $2.5\text{ cm}$ ($1.0\,\text{GSD}$) | $11.6\text{ cm}$ ($\sigma_{p,\text{px}} = 0.20$) | $11.6\text{ cm}$ ($\sigma_{p,\text{px}} = 0.20$) |
+| Camera / orbital pose & datum bias | $2.2\text{ cm}$ (PPK + RTK GCPs) | $250\text{ cm}$ (uncompensated RPC) | $10.0\text{ cm}$ (3D ICP residual) |
+| Residual self-calibration dome / jitter | $\le 1.5\text{ cm}$ (edge-verified) | $20\text{ cm}$ (unmodeled jitter) | $5.0\text{ cm}$ (`jitter_solve`) |
+| Geoid model (if orthometric $H$) | $2.5\text{ cm}$ | $15\text{ cm}$ (`EGM2008`) | $15\text{ cm}$ (`EGM2008`) |
+| **Combined RSS ($\text{RMSE}_V$, open)** | **$4.4\text{ cm}$** | **$252\text{ cm}$** | **$22.0\text{ cm}$** (ellipsoidal: $16.1\text{ cm}$) |
+:::
+
+::: {.callout-note title="Worked Example: Stereo Precision, Doming Amplitude, and Through-Water Refraction"}
+A mapping drone flies at $H_{\text{agl}} = 120.0\text{ m}$ with $f_{\text{cam}} = 24.0\text{ mm}$, pixel pitch $p_{\text{pixel}} = 3.76\,\mu\text{m}$ ($6000 \times 4000\text{ px}$), and baseline $B = 36.0\text{ m}$ ($B/H_{\text{agl}} = 0.30$):
+
+1. **GSD and Vertical Precision (@eq-ch20-bh):** $\text{GSD} = (120.0/0.024)\times 3.76\times 10^{-6} = 1.88\text{ cm}$; with $\sigma_{p,\text{px}} = 0.25\text{ px}$, random matching precision is $\sigma_z = (1/0.30)\times 1.88\times 0.25 = 1.57\text{ cm}$ ($0.83\,\text{GSD}$).
+2. **Nadir Radial Doming (@eq-ch20-doming):** If nadir-only self-calibration leaves an uncompensated $\eta_{\text{net}}\,\delta k_1 = +3.0 \times 10^{-3}$, vertical error at block radius $R = 200.0\text{ m}$ reaches $\Delta z_{\text{dome}} = -(3.0\times 10^{-3}/120.0)\times 200.0^2 = -1.000\text{ m}$—over $60\times$ the random noise—while image reprojection residuals stay sub-pixel (@fig-ch20-geometry-errors (b)).
+3. **Through-Water Refraction (@eq-ch20-snell):** Over a clear coastal lagoon ($n_w = 1.340$) where single-medium SfM measures apparent depth $d_{\text{app}} = 3.00\text{ m}$ from an off-nadir ray at $\theta_a = 30.0^\circ$, $\eta_{\text{eff}}(30^\circ) = \sqrt{1.340^2 - \sin^2 30^\circ}/\cos 30^\circ = 1.4355$, giving true depth $d_{\text{true}} = 1.4355\times 3.00 = 4.307\text{ m}$. Using the naive paraxial $1.340\times$ scalar yields $4.020\text{ m}$, leaving a $-28.7\text{ cm}$ shallow bias (@fig-ch20-geometry-errors (c)) that exceeds IHO S-44 Special Order $\text{TVU}_{\max}(4.31\text{ m}) = 0.252\text{ m}$ [@iho2024s44].
+:::
+
+```{python}
+#| label: fig-ch20-geometry-errors
+#| fig-cap: "Three governing photogrammetric error laws (seed 42): (a) stereo vertical precision sigma_z / GSD versus mutually visible canyon floor fraction across base-to-height ratios B/H; (b) quadratic radial doming across a 1 km nadir-only block versus oblique cross-strip mitigation; (c) through-water refractive depth multiplier eta_eff(theta_a) and naive paraxial shoal bias versus viewing angle in seawater (n_w = 1.340)."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(12.2, 3.8), constrained_layout=True)
+
+# Panel (a): B/H precision vs canyon visibility
+bh = np.linspace(0.08, 1.0, 200)
+sigma_px = 0.20
+ax1.plot(bh, sigma_px / bh, color="#0072B2", lw=2.0, label=r"$\sigma_z / \mathrm{GSD}$ ($\sigma_p=0.20$ px)")
+ax1.set_xlabel(r"Base-to-height ratio $B / H_{\mathrm{agl}}$")
+ax1.set_ylabel(r"Normalized precision $\sigma_z / \mathrm{GSD}$", color="#0072B2")
+ax1.tick_params(axis="y", labelcolor="#0072B2")
+ax1.set_ylim(0.0, 2.6)
+ax1.grid(True, alpha=0.25)
+
+ax1r = ax1.twinx()
+for hw, ls, lbl in [(1.0, "--", r"$h_b/w_s=1.0$"), (2.0, "-.", r"$h_b/w_s=2.0$"), (3.0, ":", r"$h_b/w_s=3.0$")]:
+    f_vis = np.maximum(0.0, 1.0 - hw * bh) * 100.0
+    ax1r.plot(bh, f_vis, color="#D55E00", ls=ls, lw=1.6, label=lbl)
+ax1r.set_ylabel("Mutually visible canyon floor (%)", color="#D55E00")
+ax1r.tick_params(axis="y", labelcolor="#D55E00")
+ax1r.set_ylim(0.0, 105.0)
+ax1.set_title("(a) B/H Precision vs. Occlusion")
+l1, lab1 = ax1.get_legend_handles_labels()
+l2, lab2 = ax1r.get_legend_handles_labels()
+ax1.legend(l1 + l2, lab1 + lab2, fontsize=7.5, loc="upper right", frameon=True)
+
+# Panel (b): Radial doming vs oblique cross-strips (H = 100 m, R_max = 500 m)
+r_pts = np.linspace(0.0, 500.0, 25)
+r_line = np.linspace(0.0, 500.0, 200)
+H_agl = 100.0
+dome_nadir = -(2.0e-4 / H_agl) * (r_line ** 2) * 100.0  # cm
+dome_pts = -(2.0e-4 / H_agl) * (r_pts ** 2) * 100.0 + rng.normal(0.0, 2.0, size=r_pts.size)
+oblique_pts = -(5.0e-6 / H_agl) * (r_pts ** 2) * 100.0 + rng.normal(0.0, 1.8, size=r_pts.size)
+ax2.plot(r_line, dome_nadir, color="#D55E00", lw=2.0, label=r"Nadir-only ($\eta\delta k_1=2\times 10^{-4}$)")
+ax2.scatter(r_pts, dome_pts, color="#D55E00", s=18, alpha=0.7)
+ax2.axhline(0.0, color="0.4", ls=":", lw=1.0)
+ax2.scatter(r_pts, oblique_pts, color="#009E73", s=22, marker="^", label=r"$+20^\circ$ oblique cross-strip")
+ax2.set_xlabel("Radial distance from block center R (m)")
+ax2.set_ylabel("Vertical error $\\Delta z$ (cm)")
+ax2.set_title("(b) Nadir Doming vs. Oblique Cure")
+ax2.legend(fontsize=7.5, loc="lower left")
+ax2.grid(True, alpha=0.25)
+
+# Panel (c): Through-water Snell ratio eta_eff(theta_a)
+theta_deg = np.linspace(0.0, 42.0, 200)
+theta_rad = np.deg2rad(theta_deg)
+nw = 1.340
+eta_eff = np.sqrt(nw**2 - np.sin(theta_rad)**2) / np.cos(theta_rad)
+bias_pct = (1.0 - nw / eta_eff) * 100.0
+ax3.plot(theta_deg, eta_eff, color="#0072B2", lw=2.0, label=r"Exact $\eta_{\mathrm{eff}}(\theta_a)$")
+ax3.axhline(nw, color="0.35", ls="--", lw=1.3, label=r"Paraxial $n_w=1.340$")
+ax3.set_xlabel(r"In-air incidence angle $\theta_a$ (deg)")
+ax3.set_ylabel(r"Depth multiplier $\eta_{\mathrm{eff}} = d_{\mathrm{true}}/d_{\mathrm{app}}$", color="#0072B2")
+ax3.tick_params(axis="y", labelcolor="#0072B2")
+ax3.grid(True, alpha=0.25)
+
+ax3r = ax3.twinx()
+ax3r.plot(theta_deg, bias_pct, color="#CC79A7", ls="-.", lw=1.8, label=r"Naive $1.34\times$ shoal bias (%)")
+ax3r.set_ylabel("Underestimation from constant $n_w$ (%)", color="#CC79A7")
+ax3r.tick_params(axis="y", labelcolor="#CC79A7")
+ax3.set_title("(c) Two-Media Snell Correction")
+l3, lab3 = ax3.get_legend_handles_labels()
+l4, lab4 = ax3r.get_legend_handles_labels()
+ax3.legend(l3 + l4, lab3 + lab4, fontsize=7.5, loc="upper left", frameon=True)
+plt.show()
+```
+
+::: {.callout-tip title="Try It: Auditing a Self-Calibrated Block for Residual Doming"}
+Detect block doming independently of your own checkpoints by differencing the SfM DSM against an external bare-earth LiDAR DTM over hand-digitized stable bare ground and fitting a quadratic surface; a significant $x^2 + y^2$ curvature term exposes a dome even when reprojection RMS is sub-pixel.
+
+```python
+import numpy as np, rasterio
+from rasterio.warp import reproject, Resampling
+
+sfm, lid = rasterio.open("sfm_dsm.tif"), rasterio.open("lidar_dtm.tif")
+lid_res = np.full(sfm.shape, np.nan, dtype="float32")
+reproject(lid.read(1), lid_res, src_transform=lid.transform, src_crs=lid.crs,
+          dst_transform=sfm.transform, dst_crs=sfm.crs, resampling=Resampling.bilinear,
+          src_nodata=lid.nodata, dst_nodata=np.nan)
+diff = sfm.read(1).astype("float32") - lid_res
+bare = rasterio.open("stable_bare_mask.tif").read(1) > 0
+rows, cols = np.nonzero(bare & np.isfinite(diff))
+x, y = rasterio.transform.xy(sfm.transform, rows, cols)
+x, y = np.asarray(x) - np.mean(x), np.asarray(y) - np.mean(y)
+A = np.column_stack([np.ones_like(x), x, y, x*x, x*y, y*y])
+coef, *_ = np.linalg.lstsq(A, diff[rows, cols], rcond=None)
+resid = diff[rows, cols] - A @ coef
+nmad = 1.4826 * np.median(np.abs(resid - np.median(resid)))
+print("Quadratic coeffs:", np.round(coef[3:], 7), f"| Residual NMAD: {nmad:.3f} m")
+```
+:::
+
+## Historical Evolution
+
+Photogrammetry predates photography: Johann Heinrich Lambert's perspective resection geometry (1776 `⟨H⟩` [@schwehr2024gis]) and Charles-François Beautemps-Beaupré's 1791 coastal sextant perspective profiles formalized 3D ray intersection before Nicéphore Niépce captured the first permanent photograph in 1826 (`⟨H⟩`). Aimé Laussedat (1849) and Nadar's 1858 balloon photography (`⟨H⟩`) brought perspective measurement into terrestrial and aerial surveying, while Carl Pulfrich's stereocomparator (1901) and Eduard von Orel's stereoautograph (1908) mechanized parallax plotting. Between the World Wars, analogue double-projection stereoplotters and the founding of ASPRS in 1934 (`⟨H⟩`) standardized metric aerial mapping and empirical $C$-factors.
+
+Analytical bundle adjustment and Duane Brown's distortion model [@brown1966decentering; @brown1971close] coincided with spaceborne digital imaging: *Ranger 7* lunar Vidicon frames (1964 `⟨H⟩`) [@billingsley1967processing] prompted JPL's `VICAR` software (1966 `⟨H⟩`) for reseau decalibration and digital correlation, before Boyle and Smith invented the silicon Charge-Coupled Device (CCD) in 1969 (`⟨H⟩`) [@boyle1970charge], eliminating electron-beam and film-shrinkage warpage. Modern automated pipelines united Fischler and Bolles' `RANSAC` (1981 `⟨H⟩`) [@fischler1981random], Tomasi and Kanade's rank-3 factorization (1992 `⟨H⟩`) [@tomasi1992shape], the `Exif` metadata standard (1995 `⟨H⟩`), `SIFT` [@lowe2004distinctive], `SGM` [@hirschmuller2008stereo], and open frameworks—NASA Ames Stereo Pipeline (`ASP`, 1996 `⟨H⟩`) [@beyer2018ames], `OpenCV` (2000 `⟨H⟩`), `VisionWorkbench` (2006 `⟨H⟩`), `COLMAP` [@schonberger2016structure], and `MicMac` [@rupnik2017micmac]—democratizing 3D reconstruction across drones, archival spy film, and neural rendering (@sec-app-c).
+
+## Software Ecosystem
+
+Photogrammetric suites differ sharply in sensor models, calibration transparency, and error propagation (full catalog in @sec-app-f):
+
+- **`NASA ASP` (`VisionWorkbench`) [@beyer2018ames]:** Apache-2.0 satellite, planetary (`ISIS`), `CSM`, and historical optical-bar (`CORONA`/`KH-9`) stereo (`bundle_adjust`, `jitter_solve`, `parallel_stereo` with `asp_mgm`, `pc_align`, `point2dem --errorimage`). *Caveat:* Expects rigorous orbital/pushbroom metadata rather than unordered consumer drone collections.
+- **`COLMAP` [@schonberger2016structure; @schonberger2016pixelwise]:** Reference BSD-3 incremental SfM and PatchMatch MVS engine, also standard for NeRF/3DGS poses. *Caveat:* Lacks native GCP/RTK weighting in core GUI and requires external alignment (`model_aligner`) for datum control.
+- **`MicMac` (IGN) [@rupnik2017micmac]:** CeCILL-B metrological photogrammetry exposing explicit progressive calibration (`Tapas`), weighted control (`Campari`), and dense matching (`Malt`). *Caveat:* Steep command-line learning curve and strict naming conventions.
+- **`OpenDroneMap` (`ODM` / `OpenSfM`) & `Meshroom`:** End-to-end UAV and close-range open suites. *Caveat:* Turnkey defaults offer less granular control over rolling-shutter and self-calibration parameter locking.
+- **`SETSM`, `s2p`, `CARS` & `OpenCV` [@noh2015automated; @defranchis2014automatic]:** High-throughput polar/tri-stereo satellite engines and foundational C++/Python calibration and `StereoSGBM` primitives. *Caveat:* `OpenCV` implements two-view geometry only; `SETSM` targets pushbroom RPC pairs.
+- **Commercial Suites (`Agisoft Metashape`, `Pix4Dmatic`/`Pix4Dmapper`, `BAE SOCET GXP`, `Trimble Inpho`, `Bentley iTwin Capture`, `Catalyst`, `RealityCapture`):** Production drone, enterprise airborne/satellite (`NGATE`, `MATCH-AT`, Toutin physical model), rolling-shutter, and mesh pipelines. *Caveat:* Black-box self-calibration defaults and opaque mesh smoothing hide radial doming unless calibration reports and withheld checkpoints are audited.
+
+## Standards and Guides
+
+Key specifications governing photogrammetric DEM deliverables (master registry in @sec-app-d):
+
+- **ASPRS *Positional Accuracy Standards for Digital Geospatial Data*, Edition 2 (v2, June 2024) [@asprs2024pas; @abdullah2023asprs]:** Mandates $\text{RMSE}_V$ and $\text{RMSE}_H$ reporting across NVA/VVA strata ($\ge 30$ checkpoints/class) with checkpoint uncertainty folded in quadrature; supersedes Edition 1 (2015) [@asprs2015asprs] ($1.9600\times\text{RMSE}_z$ NVA and 95th-percentile VVA).
+- **ASPRS *Manual of Photogrammetry*, 6th ed. [@mcglone2013manual]:** Authoritative reference on metric camera geometry, aerial triangulation, and sensor calibration.
+- **NITF `RPC00B` & Community Sensor Model (`CSM`):** Standardized 20-term cubic rational polynomial metadata and rigorous physical pushbroom interfaces [@grodecki2003block; @beyer2018ames].
+- **IHO *Standards for Hydrographic Surveys* (S-44 Ed. 6.2.0, 2024) & S-102 (Ed. 3.0.0) [@iho2024s44; @iho2024s102]:** Binding $\text{TVU}_{\max}/\text{THU}_{\max}$ orders and positive-up gridded bathymetric surface exchange for benthic and through-water photogrammetry.
+- **Quality and Field Calibration Standards:** `ISO 19157-1:2023` [@iso2023iso] spatial data quality elements, USGS Plan for Quality Assurance of Digital Aerial Imagery, and EuroSDR/ISPRS dense matching and UAV benchmarks [@rottensteiner2014results; @haala2013landscape; @kolle2021hessigheim].
+
+## Common Pitfalls
+
+- **Nadir-only self-calibration without edge control** $\to$ $\delta k_1$ couples with camera pitch into a paraboloidal dome ($\Delta z \propto (\delta k_1/H_{\text{agl}})R^2$) invisible in reprojection RMS $\to$ add $15^\circ\text{–}25^\circ$ oblique cross-strips, multi-altitude lines, or edge GCPs + PPK, and audit edge checkpoints.
+- **Reusing GCPs or selection points as checkpoints** $\to$ reports internal bundle residuals rather than independent accuracy $\to$ hold $\ge 20\text{–}30$ independent checkpoints closed until final DEM export.
+- **PPK positions with unsynchronized exposure timing or wrong vertical datum** $\to$ $50\text{ ms}$ latency at $15\text{ m}\cdot\text{s}^{-1}$ shifts camera centers $75\text{ cm}$ along track, while mixing ellipsoidal $h$ and orthometric $H$ offsets blocks by the geoid undulation $\to$ test static event sync and verify benchmark heights.
+- **Relying on PPK alone in single-altitude nadir blocks** $\to$ PPK prevents parabolic doming but leaves $\delta f_{\text{cam}} \leftrightarrow \delta H_{\text{agl}}$ unobservable $\to$ anchor vertical scale with at least 1–3 GCPs or oblique cross-strips.
+- **Selling a ground-filtered canopy DSM as a bare-earth DTM** $\to$ two-ray occlusion ($P_{\text{stereo}} \propto e^{-2G\cdot\text{LAI}/\cos\theta}$) prevents forest-floor matching and biases pseudo-DTMs $+10\text{ to }+25\text{ m}$ upward $\to$ label as DSM, fly leaf-off, or require multi-return LiDAR.
+- **Leaving specular water, snow, or repetitive patterns unmasked** $\to$ wave glint, saturated snow, and periodic roof/solar-array aliasing ($\Delta z = m(H_{\text{agl}}/B)\Lambda_{\text{tex}}$) inject multi-meter spikes $\to$ use `MGM`, Left–Right consistency checks, `NDWI` water masks, and 12/14-bit raw imagery.
+- **Using integer disparity or naive parabolic fitting on gentle slopes** $\to$ integer quantization and pixel locking create contour "terracing" of step $(H_{\text{agl}}/B)\,\text{GSD}$ $\to$ enable continuous 2D affine/Bayes-EM sub-pixel refinement and inspect slope histograms.
+- **Applying a constant $1.34\times$ multiplier to through-water SfM bathymetry** $\to$ off-nadir refraction climbs to $\eta_{\text{eff}}(40^\circ) \approx 1.53$, leaving a $5\%\text{–}14\%$ shallow bias $\to$ apply per-ray multi-view Snell correction relative to $z_w(x,y)$ or use a centered hemispherical dome port underwater.
+- **Differencing unaligned satellite RPC DEMs or jittered linescan strips** $\to$ raw `RPC00B` biases ($2\text{–}10\text{ m}$) and $1\text{–}50\text{ Hz}$ jitter mimic real glacier or fault change $\to$ apply `jitter_solve`, bias-compensated BA, and 3D co-registration (`pc_align` / Nuth–Kääb) on stable bedrock.
+- **Quoting centimeter metrology for NeRF or 3DGS surface extractions** $\to$ radiance fields optimize view rendering, not geometric fidelity $\to$ report upstream SfM checkpoint accuracy unless the extracted mesh is independently validated.
+
+## Key Takeaways
+
+- **Geometry precedes software:** Image-DEM accuracy is fixed by camera calibration, $B/H_{\text{agl}}$ convergence, oblique diversity, and independent ground control; no MVS filter rescues a poorly conditioned block.
+- **Balance $B/H_{\text{agl}}$ precision against occlusion:** Vertical noise scales as $\sigma_z = (H_{\text{agl}}/B)\,\text{GSD}\,\sigma_{p,\text{px}}$ ($\sim 1\text{–}3\,\text{GSD}$), while canyons occlude once $h_b/w_s \ge (B/H_{\text{agl}})^{-1}$; tri-stereo pairs narrow canyon views with wide F–B precision.
+- **Break the self-calibration nullspace:** Nadir-only self-calibrated UAV blocks dome quadratically ($\Delta z \propto R^2$) with sub-pixel reprojection RMS; cure with $15^\circ\text{–}25^\circ$ oblique cross-strips, multi-altitude flights, or PPK plus GCPs.
+- **Eliminate matching and quantization artifacts:** Prefer 2D `MGM` or slanted-plane PatchMatch with continuous affine/Bayes-EM sub-pixel refinement and Left–Right checks over integer `SGM` to prevent streaking and slope terracing.
+- **Match sensor kinematics and media physics:** Model rolling-shutter readout velocities on fast drones, spline attitude jitter on orbital pushbroom strips, fiducial/reseau shrinkage on historical film, and 3D vector Snell refraction across water interfaces.
+- **Distinguish DSMs, DTMs, and visualization products:** Passive stereo maps the first visible surface and fails on water, snow, shadows, periodic textures, thin wires, and under closed canopy; treat NeRF and `3DGS` as rendering products inheriting upstream SfM accuracy.
+- **Certify with independent checkpoints:** Report surface type, datum, calibration settings, interpolated fraction, and withheld checkpoint $\text{RMSE}_V$ alongside $\text{NMAD}$ and mean bias rather than trusting reprojection residuals.

@@ -1,3 +1,395 @@
 # Satellite-Derived Bathymetry, Gravity, Magnetics, and Geophysics {#sec-ch22}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 5) -->
+*Part IV extends its survey of elevation sensors beyond direct ranging and parallax: indirect optical, hydrodynamic, and geophysical methods infer bathymetry, define the geoid, and map buried interfaces where light and acoustic beams fail—preceding radiometric co-products (@sec-ch23) and multi-horizon subsurface surfaces (@sec-ch24) at the end of Part IV.*
+
+**In this chapter.** You will separate three physically distinct methods sold as "satellite bathymetry"—optical Satellite-Derived Bathymetry ($\text{SDB}$), wave-kinematics inversion, and altimetry-predicted marine gravity—by depth range, resolution, and failure mode. You will invert the Lyzenga log-linear, Stumpf log-ratio, and $\text{HOPE}$ radiative-transfer models, calibrate passive imagery with $\text{ICESat-2}$ `ATL03` photons using phase ($n_p$) and group ($n_g$) refractive indices, and reduce instantaneous depths to chart datum. You will apply linear wave dispersion and Parker's admittance to infer intermediate- and deep-ocean bathymetry, audit compilations via the $\text{GEBCO}$ Type Identifier ($\text{TID}$), and enforce **IHO B-13 Ed. 1.0.0** and **IHO S-44 Ed. 6.2.0** limits. Finally, you will evaluate terrain corrections, diagnose geoid–$\text{DEM}$ circularity, apply epoch-exact $\text{IGRF}$/$\text{WMM}$ declinations and seafloor-age priors, and treat seismic, $\text{AEM}$, and $\text{GPR}$ horizons as attributed subsurface $\text{DEM}$s.
+
+## Indirect Bathymetry and Geophysical Constraints
+
+Vertical coordinates follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z$, ellipsoidal height $h$, orthometric height $H$) is **positive upward ($\uparrow$)**, whereas **bathymetric depth** ($d$) is **positive downward ($\downarrow$)** below the water surface or vertical datum ($z = -d$ on a shared zero). Terrestrial local frames use East–North–Up ($\text{ENU}$); marine and airborne trajectories use North–East–Down ($\text{NED}$) and Forward–Right–Down ($\text{FRD}$).
+
+Where breaking surf or coral reefs block sonar launches (@sec-ch19), suspended silt blinds green bathymetric LiDAR (@sec-ch18), abyssal plains make swath charting sparse, or polar ice and sediment bury the solid bed, elevation mapping relies on indirect physical observables (@fig-ch22-taxonomy, @tbl-ch22-regimes).
+
+```{mermaid}
+%%| label: fig-ch22-taxonomy
+%%| fig-cap: "Physical pathways linking optical, hydrodynamic, gravimetric, magnetic, seismic, and electromagnetic observables to shallow bathymetry, deep-ocean relief, geoid separation, and buried elevation horizons."
+flowchart LR
+    subgraph Shallow["Shallow Coastal Bathymetry (0 to 50 m)"]
+        Opt["Optical Radiance R_rs(lambda)"] -->|"Lyzenga, Stumpf, HOPE + ICESat-2"| SDB["Optical SDB (10 to 30 m grid)"]
+        Wave["Wave Period T and Wavelength L"] -->|"Airy Dispersion Inversion"| WK["Wave Kinematics (100 to 500 m grid)"]
+    end
+
+    subgraph Deep["Deep Ocean and Crustal Constraints"]
+        Alt["Radar Altimeter Sea-Surface Slope"] -->|"Marine Gravity + Parker Admittance"| GravB["Predicted Bathymetry (6 to 12 km res)"]
+        Mag["Marine Magnetic Stripes"] -->|"Geomagnetic Polarity Timescale"| Age["Seafloor Age Depth Prior"]
+        AirG["Airborne GRAV-D and Satellite Gravity"] -->|"Stokes Integral and Terrain Correction"| Geoid["Gravimetric Geoid N (H = h - N)"]
+    end
+
+    subgraph Subsurface["Buried Interfaces (Ice, Sediment, Crust)"]
+        Seis["Seismic TWT and Receiver Functions"] -->|"Velocity Model v_p(z)"| Bed1["Sub-Bottom, Bedrock, Moho DEMs"]
+        EM["AEM Conductivity and GPR Permittivity"] -->|"1D/3D Inversion + Surface DEM"| Bed2["Water Table, Permafrost, Ice Bed"]
+    end
+```
+
+Three orders of magnitude in horizontal resolution separate these families (@tbl-ch22-regimes). Presenting any indirect grid without its physical lineage hides whether a cell resolves a $10\text{ m}$ reef spur or smears away a $1{,}500\text{ m}$ volcanic spire.
+
+| Method Family | Physical Observable | Depth / Target Range | Effective Horizontal Resolution | Typical Vertical Error ($1\sigma$) | Charting / Hazard Role |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| **Optical $\text{SDB}$** | Benthic-reflected solar spectrum | $0\text{–}30\text{ m}$ (clear); $1\text{–}5\text{ m}$ (turbid) | $10\text{–}30\text{ m}$ (Sentinel-2); $2\text{ m}$ (commercial) | $0.5\text{–}1.0\text{ m}$ ($<10\text{ m}$); $1\text{–}3\text{ m}$ ($10\text{–}20\text{ m}$) | Reconnaissance, survey planning, $\text{CATZOC C/D}$ support [@iho2024b13] |
+| **Wave Kinematics** | Surface wave celerity $c(k, d)$ | $5\text{–}50\text{ m}$ (turbidity-independent) | $100\text{–}500\text{ m}$ (inversion window) | $10\%\text{–}30\%$ of depth ($\sim 1\text{–}3\text{ m}$) | Surf/coastal modeling; turbid reconnaissance |
+| **Altimetric Gravity** | Sea-surface slope / free-air $\Delta g$ | Deep ocean ($1{,}000\text{–}6{,}000\text{ m}$) | $6\text{–}12\text{ km}$ half-wavelength | $100\text{–}300\text{ m}$ (locally $>1{,}000\text{ m}$) | Geophysics, cruise planning; **unfit for navigation** |
+| **Subsurface Geophysics** | Seismic $\Delta t_{\text{twt}}$, $\rho_{\text{res}}$, $\epsilon_r$, $\Delta\mathbf{B}$ | $1\text{ m}$ to Moho ($35\text{ km}$) | Line spacing ($25\text{–}250\text{ m}$ $\text{AEM}$; $\text{km}$ Moho) | $5\%\text{–}20\%$ of depth (velocity / inversion) | Buried bedrock, permafrost, ice beds, $\text{UXO}$ |
+
+: Comparison of indirect bathymetric and geophysical mapping regimes. {#tbl-ch22-regimes}
+
+## Optical Satellite-Derived Bathymetry
+
+### Shallow-Water Radiative Transfer and Optical Extinction
+
+Downwelling solar irradiance decays exponentially with depth $d$ via the **diffuse attenuation coefficient** $K_d(\lambda)$ ($\text{m}^{-1}$), combining water, chlorophyll, colored dissolved organic matter ($\text{CDOM}$), and suspended-sediment absorption with particulate backscattering. Blue–green $K_d$ ($480\text{–}500\text{ nm}$) spans $0.02\text{–}0.04\text{ m}^{-1}$ in oligotrophic oceans, $0.10\text{–}0.50\text{ m}^{-1}$ in coastal waters, and $> 1.0\text{–}3.0\text{ m}^{-1}$ in turbid estuaries [@pope1997absorption; @ashphaq2021review]. Red light ($K_d \approx 0.40\text{ m}^{-1}$ at $650\text{ nm}$) extinguishes within meters, and near-infrared ($\text{NIR}$, $> 800\text{ nm}$) disappears within centimeters, restricting $\text{NIR}$ to land masking and glint removal.
+
+Bottom-reflected energy scales with **bottom albedo** $A_b(\lambda)$ (carbonate sand $\approx 0.30\text{–}0.50$; seagrass and dark reef $\approx 0.05\text{–}0.10$). Water is **optically shallow** when bottom radiance exceeds column scattering and sensor noise, and **optically deep** when it does not. Penetration saturates near $2\text{–}3/K_d$ in the cleanest band: $20\text{–}30\text{ m}$ over bright tropical sand, $5\text{–}10\text{ m}$ on temperate shelves, and $1\text{–}3\text{ m}$ in muddy rivers. Beyond that horizon, passive imagery holds no depth signal.
+
+### Empirical Models: Lyzenga and Stumpf
+
+@lyzenga1978passive and @lyzenga1981remote linearized shallow-water attenuation by subtracting optically deep radiance $L_\infty(\lambda_i)$ (@eq-ch22-lyzenga) in a multi-band regression (with @lyzenga2006multispectra adding glint removal). Multi-band combinations cancel bottom albedo where $A_b(\lambda_1)/A_b(\lambda_2)$ stays uniform, yet subtracting $L_\infty$ breaks down over dark seagrass or deep pixels where $L(\lambda_i) \le L_\infty(\lambda_i)$.
+
+@stumpf2003determinatio replaced deep subtraction with a **log-ratio** of water-leaving reflectances $R_w$ (@eq-ch22-stumpf), pairing a low-attenuation blue/coastal band ($\lambda_1$, Sentinel-2 `B1`/`B2`) against green ($\lambda_2$, `B3`) scaled by $n = 1{,}000$ so $n R_w > 1$. Because substrate darkening shifts numerator and denominator similarly, the ratio tolerates sand–seagrass transitions, though column scattering bends the curve nonlinearly past $\sim 10\text{–}15\text{ m}$ [@caballero2019retrieval; @hedley2018coral].
+
+### Physics-Based Radiative Transfer (HOPE) and Machine Learning
+
+Where local calibration is absent, semi-analytical radiative-transfer inversion—exemplified by **HOPE** [@lee1999hyperspectra] and $\text{BRUCE}$/$\text{SAMBUCA}$—fits a forward reflectance spectrum per pixel, jointly retrieving depth $d$, phytoplankton $P$, $\text{CDOM}$/detritus $G$, backscattering, and spectral-library bottom mixtures $B$. Over Australian and Caribbean reefs, @dekker2011intercompari achieved $10\%\text{–}20\%$ depth error without calibration in clear water matching library endmembers, degrading elsewhere; multispectral variants [@kerr2018algorithm] face tighter constraints than hyperspectral missions ($\text{PRISMA}$, $\text{EnMAP}$, $\text{EMIT}$, $\text{PACE}$). Machine-learning regressors trained on sonar, LiDAR, or $\text{ICESat-2}$ [@sagawa2019satellite] capture nonlinear turbidity inside their training domain but extrapolate unpredictably past it.
+
+### Pre-Processing, Multi-Temporal Compositing, and Water-Level Datum
+
+Water-leaving reflectance is $< 10\%$ of top-of-atmosphere radiance, making aquatic atmospheric correction (`ACOLITE`, `Polymer`, `SeaDAS`) critical. Specular **sun glint** off wave facets is stripped by regressing visible bands against $\text{NIR}$ over deep water [@hedley2005simple], while whitecaps, cloud shadows, and river plumes must be masked so turbid sediment is not inverted as phantom shoals. Multi-temporal compositing over clear Sentinel-2 or Landsat stacks [@caballero2020towards; @lyons2020mapping] suppresses transient glint and plumes.
+
+Crucially, an optical image observes depth below the **instantaneous water surface** at capture time $t$:
+
+$$
+d_{\text{image}}(\mathbf{x}, t) = d_{\text{CD}}(\mathbf{x}) + \eta(\mathbf{x}, t),
+$$ {#eq-ch22-sdb-datum}
+
+where $\eta(\mathbf{x}, t)$ is water height above chart datum ($\text{LAT}$ or $\text{MLLW}$, @sec-ch09). Fitting empirical coefficients directly to chart-datum soundings absorbs $\eta(\mathbf{x}_{\text{cal}}, t)$ into $m_0$ only if water level is spatially constant; across a $100\text{ km}$ macrotidal estuary, tidal phase gradients map straight into depth bias. Multi-temporal composites lack a single acquisition time and require per-scene tidal reduction before compositing.
+
+::: {.callout-warning title="Definitions That Bite: Optical, Tidal, and Geodetic Depths"}
+Three distinct quantities share the word "depth": (1) **instantaneous water depth** $d_{\text{image}}$ below the sea surface at image time, (2) **chart-datum depth** $d_{\text{CD}}$ below $\text{LAT}$ or $\text{MLLW}$ for navigation, and (3) **ellipsoidal bed elevation** $z_{\text{bed}} = h - d$ from spaceborne altimetry. Because tidal ranges ($2\text{–}6\text{ m}$) and geoid–ellipsoid separations $N$ ($\pm 20\text{–}100\text{ m}$) dwarf $\text{SDB}$ error, mixing unreduced $\text{ICESat-2}$ ellipsoidal depths with chart-datum soundings ruins calibration.
+:::
+
+### Active–Passive Calibration: ICESat-2, Sonar, and LiDAR
+
+Traditional $\text{SDB}$ relied on sparse sonar or airborne bathymetric LiDAR (@sec-ch18, @sec-ch19). Since 2018, NASA's **ICESat-2 ATLAS** ($532\text{ nm}$, $0.7\text{ m}$ spacing) has enabled vessel-free calibration by resolving clear-water beds to $30\text{–}40\text{ m}$ ($0.43\text{–}0.60\text{ m}$ $\text{RMSE}$) [@parrish2019validation; @forfinskisarko2019active; @babbel2021icesat; @thomas2021space]. `ATL03` photons match 2D Sentinel-2 log-ratio grids via `RANSAC` [@fischler1981random], subject to two requirements: (1) unrefracted $\text{WGS 84}$ photon heights require Snell bending via phase index $n_p \approx 1.341$ and pulse slowdown via **group index** $n_g \approx 1.364$ (@eq-ch22-icesat-refract, avoiding a $+1.6\%$ deep bias from misusing $n_p$); and (2) `ATL03` tracks capture $\eta(t_{\text{ICESat-2}})$, which must be reduced separately from $\eta(t_{\text{image}})$.
+
+Under **IHO B-13 Ed. 1.0.0** [@iho2024b13] and **IHO S-44 Ed. 6.2.0** [@iho2024s44], calibrated multispectral $\text{SDB}$ ($0.5\text{–}1.0\text{ m}$ $\text{RMSE}$ below $10\text{ m}$) meets **IHO S-57 CATZOC C** (or **S-101 QoBD**) depth tolerances at best and **fails full seafloor search** because $10\text{ m}$ pixels cannot detect sub-pixel coral heads or wrecks [@peeri2014satellite]. Hydrographic offices restrict $\text{SDB}$ to planning, change detection, and reconnaissance.
+
+## Wave-Kinematics Bathymetry
+
+Where sediment blocks light past $1\text{–}3\text{ m}$, surface gravity waves remain visible and slow down whenever depth $d < L_\infty/2$. Under Airy theory, frequency $\omega = 2\pi/T$, wavenumber $k = 2\pi/L$, and celerity $c = \omega/k$ obey $\omega^2 = gk\tanh(kd)$ (@eq-ch22-dispersion): a $10\text{ s}$ swell ($L_\infty \approx 156\text{ m}$) remains sensitive across $2\text{–}50\text{ m}$, whereas a $5\text{ s}$ wind sea ($L_\infty \approx 39\text{ m}$) saturates near $15\text{ m}$.
+
+Shore-based Argus video operationalized dispersion inversion via **`cBathy`** [@holman2013cbathy], achieving $\sim 0.5\text{ m}$ $\text{RMSE}$ in $0\text{–}5\text{ m}$ surf zones. Spaceborne pipelines exploit Sentinel-2's $0.5\text{–}1.0\text{ s}$ inter-band detector lag (`B2`–`B8`) via Radon phase correlation [@bergsma2019radon; @almar2021global], or invert Pléiades/SkySat video [@almar2019wave]; single $\text{SAR}$ scenes yield $L$ [@bell1999shallow] but require an external period $T$. Wave kinematics operates across $5\text{–}50\text{ m}$ in turbid water at $100\text{–}500\text{ m}$ resolution and $10\%\text{–}30\%$ error, failing in calm seas, deep water ($kd > 1.5$), and currents $U$ that Doppler-shift $\omega_{\text{obs}} = \omega + kU$ [@senet2001near].
+
+## Marine Gravity Inversion and Global Bathymetric Compilations
+
+### Altimetric Marine Gravity and Smith & Sandwell Inversion
+
+In the deep ocean, seafloor relief modulates Earth's gravity field: a basaltic seamount ($\rho_c \approx 2{,}800\text{ kg}\cdot\text{m}^{-3}$) displacing seawater ($\rho_w \approx 1{,}030\text{ kg}\cdot\text{m}^{-3}$) creates a lateral mass excess ($\Delta\rho \approx 1{,}770\text{ kg}\cdot\text{m}^{-3}$) that raises the marine geoid and mean sea surface by $1\text{–}5\text{ m}$. Satellite radar altimeters (Geosat, ERS-1, Jason-1, CryoSat-2, SARAL, Sentinel-6, SWOT; @sec-ch21) differentiate along-track sea-surface slopes into gridded **free-air marine gravity anomalies** $\Delta g_{\text{FA}}$ [@sandwell1997marine; @sandwell2014global].
+
+@smith1994bathymetric and @smith1997global inverted marine gravity via @parker1973rapid's Fourier relation (@eq-ch22-parker). Two physical bounds restrict inversion to the **$15\text{–}160\text{ km}$ wavelength band**:
+- **Short-wavelength upward attenuation ($\lambda < 15\text{ km}$):** Water depth $d$ damps gravity anomalies by $e^{-|\mathbf{k}|d} = e^{-2\pi d/\lambda}$. At $d = 4{,}000\text{ m}$, inverting noise ($\sigma_{\Delta g} \approx 1.5\text{ mGal}$) multiplies error by $e^{+2\pi d/\lambda}$, forcing a regularization cutoff near $12\text{–}16\text{ km}$ wavelength ($6\text{–}12\text{ km}$ half-wavelength resolution).
+- **Long-wavelength flexural isostasy ($\lambda > 160\text{ km}$):** Broad ridges bend the lithosphere so buoyant Moho roots cancel surface mass in free-air gravity, driving admittance $Z(k) \to 0$.
+
+Operational Smith & Sandwell workflows bandpass gravity to $15\text{–}160\text{ km}$, calibrate admittance regionally against ship soundings, restore long-wavelength depths from ship tracks and crustal age, and splice direct soundings wherever available.
+
+### Depth–Age Priors, GEBCO Type Identifiers, and Navigation Hazards
+
+Beyond ship tracks at $\lambda > 160\text{ km}$, ocean depth follows lithospheric thermal subsidence [@parsons1977analysis; @stein1992global] proportional to $\sqrt{t_{\text{age}}}$ (@eq-ch22-depth-age), with $300\text{–}500\text{ m}$ scatter and failure near hotspots, plateaus, back-arc basins, and sedimented margins. Thick abyssal fans (Bengal, Indus) also conceal rugged basaltic basement beneath flat ooze, causing unmasked gravity inversions to invent $500\text{–}1{,}500\text{ m}$ seafloor troughs unless constrained by seismic sediment-thickness grids [@marks2006evaluation].
+
+Global $15''$ ($\sim 460\text{ m}$) compilations—**SRTM15+** [@tozer2019global], **ETOPO 2022** [@nncei2022etopo], and **GEBCO** [@weatherall2015bathymetric; @gcg2024gebco; @gbcg2025gebco; @gbcg2026gebco]—blend sparse ship tracks with gravity prediction. At **GEBCO_2026** (April 2026), **Seabed 2030** [@mayer2018nippon] had mapped **$28.7\%$** of the seafloor directly at target resolution ($27.3\%$ in GEBCO_2025; $26.1\%$ in GEBCO_2024; $\approx 6\%$ in 2017), leaving $> 71\%$ inferred. Users must read GEBCO's **Type Identifier ($\text{TID}$) grid** to separate measured cells from predicted/interpolated cells. While altimetric gravity maps tens of thousands of seamounts [@kim2011global], predicted cells carry $100\text{–}300\text{ m}$ $\text{RMS}$ errors (exceeding $1{,}000\text{ m}$ locally) and miss sharp summits.
+
+::: {.callout-caution title="Case File: Uncharted Seamount Hazards and the MH370 Multibeam Survey"}
+Altimetric bathymetry is reconnaissance, never a chart. On 8 January 2005 `⟨H⟩`, the submarine *USS San Francisco* (SSN-711), running submerged at flank speed ($\approx 33\text{ kn}$) at $160\text{ m}$ ($525\text{ ft}$) depth $360\text{ nmi}$ southeast of Guam, struck an uncharted seamount head-on, killing one sailor and injuring 98 [@usnavy2005command]. The primary chart showed deep water (though another onboard chart noted discolored water nearby and retrospective Landsat analysis resolved the shoal); physically, narrow $\lambda \sim 4\text{ km}$ pinnacles suffer $> 99.8\%$ upward gravity attenuation through $4\text{ km}$ of water and vanish beneath altimeter noise. Similarly, when the MH370 search began in 2014 over the southeastern Indian Ocean, pre-search grids were mostly gravity-predicted; Geoscience Australia's 2014–2016 Phase 1 multibeam survey mapped $\approx 279{,}000\text{ km}^2$, uncovering $1{,}500\text{ m}$ seamounts and rift valleys absent or mislocated by hundreds of meters in predicted grids [@picard2017geological; @picard2018malaysia].
+:::
+
+## Terrestrial, Airborne, and Satellite Gravimetry
+
+### Gravity Reductions, Terrain Corrections, and the Geoid–DEM Circularity
+
+Gravity governs terrestrial elevation because GNSS yields ellipsoidal height $h$ while water flows along orthometric height $H = h - N$ (@sec-ch07, @sec-ch09) [@torge2023geodesy]. Computing geoid undulation $N$ from gravimetry requires three reductions [@hinze2005standards; @lafehr1991exact]: (1) the **free-air correction** ($+0.3086\text{ mGal}\cdot\text{m}^{-1}$, making $1\text{ m}$ station-height error inject $0.31\text{ mGal}$); (2) the **Bouguer slab correction** ($-0.1119\text{ mGal}\cdot\text{m}^{-1}$ at $\rho = 2{,}670\text{ kg}\cdot\text{m}^{-3}$); and (3) the always-positive **terrain correction** $\delta g_T \ge 0$ restoring valley deficits and peak upward attraction relative to a flat slab. Replaced from @hammer1939terrain's hand charts, $\delta g_T$ is evaluated from $\text{DEM}$s out to $167\text{ km}$ via exact @nagy1966gravitationa prisms [@nagy2000gravitationa] and $\text{FFT}$ [@forsberg1985gravity]. The **residual terrain model ($\text{RTM}$)** [@forsberg1984terrain] synthesizes short-wavelength gravity and geoid detail ($200\text{ m}$ resolution globally in `GGMplus`, @hirt2013ultrahigh).
+
+This links gravity and elevation in a **geoid–$\text{DEM}$ circularity**: a $\text{DEM}$ feeds terrain/$\text{RTM}$ corrections into a geoid model, which converts GNSS $h$ into $H$ for subsequent $\text{DEM}$s and benchmarks. Benign when short-wavelength errors cancel, it turns malignant when (a) a canopy-biased $\text{DSM}$ (e.g., $\text{SRTM}$) converts trees into crustal mass and warps the regional geoid by $\sim 1\text{ cm}$, (b) $\rho = 2{,}670\text{ kg}\cdot\text{m}^{-3}$ is misapplied over ice ($917\text{ kg}\cdot\text{m}^{-3}$) or sediment ($1{,}900\text{–}2{,}200\text{ kg}\cdot\text{m}^{-3}$), or (c) a new LiDAR $\text{DTM}$ is "independently" validated against orthometric benchmarks computed from that same $\text{DEM}$-dependent geoid. Always document geoid $\text{DEM}$ lineage and prefer ellipsoidal validation.
+
+### Satellite Missions, GRAV-D, Sub-Ice Troughs, and Isostatic Plausibility Checks
+
+Spaceborne gravimetry—CHAMP, **GRACE** [@tapley2004gravity], **GOCE** [@floberghagen2011mission], and **GRACE-FO** [@landerer2020extending]—homogenizes wavelengths $> 80\text{–}100\text{ km}$ (`EGM2008` [@pavlis2012development], `XGM2019e` [@zingerle2020combined]) and tracks temporal mass redistribution (@sec-ch10). NOAA's airborne **GRAV-D** program ($10\text{ km}$ lines at $\sim 6\text{ km}$ altitude, $\sim 1.5\text{ mGal}$ accuracy [@smith2013confirming; @wang2017geoid]) bridges the $1\text{–}100\text{ km}$ band to replace leveling-biased $\text{NAVD 88}$ with the $\pm 1\text{–}2\text{ cm}$ ($1\sigma$) **NAPGD2022** geoid (final public beta released September 15, 2026 under the modernized $\text{NSRS}$; formal $\text{FGCS}$ adoption targeted for 2027). Over polar margins where warm ice attenuates radar sounding, airborne gravity (IceBridge, $\text{OMG}$, $\text{ICECAP}$) inverts for **sub-ice fjord and trough bathymetry** to $\pm 50\text{–}100\text{ m}$ ($\text{RMSE}$) inside **BedMachine** [@tinto2011progressive; @greenbaum2015ocean; @morlighem2017bedmachine; @morlighem2020deep; @an2019bathymetry] (@sec-ch57).
+
+Finally, **flexural admittance** $Z(k)$ and **coherence** $\gamma^2(k)$ [@dorman1970experimental; @forsyth1985subsurface; @watts2001isostasy] audit any $\text{DEM}$ against observed gravity (@sec-ch47): smooth long-wavelength residuals reflect geology, whereas sharp residuals tracing tile seams or forest edges expose $\text{DEM}$ error.
+
+```bash
+# GMT: Admittance & coherent wavelength band between marine gravity and SRTM15+ bathymetry
+REGION=-160/-140/10/25
+gmt grdcut grav_32.1.nc -R$REGION -Ggrav.nc
+gmt grdcut SRTM15+V2.5.5.nc -R$REGION -Gtopo.nc
+gmt grdsample topo.nc -Rgrav.nc -Gtopo_rs.nc
+gmt gravfft topo_rs.nc grav.nc -Iwk  -D1770 -T10000/2800/3300/1030 -N+d -fg > admit.txt
+gmt gravfft topo_rs.nc grav.nc -Iwkc -N+d -fg > coh.txt
+awk '$2 > 0.5 {print $1}' coh.txt | sort -n | awk 'NR==1{lo=$1} {hi=$1} END{print "Coherent band (km):", lo, "to", hi}'
+```
+
+## Magnetics in Elevation and Hydrographic Mapping
+
+### Geomagnetic Reference Models and Survey Declination
+
+Magnetic compass headings on vessels, UAVs, or legacy surveys require **magnetic declination**—the angle between magnetic and true north, shifting globally up to $0.2^\circ\text{–}0.5^\circ\cdot\text{yr}^{-1}$. The five-year spherical-harmonic core models—**IGRF** (IGRF-13 [@alken2021internationa]; IGRF-14 released November 2024) and **WMM** ($\text{WMM2020}$; $\text{WMM2025}$ released December 2024 with $0.36^\circ\text{–}0.40^\circ$ global $\text{RMS}$ declination error)—must be evaluated at the exact survey epoch: a $2^\circ$ epoch error rotates a $1\text{ km}$ dead-reckoned line by $35\text{ m}$. Neither model includes local crustal anomalies (basalts, ore bodies, steel hulls) or magnetic storms, requiring surveyed baseline bearing checks.
+
+### Seafloor Age Isochrons, Basement Depth, and Ferrous Target Detection
+
+Magnetic anomalies constrain three elevation-adjacent workflows: (1) **seafloor spreading stripes** [@vine1963magnetic] calibrated to the polarity timescale [@cande1992geomagnetic; @cande1995revised; @ogg2020geomagnetic] yield $0.1^\circ$ global ocean-age grids [@muller2008age; @muller2019global] that anchor long-wavelength depths in `GEBCO` and `SRTM15+`; (2) **tilt-angle derivatives** $\theta_{\text{tilt}}$ and Euler deconvolution of aeromagnetic grids (`EMAG2v3`, @meyer2017emag2v3) map depth-to-crystalline-basement ($z_{\text{basement}}$) beneath non-magnetic sediments; and (3) towed marine gradiometers and low-altitude drone magnetometers exploit rapid $r^{-3}$ dipolar decay (@eq-ch22-mag) to locate **buried cables, steel pipelines, and $\text{UXO}$** invisible to multibeam sonar prior to dredging (@sec-ch55).
+
+## Subsurface Horizons: Seismics, Electromagnetics, and Ground-Penetrating Radar
+
+### Seismic Reflection, Sub-Bottom Profilers, and Receiver Functions
+
+Marine chirp, boomer, and sparker profilers ($50\text{ Hz–}12\text{ kHz}$; @sec-ch19, @sec-ch24) [@wunderlich2005high] and reflection seismics record two-way travel times $\Delta t_{\text{twt}}$ to buried paleochannels and bedrock. Depth conversion requires integrating a compaction velocity $v_p(z_{\text{sub}})$ [@hamilton1980geoacoustic] (@eq-ch22-hamilton), where a $5\%\text{–}10\%$ velocity error maps directly to $5\%\text{–}10\%$ thickness error; global bathymetry uses seismic sediment-thickness grids (`GlobSed`) to mask abyssal fans before gravity inversion. On land, seismic refraction tracks bedrock and water tables, while teleseismic **receiver functions** [@langston1979structure; @zhu2000moho] map the Moho (`CRUST1.0`, @laske2013update; $2\text{–}5\text{ km}$ uncertainty) for flexural modeling.
+
+### Airborne Electromagnetics (AEM) and Ground-Penetrating Radar (GPR)
+
+Time-domain **airborne electromagnetics ($\text{AEM}$)** ($\text{SkyTEM}$, $\text{VTEM}$, $\text{RESOLVE}$, flown at $30\text{–}60\text{ m}$ height along $100\text{–}250\text{ m}$ lines) inverts eddy-current decay to $100\text{–}300\text{ m}$ depth, delineating aquifers, permafrost bases, and depth-to-bedrock with $10\%\text{–}20\%$ uncertainty from conductivity–thickness equivalence. **Ground-penetrating radar ($\text{GPR}$)** [@elseicy2022combined] and airborne $\text{VHF}$ ice sounders resolve dielectric permittivity ($\epsilon_r$) horizons at speed $v_{\text{GPR}} = c_0/\sqrt{\epsilon_r}$ ($v_{\text{ice}} \approx 168.9\text{ m}\cdot\mu\text{s}^{-1}$ at $\epsilon_r \approx 3.15$), mapping subglacial beds, active-layer thaw, peat, and pavements. Every "depth-below-surface" grid ($d_{\text{sub}}$) lacks an absolute elevation until paired with a documented surface $\text{DEM}$ ($z_{\text{bed}} = z_{\text{surf}} - d_{\text{sub}}$) and inherits its datum, epoch, and error.
+
+### Legitimate Geophysical Fusion vs. Laundering Inferences
+
+Legitimate geophysical fusion takes three forms: (1) **physics-informed void filling** tagged in a source mask (`GEBCO` $\text{TID}$, `BedMachine` source layer); (2) **joint inversion** coupling complementary fields (`Harmonica`, `SimPEG`) with posterior covariance; and (3) **forward-model plausibility checks** comparing observed gravity to $\text{DEM}$-predicted gravity. Never launder an inference into a measurement by blending predicted and surveyed grids without source attribution (@sec-ch43, @sec-ch48).
+
+## Mathematical Foundations
+
+**Two-Flow Radiative Transfer and Empirical $\text{SDB}$.** For depth $d$, diffuse attenuation $K_d(\lambda)$, deep reflectance $R_\infty(\lambda)$, and bottom albedo $A_b(\lambda)$, shallow-water reflectance and the @lyzenga1978passive / @stumpf2003determinatio estimators obey:
+
+$$
+R(\lambda) = R_\infty(\lambda) + \big(A_b(\lambda) - R_\infty(\lambda)\big)\,e^{-2 K_d(\lambda)\,d}, \qquad d = a_0 + \sum_{i=1}^N a_i \ln\!\big(L(\lambda_i) - L_\infty(\lambda_i)\big),
+$$ {#eq-ch22-lyzenga}
+
+$$
+d = m_1\,\frac{\ln\!\big(n\,R_w(\lambda_1)\big)}{\ln\!\big(n\,R_w(\lambda_2)\big)} - m_0, \qquad \frac{\partial d}{\partial R_2} = -\frac{m_1\,\ln(n R_1)}{R_2\,\big[\ln(n R_2)\big]^2},
+$$ {#eq-ch22-stumpf}
+
+where $R_1 = R_w(\lambda_1)$ and $R_2 = R_w(\lambda_2)$; the derivative grows rapidly as $R_2$ falls toward noise near extinction.
+
+**$\text{ICESat-2}$ Bathymetric Refraction.** With air incidence $\theta_a$ ($n_a \approx 1.00028$), refracted angle $\sin\theta_w = (n_a/n_p)\sin\theta_a$ ($n_p \approx 1.341$), and pulse velocity set by $532\text{ nm}$ group index $n_g \approx 1.364$ [@quan1995empirical; @sec-ch18], apparent depth $d_a$ below surface photons converts to true depth $d$ via:
+
+$$
+d = d_a\,\frac{n_a}{n_g}\,\frac{\cos\theta_w}{\cos\theta_a} \approx 0.733\,d_a \quad (\text{near nadir}).
+$$ {#eq-ch22-icesat-refract}
+
+**Linear Wave Dispersion, Error Amplification, and Doppler Shift.** Inverting $\omega^2 = gk\tanh(kd)$ gives depth $d$, celerity sensitivity, and current-shifted frequency $\omega_{\text{obs}}$:
+
+$$
+d = \frac{1}{k}\operatorname{artanh}\!\left(\frac{c^2 k}{g}\right), \qquad \frac{\delta d / d}{\delta c / c} = \frac{\sinh(2kd)}{kd}, \qquad \omega_{\text{obs}} = \omega + k\,U.
+$$ {#eq-ch22-dispersion}
+
+Sensitivity doubles in shallow water ($kd \ll 1$) and grows exponentially with $kd$: at $kd = 1$, a $5\%$ celerity error yields an $18\%$ depth error; at $kd = 2$, $68\%$.
+
+**Parker's Forward Relation and Flexural Admittance.** For seafloor relief $b(\mathbf{x})$ (positive up) about mean depth $d$ and density contrast $\Delta\rho = \rho_c - \rho_w$, sea-surface gravity anomalies obey [@parker1973rapid]:
+
+$$
+\mathcal{F}\{\Delta g\}(\mathbf{k}) = 2\pi G\,\Delta\rho\,e^{-|\mathbf{k}| d}\sum_{n=1}^{\infty}\frac{|\mathbf{k}|^{n-1}}{n!}\,\mathcal{F}\{b^n\}(\mathbf{k}),
+$$ {#eq-ch22-parker}
+
+with $G = 6.67430 \times 10^{-11}\text{ m}^3\cdot\text{kg}^{-1}\cdot\text{s}^{-2}$. Retaining $n = 1$ with elastic rigidity $D = E T_e^3/[12(1-\nu^2)]$, mantle density $\rho_m$, crustal thickness $t_c$, and $15\text{–}160\text{ km}$ bandpass filter $W(|\mathbf{k}|)$ gives flexural admittance $Z(k)$ and regularized relief $\hat{b}(\mathbf{k})$:
+
+$$
+Z(k) = 2\pi G\,\Delta\rho\,e^{-kd}\left(1 - \frac{e^{-k t_c}}{1 + Dk^4/\big[(\rho_m - \rho_c)g\big]}\right), \qquad \hat{b}(\mathbf{k}) = \frac{W(|\mathbf{k}|)\,\mathcal{F}\{\Delta g\}(\mathbf{k})}{Z(|\mathbf{k}|)}.
+$$ {#eq-ch22-admittance}
+
+**Depth–Age Thermal Subsidence Prior.** For oceanic crustal age $t$ ($\text{Myr}$), @parsons1977analysis give positive-down basement depth $d(t)$ ($\text{m}$):
+
+$$
+d(t) = \begin{cases} 2{,}500 + 350\,t^{1/2}, & t < 70\text{ Myr}, \\ 6{,}400 - 3{,}200\,e^{-t/62.8}, & t \ge 70\text{ Myr}. \end{cases}
+$$ {#eq-ch22-depth-age}
+
+**Gravity Reductions and Prism Terrain Correction.** Free-air and complete Bouguer anomalies ($\text{mGal}$) plus the @nagy1966gravitationa right-rectangular prism attraction summed over inner-zone $\text{DEM}$ cells are:
+
+$$
+\Delta g_{\text{FA}} = g_{\text{obs}} - \gamma_0 + 0.3086\,h, \qquad \Delta g_{\text{CB}} = \Delta g_{\text{FA}} - 2\pi G\rho\,h + \delta g_T,
+$$ {#eq-ch22-bouguer}
+
+$$
+g_z = -G\rho\,\Big|\Big|\Big|\; x\ln(y+r) + y\ln(x+r) - z\arctan\frac{xy}{zr} \;\Big|_{x_1}^{x_2}\Big|_{y_1}^{y_2}\Big|_{z_1}^{z_2}, \quad r = \sqrt{x^2 + y^2 + z^2}.
+$$ {#eq-ch22-nagy}
+
+**Magnetics and Seismic Compaction.** Total-field tilt angle $\theta_{\text{tilt}}$ ($\pm 45^\circ$ half-width approximates source depth), $r^{-3}$ dipolar target decay (moment $m_{\text{dip}}$, equatorial angle $I_m$), and @hamilton1980geoacoustic sediment compaction ($v_p(z_{\text{sub}}) = v_0 + g_v z_{\text{sub}}$, $v_0 \approx 1{,}510\text{ m}\cdot\text{s}^{-1}$, $g_v \approx 1.0\text{–}1.3\text{ s}^{-1}$) satisfy:
+
+$$
+\theta_{\text{tilt}} = \arctan\!\left(\frac{\partial T / \partial z}{\sqrt{(\partial T / \partial x)^2 + (\partial T / \partial y)^2}}\right), \qquad \|\Delta\mathbf{B}(r)\| = \frac{\mu_0}{4\pi}\frac{m_{\text{dip}}}{r^3}\sqrt{1 + 3\sin^2 I_m},
+$$ {#eq-ch22-mag}
+
+$$
+d_{\text{sed}} = \frac{v_0}{g_v}\left[\exp\!\left(\frac{g_v\,\Delta t_{\text{twt}}}{2}\right) - 1\right] \approx \frac{1}{2}\bar{v}_p\,\Delta t_{\text{twt}}.
+$$ {#eq-ch22-hamilton}
+
+::: {.callout-note title="Worked Example: Stumpf SDB Datum Offset, Reflectance Noise, and Parker Attenuation"}
+1. **Stumpf $\text{SDB}$ calibration and tidal gradient:** A Sentinel-2 scene at 10:32 UTC measures $R_w(\text{B2}) = 0.045$ and $R_w(\text{B3}) = 0.028$. With $n = 1{,}000$, $\ln(45)/\ln(28) = 3.8067/3.3322 = 1.1424$. Fitting against $240$ multibeam soundings on $\text{LAT}$ near a tide gauge ($\eta_{\text{gauge}} = +1.80\text{ m}$ above $\text{LAT}$) yields $m_1 = 42.0\text{ m}, m_0 = 41.5\text{ m}$, giving $d = 42.0(1.1424) - 41.5 = \mathbf{6.48\text{ m}}$. Adding $+0.002$ noise to `B3` ($0.030$) shifts the ratio to $1.1192$ and depth to $\mathbf{5.51\text{ m}}$ ($\Delta d = -0.97\text{ m}$; @eq-ch22-stumpf gives $-0.51\text{ m}$ per $0.001$ reflectance). Meanwhile, $40\text{ km}$ up-estuary where the tide at 10:32 UTC was $\eta_{\text{up}} = +2.30\text{ m}$, subtracting the gauge-absorbed $1.80\text{ m}$ leaves a **$+0.50\text{ m}$ deep bias** on $\text{LAT}$ (@eq-ch22-sdb-datum).
+2. **Altimetric gravity attenuation ($d = 4{,}000\text{ m}$, $\Delta\rho = 1{,}770\text{ kg}\cdot\text{m}^{-3}$, $\sigma_{\Delta g} = 1.5\text{ mGal}$):** With $2\pi G\Delta\rho = 0.07423\text{ mGal}\cdot\text{m}^{-1}$, a $1{,}500\text{ m}$ broad guyot ($\lambda = 50\text{ km}$) retains $e^{-0.5027} = 60.5\%$ signal ($\Delta g = \mathbf{67.4\text{ mGal}}$, $\sigma_b = \mathbf{\pm 33\text{ m}}$). A $1{,}500\text{ m}$ narrow spire ($\lambda = 4\text{ km}$, comparable to the *USS San Francisco* hazard) attenuates by $e^{-2\pi} = 0.00187$ ($99.81\%$ loss) to $\Delta g = \mathbf{0.21\text{ mGal}}$—$7\times$ below the $1.5\text{ mGal}$ noise floor—while unfiltered downward continuation amplifies noise by $535.5\times$ to $\sigma_b = \mathbf{\pm 10{,}820\text{ m}}$.
+:::
+
+## Validation, Error Budgets, and Uncertainty
+
+Indirect elevations must be validated against withheld, independent direct measurements rather than training fits:
+
+- **Optical $\text{SDB}$:** Hold out $\ge 30\%$ of reference soundings (or a separate survey) stratified by $2\text{ m}$ depth bin and substrate. Report bias, $\text{RMSE}$, and $95\%$ bounds per bin; truncate at optical extinction (@fig-ch22-sdb-wave a); log masked glint/turbidity area and $\eta(\mathbf{x}, t)$ reduction; and benchmark $1.96\sigma$ residuals against **IHO S-44 Ed. 6.2.0** ($\text{TVU}_{\max} = \sqrt{a^2 + (b d)^2}$).
+- **Wave kinematics:** Validate across $5\text{–}40\text{ m}$ against sonar/LiDAR; stratify by wave period $T$, significant wave height, and $kd$ (@fig-ch22-sdb-wave b); flag strong currents and surf breaking; and state inversion-window resolution ($100\text{–}500\text{ m}$; @sec-ch38).
+
+```{python}
+#| label: fig-ch22-sdb-wave
+#| fig-cap: "Sensitivity and operating limits of shallow satellite bathymetry (seed 42): (a) simulated Stumpf log-ratio SDB residuals across depth under 0.0015 reflectance noise and +0.25 m tidal offset, showing error inflation near the 18 m optical extinction cutoff; (b) linear gravity-wave phase speed versus water depth for T = 5, 8, 12, and 16 s, highlighting the usable intermediate-depth band (0.08 <= kd <= 1.5)."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.0), constrained_layout=True)
+
+d_true = np.linspace(1.0, 24.0, 180)
+kd1, kd2 = 0.055, 0.125
+r1 = 0.008 + 0.35 * np.exp(-2.0 * kd1 * d_true)
+r2 = 0.005 + 0.35 * np.exp(-2.0 * kd2 * d_true)
+n_scale = 1000.0
+rho_true = np.log(n_scale * r1) / np.log(n_scale * r2)
+m1_fit, m0_fit = np.polyfit(rho_true[d_true <= 14.0], d_true[d_true <= 14.0], 1)
+
+r1_noisy = np.clip(r1 + rng.normal(0.0, 0.0015, size=d_true.size), 0.002, None)
+r2_noisy = np.clip(r2 + rng.normal(0.0, 0.0015, size=d_true.size), 0.002, None)
+d_est = m1_fit * (np.log(n_scale * r1_noisy) / np.log(n_scale * r2_noisy)) + m0_fit + 0.25
+
+ax1.scatter(d_true, d_est - d_true, s=12, alpha=0.65, color="#0072B2", label=r"Simulated SDB error ($\sigma_R = 0.0015$)")
+ax1.axhline(0.25, color="#D55E00", ls="--", lw=1.4, label=r"Unmodeled tidal offset ($+0.25\ \mathrm{m}$)")
+ax1.axvline(18.0, color="0.3", ls=":", lw=1.5, label=r"Optical extinction cutoff ($2.2 / K_{d,2}$)")
+ax1.plot(d_true, np.sqrt(1.00 ** 2 + (0.023 * d_true) ** 2), "k-", lw=1.3, label=r"IHO S-44 Order 2 TVU ($\pm$)")
+ax1.plot(d_true, -np.sqrt(1.00 ** 2 + (0.023 * d_true) ** 2), "k-", lw=1.3)
+ax1.set_xlim(0.0, 24.5); ax1.set_ylim(-4.5, 4.5)
+ax1.set_xlabel(r"True chart-datum depth $d$ (m)"); ax1.set_ylabel(r"Depth residual $\hat{d} - d$ (m)")
+ax1.set_title("(a) Optical SDB Error vs. Extinction"); ax1.legend(fontsize=7.5, loc="lower left"); ax1.grid(True, alpha=0.25)
+
+d_wave = np.linspace(0.5, 65.0, 250)
+g = 9.80665
+for T, col in [(5.0, "#CC79A7"), (8.0, "#D55E00"), (12.0, "#0072B2"), (16.0, "#009E73")]:
+    omega = 2.0 * np.pi / T
+    k = np.full_like(d_wave, omega ** 2 / g)
+    for _ in range(12):
+        th = np.tanh(k * d_wave)
+        k -= (g * k * th - omega ** 2) / (g * (th + k * d_wave * (1.0 - th ** 2)))
+    c, kd = omega / k, k * d_wave
+    ax2.plot(d_wave, c, color=col, lw=1.6, alpha=0.35)
+    usable = (kd >= 0.08) & (kd <= 1.5)
+    ax2.plot(d_wave[usable], c[usable], color=col, lw=2.6, label=rf"$T={T:.0f}\ \mathrm{{s}}$ ($0.08 \leq kd \leq 1.5$)")
+
+ax2.plot(d_wave, np.sqrt(g * d_wave), "k--", lw=1.2, label=r"Shallow limit $\sqrt{gd}$")
+ax2.set_xlim(0.0, 65.0); ax2.set_ylim(0.0, 27.0)
+ax2.set_xlabel(r"Water depth $d$ (m)"); ax2.set_ylabel(r"Phase speed $c$ ($\mathrm{m\cdot s^{-1}}$)")
+ax2.set_title("(b) Wave-Dispersion Usable Depth Band"); ax2.legend(fontsize=7.5, loc="upper left"); ax2.grid(True, alpha=0.25)
+plt.show()
+```
+
+- **Altimetric gravity, terrain corrections, and buried horizons:** Withhold **entire ship cruises** (never correlated track points), segregate $\text{TID}$-measured vs. $\text{TID}$-predicted statistics, and audit spectral coherence (@fig-ch22-gravity-admittance). In a valley gravity station ($r_1 = 20\text{ m}, r_2 = 500\text{ m}, h_{\text{ring}} = 150\text{ m}, \rho = 2{,}670\text{ kg}\cdot\text{m}^{-3}$), $\delta g_T = 0.11196 \times [480 - 522.02 + 151.33] = \mathbf{12.24\text{ mGal}}$; a $+10\text{ m}$ forest canopy bias in an unedited $\text{DSM}$ raises $\delta g_T$ to $\mathbf{13.02\text{ mGal}}$ ($+0.78\text{ mGal}$, biasing regional geoids by $\sim 1\text{ cm}$). Report seismic/$\text{AEM}$ line mis-ties, velocity/resistivity bases, surface $\text{DEM}$ lineage, and baseline magnetic bearing checks.
+
+```{python}
+#| label: fig-ch22-gravity-admittance
+#| fig-cap: "Spectral physics of marine gravity bathymetry inversion (seed 42): (a) flexural free-air admittance Z(lambda) across effective elastic thicknesses T_e = 5, 20, and 60 km at d = 4,000 m, highlighting the Smith & Sandwell 15–160 km bandpass; (b) downward-continuation depth uncertainty sigma_b for sigma_g = 1.5 mGal, contrasting resolved 50 km guyots (+-33 m) against unresolvable 4 km spires."
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(42)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.2, 4.0), constrained_layout=True)
+
+lam_km = np.logspace(0.5, 3.0, 300)
+k = 2.0 * np.pi / (lam_km * 1000.0)
+G, d, drho = 6.67430e-11, 4000.0, 1770.0
+rho_c, rho_m, tc, g_acc = 2800.0, 3300.0, 7000.0, 9.80665
+E, nu = 1.0e11, 0.25
+Z0 = 2.0 * np.pi * G * drho * 1e5  # mGal / m
+
+ax1.axvspan(15.0, 160.0, color="#009E73", alpha=0.14, label="Smith & Sandwell band (15–160 km)")
+for Te_km, col in [(5.0, "#0072B2"), (20.0, "#D55E00"), (60.0, "#CC79A7")]:
+    Te = Te_km * 1000.0
+    D = E * Te ** 3 / (12.0 * (1.0 - nu ** 2))
+    phi_e = 1.0 / (1.0 + D * k ** 4 / ((rho_m - rho_c) * g_acc))
+    Z = Z0 * np.exp(-k * d) * (1.0 - phi_e * np.exp(-k * tc))
+    ax1.semilogx(lam_km, Z * 1000.0, color=col, lw=2.0, label=rf"$T_e = {Te_km:.0f}\ \mathrm{{km}}$")
+
+ax1.set_xlim(3.0, 1000.0); ax1.set_ylim(0.0, 78.0)
+ax1.set_xlabel(r"Wavelength $\lambda$ (km)"); ax1.set_ylabel(r"Admittance $Z(\lambda)$ ($\mathrm{mGal\cdot km^{-1}}$)")
+ax1.set_title("(a) Flexural Admittance & Bandpass"); ax1.legend(fontsize=7.5, loc="upper left"); ax1.grid(True, which="both", alpha=0.25)
+
+sigma_b = 1.5 * np.exp(k * d) / Z0
+ax2.loglog(lam_km, sigma_b, color="#D55E00", lw=2.2, label=r"Downward noise $\sigma_b$ ($\sigma_{\Delta g}=1.5\ \mathrm{mGal}$)")
+ax2.axvline(15.0, color="0.3", ls=":", lw=1.5, label=r"Cutoff $\lambda_c \approx 15\ \mathrm{km}$")
+ax2.scatter([50.0, 4.0], [1.5 * np.exp(2*np.pi*4/50)/Z0, 1.5 * np.exp(2*np.pi*4/4)/Z0],
+            color=["#009E73", "#CC79A7"], zorder=5, s=45)
+ax2.annotate(r"Guyot ($50\ \mathrm{km}, \pm 33\ \mathrm{m}$)", xy=(50.0, 33.4), xytext=(32.0, 80.0),
+             arrowprops=dict(arrowstyle="->", lw=0.8, color="0.3"), fontsize=8)
+ax2.annotate(r"Spire ($4\ \mathrm{km}, \pm 10.8\ \mathrm{km}$)", xy=(4.0, 10820.0), xytext=(6.5, 9000.0),
+             arrowprops=dict(arrowstyle="->", lw=0.8, color="0.3"), fontsize=8)
+ax2.set_xlim(3.0, 200.0); ax2.set_ylim(10.0, 30000.0)
+ax2.set_xlabel(r"Wavelength $\lambda$ (km)"); ax2.set_ylabel(r"Inverted depth uncertainty $\sigma_b$ (m)")
+ax2.set_title("(b) Downward-Continuation Noise Blowup"); ax2.legend(fontsize=7.5, loc="upper right"); ax2.grid(True, which="both", alpha=0.25)
+plt.show()
+```
+
+::: {.callout-important title="Uncertainty Budget: Indirect Bathymetry and Geophysical Horizons"}
+Representative $1\sigma$ component errors ($\text{m}$ unless noted) across nominal operating regimes; site-specific withholding audits remain mandatory:
+
+| Component | Optical $\text{SDB}$ ($0\text{–}20\text{ m}$) | Wave Kinematics ($5\text{–}40\text{ m}$) | Altimetric Gravity (Abyssal) | Sub-Ice / Seismic Horizon |
+| :--- | :---: | :---: | :---: | :---: |
+| **Sensor / matching noise** | $0.3\text{–}0.8$ (grows with $d$) | $10\%\text{–}20\%$ of depth | $1\text{–}2\text{ mGal}$ ($\to \pm 30\text{ m}$ at $50\text{ km}$) | $1\text{–}2\text{ mGal}$ / $\Delta t_{\text{twt}}$ pick |
+| **Model / physics misfit** | $0.5\text{–}2.0$ (albedo, turbidity) | $10\%\text{–}30\%$ (currents, $kd$) | $100\text{–}300$ (locally $>1{,}000$) | $5\%\text{–}20\%$ ($\Delta\rho$, $v_p$, $\rho_{\text{res}}$) |
+| **Datum / surface reference** | $0.1\text{–}0.3$ ($\eta(\mathbf{x}, t)$) | $0.1\text{–}0.3$ ($\eta(\mathbf{x}, t)$) | $\le 1.0$ (geoid / ellipsoid) | Surface $\text{DEM}$ error + datum |
+| **Calibration / control error** | $0.1\text{–}0.5$ ($\text{ICESat-2}$ / sonar) | $0.1\text{–}0.5$ (buoy / sonar) | $10\text{–}100$ (old ship tracks) | Borehole / radar mis-ties |
+| **Effective horizontal resolution** | $10\text{–}30\text{ m}$ | $100\text{–}500\text{ m}$ | $6\text{–}12\text{ km}$ | $25\text{–}250\text{ m}$ line spacing |
+| **Typical reported $\text{RMSE}$** | $0.5\text{–}1.0$ ($<10\text{ m}$); $1\text{–}3$ ($10\text{–}20\text{ m}$) | $1.0\text{–}3.0$ | $100\text{–}300$ | $50\text{–}100$ (sub-ice); $10\%\text{–}20\%$ ($\text{AEM}$) |
+:::
+
+## Historical Evolution
+
+Passive bathymetry began with 1930s–1940s aerial photo-tone shoaling and wartime wave-refraction beach-gradient analysis (full timeline in @sec-app-c; `⟨H⟩` marks items from @schwehr2024gis). Following Landsat 1 in 1972 `⟨H⟩`, @lyzenga1978passive formulated log-linear $\text{SDB}$, @lee1999hyperspectra introduced $\text{HOPE}$ optimization, and @stumpf2003determinatio published the log-ratio model. Sentinel-2 (2015–2017) enabled multi-temporal compositing and band-lag wave kinematics [@holman2013cbathy; @bergsma2019radon], while **ICESat-2** (2018) unlocked global $532\text{ nm}$ calibration [@parrish2019validation; @thomas2021space], codified by **IHO B-13 Ed. 1.0.0** (March 2024) [@iho2024b13].
+
+In potential fields, Bouguer's 1735–1749 Andean measurements and Stokes's 1849 integral linked gravity to the geoid, mechanized for $\text{DEM}$ terrain corrections by @hammer1939terrain, @nagy1966gravitationa, and @parker1973rapid. After @vine1963magnetic explained seafloor magnetic stripes and @parsons1977analysis published the 1977 `⟨H⟩` depth–age law, altimetry from Seasat (1978), Geosat (1985), and ERS-1 (1994) powered @smith1994bathymetric and @smith1997global's 1997 `⟨H⟩` global bathymetry, later refined by **SRTM15+** [@tozer2019global] and **Seabed 2030** [@mayer2018nippon]. Satellite missions (**GRACE**, **GOCE**) and airborne **GRAV-D** (2007–) elevated gravimetric geoids to the centimeter backbone of **NAPGD2022**.
+
+## Software Ecosystem
+
+Practitioners implement indirect bathymetry and geophysics across specialized suites (full catalog in @sec-app-f):
+
+- **`ACOLITE`, `Polymer`, & `Google Earth Engine`:** Aquatic atmospheric correction, glint removal, and Stumpf/Lyzenga compositing [@caballero2020towards]. *Caveat:* Land processors (`Sen2Cor`) leave glint and adjacency biases over water.
+- **`SlideRule`, `icepyx`, & `C-SHELPh`:** `ICESat-2` `ATL03` benthic photon extraction. *Caveat:* Raw `ATL03` heights are unrefracted ellipsoidal elevations; apply $n_g$ scaling and tidal reduction.
+- **`cBathy`, `GMT` (`gravfft`, `grdgravmag3d`), & `Fatiando a Terra` (`Harmonica`, `Verde`, `Boule`):** Wave-dispersion inversion [@holman2013cbathy], FFT admittance/coherence, Parker modeling, and prism gravity [@wessel2019generic]. *Caveat:* Unpadded FFT grids suffer edge ringing; mirror- or taper-pad topographic grids.
+- **`SimPEG`, `pyGIMLi`, `ObsPy`, & `GeographicLib` (`MagneticField`):** Joint potential-field/$\text{EM}$ inversions, receiver functions, and epoch-exact $\text{IGRF}$/$\text{WMM}$ declination. *Caveat:* Layered-earth $\text{EM}$ thickness and conductivity trade off; tie to boreholes.
+- **Commercial (`EOMAP`, `TCarta`, `Oasis montaj`, `Aarhus Workbench`, `CARIS`, `Qimera`):** Physics-based $\text{SDB}$, potential-field inversion, and $\text{AEM}$ hydrogeophysics. *Caveat:* Override sonar-default quality flags in charting suites with validated $\text{SDB}$ uncertainty.
+
+## Standards and Guides
+
+Indirect bathymetry and geophysical products obey interlocking hydrographic and geodetic standards (master registry in @sec-app-d):
+
+- **IHO B-13 Edition 1.0.0 (March 2024):** [@iho2024b13] *Guidance to Satellite-Derived Bathymetry*—retrieval methods, uncertainty reporting, and charting limits.
+- **IHO S-44 Ed. 6.2.0 (Oct 2024), S-100 Ed. 5.2.0, S-102 Ed. 3.0.0, & S-57/S-101:** [@iho2024s44; @iho2024s102; @iho2000iho] $\text{TVU}$/$\text{THU}$ thresholds, gridded surface uncertainty, and $\text{CATZOC}$/$\text{QoBD}$ attributes.
+- **GEBCO Cook Book (IHO-IOC B-11) & Seabed 2030:** [@gbcg2026gebco; @mayer2018nippon] Gridding protocols and $\text{TID}$ source classification.
+- **NOAA HSSD (2024+ / v2025.0.00 / 2026), FPM, & GRAV-D Reports:** [@noaa2025hssd; @noaa2020fpm; @wang2017geoid] U.S. charting acceptance of $\text{SDB}$ reconnaissance and **NAPGD2022** airborne gravimetry.
+- **Geophysical & Magnetic Guides:** @hinze2005standards gravity reductions; $\text{IAGA}$ $\text{IGRF-14}$ / $\text{WMM2025}$; **SUT OSIG** / **BOEM** offshore seismic/sub-bottom standards; **ASTM D6429 / D6431 / D6432** near-surface $\text{ERT}$/$\text{GPR}$.
+
+## Common Pitfalls
+
+- **Omitting spatial tidal reduction in optical or wave $\text{SDB}$** $\to$ absorbs gauge $\eta$ into $m_0$, projecting tidal gradients into depth bias $\to$ apply modeled $\eta(\mathbf{x}, t)$ and state chart datum.
+- **Calibrating $\text{SDB}$ with unrefracted $\text{ICESat-2}$ ellipsoidal depths** $\to$ mixes geoid–datum offsets with $+1.6\%$ refraction bias $\to$ apply $n_g$ scaling and reduce both sets to one datum.
+- **Extrapolating Stumpf or $\text{ML}$ models past optical extinction** $\to$ column noise masquerades as steady seabed $\to$ validate per $2\text{ m}$ bin on withheld data and truncate cleanly.
+- **Inverting river plumes or kelp beds as bathymetry** $\to$ scatterers create phantom shoals while dark canopies mimic trenches $\to$ screen $K_d(490)$, composite clear dates, and check residuals.
+- **Reading `GEBCO` or `SRTM15+` cells as navigable point depths** $\to$ $6\text{–}12\text{ km}$ gravity smoothing hides $1{,}500\text{ m}$ spires $\to$ query the $\text{TID}$ layer and require multibeam clearance.
+- **Applying depth–age priors over hotspots, plateaus, or abyssal fans** $\to$ thermal swells and buried basement cause $500\text{–}1{,}500\text{ m}$ errors $\to$ mask volcanic swells and fans with `GlobSed`.
+- **Inverting wave dispersion in deep water ($kd > 1.5$) or currents** $\to$ sensitivity collapses while Doppler shifts bias $\omega_{\text{obs}}$ $\to$ restrict to $0.08 \le kd \le 1.5$ and remove currents.
+- **Validating a $\text{DEM}$ with orthometric heights from its own geoid** $\to$ circular terrain corrections hide bias $\to$ trace geoid lineage and check against ellipsoidal $\text{GNSS}$ or gravity residuals.
+- **Using rock density ($2{,}670\text{ kg}\cdot\text{m}^{-3}$) or canopy $\text{DSM}$s in terrain corrections** $\to$ turns trees into rock and triples ice mass $\to$ use bare-earth $\text{DTM}$s and bulk densities ($\rho_{\text{ice}} = 917\text{ kg}\cdot\text{m}^{-3}$).
+- **Evaluating declination at the wrong epoch or near steel/basalt** $\to$ secular drift and crustal anomalies skew bearings by degrees $\to$ evaluate $\text{IGRF}$/$\text{WMM}$ at survey date and check a true baseline.
+- **Delivering seismic, $\text{AEM}$, or $\text{GPR}$ "depth-to-bedrock" without surface $\text{DEM}$ metadata** $\to$ depth lacks absolute elevation $\to$ attach the reference $\text{DEM}$, velocity/resistivity model, and mis-ties.
+
+## Key Takeaways
+
+- "Satellite bathymetry" comprises optical $\text{SDB}$ ($0\text{–}30\text{ m}$, $10\text{–}30\text{ m}$ grid), wave kinematics ($5\text{–}50\text{ m}$, $100\text{–}500\text{ m}$ grid), and altimetry-predicted marine gravity (deep ocean, $6\text{–}12\text{ km}$ resolution).
+- $\text{ICESat-2}$ `ATL03` $532\text{ nm}$ photons provide global calibration for Stumpf and Lyzenga $\text{SDB}$ once $n_g$ refraction and independent tidal reductions are applied.
+- Under **IHO B-13 Ed. 1.0.0** and **S-44 Ed. 6.2.0**, optical and wave $\text{SDB}$ miss small hazards and support reconnaissance, change tracking, and $\text{CATZOC C/D}$ rather than primary navigation clearance.
+- Smith & Sandwell gravity inversion operates inside the $15\text{–}160\text{ km}$ bandpass; upward attenuation erases sharp seamount hazards, making the **GEBCO** $\text{TID}$ layer mandatory.
+- Terrestrial and airborne gravimetry (**GRAV-D**) define centimeter gravimetric geoids (**NAPGD2022**) that convert $\text{GNSS}$ $h$ to orthometric $H$, requiring canopy-free $\text{DTM}$ terrain corrections.
+- Epoch-exact $\text{IGRF}$/$\text{WMM}$ declinations, seafloor age grids, magnetic basement depth, seismic compaction horizons, $\text{AEM}$, and $\text{GPR}$ extend elevation mapping underground and beneath ice—always as attributed physical inferences, never silent substitutes for direct measurement.

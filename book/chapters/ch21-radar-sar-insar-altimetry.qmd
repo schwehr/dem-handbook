@@ -1,3 +1,422 @@
 # Radar, SAR, InSAR, and Satellite Altimetry {#sec-ch21}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 5) -->
+*Following the optical stereo architectures of @sec-ch20, this chapter examines active microwave sensors—imaging synthetic aperture radar, interferometry, radargrammetry, nadir and swath altimetry, and subsurface radio-echo sounders—before @sec-ch22 turns to indirect bathymetry and geophysical potential fields.*
+
+**In this chapter.** You will analyze side-looking microwave ranging geometry to predict foreshortening, layover, and shadow, and convert incidence and slope thresholds into visibility masks. You will derive the interferometric phase-to-height relation and ambiguity height for single-pass ($p=1$) and repeat-pass ($p=2$) architectures, decompose coherence into its five loss terms, and calculate how phase noise and tropospheric or ionospheric delays scale into height error. You will evaluate wavelength-dependent scattering phase-center bias across X-, C-, L-, and P-band canopies, dry firn, wet snow, and arid sand, and apply the Polarimetric InSAR (PolInSAR) Random Volume over Ground (RVoG) model to isolate bare ground beneath vegetation. Finally, you will contrast radargrammetry, pulse-limited and Delay-Doppler altimetry, SWOT KaRIn swath interferometry, ice-penetrating radio-echo sounding, and ground-penetrating radar, and audit InSAR DEMs against independent control.
+
+## Active Microwave Sensing and SAR Geometry
+
+Active microwave sensors transmit coherent pulses or frequency-modulated chirps and record two-way delay, phase, or Doppler shift. Unlike optical cameras (@sec-ch20) and topographic LiDAR (@sec-ch17), microwave systems penetrate clouds, smoke, and polar darkness, and at decimeter-to-meter wavelengths penetrate canopies, dry snow, firn, and arid sand. Consequently, an InSAR DEM maps the **scattering phase center**, which coincides with bare ground only on exposed rock or soil (@sec-ch16). Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is **positive upward ($\uparrow$)**, **depth** ($d = -z$, e.g., ice thickness or bathymetry) is **positive downward ($\downarrow$)**, local tangent frames distinguish East–North–Up ($\text{ENU}$) from North–East–Down ($\text{NED}$) and Forward–Right–Down ($\text{FRD}$) platform frames, and incidence angle $\theta_i$ (from local vertical) is complementary to grazing angle $\theta_g = 90^\circ - \theta_i$.
+
+### Radar Ranging, Bands, and Synthetic Aperture
+
+Three architectures govern microwave elevation mapping (@fig-ch21-sar-architectures): side-looking **imaging radars** resolving slant range and azimuth; nadir and near-nadir **altimeters** profiling oceans, ice, and rivers; and long-wavelength **sounders** probing interfaces within ice, snow, or soil. All obey two-way ranging $R = c_0 \Delta t / (2\bar{n}_g)$ with chirp slant-range resolution $\rho_r = c_0 / (2 B_w)$ for bandwidth $B_w$ ($100\text{ MHz} \to 1.5\text{ m}$; $300\text{ MHz} \to 0.5\text{ m}$).
+
+```{mermaid}
+%%| label: fig-ch21-sar-architectures
+%%| fig-cap: "Active microwave elevation architectures, illustrating side-looking distortion regimes, band penetration, single-pass versus repeat-pass InSAR error mechanisms, and altimetric and subsurface systems."
+flowchart LR
+    MW["Active Microwave Elevation Sensors"] --> SAR["Side-Looking SAR and InSAR"]
+    MW --> ALT["Nadir and Swath Altimetry"]
+    MW --> SUB["Subsurface and Ground Radar"]
+
+    SAR --> DIST["Slant-Range Distortions: Foreshortening, Layover, Shadow"]
+    SAR --> MODE["Single-Pass p=1 (SRTM, TanDEM-X) vs. Repeat-Pass p=2 (Sentinel-1, NISAR)"]
+    SAR --> PEN["Band Penetration: X (3 cm) -> C (5.6 cm) -> L (24 cm) -> P (69 cm)"]
+    SAR --> RGRAM["Amplitude Stereo: Radargrammetry and Offset Tracking"]
+
+    ALT --> PL["Pulse-Limited Nadir (TOPEX, Jason): 2-10 km Footprint"]
+    ALT --> DD["Delay-Doppler / SARIn (CryoSat-2, Sentinel-3/6): 300 m Slice"]
+    ALT --> KARIN["Wide-Swath KaRIn (SWOT, 35.75 GHz): Two 50 km Swaths"]
+
+    SUB --> RES["Ice RES (1-1000 MHz): Bedmap / BedMachine"]
+    SUB --> GPR["GPR (25 MHz-2 GHz): Snow, Permafrost, Utilities"]
+    SUB --> GBSAR["GB-SAR (X/Ku-band Rail): Sub-mm Slope Monitoring"]
+```
+
+A physical spaceborne antenna of length $L$ casts an along-track beamwidth $\sim \lambda_{\text{SAR}}/L$ ($\sim 4\text{ km}$ at $700\text{ km}$ range for a $10\text{ m}$ C-band aperture). **Synthetic aperture radar (SAR)** records each scatterer's Doppler phase history along orbit and compresses it coherently to **azimuth resolution** $\rho_a \approx L/2$ independent of range [@cumming2005processing; @moreira2013tutorial].
+
+Wavelength $\lambda_{\text{SAR}} = c_0 / f_0$ governs both roughness and penetration (@tbl-ch21-bands). By the **Rayleigh criterion**, surfaces with RMS roughness well below $\lambda_{\text{SAR}} / (8\cos\theta_i)$ behave as specular mirrors: calm water reflects side-looking pulses away, producing dark, decorrelated voids. Within each resolution cell, randomly phased scatterers interfere to produce granular **speckle** (single-look intensity standard deviation equals the mean); **multi-looking** averages $N$ looks to suppress speckle variance by $1/N$ and stabilize phase estimates at coarser posting [@hanssen2001radar].
+
+| Band | Frequency $f_0$ | Wavelength $\lambda_{\text{SAR}}$ | Primary Forest / Cryosphere Scattering | Nominal Surface Measured | Representative Missions |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Ka** | $35.75\text{ GHz}$ | $\approx 0.84\text{ cm}$ | Water surface, snow skin | Water WSE / upper skin | SWOT KaRIn, SARAL/AltiKa |
+| **Ku** | $13.6\text{ GHz}$ | $\approx 2.2\text{ cm}$ | Sea surface, upper firn ($0.1\text{–}2\text{ m}$) | Ocean SSH / firn-biased ice | TOPEX, Jason, CryoSat-2, Sentinel-3/6, GB-SAR |
+| **X** | $9.6\text{ GHz}$ | $\approx 3.1\text{ cm}$ | Canopy twigs/leaves; dry firn ($2\text{–}8\text{ m}$) | Canopy-biased DSM / firn | TerraSAR-X / TanDEM-X, COSMO-SkyMed, SRTM X-SAR |
+| **C** | $5.4\text{ GHz}$ | $\approx 5.6\text{ cm}$ | Mid-to-upper branches; dry firn ($5\text{–}15\text{ m}$) | Mid-canopy intermediate surface | SRTM C-band, ERS-1/2, Radarsat-2, Sentinel-1, Harmony |
+| **S** | $3.2\text{ GHz}$ | $\approx 9.4\text{ cm}$ | Branches and secondary limbs | Intermediate canopy surface | NISAR (S-band), NovaSAR |
+| **L** | $1.25\text{ GHz}$ | $\approx 24\text{ cm}$ | Trunks, limbs, dry sand ($1\text{–}3\text{ m}$) | Sub-canopy / partial ground | ALOS-2 PALSAR-2, SAOCOM, NISAR (L-band) |
+| **P** | $435\text{ MHz}$ | $\approx 69\text{ cm}$ | Trunks, trunk–ground bounce, soil | Near-ground DTM (with PolInSAR) | ESA Biomass, airborne P-band |
+| **VHF/UHF** | $1\text{–}1000\text{ MHz}$ | $0.3\text{–}300\text{ m}$ | Cold ice layers, subglacial bed, soil | Subglacial bed / soil horizons | CReSIS MCoRDS, BAS PASIN, AWI UWB, GPR |
+
+: Microwave frequency bands, wavelengths, scattering regimes, and representative elevation systems [@elachi2006introduction; @moreira2013tutorial; @quegan2019european; @fu2024surface]. {#tbl-ch21-bands}
+
+### Side-Looking Geometry: Foreshortening, Layover, and Shadow
+
+Because nadir ranging cannot separate left from right at equal delay, SAR looks sideways at off-nadir **incidence angle** $\theta_i \in [20^\circ, 55^\circ]$ (from local vertical; grazing angle $\theta_g = 90^\circ - \theta_i$; [Notation Reference](../front-matter/notation.qmd)), indexing pixels in **slant range** $R$ and azimuth. For range-direction slope $\alpha$ (positive radar-facing, negative away), ground increment $\Delta g$ projects to $\Delta R = \Delta g\sin(\theta_i - \alpha)$ (@eq-ch21-layover):
+
+- **Foreshortening ($0 < \alpha < \theta_i$):** Radar-facing slopes compress into fewer range cells with elevated backscatter.
+- **Layover ($\alpha \ge \theta_i$):** Summits lie closer in slant range than bases ($\Delta R \le 0$), folding summit, slope, and valley into identical range cells and breaking phase unwrapping.
+- **Radar Shadow ($-\alpha \ge 90^\circ - \theta_i = \theta_g$):** Steep back-slopes drop out of illumination and record thermal noise.
+
+At $\theta_i = 30^\circ$, layover hits fore-slopes above $30^\circ$ and shadow hits back-slopes above $60^\circ$; at $\theta_i = 45^\circ$, both thresholds equal $45^\circ$. Global InSAR DEMs combine ascending and descending passes across diverse incidence angles and preserve layover/shadow masks as mandatory metadata [@rizzoli2017generation; @ads2024copernicus].
+
+## Interferometric SAR (InSAR) and PolInSAR
+
+**Interferometric SAR (InSAR)** extracts elevation by differencing the complex carrier phase of two SAR acquisitions separated by spatial baseline $\mathbf{B}$ [@zebker1986topographic; @bamler1998synthetic; @rosen2000synthetic].
+
+### Interferometric Phase, Height of Ambiguity, and Processing Chain
+
+After subtracting the **flat-Earth** reference phase on the ellipsoid from precise orbital baselines, residual topographic phase $\Delta\phi_{\text{topo}} = -(2\pi p/\lambda_{\text{SAR}})(B_\perp/(R\sin\theta_i))\,\Delta z = -(2\pi/h_a)\,\Delta z$ scales elevation via the **height of ambiguity ($h_a$)**, $h_a = \lambda_{\text{SAR}} R\sin\theta_i / (p\,B_\perp)$ (the height change per $2\pi$ fringe; @eq-ch21-insar-phase), where **$p = 1$** for **single-pass bistatic** modes (one antenna transmits, both receive simultaneously: SRTM, TanDEM-X bistatic, SWOT KaRIn) and **$p = 2$** for **monostatic** modes (each antenna transmits and receives: repeat-pass Sentinel-1/ALOS-2/NISAR or TanDEM-X ping-pong). Larger perpendicular baselines $B_\perp$ shrink $h_a$ and boost vertical sensitivity ($\partial\Delta\phi/\partial z = -2\pi/h_a$), until tightly packed fringes and spectral shifts destroy coherence.
+
+::: {.callout-warning title="Definitions That Bite: Ambiguity Height p-Factor and Coherence Bias"}
+1. **The $p=1$ vs. $p=2$ Factor:** Verify whether mission documentation quotes $h_a$ for bistatic ($p=1$) or monostatic ($p=2$) geometry. A $250\text{ m}$ X-band baseline ($R=620\text{ km}, \theta_i=35^\circ$) yields $h_a = 44.1\text{ m}$ bistatically ($p=1$) versus $22.1\text{ m}$ monostatically ($p=2$).
+2. **Coherence Positivity Bias:** Sample coherence $|\hat{\gamma}_{\text{coh}}|$ over small estimation windows is biased high near zero because the magnitude of a noisy complex mean is non-negative; a $5\times 5$ window yields $|\hat{\gamma}_{\text{coh}}| \approx 0.2$ over completely decorrelated water unless bias-corrected [@hanssen2001radar].
+:::
+
+InSAR DEM processing executes nine steps [@bamler1998synthetic; @hanssen2001radar]: (1) SLC focusing; (2) sub-pixel coregistration ($\le 0.1\text{ px}$; $\le 0.001\text{ px}$ azimuth for Sentinel-1 TOPS); (3) interferogram formation and multi-looking; (4) flat-Earth and prior-DEM phase subtraction; (5) spectral filtering [@goldstein1998radar]; (6) 2D phase unwrapping; (7) phase-to-height conversion and geocoding; (8) baseline, tilt, and datum calibration against ICESat/ICESat-2, GNSS, or LiDAR; and (9) weighted mosaicking with layover, shadow, coherence, and water masks.
+
+### Phase Unwrapping
+
+Interferograms wrap phase modulo $2\pi$ onto $[-\pi, \pi)$; **unwrapping** recovers integer cycles $2\pi k(x, y)$ such that $\Delta\phi_{\text{unwrapped}} = \Delta\phi_{\text{wrapped}} + 2\pi k$. Success requires adjacent pixel steps below $\pi$ (range slope change $< h_a/(2\Delta g)$) and sparse **residues** (non-zero $2\times 2$ loop integrals):
+
+- **Branch-Cut Integration:** @goldstein1988satellite link opposite-sign residues with barrier cuts barring path integration; fast, though noisy islands remain isolated.
+- **Minimum-Cost Flow (MCF):** @costantini1998novel minimize weighted phase-gradient cycle jumps as a directed network flow.
+- **Statistical-Cost Network Flow (`SNAPHU`):** @chen2001two and @chen2002phase weight network edges by intensity, coherence, and layover likelihood for MAP unwrapping in `ISCE2`/`ISCE3` and `GMTSAR`.
+
+Near steep layover or low-coherence canopies, all unwrappers fail similarly by shifting connected regions by $\pm k\,h_a$, leaving terrace or cliff artifacts.
+
+### Coherence, Decorrelation, and Atmospheric Phase Screens
+
+**Complex coherence** $\gamma_{\text{coh}} \in [0, 1]$ decomposes multiplicatively into five terms (@eq-ch21-coherence; @zebker1992decorrelatio):
+
+1. **Thermal ($\gamma_{\text{thermal}}$):** $(1 + \text{SNR}^{-1})^{-1}$ ($0.91$ at $+10\text{ dB}$, $0.50$ at $0\text{ dB}$); drops toward zero on calm water and shadow.
+2. **Geometric ($\gamma_{\text{geom}}$):** Falls linearly with $B_\perp$ due to ground-range spectral shift until vanishing at **critical baseline** $B_{\perp,\text{crit}} = \lambda_{\text{SAR}} R\tan\theta_i / (p\,\rho_r)$ (@eq-ch21-crit-baseline; $\sim 1.1\text{ km}$ ERS, $\sim 5\text{ km}$ Sentinel-1 IW, $>5\text{ km}$ TanDEM-X).
+3. **Volume ($\gamma_{\text{vol}}$):** Vertical scatterer distribution within canopy or dry firn; degrades raw DEM precision while providing the observable for PolInSAR.
+4. **Temporal ($\gamma_{\text{temporal}}$):** Scatterer motion, leaf flutter, moisture shifts, or snowfall between acquisitions. Zero-lag **single-pass** missions maintain $\gamma_{\text{temporal}} \equiv 1$ over land, whereas **repeat-pass** C- and X-band coherence collapses over vegetation within days.
+5. **Processing ($\gamma_{\text{proc}}$):** Coregistration, Doppler centroid, and resampling errors.
+
+Via the Cramér–Rao bound (@eq-ch21-cramer-rao; @rodriguez1992theory), $\gamma_{\text{coh}}$ and look count $N$ determine random height error $\sigma_z = (h_a/2\pi)\sigma_\phi$ (@fig-ch21-insar-altimetry-physics (a)).
+
+In repeat-pass pairs, differential **Atmospheric Phase Screens (APS)** from tropospheric water vapor ($\delta L \approx 1\text{–}3\text{ cm}$ routinely, $10\text{ cm}$ in storms) and dispersive ionospheric TEC (scaling as $\lambda_{\text{SAR}}^2$, $\sim 20\times$ worse at L-band than C-band) scale into apparent height via $\delta z_{\text{APS}} = p\,h_a\,\delta L/\lambda_{\text{SAR}}$ (@eq-ch21-aps). A $1.5\text{ cm}$ delay on a $h_a = 124\text{ m}$ Sentinel-1 pair yields $\sim 67\text{ m}$ of false terrain; single-pass systems sample one atmosphere simultaneously and cancel the APS.
+
+```{python}
+#| label: fig-ch21-insar-altimetry-physics
+#| fig-cap: "Microwave phase and waveform physics (seed 42): (a) Cramér-Rao InSAR height standard deviation versus coherence across ambiguity heights at N = 10 looks; (b) PolInSAR Random Volume over Ground (RVoG) coherence locus intersecting the unit circle at the bare-ground phase; (c) Brown (1977) ocean altimeter waveforms showing leading-edge broadening with significant wave height H_s around range epoch tau_0."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.special import erf
+
+rng = np.random.default_rng(42)
+
+# (a) Cramér-Rao InSAR phase-noise height error
+N_looks = 10
+gamma_grid = np.linspace(0.22, 0.98, 250)
+sigma_phi = (1.0 / np.sqrt(2.0 * N_looks)) * np.sqrt(1.0 - gamma_grid**2) / gamma_grid
+
+# (b) PolInSAR RVoG complex unit circle
+ha_pol = 40.0
+kz = 2.0 * np.pi / ha_pol
+hv = 22.0
+theta_i = np.deg2rad(35.0)
+kappa = 0.08
+z_can = np.linspace(0.0, hv, 400)
+w_prof = np.exp((2.0 * kappa / np.cos(theta_i)) * z_can)
+gamma_v = np.trapezoid(w_prof * np.exp(-1j * kz * z_can), z_can) / np.trapezoid(w_prof, z_can)
+phi0 = np.deg2rad(40.0)
+mus = np.array([0.05, 0.35, 1.1, 3.2])
+labels_pol = ["HV", "VV", "HH", "HH+VV"]
+gammas_pol = np.exp(1j * phi0) * (mus + gamma_v) / (mus + 1.0)
+gammas_obs = gammas_pol + (rng.normal(0.0, 0.025, size=4) + 1j * rng.normal(0.0, 0.025, size=4))
+
+# (c) Brown (1977) ocean altimeter waveform
+c0 = 299_792_458.0
+H_orb = 1_336_000.0
+R_e = 6_371_000.0
+H_eff = H_orb * (1.0 + H_orb / R_e)
+gamma_beam = (2.0 / np.log(2.0)) * np.sin(np.deg2rad(1.1) / 2.0) ** 2
+sigma_p = 3.125e-9 / 2.3548
+t_ns = np.linspace(-25.0, 65.0, 300)
+t_s = t_ns * 1e-9
+
+fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(11.6, 3.9), dpi=150)
+
+for ha, col, ls in [(30.0, "#1B9E77", "-"), (44.1, "#D95F02", "--"), (100.0, "#2B4C6F", ":")]:
+    sz = ha * sigma_phi / (2.0 * np.pi)
+    ax1.plot(gamma_grid, sz, color=col, ls=ls, lw=2.0, label=rf"$h_a = {ha:.1f}$ m")
+ax1.scatter([0.80, 0.50], [1.18, 2.72], color="#D95F02", zorder=5, s=28)
+ax1.annotate(r"$\gamma_{\mathrm{coh}}=0.80$: $1.18$ m", xy=(0.80, 1.18), xytext=(0.45, 4.4),
+             arrowprops={"arrowstyle": "->", "color": "#444444"}, fontsize=7.6)
+ax1.set(xlabel=r"InSAR Coherence $\gamma_{\mathrm{coh}}$", ylabel=r"Height Precision $\sigma_z$ (m, $1\sigma$)",
+        title=r"(a) InSAR Phase-Noise Error ($N=10$ looks)", xlim=(0.2, 1.0), ylim=(0, 16))
+ax1.grid(True, alpha=0.3)
+ax1.legend(fontsize=7.6, frameon=True, loc="upper right")
+
+uc = np.linspace(0.0, 2.0 * np.pi, 300)
+ax2.plot(np.cos(uc), np.sin(uc), "0.55", lw=1.1)
+ax2.axhline(0.0, color="0.82", lw=0.8)
+ax2.axvline(0.0, color="0.82", lw=0.8)
+g_ground = np.exp(1j * phi0)
+g_vol_only = g_ground * gamma_v
+ax2.plot([g_vol_only.real, g_ground.real], [g_vol_only.imag, g_ground.imag], "C0--", lw=1.4, label="RVoG line")
+ax2.scatter(gammas_obs.real, gammas_obs.imag, color="#2B4C6F", s=34, zorder=5, label="Pol. obs.")
+offsets = [(0.06, -0.09), (0.07, -0.08), (0.07, -0.08), (0.05, -0.10)]
+for g_pt, lbl, (dx, dy) in zip(gammas_obs, labels_pol, offsets):
+    ax2.annotate(lbl, (g_pt.real + dx, g_pt.imag + dy), fontsize=7.4)
+ax2.scatter([g_ground.real], [g_ground.imag], color="#D95F02", marker="*", s=115, zorder=6, label=r"Ground $e^{j\phi_0}$")
+ax2.set_aspect("equal")
+ax2.set(xlabel=r"$\mathrm{Re}(\gamma_{\mathrm{coh}})$", ylabel=r"$\mathrm{Im}(\gamma_{\mathrm{coh}})$",
+        title="(b) PolInSAR RVoG Locus", xlim=(-1.12, 1.12), ylim=(-1.12, 1.12))
+ax2.legend(fontsize=7.2, frameon=True, loc="upper left")
+
+for Hs, col, ls in [(1.0, "#1B9E77", "-"), (3.0, "#D95F02", "--"), (6.0, "#2B4C6F", ":")]:
+    sigma_s = Hs / 4.0
+    sigma_c = np.sqrt(sigma_p**2 + (2.0 * sigma_s / c0)**2)
+    P = 0.5 * np.exp(-(4.0 / gamma_beam) * (c0 * t_s / H_eff)) * (1.0 + erf(t_s / (np.sqrt(2.0) * sigma_c)))
+    ax3.plot(t_ns, P, color=col, ls=ls, lw=2.0, label=rf"$H_s = {Hs:.0f}$ m ($\sigma_c={sigma_c*1e9:.1f}$ ns)")
+    if Hs == 3.0:
+        t_samp = np.linspace(-20.0, 60.0, 26)
+        ts_samp = t_samp * 1e-9
+        P_samp = 0.5 * np.exp(-(4.0 / gamma_beam) * (c0 * ts_samp / H_eff)) * (1.0 + erf(ts_samp / (np.sqrt(2.0) * sigma_c)))
+        P_noisy = np.clip(P_samp * (1.0 + rng.normal(0.0, 0.04, size=t_samp.shape)) + rng.normal(0.0, 0.015, size=t_samp.shape), 0.0, None)
+        ax3.scatter(t_samp, P_noisy, color="#D95F02", s=14, alpha=0.8, zorder=4)
+ax3.axvline(0.0, color="0.35", ls="-.", lw=1.0, label=r"Epoch $\tau_0$ ($R = c_0\tau_0/2$)")
+ax3.set(xlabel=r"Time Offset $t - \tau_0$ (ns)", ylabel=r"Normalized Power $P(t)/P_0$",
+        title="(c) Brown Ocean Altimeter Waveforms", xlim=(-25, 65), ylim=(-0.03, 1.08))
+ax3.grid(True, alpha=0.3)
+ax3.legend(fontsize=7.2, frameon=True, loc="lower right")
+
+plt.tight_layout()
+plt.show()
+```
+
+### Single-Pass Bistatic vs. Repeat-Pass InSAR, and DInSAR Connections
+
+Because single-pass interferometers eliminate temporal decorrelation and APS, **SRTM** (Feb 2000; $60\text{ m}$ Shuttle mast) and **TanDEM-X** (2010–present; twin X-band helix $120\text{–}500\text{ m}$ apart) anchor global InSAR DEMs [@farr2007shuttle; @krieger2007tandem; @zink2021tandem]. Repeat-pass missions (**ERS-1/2**, **ALOS PALSAR**, **Sentinel-1**, **NISAR**) serve primarily for **differential InSAR (DInSAR)** deformation (@sec-ch10; @massonnet1998radar; @burgmann2000synthetic), removing topography via a reference DEM to expose line-of-sight motion at $\lambda_{\text{SAR}}/2$ per fringe ($2.8\text{ cm}$ at C-band). Two feedback loops tie DInSAR to DEMs: reference-DEM errors $\delta z$ leave $B_\perp$-proportional phase residuals $\delta\phi = -(2\pi p/h_a)\,\delta z$, and **PSI** [@ferretti2001permanent; @hooper2004method] and **SBAS** [@berardino2002algorithm; @yunjun2019small] time-series stacks jointly invert displacement, APS, and $\delta z$—refining scatterer heights to sub-meter precision while tracking subsidence that invalidates legacy benchmarks (@sec-ch09; @dixon2006subsidence; @shirzaei2021measuring).
+
+### Wavelength Penetration and PolInSAR (RVoG)
+
+Single-channel InSAR measures the volume **scattering phase center**, sitting below the physical top by a wavelength- and geometry-dependent offset [@dall2007insar]:
+
+- **Forests:** X-band scatters near upper crowns (TanDEM-X/Copernicus DEM act as DSM minus $1\text{–}4\text{ m}$). C-band SRTM sits in upper-to-middle canopy, exceeding bare ground by $>10\text{ m}$ in dense tropical forest [@carabajal2006srtm]. L-band probes trunks and branches; P-band (ESA **Biomass**, April 2025; @quegan2019european) penetrates to trunk–ground double bounce and sub-canopy terrain.
+- **Snow, firn, and sand:** Dry polar firn is weakly lossy: TanDEM-X lies $3\text{–}10\text{ m}$ below laser altimetry over Greenland/Antarctica [@rizzoli2017characteriza; @abdullahi2019estimating], while C-band penetration reaches $10\text{–}20\text{ m}$ [@hoen2000penetration; @rignot2001penetration]. Surface melt collapses penetration to millimeters, creating abrupt multi-meter bias steps across melt lines [@dehecq2016changes]. Hyper-arid sand ($<1\%$ moisture) is transparent to L-band for meters [@mccauley1982subsurface], while calm water is specular and void across all bands (@sec-ch33).
+
+::: {.callout-caution title="Case File: SRTM Canopy Bias as False Hydrologic Ridges"}
+Across low-relief Amazon and Mekong floodplains, C-band SRTM heights sit $5\text{–}15\text{ m}$ higher over gallery forest than adjacent cleared pasture [@carabajal2006srtm]. Uncorrected routing algorithms mistake forest margins for levees and reverse drainage. Removing tree-height bias alongside speckle and mast-stripe noise motivated **MERIT DEM** [@yamazaki2017high], **FABDEM** [@hawker2022global], and **DeltaDTM** [@pronk2024deltadtm] (@sec-ch48; @sec-ch52).
+:::
+
+**Polarimetric SAR Interferometry (PolInSAR)** acquires quad-pol ($\text{HH, VV, HV, VH}$) baselines to separate canopy height $h_v$ from bare-ground phase $\phi_0$ [@cloude1998polarimetric]. Under the **Random Volume over Ground (RVoG)** model (@eq-ch21-rvog; @fig-ch21-insar-altimetry-physics (b)), coherence $\gamma_{\text{coh}}(\mathbf{w})$ across polarizations $\mathbf{w}$ traces a line inside the unit circle from volume coherence $\gamma_v$ ($\text{HV}$) to the unit-circle intersection $e^{j\phi_0}$ (ground-dominated $\text{HH+VV}$/$\text{HH-VV}$).
+
+## Radargrammetry, Offset Tracking, and Geocoding Circularity
+
+Where decorrelation or layover defeats phase unwrapping, **radargrammetry (stereo SAR)** matches amplitude pairs acquired at distinct incidence angles $\theta_1 < \theta_2$ [@leberl1990radargrammet; @toutin2000state]. Projected onto a horizontal datum, relief shifts targets radarward by $-z\cot\theta_i$, yielding ground-range parallax $\Delta p_g$ (@eq-ch21-radargrammetry):
+
+$$
+z = \frac{\Delta p_g}{\cot\theta_1 - \cot\theta_2} \quad (\text{same-side, } \theta_1 < \theta_2), \qquad z = \frac{\Delta p_g}{\cot\theta_1 + \cot\theta_2} \quad (\text{opposite-side})
+$$ {#eq-ch21-radargrammetry}
+
+Same-side stereo ($\Delta\theta \approx 15^\circ\text{–}25^\circ$) preserves radiometric similarity; at $\theta_1=25^\circ, \theta_2=45^\circ$, $\partial z/\partial\Delta p_g \approx 0.87$. Radargrammetry ignores coherence, APS, and $2\pi$ unwrapping across multi-year Arctic pairs [@toutin2010impact], but speckle averaging degrades $3\text{ m}$ imagery to $30\text{–}100\text{ m}$ DEM posting ($5\text{–}10\text{ m}$ RMSE) and requires both views free of layover/shadow. **Amplitude offset tracking** cross-correlates image chips to $1/10\text{–}1/30\text{ px}$ for glacier velocity [@strozzi2002glacier] and flags elevation-correlated azimuth shifts caused by orbit or timing errors.
+
+Slant-range SAR **geocoding** and **Radiometric Terrain Correction (RTC)** [@small2011flattening] project backscatter onto a prior DEM; vertical errors $\delta z$ shift pixels horizontally by $\delta z/\tan\theta_i$ ($17.3\text{ m}$ per $10\text{ m}$ at $30^\circ$) and distort local illuminated area. Validating a radar DEM with SAR RTC imagery geocoded by that same DEM is strictly circular; **CEOS-ARD** standards require recording the geocoding DEM in metadata.
+
+## Satellite Radar Altimetry and Swath Interferometry
+
+Spaceborne **radar altimeters** point nadir or across near-nadir swaths to map sea-surface height (SSH), polar ice sheets, and inland water at centimeter-to-decimeter precision [@chelton2001satellite; @fu2001satellite].
+
+### Classical Pulse-Limited Altimetry and Waveform Retracking
+
+Nadir Ku-band altimeters (**GEOSAT**, **TOPEX/Poseidon**, **Jason-1/2/3**; $\sim 13.6\text{ GHz}$, $\tau \approx 3.125\text{ ns}$) project $20\text{–}35\text{ km}$ antenna beams from $800\text{–}1{,}336\text{ km}$ orbits, yet short pulse duration confines the instantaneous annulus to a **pulse-limited diameter** $D_p = 2\sqrt{c_0 \tau_{\text{eff}} H_{\text{eff}}}$ ($\approx 2.46\text{ km}$ calm ocean at TOPEX altitude, expanding to $5\text{–}8\text{ km}$ with significant wave height $H_s$). Over open ocean, echoes match the analytical **Brown waveform** [@brown1977average] (@fig-ch21-insar-altimetry-physics (c); @eq-ch21-brown), yielding range $R = c_0\tau_0/2$, $H_s = 4\sigma_s$, and wind-sensitive $\sigma^0$; subtracting dual-frequency ionospheric, tropospheric, sea-state bias, and tidal corrections from precise orbits gives $1\text{–}3\text{ cm}$ SSH. Over rough ice margins or narrow rivers, waveforms turn multi-peaked and require **OCOG/Ice-1**, $10\%\text{–}20\%$ leading-edge **threshold**, or multi-peak **retrackers**. On sloping ice sheets, pulse-limited beams lock onto the nearest upslope facet (**slope-induced error**) unless relocated.
+
+### Delay-Doppler (SAR-Mode), SARIn, and SWOT KaRIn Swath Altimetry
+
+**Delay-Doppler (SAR-mode) altimetry** [@raney1998delay]—flown on **CryoSat-2** (2010; @wingham2006cryosat), **Sentinel-3** (2016/2018), and **Sentinel-6 Michael Freilich** (2020)—processes coherent $\sim 18\text{ kHz}$ bursts via along-track Doppler FFT ($f_D = (2v_{\text{sat}}/\lambda)\sin\theta_{\text{nadir}}$) to sharpen the along-track footprint to **$\approx 300\text{ m}$** while multi-looking cuts range noise below $1\text{ cm}$. CryoSat-2 **SARIn** adds a second antenna on a $1.17\text{ m}$ across-track baseline to measure arrival angle directly over steep ice margins [@nilsson2015greenland].
+
+Launched December 2022 ($890\text{ km}$ orbit), **SWOT** carries **KaRIn** ($35.75\text{ GHz}$, $\lambda = 8.4\text{ mm}$), a single-pass ($p=1$) interferometer on a rigid $10.0\text{ m}$ boom [@biancamaria2016swot; @fu2024surface]. Illuminating $\theta_i \approx 0.6^\circ\text{–}4.5^\circ$ on port and starboard ($h_a \approx 8\text{–}60\text{ m}$), KaRIn maps two $50\text{ km}$ swaths across $120\text{ km}$ (straddling a $20\text{ km}$ nadir altimeter gap), resolving $15\text{ km}$ ocean eddies ($1\text{–}3\text{ cm}$ $1\sigma$ precision averaged) plus water-surface elevation and slope on rivers $>50\text{–}100\text{ m}$ wide and millions of lakes (@tbl-ch21-altimeters; @sec-ch33; @sec-ch56).
+
+| Mission | Agency & Span | Band ($f_0$) | Architecture | Footprint / Posting | Precision ($1\sigma$) | Primary Elevation / Geodetic Role |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **GEOSAT** | U.S. Navy (1985–1990) | Ku ($13.5\text{ GHz}$) | Pulse-limited nadir | $2\text{–}7\text{ km}$ circle | $\approx 3.5\text{ cm}$ | Geodetic marine gravity & seafloor prediction |
+| **TOPEX / Jason-1–3** | NASA/CNES/NOAA/EUM (1992–) | Ku/C ($13.6/5.3\text{ GHz}$) | Dual-freq pulse-limited | $2\text{–}5\text{ km}$ circle | $1.5\text{–}2.0\text{ cm}$ | Climate sea-level & ocean topography record |
+| **CryoSat-2** | ESA (2010–present) | Ku ($13.575\text{ GHz}$) | SIRAL (LRM/SAR/SARIn) | $300\text{ m} \times 1.5\text{ km}$ | $\approx 1.0\text{ cm}$ | Polar ice sheets, sea ice, geodetic gravity |
+| **Sentinel-3 / 6 MF** | ESA/NASA/NOAA/EUM (2016–) | Ku/C ($13.6/5.4\text{ GHz}$) | SAR / interleaved mode | $300\text{ m} \times 1.5\text{ km}$ | $0.8\text{–}1.0\text{ cm}$ | Reference ocean, coastal, and river/lake stages |
+| **SWOT (KaRIn)** | NASA/CNES/CSA/UKSA (2022–) | Ka ($35.75\text{ GHz}$) | Single-pass $10\text{ m}$ swath InSAR | $10\text{–}50\text{ m}$ native | $\approx 1.5\text{ cm}$ (ocean avg) | 2D river slope, lakes, eddies, 2D marine gravity |
+
+: Representative spaceborne radar altimetry and swath interferometry missions [@chelton2001satellite; @wingham2006cryosat; @fu2024surface]. {#tbl-ch21-altimeters}
+
+### From Sea-Surface Height to Marine Gravity and Predicted Bathymetry
+
+Time-averaged SSH traces the marine geoid ($\pm 1\text{ m}$ dynamic topography), which rises decimeters to meters over seamounts. Differentiating along-track SSH removes orbit error to yield sea-surface slopes ($\sim 1\text{ }\mu\text{rad} \approx 1\text{ mGal}$ vertical deflection), gridded free-air gravity anomalies, and downward-continued bathymetry calibrated to ship soundings [@smith1994bathymetric; @smith1997global]. Non-repeating geodetic tracks (Geosat, ERS-1, CryoSat-2, Jason-1) and 2D SWOT slopes achieve $\sim 2\text{ mGal}$ and $\sim 6\text{ km}$ half-wavelength resolution [@sandwell2014global], anchoring SRTM15+ and GEBCO (@sec-ch22).
+
+## Subsurface Sounding and Ground-Based Radar
+
+### Ice-Penetrating Radio-Echo Sounding (RES) and Bed DEMs
+
+At VHF/UHF ($1\text{–}1{,}000\text{ MHz}$), cold ice attenuates only $5\text{–}30\text{ dB}\cdot\text{km}^{-1}$. Airborne **radio-echo sounders** (CReSIS MCoRDS $\sim 195\text{ MHz}$, BAS PASIN $150\text{ MHz}$, AWI UWB) convert two-way bed delay $t_{\text{bed}}$ to thickness via $H_{\text{ice}} = c_0 t_{\text{bed}} / (2 n_{\text{ice}}) + \Delta H_{\text{firn}}$ ($n_{\text{ice}} \approx 1.78$, $v_{\text{ice}} \approx 168\text{–}169\text{ m}\cdot\mu\text{s}^{-1}$, firn offset $5\text{–}15\text{ m}$), subtracting $H_{\text{ice}}$ from surface laser elevation. While along-track thickness precision reaches $\sim 10\text{ m}$, $10\text{–}100\text{ km}$ track spacing makes **Bedmap2** [@fretwell2013bedmap2] and **Bedmap3** [@pritchard2025bedmap3] ($500\text{ m}$ grid) non-stationary interpolations with $60\text{–}1{,}000\text{ m}$ uncertainty. **BedMachine** [@morlighem2017bedmachine; @morlighem2020deep] constrains fast outlet glaciers via **mass conservation**, resolving deep subglacial fjords smoothed out by kriging (@sec-ch57).
+
+### Ground-Penetrating Radar (GPR) and Ground-Based SAR (GB-SAR)
+
+At $25\text{ MHz–}2\text{ GHz}$ over $0.2\text{–}50\text{ m}$ depth, **GPR** profiles snow depth, permafrost, water tables, and utilities [@deems2013lidar; @elseicy2022combined; @sec-ch24]; in dry snow ($\varepsilon_r \approx (1 + 0.845\,\rho)^2$, $\rho$ in $\text{g}\cdot\text{cm}^{-3}$), a $10\%$ density error biases depth by $2\text{–}3\%$. **GB-SAR** translates a Ku/X-band antenna along a $1\text{–}3\text{ m}$ fixed rail ($B=0$) for sub-millimeter slope/dam monitoring [@monserrat2014review; @casagli2010monitoring], relying on an external TLS/UAV DEM for 3D geocoding and requiring baseline calibration if the rail moves [@noferini2005permanent].
+
+## Global Radar DEM Products and Missions
+
+Global workflows center on single-pass InSAR products (@tbl-ch21-products; full comparison in @sec-ch48 and @sec-app-e). For repeat-pass monitoring, **Sentinel-1** (1A–1D, 2014–2025) provides $6\text{–}12\text{ day}$ C-band IW time series, **NISAR** (launched July 2025; @rosen2021nasa) adds $240\text{ km}$ L/S-band SweepSAR with stronger vegetated coherence, **ESA Biomass** (April 2025; @quegan2019european) brings P-band tomography, and **ESA Harmony** will pair bistatic C-band companions with Sentinel-1.
+
+| Product | Sensor & Mode | Acquisition | Posting | Vertical Accuracy | Vertical Datum & Auxiliary Layers |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **SRTM v3** (`SRTMGL1`) | Shuttle C-band ($p=1$) | Feb 2000 | $1''$ ($30\text{ m}$); $3''$ | $16\text{ m}$ LE90 spec; $6\text{–}9\text{ m}$ assessed [@rodriguez2006global] | `EGM96`; $60^\circ\text{ N–}56^\circ\text{ S}$; voids filled in v3 |
+| **NASADEM** | Reprocessed SRTM + ICESat | Feb 2000 (2020) | $1''$ ($30\text{ m}$) | Improved unwrapping & stripe removal [@buckley2020nasadem] | `EGM96`; retains C-band canopy bias |
+| **TanDEM-X DEM** | Bistatic X-band ($p=1$) | 2010–2015 | $0.4''$ ($12\text{ m}$); $1''$; $3''$ | $10\text{ m}$ abs. / $2\text{ m}$ rel. LE90 spec; $\approx 3.5\text{ m}$ assessed [@rizzoli2017generation] | `WGS84` ellip.; `HEM`, `COM`, `COV`, `AMP`, `WAM` |
+| **TanDEM-X 30 m EDEM** | Edited TanDEM-X | 2010–2020+ | $1''$ ($30\text{ m}$) | Hydro-flattened & spike-edited [@zink2021tandem] | Free for research; retains X-band volume bias |
+| **Copernicus DEM** | Edited WorldDEM / TanDEM-X | 2011–2015 | $1''$ / $3''$ / $10\text{ m}$ | $<4\text{ m}$ abs. LE90, $<2\text{ m}$ rel. [@ads2024copernicus; @bielski2024demix] | `EGM2008`; flattened water; `EDM`, `FLM`, `HEM`, `WBM` |
+
+: Primary global InSAR DEM products and reference layers [@farr2007shuttle; @wessel2018accuracy; @guth2021lidar; @bielski2024demix]. {#tbl-ch21-products}
+
+## Mathematical Foundations
+
+**Slant-range distortions.** For incidence angle $\theta_i$ and range slope $\alpha$ (positive radar-facing), $\Delta R = \Delta g\sin(\theta_i - \alpha)$ yields:
+
+$$
+\text{Foreshortening: } 0 < \alpha < \theta_i, \qquad \text{Layover: } \alpha \ge \theta_i, \qquad \text{Shadow: } -\alpha \ge \frac{\pi}{2} - \theta_i = \theta_g
+$$ {#eq-ch21-layover}
+
+**Interferometric phase, ambiguity height, and critical baseline.** For baseline $B$ at elevation angle $\alpha_B$ above horizontal toward the swath ($B \ll R$), $\Delta R = R_1 - R_2 \approx B\sin(\theta_i - \alpha_B)$ and $\phi_k = -(2\pi p/\lambda_{\text{SAR}})R_k$. Differentiating with respect to $z = H_{\text{orb}} - R\cos\theta_i$ ($\partial\theta_i/\partial z = (R\sin\theta_i)^{-1}$) with $B_\perp = B\cos(\theta_i - \alpha_B)$ gives:
+
+$$
+\frac{\partial(\Delta\phi)}{\partial z} = -\frac{2\pi p}{\lambda_{\text{SAR}}}\frac{B_\perp}{R\sin\theta_i}, \qquad h_a = \frac{\lambda_{\text{SAR}} R\sin\theta_i}{p\,B_\perp}, \qquad p = \begin{cases} 1, & \text{single-pass bistatic} \\ 2, & \text{monostatic / repeat-pass} \end{cases}
+$$ {#eq-ch21-insar-phase}
+
+Evaluating $\partial(\Delta\phi)/\partial R|_{z=0}$ across ground-range resolution $\rho_r/\sin\theta_i$ sets the critical baseline:
+
+$$
+B_{\perp,\text{crit}} = \frac{\lambda_{\text{SAR}} R\tan\theta_i}{p\,\rho_r}
+$$ {#eq-ch21-crit-baseline}
+
+**Coherence, Cramér–Rao error, and APS scaling.** Total coherence and its phase-noise bound for $N$ looks [@rodriguez1992theory] are:
+
+$$
+\gamma_{\text{coh}} = \gamma_{\text{thermal}}\,\gamma_{\text{geom}}\,\gamma_{\text{vol}}\,\gamma_{\text{temporal}}\,\gamma_{\text{proc}}, \qquad \gamma_{\text{thermal}} = \frac{1}{1 + \text{SNR}^{-1}}, \qquad \gamma_{\text{geom}} = \max\!\left(0,\,1 - \frac{|B_\perp|}{B_{\perp,\text{crit}}}\right)
+$$ {#eq-ch21-coherence}
+
+$$
+\sigma_\phi \ge \frac{1}{\sqrt{2N}}\frac{\sqrt{1 - \gamma_{\text{coh}}^2}}{\gamma_{\text{coh}}}, \qquad \sigma_z = \frac{h_a}{2\pi}\,\sigma_\phi
+$$ {#eq-ch21-cramer-rao}
+
+A differential one-way atmospheric delay $\delta L$ between repeat passes creates apparent height error:
+
+$$
+\delta z_{\text{APS}} = \frac{p\,h_a\,\delta L}{\lambda_{\text{SAR}}}
+$$ {#eq-ch21-aps}
+
+**PolInSAR RVoG coherence.** For canopy depth $h_v$, two-way power extinction $2\kappa$, and $k_z = 2\pi/h_a$ [@cloude1998polarimetric; @dall2007insar]:
+
+$$
+\gamma_v = \frac{\int_0^{h_v} e^{(2\kappa/\cos\theta_i)z'} e^{-j k_z z'}\,dz'}{\int_0^{h_v} e^{(2\kappa/\cos\theta_i)z'}\,dz'}, \qquad \gamma_{\text{coh}}(\mathbf{w}) = e^{j\phi_0}\frac{\mu(\mathbf{w}) + \gamma_v}{\mu(\mathbf{w}) + 1}
+$$ {#eq-ch21-rvog}
+
+**Brown (1977) ocean waveform.** With $H_{\text{eff}} = H_{\text{orb}}(1 + H_{\text{orb}}/R_\oplus)$, $\sigma_c = \sqrt{\sigma_p^2 + (2\sigma_s/c_0)^2}$ ($H_s = 4\sigma_s$), and $\gamma_{\text{beam}} = \frac{2}{\ln 2}\sin^2(\theta_{3\text{dB}}/2)$ at zero mispointing [@brown1977average]:
+
+$$
+P(t) = \frac{P_0}{2}\exp\!\left[-\frac{4}{\gamma_{\text{beam}}}\left(\frac{c_0(t - \tau_0)}{H_{\text{eff}}}\right)\right]\left[1 + \operatorname{erf}\!\left(\frac{t - \tau_0}{\sqrt{2}\,\sigma_c}\right)\right]
+$$ {#eq-ch21-brown}
+
+## Validation, Error Budgets, and Uncertainty
+
+Reporting a single global RMSE conflates four distinct InSAR error regimes [@rodriguez2006global; @rizzoli2017generation; @wessel2018accuracy]: (1) **random phase noise** (@eq-ch21-cramer-rao), the *only* term captured in product `HEM` layers; (2) **unwrapping blunders**, appearing as connected patches offset by $\pm k\,h_a$ and bimodal histogram spikes; (3) **penetration bias**, a systematic negative offset relative to physical canopy/snow tops; and (4) **long-wavelength calibration tilt/APS**, plus slope-coupled horizontal error $\tan\alpha\cdot\sigma_H$ (@nuth2011registration).
+
+::: {.callout-important title="Uncertainty Budget: 30 m Single-Pass X-Band InSAR DEM (TanDEM-X / Copernicus Lineage)"}
+Representative $1\sigma$ vertical error terms (m) across terrain classes [@rizzoli2017generation; @wessel2018accuracy; @hawker2019accuracy]; re-derive locally from `HEM` and control:
+
+| Error Component | Flat Bare Ground | Moderate Slope, Open Canopy | Steep Relief / Dense Forest / Dry Firn |
+| :--- | :---: | :---: | :---: |
+| Random phase noise (`HEM`, $1\sigma$) | $0.5\text{–}1.0$ | $1.0\text{–}2.0$ | $2.0\text{–}6.0$ |
+| Unwrapping residuals | $\approx 0$ | Rare, localized $\pm h_a$ | Localized $\pm h_a$ near layover |
+| Penetration bias (vs. physical top) | $0$ | $-1.0\text{ to }-4.0$ | $-3.0\text{ to }-10.0$ |
+| Long-wavelength calibration | $0.3\text{–}1.0$ | $0.3\text{–}1.0$ | $0.3\text{–}1.0$ |
+| Slope coupling ($\sigma_H \approx 3\text{–}6\text{ m}\times\tan\alpha$) | $\approx 0$ | $0.5\text{–}2.0$ | $2.0\text{–}10.0$ |
+| **Combined RSS $\text{RMSE}_V$ (excl. unwrapping)** | **$\approx 1.0\text{–}1.5$** | **$\approx 2.0\text{–}4.5$** | **$\approx 5.0\text{–}15.0$** |
+:::
+
+::: {.callout-note title="Worked Example: Ambiguity Height, Phase Noise, and Tropospheric Bias"}
+1. **TanDEM-X Bistatic ($p = 1$):** At $\lambda_{\text{SAR}} = 0.031\text{ m}$, $R = 620\text{ km}$, $\theta_i = 35^\circ$, $B_\perp = 250\text{ m}$, $N = 10$ looks, @eq-ch21-insar-phase gives $h_a = \frac{0.031\times 620{,}000\times 0.5736}{1\times 250} = 44.1\text{ m}$. By @eq-ch21-cramer-rao, $\gamma_{\text{coh}} = 0.80 \implies \sigma_\phi = 0.168\text{ rad}$ and $\sigma_z = 1.18\text{ m}$ ($1.94\text{ m}$ LE90); at $\gamma_{\text{coh}} = 0.50$, $\sigma_z = 2.72\text{ m}$; at $\gamma_{\text{coh}} = 0.30$, $\sigma_z = 4.99\text{ m}$. Simultaneous reception cancels APS.
+2. **Sentinel-1 IW Repeat-Pass ($p = 2$):** At $\lambda_{\text{SAR}} = 0.0555\text{ m}$, $R = 850\text{ km}$, $\theta_i = 39^\circ$, $B_\perp = 120\text{ m}$, $h_a = \frac{0.0555\times 850{,}000\times 0.6293}{2\times 120} = 123.7\text{ m}$. A routine $\delta L = 1.5\text{ cm}$ tropospheric delay maps (@eq-ch21-aps) to $\delta z_{\text{APS}} = \frac{2\times 123.7\times 0.015}{0.0555} = 66.9\text{ m}$—showing why single repeat-pass pairs measure deformation rather than static DEMs.
+:::
+
+**Seven-step audit procedure.** (1) Gather independent LiDAR, ICESat-2 (`ATL06`/`ATL08`), or RTK GNSS truth (never SAR geocoded by the candidate DEM). (2) Reconcile vertical datums (`EGM96` for SRTM/NASADEM, `EGM2008` for Copernicus DEM, `WGS84` ellipsoidal for raw TanDEM-X/ICESat-2). (3) Co-register horizontally on stable bare terrain [@nuth2011registration] to remove $3\text{–}6\text{ m}$ shifts. (4) Apply product masks (`WBM`, `EDM`, `FLM`, `COM`) and report masked fractions. (5) Report median, $\sigma$, $\text{NMAD}$, $\text{RMSE}_V$, and $\text{LE90}$ by slope and land cover per ASPRS Edition 2 [@asprs2024pas; @sec-ch46]. (6) Inspect histograms for $\pm h_a$ secondary modes. (7) Verify empirical $\sigma_z / \text{HEM} \approx 1$.
+
+::: {.callout-tip title="Try It: Stratifying Copernicus DEM Residuals Against ICESat-2 by Slope"}
+Convert ICESat-2 `ATL06` ellipsoidal heights to `EGM2008` (`EPSG:9518` or `SlideRule`), sample Copernicus `GLO-30`, and compute slope-stratified metrics. Flat bare ground typically yields median bias within $\pm 1\text{ m}$ and $\text{NMAD} \approx 1\text{–}2\text{ m}$; forested slopes shift positive relative to bare earth.
+
+```python
+import numpy as np, rasterio, geopandas as gpd
+from rasterio.transform import rowcol
+
+dem = rasterio.open("Copernicus_DSM_COG_10_N46_00_E007_00_DEM.tif")
+z = dem.read(1).astype(float)
+pts = gpd.read_file("atl06_egm08_subset.gpkg").to_crs(dem.crs)
+r, c = rowcol(dem.transform, pts.geometry.x, pts.geometry.y)
+ok = (r >= 0) & (r < z.shape[0]) & (c >= 0) & (c < z.shape[1])
+res = z[r[ok], c[ok]] - pts.loc[ok, "h_li_egm08"].to_numpy()
+lat0 = 0.5 * (dem.bounds.bottom + dem.bounds.top)
+dy = dem.res[1] * 111_320.0
+dx = dem.res[0] * 111_320.0 * np.cos(np.radians(lat0))
+gy, gx = np.gradient(z, dy, dx)
+slope = np.degrees(np.arctan(np.hypot(gx, gy)))[r[ok], c[ok]]
+for lo, hi in [(0, 5), (5, 15), (15, 30), (30, 90)]:
+    d = res[(slope >= lo) & (slope < hi)]
+    nmad = 1.4826 * np.median(np.abs(d - np.median(d)))
+    print(f"slope {lo:2d}-{hi:2d} deg  n={d.size:6d}  med={np.median(d):6.2f}  "
+          f"NMAD={nmad:5.2f}  RMSE={np.sqrt(np.mean(d**2)):5.2f}")
+```
+:::
+
+## Historical Evolution
+
+Microwave elevation sensing grew from Doppler beam-sharpening (Carl Wiley, 1951–1954) and 1960s Scott Polar Research Institute ice radio-echo sounding into a global multi-band constellation (`⟨H⟩` marks milestones from @schwehr2024gis; full timeline in @sec-app-c). Graham (1974) and @zebker1986topographic demonstrated airborne InSAR, while **Seasat** (1978) inaugurated civilian spaceborne SAR and altimetry and **SIR-A** (1981) imaged buried Saharan channels at L-band [@mccauley1982subsurface].
+
+Geodetic altimetry from **Geosat** (1985), **ERS-1** (1991), and **TOPEX/Poseidon** (1992) enabled @smith1994bathymetric and @smith1997global to predict global seafloor topography, while @massonnet1993displacement mapped Landers coseismic slip via DInSAR. In February **2000** (`⟨H⟩`), **SRTM** mapped $80\%$ of Earth's land in eleven days [@farr2007shuttle]. Subsequent milestones delivered PSI [@ferretti2001permanent], SBAS [@berardino2002algorithm], **CryoSat-2** Delay-Doppler/SARIn altimetry (2010; @wingham2006cryosat), **TanDEM-X** global bistatic DEMs (2010–2016; @rizzoli2017generation), **Sentinel-1** C-band monitoring (2014–2025), **SWOT KaRIn** swath water interferometry (2022; @fu2024surface), **ESA Biomass** P-band tomography (2025; @quegan2019european), and **NISAR** L/S-band SweepSAR (2025; @rosen2021nasa).
+
+## Software Ecosystem
+
+Operational pipelines pair open-source and commercial tools (full catalog in @sec-app-f):
+
+- **`ISCE2` / `ISCE3` [@rosen2012insar]:** Modular NASA JPL Python/C++ processor for Sentinel-1 TOPS, ALOS-2, and NISAR. *Caveat:* Steep configuration learning curve and large intermediate disk footprints.
+- **`GMTSAR` [@sandwell2011open] & `GMT` [@wessel2019generic]:** Batch InSAR on `GMT`, plus `grdfft`/`gravfft` for marine gravity bathymetry. *Caveat:* Script-driven pipelines require careful orbit-file curation.
+- **`ESA SNAP` (`S1TBX`):** GUI and `gpt` batch engine for Sentinel-1 DEMs, RTC, and polarimetry. *Caveat:* High RAM demand on unsplit wide-swath interferograms.
+- **`SNAPHU` [@chen2002phase]:** Statistical-cost network-flow 2D phase unwrapper used across `ISCE`, `GMTSAR`, and `SNAP`. *Caveat:* Tile seams appear without generous overlap and cost tuning.
+- **`MintPy` [@yunjun2019small], `LiCSBAS`, `PyRate`, and `StaMPS` [@hooper2004method]:** SBAS and PSI suites estimating deformation jointly with DEM error. *Caveat:* Short stacks cannot separate baseline-correlated DEM error from seasonal motion.
+- **`ASF HyP3`, `xdem`, & `OpenPolarRadar`:** On-demand Sentinel-1 RTC/InSAR, Nuth–Kääb co-registration validation, and RES bed picking. *Caveat:* Automated RTC/RES outputs require manual mask and bed-pick QA.
+- **Commercial Suites (`GAMMA`, `SARscape`, `SARPROZ`, `IDS IBIS Guardian`, `GroundProbe SSR-Viewer`):** Production engines for TanDEM-X, radargrammetry, PSI, and alarmed GB-SAR. *Caveat:* Closed filtering defaults hinder cross-vendor reproducibility unless archived.
+
+## Standards and Guides
+
+Key authorities governing radar DEMs and quality reporting (master registry in @sec-app-d):
+
+- **TanDEM-X Ground Segment — DEM Products Specification Document** (DLR `TD-GS-PS-0021`, Issue 3.2, 2018; Issue 4.0, Nov 2025): Defines `DEM`, `HEM`, `COM`, `COV`, `AMP`, and `WAM` layers and global LE90 targets [@rizzoli2017generation].
+- **Copernicus DEM Product Handbook** (Airbus / ESA, Issues 5.0–6.1, 2024–2026) [@ads2024copernicus]: Specifies `GLO-30`/`90`/`EEA-10` editing rules, `EGM2008` vertical reference, and `EDM`/`FLM`/`HEM`/`WBM` masks.
+- **SRTM & NASADEM User Guides** [@slater2006srtm; @buckley2020nasadem]: Define `EGM96` reference, void filling, and ICESat tie control.
+- **CEOS Analysis Ready Data (`CEOS-ARD` / `CARD4L NRB/POL` v5.5+):** Mandates geocoding-DEM lineage metadata and per-pixel layover/shadow masks.
+- **ASPRS Positional Accuracy Standards, Edition 2 (v2, June 2024)** [@asprs2024pas; @abdullah2023asprs] & **ISO 19157-1:2023** [@iso2023iso]: Define direct $\text{RMSE}_V$/$\text{RMSE}_H$ reporting across NVA/VVA strata and lineage metadata.
+
+## Common Pitfalls
+
+- **Treating X- or C-band canopy/firn heights as bare ground** $\to$ scattering phase centers sit inside vegetation or dry snow $\to$ stratify residuals by land cover against LiDAR/ICESat-2 and apply penetration corrections.
+- **Assuming filled layover, shadow, and water voids are radar measurements** $\to$ editing infills voids from external DEMs and flattens lakes $\to$ inspect `EDM`/`FLM`/`WAM` masks and report edited fractions.
+- **Mistaking $2\pi$ unwrapping jumps for terraces or scarps** $\to$ unwrapping blunders shift connected patches by $\pm k\,h_a$ $\to$ inspect residual histograms for $\pm h_a$ modes and constant-height steps.
+- **Using a single repeat-pass interferogram as an absolute DEM** $\to$ tropospheric water vapor and ionosphere scale via $p\,h_a\,\delta L/\lambda_{\text{SAR}}$ into tens of meters of bias $\to$ use single-pass products or large multi-year stacks with independent control.
+- **Mixing $p=1$ bistatic and $p=2$ monostatic $h_a$ conventions** $\to$ misapplied path factors halve or double height sensitivity $\to$ verify mission $p$-factor definitions before inversion.
+- **Circularly validating a DEM with SAR RTC geocoded by that same DEM** $\to$ projection inherits $\delta z/\tan\theta_i$ shifts and canopy bias $\to$ track CEOS-ARD lineage and validate against non-SAR truth.
+- **Comparing heights across mismatched vertical datums** $\to$ SRTM (`EGM96`), Copernicus (`EGM2008`), and raw TanDEM-X/ICESat-2 (`WGS84` ellipsoid) differ by meters to tens of meters $\to$ unify datums before differencing (@sec-ch09).
+- **Equating the `HEM` layer with total DEM uncertainty** $\to$ `HEM` models Cramér–Rao phase noise only, omitting unwrapping, penetration, and tilt $\to$ benchmark `HEM` against empirical checkpoints.
+- **Using Bedmap or BedMachine grids without uncertainty layers** $\to$ kriging smooths across $100\text{ km}$ unsounded gaps $\to$ map per-cell error and track-distance grids alongside bed height.
+- **Differencing multi-band or multi-season radar DEMs over firn or forest** $\to$ penetration shifts with $\lambda_{\text{SAR}}$, $h_a$, and snow wetness $\to$ avoid uncalibrated cross-band or cross-season differencing.
+
+## Key Takeaways
+
+- **Wavelength sets the measured surface:** X- and C-band phase centers sit in upper canopies and dry firn, L-band reaches trunks and dry sand, and P-band PolInSAR (`RVoG`) isolates bare ground; calm water is specular and void.
+- **Side-looking geometry enforces foreshortening, layover, and shadow:** Steep fore-slopes ($\alpha \ge \theta_i$) invert range order and cannot unwrap; multi-aspect fusion and masks are mandatory.
+- **Single-pass ($p=1$) vs. repeat-pass ($p=2$) separates topography from deformation:** Bistatic pairs cancel temporal decorrelation and APS; repeat-pass stacks measure millimeter-to-centimeter motion and refine DEM errors.
+- **Height of ambiguity $h_a$ scales every phase error:** Phase noise ($\sigma_\phi$), unwrapping steps ($\pm k\,h_a$), and atmospheric delays map linearly with $h_a$ into height.
+- **Radargrammetry trades accuracy for coherence immunity:** Amplitude stereo avoids unwrapping and APS at $5\text{–}10\text{ m}$ RMSE and coarser posting.
+- **Altimetry connects oceans, ice, and rivers:** Delay-Doppler narrows footprints to $300\text{ m}$, `SWOT KaRIn` maps 2D water across $120\text{ km}$, and SSH slopes invert to global marine gravity bathymetry.
+- **RES and GPR rely on velocity and error grids:** Ice bed DEMs pair $168\text{–}169\text{ m}\cdot\mu\text{s}^{-1}$ sounding with firn offsets and mass conservation, while GPR depth requires density-dependent permittivity.
+- **Audit radar DEMs systematically:** Unify datums, co-register horizontally, mask edited voids, check $\pm h_a$ modes, and stratify ASPRS Edition 2 metrics by slope and cover.
