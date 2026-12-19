@@ -1,12 +1,12 @@
 # DEM Survey Planning & Execution Checklists — Master Portal
 
-> **Scope:** Operational, field-ready, signable checklists covering the full survey lifecycle across **seven DEM and bathymetric collection modalities**, synthesizing the physical, geodetic, and statistical foundations of [fable/](../fable/README.md) and [gemini4/](../gemini4/TOC.md) with regulatory, safety, insurance, hazmat, permitting, emergency, and cost-tracking realities. See [PRD.md](../plans/01-checklists/PRD.md), [PLAN.md](../plans/01-checklists/PLAN.md), and [TASKS.md](../plans/01-checklists/TASKS.md).
+> **Scope:** Operational, field-ready, signable checklists covering the full survey lifecycle across **seven DEM and bathymetric collection modalities**, synthesizing the physical, geodetic, and statistical foundations of the unified Quarto [*Digital Elevation Models Handbook*](../book/index.qmd) ([`_quarto.yml`](../book/_quarto.yml)) with regulatory, safety, insurance, hazmat, permitting, emergency, and cost-tracking realities. See [PRD.md](../plans/01-checklists/PRD.md), [PLAN.md](../plans/01-checklists/PLAN.md), and [TASKS.md](../plans/01-checklists/TASKS.md).
 
 ---
 
 ## 1. Platform-Selection Matrix & Economic Break-Evens
 
-Choose the platform tier from the **decision risk, required accuracy/ontology, depth/canopy environment, and project area**—never solely from whatever hardware is in the garage ([Chapter 3](../fable/chapters/ch03-fitness-for-use.md), [Chapter 16](../fable/chapters/ch16-platforms.md) §16.11, [Chapter 28](../fable/chapters/ch28-reducing-cost.md) §28.2.4, [Gemini4 Sec. 27.4.2](../gemini4/book/ch-27/sec-27-04.md)).
+Choose the platform tier from the **decision risk, required accuracy/ontology, depth/canopy environment, and project area**—never solely from whatever hardware is in the garage ([Chapter 3](../book/chapters/ch03-fitness-for-use.qmd), [Chapter 15](../book/chapters/ch15-platforms-and-opportunistic.qmd), [Chapter 28](../book/chapters/ch28-cost-engineering.qmd), [Ch. 28](../book/chapters/ch28-cost-engineering.qmd)).
 
 | Modality Directory | Platform & Sensor Envelope | Depth / Canopy Regime | Typical Area Rate & Break-Even | Nominal Resolution / Density | Typical Vertical Uncertainty (Open / Clear) | Key Operational & Regulatory Gates |
 |---|---|---|---|---|---|---|
@@ -18,7 +18,7 @@ Choose the platform tier from the **decision risk, required accuracy/ontology, d
 | **[land-aircraft-lidar-imagery/](land-aircraft-lidar-imagery/00-README-and-signoff.md)** | Fixed-wing & helicopter linear/SPL/GmL lidar (`1064/1550 nm`) + metric cameras (`USGS 3DEP`) | Regional blocks, forest DTMs (leaf-off), alpine/utility corridors | `200–1,000 km²/day`; breaks even `> ~20–100 km²` (`~$115–$385+/km²`, `~$300–$1,000+/mi²`; 3DEP pooling) | `2–30+ pts/m²` (QL0/QL1 `>=8`, QL2 `>=2 pls/m²`) | `5–10 cm` (`RMSE_V` NVA; LBS QL0 `<=5 cm`, QL1/2 `<=10 cm`) | STC/Form 337 port; `14 CFR §§ 91.119/119.1(e)(4)(iii)/91.211` O2 (`>3,810 / 4,267 / 4,572 m` [`12,500 / 14,000 / 15,000 ft`] PA); NOHD; Aviation Hull+Liab+Ocular+E&O |
 | **[satellite-elevation/](satellite-elevation/00-README-and-signoff.md)** | Agile optical stereo/tri-stereo, CORONA/KH-9, InSAR (`TanDEM-X`, `NISAR`, `Sentinel-1`), `ICESat-2`/`GEDI`/`SWOT`, SDB | Global/regional/remote/denied airspace ($10^3\text{–}10^6\text{ km}^2$); SDB clear reefs (`0–25 m`) | Archive free (`$0–$5/km²` SDB); commercial stereo `~$64–$85/km²` (2025–2026 list range, $\ge 25\text{ km}^2$ min AOI) | `0.3–2 m` GSD (`1–4 m` DSM); InSAR `5–30 m`; GLO-30 `30 m` | Optical `1–4 m` (`<1 m` w/ GCP); InSAR `2–10 m`; GLO-30 `<=4 m LE90` | EULA derivative-DEM rights; CRSRA / India / China GCJ-02; ground-crew PPE; rejection SLA |
 
-**Terrestrial Reference Tier (All Land/Coastal Campaigns):** GNSS RTK/PPK rovers (`100–300 pts/day`, `1–3 cm` vertical `1σ`), total stations/leveling (`mm–cm`), and `ICESat-2 ATL06/08` (`~0.1–0.3 m` flat open) validate the tiers above—never treat a platform tier as self-validating ([Chapter 52](../fable/chapters/ch52-ground-truth.md)).
+**Terrestrial Reference Tier (All Land/Coastal Campaigns):** GNSS RTK/PPK rovers (`100–300 pts/day`, `1–3 cm` vertical `1σ`), total stations/leveling (`mm–cm`), and `ICESat-2 ATL06/08` (`~0.1–0.3 m` flat open) validate the tiers above—never treat a platform tier as self-validating ([Chapter 46](../book/chapters/ch46-ground-truth-accuracy-assessment.qmd)).
 
 ---
 
@@ -30,10 +30,10 @@ When a coastal campaign spans dry land, intertidal flats, and nearshore channels
 |---|---|---|
 | **[0.2 Project Geodetic & RACI Header](_shared/template-project-header.md)** | ISO 19111/19115 CRS/epoch, vertical datum/SEP, ENU/NED & `+z↑/+d↓` signs, RACI sign-off | Before writing line plans (`01`–`08`) |
 | **[0.3 *A Priori* vs. *A Posteriori* Error Budget](_shared/template-error-budget.md)** | Quadrature RSS/TPU, ASPRS Ed. 2 / LBS / S-44 Ed. 6.2.0 (retaining Ed. 6.1.0 Table 1 $a/b$ values) rules, $\chi^2$ 95 % CIs, variogram & anomaly matrix | `04` (pre-mob) & `08` (post-demob) |
-| **[0.4 Lifecycle Cost & Burn-Rate Ledger](_shared/template-cost-ledger.md)** | 7-category `ch28` budget, climatology standby math, cloud egress, `5–10 %` validation, abort gates | `02` (pre-mob) & `05` (daily underway) |
+| **[0.4 Lifecycle Cost & Burn-Rate Ledger](_shared/template-cost-ledger.md)** | 7-category `Ch. 28` budget, climatology standby math, cloud egress, `5–10 %` validation, abort gates | `02` (pre-mob) & `05` (daily underway) |
 | **[0.5 Insurance & COI Audit Matrix](_shared/template-insurance-coi.md)** | H&M, P&I (wreck removal), Jones Act/MEL, USL&H, Floater (`C&V`), Aviation+Overwater+Ocular, IWL/FVWC, E&O | `02` (hard gate before mob) |
 | **[0.6 Emergency & Accident Quick-Card](_shared/template-accident-card.md)** | Preserve-life ICS, beacon registry, black-box/GNSS-spoof log freeze, FAA §107.9 / NTSB 830 / USCG CG-2692 / OSHA | Print/laminate before first sortie (`02`, `06`) |
-| **[0.7 After-Action Review & Checklist Diff](_shared/template-aar-retrospective.md)** | `ch56` case-file block, 14–30 day 4-axis reconciliation, calibration drift log, mandatory Git PR diff | `08` (within 14–30 days post-demob) |
+| **[0.7 After-Action Review & Checklist Diff](_shared/template-aar-retrospective.md)** | `Ch. 49` case-file block, 14–30 day 4-axis reconciliation, calibration drift log, mandatory Git PR diff | `08` (within 14–30 days post-demob) |
 | **[0.8 Multi-Modal White-Ribbon Guide](_shared/multimodal-white-ribbon.md)** | High-tide ASV + low-tide ALB/drone + SDB/ICESat-2 sync, `30°–45°` sun, VDatum/SEP, safety deconfliction | `04`, `05`, `07` on coastal projects |
 
 ---
@@ -44,7 +44,7 @@ The corpus under `checklists/` comprises **78 checklist Markdown files** (`READM
 - `00-README-and-signoff.md` (Envelope, spec crosswalk, master sign-off) → `01-requirements-and-preplanning.md` → `02-permits-safety-insurance-cost.md` (**Part A:** Pre-Mob Admin/Permits/COIs/Budget; **Part B:** Daily Pre-Sortie Safety & Burn-Rate Gates) → `03-platform-sensor-prep-and-support.md` → `04-mission-or-flight-planning.md` → `05-underway-qc-and-field-processing.md` → `06-accidents-and-emergencies.md` → `07-demob-processing-and-validation.md` → `08-error-budget-and-retrospective.md` → `09-resources-and-templates.md`.
 
 All actionable items in `01`–`08` enforce three strict checkbox tags:
-- **`[GATE]`** — Hard stop; failure blocks the next phase (analogous to `(must)` in [Appendix G](../fable/appendices/appendix-g-checklists.md)).
+- **`[GATE]`** — Hard stop; failure blocks the next phase (analogous to `(must)` in [Appendix G](../book/appendices/app-g-checklists.qmd)).
 - **`[REC]`** — Strongly recommended baseline practice; deviations require written rationale.
 - **`[COND]`** — Mandatory whenever the stated operational trigger applies (foreign EEZ, $> 3{,}810\text{ m}$ [`12,500 ft`] under `14 CFR § 91.211`, $> 120\text{ m}$ EASA / $> 122\text{ m}$ [`400 ft`] FAA AGL, GNSS interference, turbid water, under-ice).
 
@@ -54,7 +54,7 @@ All actionable items in `01`–`08` enforce three strict checkbox tags:
 
 Vessels at sea, field trucks in canyons, and remote charter bases lose internet connectivity. Prepare a verified **Offline Field Binder** **before departure**:
 
-1. **Bundle the Self-Contained Directory (Offline Binder Rule):** Copy the active modality folder (`checklists/<modality>/`), all templates (`checklists/_shared/`), the verification tool (`checklists/tools/check_checklists.py`), and an offline checkout/PDF of [fable/](../fable/README.md) and [gemini4/](../gemini4/TOC.md) onto two independent ruggedized field drives/tablets. Every `[GATE]` in `01`–`08` inlines actionable thresholds and statutory clocks so crews can execute without live links.
+1. **Bundle the Self-Contained Directory (Offline Binder Rule):** Copy the active modality folder (`checklists/<modality>/`), all templates (`checklists/_shared/`), the verification tool (`checklists/tools/check_checklists.py`), and an offline checkout/HTML render of the unified [DEM Handbook](../book/index.qmd) ([`_quarto.yml`](../book/_quarto.yml)) onto two independent ruggedized field drives/tablets. Every `[GATE]` in `01`–`08` inlines actionable thresholds and statutory clocks so crews can execute without live links.
 2. **Stage Offline Geodetic & Environmental Caches:** Pre-cache local geoid grids (`GEOID18`, `GEOID2022`, `EGM2008`), `VDatum` / `PROJ-data` regional grids, `HTDP` parameters, predicted tide/harmonic tables, local CORS/NGS datasheets, and FAA Sectionals / USCG LNMs / ENC chart tiles for offline use.
 3. **Print Hard-Copy Safety & Sign-Off Packets:** Print and laminate [_shared/template-accident-card.md](_shared/template-accident-card.md) (populated with platform beacon/pinger IDs and local SAR/underwriter numbers), print `00-README-and-signoff.md` and `06-accidents-and-emergencies.md` for cockpit/bridge binders, and stage blank weather/SVP/antenna-height photo logs (`09-resources-and-templates.md`).
 4. **Enforce Raw Custody & Checksums Offline:** Run `sha256sum` / `bagit` manifests daily onto dual physical media (`3-2-1` rule; hold third copy at shore office/cloud as soon as link allows) **before** releasing any vessel, aircraft, or field crew.
@@ -64,7 +64,7 @@ Vessels at sea, field trucks in canyons, and remote charter bases lose internet 
 
 ## 5. Automated Checklist Validation (`checklists/tools/check_checklists.py`)
 
-Run the automated linter modeled on [check_book.py](../fable/tools/check_book.py) before finalizing any campaign binder or repository edit:
+Run the automated linter modeled on [check_quarto_book.py](../book/tools/check_quarto_book.py) before finalizing any campaign binder or repository edit:
 
 ```bash
 # Validate the entire corpus (81 files: planning docs in plans/01-checklists/, README, _shared/, 7 modalities x 10 files)
@@ -80,13 +80,13 @@ python3 checklists/tools/check_checklists.py --phase0-only
 python3 checklists/tools/check_checklists.py --dir checklists/underwater-auv --quiet
 ```
 
-`check_checklists.py` fails (exit `1`) on missing/stub files, missing `01..08` geodetic header blocks, untagged checkboxes, backtick-escaped list checkboxes (`- \`[ ]\`` in `01..08`), `<5 [GATE]` or `<12` tagged items, broken relative links/paths (including `/` absolute or repo-escaping paths, invalid GitHub-style `#anchor` targets, and missing `fable/` / `gemini4/` / `../_shared/` coverage), and unresolved placeholders outside code blocks; and warns on escaped checkboxes in overview/template files, unqualified `±`/`\pm`/`+/-` values, or bare non-SI `feet`/`ft`/`mi²` units.
+`check_checklists.py` fails (exit `1`) on missing/stub files, missing `01..08` geodetic header blocks, untagged checkboxes, backtick-escaped list checkboxes (`- \`[ ]\`` in `01..08`), `<5 [GATE]` or `<12` tagged items, broken relative links/paths (including `/` absolute or repo-escaping paths, invalid GitHub-style `#anchor` targets, and missing `book/` / `../_shared/` coverage), and unresolved placeholders outside code blocks; and warns on escaped checkboxes in overview/template files, unqualified `±`/`\pm`/`+/-` values, or bare non-SI `feet`/`ft`/`mi²` units.
 
 ---
 
 ## 6. Upstream Repository Isolation, License & Operational Disclaimer
 
-Per [`plans/01-checklists/PLAN.md`](../plans/01-checklists/PLAN.md) §5, the `checklists/` module (`README.md`, `_shared/*`, `tools/check_checklists.py`, and the 7 modality directories) together with `plans/01-checklists/` (`PRD.md`, `PLAN.md`, and `TASKS.md`) are **intentionally isolated as net-new files**: stock upstream files ([`../README.md`](../README.md), [`../book/_toc.yml`](../book/_toc.yml), `fable/`, `gemini4/`, `research/`, and `conductor/`) remain **unmodified** (`git diff --stat` empty). Because `book/_toc.yml` builds the handbook prose separately, checklists should be consulted via [`checklists/README.md`](README.md) or standalone offline field binders; if a downstream fork wishes to include these checklists in a Jupyter Book / TeachBook build later, add an optional `caption: Operational Checklists` section pointing to `checklists/README.md` in `book/_toc.yml` without modifying upstream handbook chapters.
+Per [`plans/01-checklists/PLAN.md`](../plans/01-checklists/PLAN.md) §5, the `checklists/` module (`README.md`, `_shared/*`, `tools/check_checklists.py`, and the 7 modality directories) together with `plans/01-checklists/` (`PRD.md`, `PLAN.md`, and `TASKS.md`) are **intentionally isolated as net-new files**: stock upstream files ([`../README.md`](../README.md), [`../book/_quarto.yml`](../book/_quarto.yml), `research/`, and `conductor/`) remain **unmodified** (`git diff --stat` empty). Because `book/_quarto.yml` builds the handbook prose separately, checklists should be consulted via [`checklists/README.md`](README.md), [Appendix G](../book/appendices/app-g-checklists.qmd), or standalone offline field binders.
 
-- **License & Attribution:** All content under `checklists/` is released under the repository's **Creative Commons Attribution 4.0 International (`CC BY 4.0`)** license ([`LICENSE`](../LICENSE); preserve upstream attribution to the repository handbook sources `fable/` and `gemini4/`).
+- **License & Attribution:** All content under `checklists/` is released under the repository's **Creative Commons Attribution 4.0 International (`CC BY 4.0`)** license ([`LICENSE`](../LICENSE); preserve attribution to the repository handbook in `book/`).
 - **Operational & Legal Disclaimer:** Operational planning reference only — not legal, aviation, maritime, or insurance advice; verify current statutes, NOTAMs/LNMs, and binding COI policies before mobilization.

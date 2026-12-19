@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate DEM survey planning & execution checklists under checklists/.
 
-Modeled on fable/tools/check_book.py.
+Modeled on book/tools/check_quarto_book.py.
 
 Usage:
   python3 checklists/tools/check_checklists.py [--phase0-only | --dir checklists/<modality>] [--quiet] [--self-test]
@@ -88,6 +88,7 @@ HTML_ANCHOR_RE = re.compile(
     r"<a\s+[^>]*(?:id|name)\s*=\s*[\"']([^\"']+)[\"'][^>]*>",
     re.IGNORECASE,
 )
+QUARTO_ID_RE = re.compile(r"\{#([A-Za-z0-9_:-]+)(?:\s+[^}]*)?\}")
 
 CHECKBOX_RE = re.compile(r"^\s*[-*]\s+\[([ xX])\]\s*(.*)$")
 ESCAPED_CHECKBOX_RE = re.compile(r"^\s*[-*]\s+`\[[ xX]\]`")
@@ -206,14 +207,17 @@ def github_slugify(heading: str) -> str:
 
 
 def extract_anchors(text: str) -> frozenset[str]:
-    """Return valid GitHub heading slugs and explicit HTML anchor IDs from Markdown."""
+    """Return valid GitHub heading slugs, Quarto explicit {#id}s, and HTML anchor IDs."""
     nofence = strip_fenced_code_lines(text.splitlines())
     anchors: set[str] = set()
     seen_counts: dict[str, int] = {}
     for line in nofence:
+        for qm in QUARTO_ID_RE.finditer(line):
+            anchors.add(qm.group(1).strip().lower())
         m = HEADING_RE.match(line)
         if m:
-            base = github_slugify(m.group(1))
+            heading_txt = re.sub(r"\s*\{#[^}]*\}\s*$", "", m.group(1))
+            base = github_slugify(heading_txt)
             if base:
                 cnt = seen_counts.get(base, 0)
                 slug = base if cnt == 0 else f"{base}-{cnt}"
@@ -230,15 +234,17 @@ def check_links_and_placeholders(
     failures: list[str],
     *,
     allow_planned_modality_links: bool = False,
+    exempt_legacy_dirs: bool = False,
     root_dir: str = ROOT,
     anchor_cache: dict[str, frozenset[str]] | None = None,
-) -> tuple[int, int, int, int]:
+) -> tuple[int, int, int]:
     """Check relative links, #anchors, and placeholders on fence+inline-code-stripped lines.
 
-    Returns (valid_fable_links, valid_gemini4_links, valid_shared_links, pending_modality_links).
+    Returns (valid_book_links, valid_shared_links, pending_modality_links).
     """
     parent = os.path.dirname(path)
     abs_root = os.path.abspath(root_dir)
+    book_dir = os.path.join(abs_root, "book") + os.sep
     fable_dir = os.path.join(abs_root, "fable") + os.sep
     gemini4_dir = os.path.join(abs_root, "gemini4") + os.sep
     shared_dir = os.path.join(abs_root, "checklists", "_shared") + os.sep
@@ -250,8 +256,7 @@ def check_links_and_placeholders(
                 cache[file_path] = extract_anchors(afh.read())
         return cache[file_path]
 
-    fable_links = 0
-    gemini4_links = 0
+    book_links = 0
     shared_links = 0
     pending_modality_links = 0
 
@@ -296,6 +301,12 @@ def check_links_and_placeholders(
                 if allow_planned_modality_links and abs_resolved in PLANNED_MODALITY_PATHS:
                     pending_modality_links += 1
                     continue
+                if exempt_legacy_dirs and (
+                    abs_resolved.startswith(fable_dir)
+                    or abs_resolved.startswith(gemini4_dir)
+                    or abs_resolved.rstrip(os.sep) in (fable_dir.rstrip(os.sep), gemini4_dir.rstrip(os.sep))
+                ):
+                    continue
                 failures.append(f"line {lineno}: broken link '{target}'")
                 continue
             if fragment is not None:
@@ -305,14 +316,12 @@ def check_links_and_placeholders(
                         f"line {lineno}: broken #anchor '#{fragment}' in '{target}'"
                     )
                     continue
-            if abs_resolved.startswith(fable_dir) or target.startswith("../../fable/"):
-                fable_links += 1
-            elif abs_resolved.startswith(gemini4_dir) or target.startswith("../../gemini4/"):
-                gemini4_links += 1
+            if abs_resolved.startswith(book_dir) or target.startswith(("../book/", "../../book/")):
+                book_links += 1
             elif abs_resolved.startswith(shared_dir) or target.startswith("../_shared/"):
                 shared_links += 1
 
-    return fable_links, gemini4_links, shared_links, pending_modality_links
+    return book_links, shared_links, pending_modality_links
 
 
 def check_warnings(
@@ -436,8 +445,7 @@ def validate_file(
         "words": 0,
         "gates": "-",
         "tagged": "-",
-        "fable_links": 0,
-        "gemini4_links": 0,
+        "book_links": 0,
         "shared_links": 0,
         "pending_modality_links": 0,
         "failures": failures,
@@ -465,14 +473,14 @@ def validate_file(
         if words < WORD_MIN_MODALITY:
             failures.append(f"stub file ({words} words < {WORD_MIN_MODALITY})")
 
-    fable_links, gemini4_links, shared_links, pending_links = check_links_and_placeholders(
+    book_links, shared_links, pending_links = check_links_and_placeholders(
         full_path,
         nocode_lines,
         failures,
         allow_planned_modality_links=phase0_only,
+        exempt_legacy_dirs=(kind == "plan_doc"),
     )
-    stats["fable_links"] = fable_links
-    stats["gemini4_links"] = gemini4_links
+    stats["book_links"] = book_links
     stats["shared_links"] = shared_links
     stats["pending_modality_links"] = pending_links
 
@@ -491,10 +499,8 @@ def validate_file(
         stats["tagged"] = tagged
 
     if kind in ("shared", "modality_00", "modality_01_08", "modality_09"):
-        if fable_links < 1:
-            failures.append("missing valid fable/ cross-link (>=1 required)")
-        if gemini4_links < 1:
-            failures.append("missing valid gemini4/ cross-link (>=1 required)")
+        if book_links < 1:
+            failures.append("missing valid book/ cross-link (>=1 required)")
 
     return stats
 
@@ -531,11 +537,11 @@ def run_self_tests() -> tuple[bool, int]:
     assert "TODO" not in strip_inline_code("see `TODO` and `` `±5 m` `` end")
     checks += 1
 
-    # 2. GitHub heading slugify + duplicate heading deduplication
+    # 2. GitHub heading slugify + duplicate heading deduplication + Quarto {#id}
     anchors = extract_anchors(
-        "# Title One & Two\n## Repeat\n## Repeat\n<a id='custom-id'></a>\n```md\n# Ignored\n```"
+        "# Title One & Two\n## Repeat\n## Repeat\n## Quarto Sec {#sec-quarto}\n<a id='custom-id'></a>\n```md\n# Ignored\n```"
     )
-    assert anchors == frozenset({"title-one--two", "repeat", "repeat-1", "custom-id"}), anchors
+    assert anchors == frozenset({"title-one--two", "repeat", "repeat-1", "sec-quarto", "quarto-sec", "custom-id"}), anchors
     checks += 1
 
     # 3. Warnings: inline ±, \pm\,, ±$, bare draft/bias vs labeled, ft and mi²
@@ -579,38 +585,49 @@ def run_self_tests() -> tuple[bool, int]:
     assert not hdr_ok, hdr_ok
     checks += 1
 
-    # 5. Relative, absolute, escaping, and #anchor links in a temp repo
+    # 5. Relative, absolute, escaping, legacy-exempt, and #anchor links in a temp repo
     with tempfile.TemporaryDirectory() as tmpdir:
         sub = os.path.join(tmpdir, "checklists", "auv")
-        fable_ch = os.path.join(tmpdir, "fable", "chapters")
-        g4_sec = os.path.join(tmpdir, "gemini4", "book", "ch-01")
+        book_ch = os.path.join(tmpdir, "book", "chapters")
+        book_fm = os.path.join(tmpdir, "book", "front-matter")
         os.makedirs(sub, exist_ok=True)
-        os.makedirs(fable_ch, exist_ok=True)
-        os.makedirs(g4_sec, exist_ok=True)
+        os.makedirs(book_ch, exist_ok=True)
+        os.makedirs(book_fm, exist_ok=True)
         mod_file = os.path.join(sub, "01.md")
-        with open(os.path.join(fable_ch, "ch01.md"), "w", encoding="utf-8") as fh:
-            fh.write("# Chapter One\n## Sub Section\n")
-        with open(os.path.join(g4_sec, "sec-01-01.md"), "w", encoding="utf-8") as fh:
-            fh.write("# Intro\n")
+        with open(os.path.join(book_ch, "ch01.qmd"), "w", encoding="utf-8") as fh:
+            fh.write("# Chapter One {#sec-ch01}\n## Sub Section\n")
+        with open(os.path.join(book_fm, "notation.qmd"), "w", encoding="utf-8") as fh:
+            fh.write("# Notation\n")
         with open(mod_file, "w", encoding="utf-8") as fh:
             fh.write("# Self\n## Local Sec\n")
 
         link_fails: list[str] = []
         test_lines = [
-            "[ok](../../fable/chapters/ch01.md#sub-section)",
-            "[g4](../../gemini4/book/ch-01/sec-01-01.md)",
+            "[ok](../../book/chapters/ch01.qmd#sub-section)",
+            "[qmd_id](../../book/chapters/ch01.qmd#sec-ch01)",
+            "[fm](../../book/front-matter/notation.qmd)",
             "[intra](#local-sec)",
             "[bad_intra](#nope)",
-            "[bad_cross](../../fable/chapters/ch01.md#missing)",
+            "[bad_cross](../../book/chapters/ch01.qmd#missing)",
             "[abs](/etc/passwd)",
             "[escape](../../../outside.md)",
-            "[dir](../../fable/chapters)",
+            "[dir](../../book/chapters)",
         ]
-        fl, gl, sl, pl = check_links_and_placeholders(
+        bl, sl, pl = check_links_and_placeholders(
             mod_file, test_lines, link_fails, root_dir=tmpdir
         )
-        assert (fl, gl, sl, pl) == (1, 1, 0, 0), (fl, gl, sl, pl)
+        assert (bl, sl, pl) == (3, 0, 0), (bl, sl, pl)
         assert len(link_fails) == 5, link_fails
+
+        legacy_fails: list[str] = []
+        check_links_and_placeholders(
+            mod_file,
+            ["[hist](../../fable/README.md)", "[hist2](../../gemini4/TOC.md)"],
+            legacy_fails,
+            exempt_legacy_dirs=True,
+            root_dir=tmpdir,
+        )
+        assert not legacy_fails, legacy_fails
         checks += 1
 
     return True, checks
@@ -710,7 +727,7 @@ def main() -> int:
     total_pending = sum(int(r["pending_modality_links"]) for r in results)
 
     if not args.quiet:
-        print(f"{'words':>6} {'G':>3} {'T':>3} {'F':>2} {'G4':>2} {'S':>2}  {'file':<58} status")
+        print(f"{'words':>6} {'G':>3} {'T':>3} {'B':>2} {'S':>2}  {'file':<58} status")
     for r in results:
         failures: list[str] = r["failures"]  # type: ignore[assignment]
         warnings: list[str] = r["warnings"]  # type: ignore[assignment]
@@ -719,7 +736,7 @@ def main() -> int:
             continue
         print(
             f"{r['words']:>6} {str(r['gates']):>3} {str(r['tagged']):>3} "
-            f"{r['fable_links']:>2} {r['gemini4_links']:>2} {r['shared_links']:>2}  "
+            f"{r['book_links']:>2} {r['shared_links']:>2}  "
             f"{str(r['rel_path']):<58} [{status}]"
         )
         for msg in failures:

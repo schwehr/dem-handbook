@@ -119,6 +119,8 @@ _freeze/
 book/_book/
 book/.quarto/
 book/_freeze/
+book/chapters/*_files/
+book/appendices/*_files/
 
 # poetry files
 pyproject.toml

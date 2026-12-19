@@ -1,6 +1,6 @@
 # Shared Template 0.7 — Post-Survey After-Action Review (AAR) & Checklist Diff
 
-> **Purpose:** Convert operational friction, calibration drift, cost variance, and near-misses into permanent improvements within **14–30 days after demobilization** while raw logs and crew memory are fresh. Structured after [Chapter 56](../../fable/chapters/ch56-case-files.md) case files, [Chapter 50](../../fable/chapters/ch50-archiving-and-provenance.md) provenance standards, [Chapter 28](../../fable/chapters/ch28-reducing-cost.md) economics, and [Gemini4 Sec. 14.1](../../gemini4/book/ch-14/sec-14-01.md) / [Sec. 14.5](../../gemini4/book/ch-14/sec-14-05.md) (for Axis D error forensics).
+> **Purpose:** Convert operational friction, calibration drift, cost variance, and near-misses into permanent improvements within **14–30 days after demobilization** while raw logs and crew memory are fresh. Structured after [Chapter 49](../../book/chapters/ch49-case-files.qmd) case files, [Chapter 44](../../book/chapters/ch44-metadata-archiving-stac.qmd) provenance standards, [Chapter 28](../../book/chapters/ch28-cost-engineering.qmd) economics, and [Ch. 5](../../book/chapters/ch05-error-uncertainty-toolkit.qmd) (for Axis D error forensics).
 
 ---
 
@@ -12,17 +12,17 @@
 
 ---
 
-## 2. Structured Incident & Finding Case-File Block (`ch56` Format)
+## 2. Structured Incident & Finding Case-File Block (`Ch. 49` Format)
 
-For every significant anomaly, near-miss, QC failure, or unexpected success, log one structured case entry using the handbook failure taxonomy (`datum/epoch`, `surface definition`, `metadata/units`, `measurement physics`, `missing data`, `decision process`). **Blameless culture & PII rule:** AARs exist to **assign root cause, never personal blame** ([Chapter 56](../../fable/chapters/ch56-case-files.md)); redact all personal names, medical notes, and crew PII before committing to shared Git repositories.
+For every significant anomaly, near-miss, QC failure, or unexpected success, log one structured case entry using the handbook failure taxonomy (`datum/epoch`, `surface definition`, `metadata/units`, `measurement physics`, `missing data`, `decision process`). **Blameless culture & PII rule:** AARs exist to **assign root cause, never personal blame** ([Chapter 49](../../book/chapters/ch49-case-files.qmd)); redact all personal names, medical notes, and crew PII before committing to shared Git repositories.
 
 - **Finding Title & Date (UTC):** `________________________________________`
 - **What Happened (Facts Only):** `__________________________________________________________________`
 - **Root Cause (Handbook Taxonomy):** `____________________________________________________________`
 - **Check That Caught It (or Would Have Caught It Earlier):** `______________________________________`
-- **Archive & Provenance Disposition (`ch50`):**
+- **Archive & Provenance Disposition (`Ch. 44`):**
   - Raw sensor logs, GNSS/IMU (`RINEX`/`SBET`), SVP/tide logs, and calibration certificates archived? `[ ] Yes` (Repo & DOI: `________________`)
-  - `BagIt` (`RFC 8493`) `manifest-sha256.txt` verified in 2+ geographic locations ([Chapter 50](../../fable/chapters/ch50-archiving-and-provenance.md) geo-redundancy; project `3-2-1` rule)? `[ ] Yes` (Root Hash: `________________`)
+  - `BagIt` (`RFC 8493`) `manifest-sha256.txt` verified in 2+ geographic locations ([Chapter 44](../../book/chapters/ch44-metadata-archiving-stac.qmd) geo-redundancy; project `3-2-1` rule)? `[ ] Yes` (Root Hash: `________________`)
   - Software container digest / lockfile + geoid/VDatum grid files archived with product? `[ ] Yes`
 
 ---

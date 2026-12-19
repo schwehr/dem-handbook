@@ -1,6 +1,6 @@
 # Shared Template 0.2 — Project Geodetic, Metadata & RACI Sign-Off Header
 
-> **Purpose:** Establish a single unambiguous geodetic, ontological, sign-convention, and accountability contract **before** mobilizing platforms, deploying control, or ingesting raw sensor streams. Copy the Compact Checklist Header into every operational phase sheet (`01`–`08`) and archive the completed ISO/WKT2 record with the final deliverable ([Chapter 49](../../fable/chapters/ch49-metadata.md), [Chapter 50](../../fable/chapters/ch50-archiving-and-provenance.md), [Gemini4 Sec. 3.2](../../gemini4/book/ch-03/sec-03-02.md)).
+> **Purpose:** Establish a single unambiguous geodetic, ontological, sign-convention, and accountability contract **before** mobilizing platforms, deploying control, or ingesting raw sensor streams. Copy the Compact Checklist Header into every operational phase sheet (`01`–`08`) and archive the completed ISO/WKT2 record with the final deliverable ([Chapter 44](../../book/chapters/ch44-metadata-archiving-stac.qmd), [Ch. 9](../../book/chapters/ch09-vertical-tidal-datums.qmd)).
 
 ---
 
@@ -20,7 +20,7 @@ Paste this three-line blockquote directly under the `# <Modality Title> — <Pha
 
 ## 2. ISO 19111 / ISO 19115 Geodetic & Coordinate Reference Specification
 
-Every coordinate in a DEM is a four-dimensional quantity $(x, y, z, t)$ anchored to a named realization and epoch. Never enter bare `"WGS 84"`, `"NAD83"`, `"NAVD88"`, or `"MLLW"` without realization, geoid/separation model, epoch, and linear units ([Chapter 8](../../fable/chapters/ch08-horizontal-datums.md), [Chapter 9](../../fable/chapters/ch09-vertical-datums.md)).
+Every coordinate in a DEM is a four-dimensional quantity $(x, y, z, t)$ anchored to a named realization and epoch. Never enter bare `"WGS 84"`, `"NAD83"`, `"NAVD88"`, or `"MLLW"` without realization, geoid/separation model, epoch, and linear units ([Chapter 8](../../book/chapters/ch08-horizontal-datums-projections.qmd), [Chapter 9](../../book/chapters/ch09-vertical-tidal-datums.qmd)).
 
 | Field | ISO 19111 / 19115 / WKT2 Element | Project Specification (Fill Before Acquisition) | Guardrail / Verification Rule |
 |---|---|---|---|
@@ -33,18 +33,18 @@ Every coordinate in a DEM is a four-dimensional quantity $(x, y, z, t)$ anchored
 | **Linear Units** | `CS.Unit` (SI metre mandatory) | `[ ] Metre (m)` `[ ] International Foot (0.3048 m exact; secondary only)` | **US Survey Foot deprecated 2022-12-31** (84 FR 55562); verify legacy CAD/state law |
 | **Vertical Height Type & Datum** | `VerticalCRS` ($h$, $H$, $H^*$, $H_{\text{dyn}}$, CD) | `____________________________` | e.g., `ITRF2020 h`, `NAVD88 (EPSG:5703)`, `NAPGD2022` (2026 beta / ~2027 adoption), `IGLD 1985`, `MLLW`, `LAT` |
 | **Geoid / Quasigeoid / SEP Model** | `VerticalTransform` / GGXF | Model: `______________` SHA-256: `________` | e.g., `GEOID18`, `GEOID2022`, `EGM2008`, `NOAA VDatum v4.x` / `vyperdatum`, `VORF` |
-| **Tidal Datum Epoch & Control Gauge** | `VerticalDatum` (`NTDE`) | Epoch: `________` Control ID: `________` | e.g., `NTDE 1983–2001` (or modified 5-yr Gulf/AK epoch); note ~5–9 cm shift in `2002–2020` at typical 2–4 mm/yr RSLR gauges, larger where subsidence is fast ([Chapter 9](../../fable/chapters/ch09-vertical-datums.md) §9.3) |
+| **Tidal Datum Epoch & Control Gauge** | `VerticalDatum` (`NTDE`) | Epoch: `________` Control ID: `________` | e.g., `NTDE 1983–2001` (or modified 5-yr Gulf/AK epoch); note ~5–9 cm shift in `2002–2020` at typical 2–4 mm/yr RSLR gauges, larger where subsidence is fast ([Chapter 9](../../book/chapters/ch09-vertical-tidal-datums.qmd) §9.3) |
 | **Compound CRS / WKT2:2019 String** | `COMPOUNDCRS` (ISO 19162:2019) | EPSG: `________` (WKT2 file attached: `[ ] Yes`) | Verify axis order (`E, N` vs. `Lat, Lon`); embed WKT2 inside GeoTIFF 1.1 / LAS 1.4 VLR |
 
 ---
 
 ## 3. Coordinate Frame, Lever-Arm & Sign Convention Contract
 
-Mixing **ENU** and **NED** or flipping $+z\uparrow$ and $+d\downarrow$ is the most expensive single-bit error in elevation engineering ([Notation & Symbols](../../gemini4/book/00-front-matter/notation-and-symbols.md), [Chapter 13](../../fable/chapters/ch13-imu-ins.md)). Check one option per row and attach the signed photo-documented offset diagram:
+Mixing **ENU** and **NED** or flipping $+z\uparrow$ and $+d\downarrow$ is the most expensive single-bit error in elevation engineering ([Notation & Symbols](../../book/front-matter/notation.qmd), [Chapter 12](../../book/chapters/ch12-imu-ins-trajectory.qmd)). Check one option per row and attach the signed photo-documented offset diagram:
 
 | Convention Item | Declared Project Setting | Mandatory Mathematical Definition |
 |---|---|---|
-| **Product Vertical Sign** | `[ ] Elevation (+z ↑, m)` / `[ ] Depth (+d ↓, m)` | $z = -d$ on identical datum zero ($h = H + N = z_{\text{CD}} + \text{SEP} = \text{SEP} - d_{\text{CD}}$, [Gemini4 Sec. 3.2](../../gemini4/book/ch-03/sec-03-02.md)). **ONS BAG** (`FSD 2.0.1`) and **TBDEMs** use $+z\uparrow$ (seabed $< 0\text{ m}$); **IHO S-102 Ed. 3.0.0** uses positive-downward depth $+d\downarrow$ (`EPSG verticalCS = 6498`, seabed $> 0\text{ m}$; verify GDAL open options); **IHO S-44 TVU** and acoustic ray-tracing use $+d\downarrow > 0$. |
+| **Product Vertical Sign** | `[ ] Elevation (+z ↑, m)` / `[ ] Depth (+d ↓, m)` | $z = -d$ on identical datum zero ($h = H + N = z_{\text{CD}} + \text{SEP} = \text{SEP} - d_{\text{CD}}$, [Ch. 9](../../book/chapters/ch09-vertical-tidal-datums.qmd)). **ONS BAG** (`FSD 2.0.1`) and **TBDEMs** use $+z\uparrow$ (seabed $< 0\text{ m}$); **IHO S-102 Ed. 3.0.0** uses positive-downward depth $+d\downarrow$ (`EPSG verticalCS = 6498`, seabed $> 0\text{ m}$; verify GDAL open options); **IHO S-44 TVU** and acoustic ray-tracing use $+d\downarrow > 0$. |
 | **Local Mapping Frame (LTP)** | `[ ] ENU (+E, +N, +U↑)` / `[ ] NED (+N, +E, +D↓)` | Right-handed ($\hat{\mathbf{e}}_1 \times \hat{\mathbf{e}}_2 = \hat{\mathbf{e}}_3$). State explicit permutation matrix $\mathbf{P}_{\text{ENU}\leftrightarrow\text{NED}}$ if trajectory and product frames differ. |
 | **Platform Body Frame ($b$-frame)** | `[ ] Aero/Marine FRD (+x fwd, +y stbd/right, +z down)` / `[ ] ENU-Airborne RFU (+x stbd/right, +y fwd, +z up)` / `[ ] Terrestrial FLU` | Origin at IMU reference center. State exact body axis triad (`FRD` vs. `RFU` vs. `FLU`; note `RFU`/`FRD` align with `ENU`/`NED` only at heading $\psi = 0^\circ$ North), plus right-hand positive roll $\phi$, pitch $\theta$, and yaw $\psi$. |
 | **Lever-Arm Vector Sign ($\mathbf{l}_{\text{lever}}^b$)** | `IMU → GNSS ARP`: `( ___, ___, ___ ) m` · `IMU → Sensor`: `( ___, ___, ___ ) m` | Explicitly state direction (`From IMU to Sensor` vs. `From Sensor to IMU`) and reference point (GNSS ARP vs. L1 phase center; transducer acoustic center vs. face). |
@@ -57,12 +57,12 @@ Mixing **ENU** and **NED** or flipping $+z\uparrow$ and $+d\downarrow$ is the mo
 | Parameter | Project Lock-In | Notes / Reference |
 |---|---|---|
 | **Governing Spec & Edition** | `________________________________________` | e.g., `IHO S-44 Ed. 6.2.0 (Oct 2024; retains Ed. 6.1.0 Table 1 TVU/THU a/b parameters + §3.8 seabed characteristics) Order 1a`, `IHO S-100 Ed. 5.2.0 / S-102 Ed. 3.0.0 (Dec 2024) / S-158:102 Ed. 1.0.0 (Dec 2025)`, `NOAA HSSD (2024 restructured ed.; check annual log)`, `USGS LBS 2024/2025 rev. A QL1`, `ASPRS Ed. 2 v2 (2024; Addenda I–VI, incl. Add. V UAS & VI Oblique)`, `ICAO PANS-AIM Area 2`, `IHO B-13 Ed. 1.0 (2024)` |
-| **Target Accuracy Statement** | Statistic: `________` Threshold: `________` Strata: `________` | Never write unqualified `±X cm`. Specify `RMSE_V`, `TVU_95%`, `LE95`, `CE90`, `NMAD`, and confidence level ([Chapter 70](../../fable/chapters/ch70-specifications-guided-tour.md)). |
-| **Surface Ontology** | `[ ] DSM` `[ ] Bare-Earth DTM` `[ ] DBM` `[ ] Seamless TBDEM` | Declare rules for bridges (LAS Class 17), culverts (cut vs. intact), open-pile piers, wires, solar arrays, fluid mud ($1{,}200\text{ kg/m}^3$), and snowpack ([Chapter 4](../../fable/chapters/ch04-names-and-definitions.md), [Chapter 32](../../fable/chapters/ch32-dsm-to-dtm.md)). |
-| **Water Treatment** | `[ ] Hydro-flattened` `[ ] Hydro-enforced` `[ ] Hydro-conditioned` `[ ] Raw` | LBS baseline: flatten lakes $\ge 0.8\text{ ha}$ ($2\text{ acres}$) and rivers $\ge 30\text{ m}$ ($100\text{ ft}$) monotonically ([Chapter 34](../../fable/chapters/ch34-water-in-dems.md)). |
-| **Grid Registration & NoData** | `[ ] Pixel-is-Area` `[ ] Pixel-is-Point` · NoData: `[ ] NaN` `[ ] -9999.0` | Explicitly verify GeoTIFF **`AREA_OR_POINT`** (`Area` vs. `Point`) tag; **never use `NoData = 0`** near coasts or lakes ([Chapter 47](../../fable/chapters/ch47-file-formats.md)). Declare native resolution vs. grid post. |
-| **Deliverable Formats & Archive** | Formats: `__________________` · Repository: `__________________` | Archive **raw sensor logs + RINEX/IMU/SBET + calibration + geoid grids + checkpoints** in `BagIt` (`SHA-256`); deliver `COG`/`COPC`/`BAG`/`S-102`/`STAC` ([Chapter 50](../../fable/chapters/ch50-archiving-and-provenance.md)). |
-| **Data Rights, Export & Licence** | SPDX: `__________` · Export/Sovereignty: `__________` · `CARE/OCAP®`: `[ ] N/A [ ] Signed` | Screen for EAR/ITAR, national thresholds, GDPR PII redaction, NHPA §106 / ARPA withholding ([Chapter 68](../../fable/chapters/ch68-legal-issues.md), [Chapter 69](../../fable/chapters/ch69-security-sovereignty-privacy-ethics.md)). |
+| **Target Accuracy Statement** | Statistic: `________` Threshold: `________` Strata: `________` | Never write unqualified `±X cm`. Specify `RMSE_V`, `TVU_95%`, `LE95`, `CE90`, `NMAD`, and confidence level ([Chapter 60](../../book/chapters/ch60-standards-specifications.qmd)). |
+| **Surface Ontology** | `[ ] DSM` `[ ] Bare-Earth DTM` `[ ] DBM` `[ ] Seamless TBDEM` | Declare rules for bridges (LAS Class 17), culverts (cut vs. intact), open-pile piers, wires, solar arrays, fluid mud ($1{,}200\text{ kg/m}^3$), and snowpack ([Chapter 4](../../book/chapters/ch04-names-and-semantics.qmd), [Chapter 32](../../book/chapters/ch32-dsm-to-dtm-thin-structures.qmd)). |
+| **Water Treatment** | `[ ] Hydro-flattened` `[ ] Hydro-enforced` `[ ] Hydro-conditioned` `[ ] Raw` | LBS baseline: flatten lakes $\ge 0.8\text{ ha}$ ($2\text{ acres}$) and rivers $\ge 30\text{ m}$ ($100\text{ ft}$) monotonically ([Chapter 33](../../book/chapters/ch33-water-shorelines-hydro.qmd)). |
+| **Grid Registration & NoData** | `[ ] Pixel-is-Area` `[ ] Pixel-is-Point` · NoData: `[ ] NaN` `[ ] -9999.0` | Explicitly verify GeoTIFF **`AREA_OR_POINT`** (`Area` vs. `Point`) tag; **never use `NoData = 0`** near coasts or lakes ([Chapter 42](../../book/chapters/ch42-file-formats-compression.qmd)). Declare native resolution vs. grid post. |
+| **Deliverable Formats & Archive** | Formats: `__________________` · Repository: `__________________` | Archive **raw sensor logs + RINEX/IMU/SBET + calibration + geoid grids + checkpoints** in `BagIt` (`SHA-256`); deliver `COG`/`COPC`/`BAG`/`S-102`/`STAC` ([Chapter 44](../../book/chapters/ch44-metadata-archiving-stac.qmd)). |
+| **Data Rights, Export & Licence** | SPDX: `__________` · Export/Sovereignty: `__________` · `CARE/OCAP®`: `[ ] N/A [ ] Signed` | Screen for EAR/ITAR, national thresholds, GDPR PII redaction, NHPA §106 / ARPA withholding ([Chapter 59](../../book/chapters/ch59-legal-security-privacy-ethics.qmd)). |
 
 ---
 

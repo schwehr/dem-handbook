@@ -1,0 +1,59 @@
+name: Validate and Publish Quarto Book
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Set up Quarto
+        uses: quarto-dev/quarto-actions/setup@v2
+
+      - name: Validate book sources and operational checklists
+        run: |
+          python3 book/tools/check_quarto_book.py --strict --quiet
+          python3 checklists/tools/check_checklists.py --self-test
+          python3 checklists/tools/check_checklists.py --quiet
+
+      - name: Render Quarto book
+        run: quarto render book
+
+      - name: Validate rendered HTML cross-references and citations
+        run: python3 book/tools/check_quarto_book.py --strict --check-html --quiet
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: book/_book
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

@@ -1,6 +1,6 @@
 # Shared Template 0.6 — Field-Printable Emergency Response & Accident Quick-Card
 
-> **Print and laminate one copy for every bridge, ROC console, cockpit kneeboard, drone flight case, and field truck.** Do not rely on internet connectivity during an emergency. Aligns with [Chapter 56](../../fable/chapters/ch56-case-files.md), [Chapter 68](../../fable/chapters/ch68-legal-issues.md), [Chapter 69](../../fable/chapters/ch69-security-sovereignty-privacy-ethics.md), [Appendix G](../../fable/appendices/appendix-g-checklists.md) §G.9, [Gemini4 Sec. 27.1](../../gemini4/book/ch-27/sec-27-01.md), and [Gemini4 Sec. 27.2](../../gemini4/book/ch-27/sec-27-02.md).
+> **Print and laminate one copy for every bridge, ROC console, cockpit kneeboard, drone flight case, and field truck.** Do not rely on internet connectivity during an emergency. Aligns with [Chapter 49](../../book/chapters/ch49-case-files.qmd), [Chapter 59](../../book/chapters/ch59-legal-security-privacy-ethics.qmd), [Appendix G](../../book/appendices/app-g-checklists.qmd) §G.9, [Ch. 59](../../book/chapters/ch59-legal-security-privacy-ethics.qmd), and [Ch. 59](../../book/chapters/ch59-legal-security-privacy-ethics.qmd).
 
 ---
 
@@ -42,7 +42,7 @@ Populate **prior to deployment** so SAR and recovery boats do not waste battery/
 
 ## 4. Step 3 — Black-Box, GNSS-Spoofing & Chain-of-Custody Log Freeze
 
-**CRITICAL: DO NOT power-cycle flight/vessel controllers, reformat SD cards, clear autopilot logs, or run "re-calibrations" after an incident.** Evidence destruction compromises both safety investigation and insurance coverage ([Chapter 68](../../fable/chapters/ch68-legal-issues.md) §68.6, [Chapter 69](../../fable/chapters/ch69-security-sovereignty-privacy-ethics.md) §69.1.4).
+**CRITICAL: DO NOT power-cycle flight/vessel controllers, reformat SD cards, clear autopilot logs, or run "re-calibrations" after an incident.** Evidence destruction compromises both safety investigation and insurance coverage ([Chapter 59](../../book/chapters/ch59-legal-security-privacy-ethics.qmd) §68.6, [Chapter 59](../../book/chapters/ch59-legal-security-privacy-ethics.qmd) §69.1.4).
 
 - [ ] **Write-Protect & Clone Raw Telemetry:** Extract autopilot/flight-controller black box, ROC command/link logs, LARS load-cell logs, sonar/lidar raw datagrams (`.kmall`/`.s7k`/`.rxp`), AIS/ADS-B logs, and video/bridge audio onto write-once/read-only media.
 - [ ] **GNSS Jamming / Spoofing Forensics Freeze:** Preserve **raw GNSS observables** (RINEX + receiver binary `.ubx`/`.sbf`/`.t02`), $C/N_0$ and Automatic Gain Control (`AGC`) time series, IMU raw accelerations/rates, and base-station logs to prove interference vs. operator error.

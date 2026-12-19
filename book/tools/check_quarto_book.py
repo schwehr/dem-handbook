@@ -353,7 +353,7 @@ def check_file(stage_num, sec_id, rel_path, title, max_stage, bib_keys, all_ids)
         for bad_kw in ("(verify)", "TODO", "TBD", "lorem ipsum"):
             if re.search(rf"(?<![A-Za-z]){re.escape(bad_kw)}(?![A-Za-z])", cline, re.I):
                 problems.append(f"Line {lineno}: forbidden marker '{bad_kw}'")
-        if re.search(r"(?:fable|gemini4)/", cline, re.I) and stage_num != 13 and not rel_path.endswith("app-g-checklists.qmd"):
+        if re.search(r"(?:fable|gemini4)/", cline, re.I):
             warnings.append(f"Line {lineno}: reference to legacy 'fable/' or 'gemini4/'")
 
         s = cline.strip()

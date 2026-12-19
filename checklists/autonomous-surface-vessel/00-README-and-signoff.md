@@ -1,7 +1,7 @@
 # Autonomous Surface Vessel (ASV / USV) — Survey Checklists Overview & Master Gate Sign-Off
 
 > **Modality:** `autonomous-surface-vessel` | **Scope:** Uncrewed & autonomous surface hydrographic survey platforms (micro-catamarans, semi-submersible USVs, endurance ocean USVs)  
-> **Companion Templates:** [`_shared/`](../_shared/template-project-header.md) | **Theory Backstops:** [`fable/`](../../fable/appendices/appendix-g-checklists.md) & [`gemini4/`](../../gemini4/book/ch-13/sec-13-01.md)
+> **Companion Templates:** [`_shared/`](../_shared/template-project-header.md) | **Theory Backstops:** [/`](../../book/appendices/app-g-checklists.qmd) & [/`](../../book/chapters/ch26-survey-planning-operations.qmd)
 
 This folder is a **self-contained, offline-usable field binder** for planning, permitting, calibrating, operating, recovering, processing, and auditing autonomous surface vessel (ASV) and uncrewed surface vehicle (USV) bathymetric surveys. Every `[GATE]` in phases `01`–`08` carries its numeric pass/fail criterion, statutory clock, formula, and verification artifact inline so a Remote Operations Center (ROC) watchstander, launch vessel crew, or shore hydrographer can make defensible Go/No-Go decisions with zero network access.
 
@@ -22,13 +22,13 @@ An ASV behaves physically like a surface ship scaled down to extreme hydrodynami
 | **GNSS Baseline & Positioning** | Dual-antenna $B \ge 0.8\text{–}1.5\text{ m}$ ($\sigma_\psi \approx 0.07^\circ\text{–}0.13^\circ$); shore RTK or PPK | Rigid mast baseline $B \ge 1.5\text{–}2.5\text{ m}$ ($\sigma_\psi \approx 0.04^\circ\text{–}0.07^\circ$); PPP / RTK / inertial | Dual-antenna + high-grade FOG INS; global PPP-AR + Iridium/Starlink SATCOM |
 | **Primary CONOPS Tier** | Tier 1 (Attended LOS) or Tier 2 (Monitored) | Tier 2 (Monitored from mothership/shore) or Tier 3 (OTH) | Tier 3 (Over-The-Horizon ROC supervisory autonomy) |
 
-*Refs:* [Ch. 16 Platforms](../../fable/chapters/ch16-platforms.md) · [Sec. 7.4 Marine Platforms & USVs](../../gemini4/book/ch-07/sec-07-04.md) · [Sec. 7.8 Vessel Squat & Dynamic Draft](../../gemini4/book/ch-07/sec-07-08.md)
+*Refs:* [Ch. 15 Platforms](../../book/chapters/ch15-platforms-and-opportunistic.qmd) · [Ch. 15 Marine Platforms & USVs](../../book/chapters/ch15-platforms-and-opportunistic.qmd) · [Ch. 15 Vessel Squat & Dynamic Draft](../../book/chapters/ch15-platforms-and-opportunistic.qmd)
 
 ---
 
 ## 2. Governing Standards & Accuracy Crosswalk
 
-Before signing Phase 01, verify which specification controls depth uncertainty, feature detection, sounding density, coordinate frame (`ENU` vs. `NED`, $\det = +1$ permutation), and final grid sign convention. Note that **IHO S-44 Ed. 6.2.0 (Oct 2024)** preserves the core Table 1 TVU/THU $a/b$ values unchanged from the Ed. 6.1.0 baseline cited in `fable/` while adding §3.8 seabed characteristics. Depth-oriented survey standards use positive-down depth ($+d \downarrow$, meters; GDAL / IHO S-102 `verticalCS = 6498`), whereas Bathymetric Attributed Grid (BAG) elevation layers and topo-bathy merged DEMs use positive-up elevation ($+z \uparrow$, meters), linked via the vertical datum triad $h = H + N = z_{\text{CD}} + \text{SEP} = \text{SEP} - d_{\text{CD}}$.
+Before signing Phase 01, verify which specification controls depth uncertainty, feature detection, sounding density, coordinate frame (`ENU` vs. `NED`, $\det = +1$ permutation), and final grid sign convention. Note that **IHO S-44 Ed. 6.2.0 (Oct 2024)** preserves the core Table 1 TVU/THU $a/b$ values unchanged from the Ed. 6.1.0 baseline cited in Handbook Ch. 19 & Ch. 60 while adding §3.8 seabed characteristics. Depth-oriented survey standards use positive-down depth ($+d \downarrow$, meters; GDAL / IHO S-102 `verticalCS = 6498`), whereas Bathymetric Attributed Grid (BAG) elevation layers and topo-bathy merged DEMs use positive-up elevation ($+z \uparrow$, meters), linked via the vertical datum triad $h = H + N = z_{\text{CD}} + \text{SEP} = \text{SEP} - d_{\text{CD}}$.
 
 | Governing Standard & Edition | Order / Class | Max Allowable TVU (95 %, $d$ in m) | Max Allowable THU (95 %) | Feature Detection / Spacing | Crosslines & Deliverable Sign |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -39,7 +39,7 @@ Before signing Phase 01, verify which specification controls depth uncertainty, 
 | **NOAA HSSD (2024 edition, restructured; annual updates)** | Object Detection / Complete | IHO Special (shallow critical) or Order 1a | Same as S-44 Special / Order 1a | 200 % Object Detection or 100 % Complete (CUBE / VR BAG) | $\ge 4\%$ MBES crosslines ($\sim 8\%$ partial); BAG $+z \uparrow$, S-102 $+d \downarrow$ |
 | **USACE EM 1110-2-1003 (2013)** | Navigation / Dredging Class 1 | Hard-bottom: $\pm 0.15\text{ m}$ (`0.5 ft`, 95 %); Soft-bottom: $\pm 0.30\text{ m}$ (`1.0 ft`, 95 %); General: $\pm 0.60\text{ m}$ (95 %) | $2.0\text{–}5.0\text{ m}$ (95 %; by survey class) | Check-bar / reference checks; $1\text{–}3\text{ m}$ grid; dredge-prism volume | Watch US Survey Foot vs. International Foot on legacy contracts; convert to SI primary |
 
-*Refs:* [Ch. 70 Specifications Guided Tour](../../fable/chapters/ch70-specifications-guided-tour.md) · [Appendix D Standards Index](../../fable/appendices/appendix-d-standards-index.md) · [Sec. 24.1 IHO S-44 & NOAA HSSD](../../gemini4/book/ch-24/sec-24-01.md)
+*Refs:* [Ch. 60 Specifications Guided Tour](../../book/chapters/ch60-standards-specifications.qmd) · [Appendix D Standards Index](../../book/appendices/app-d-standards.qmd) · [Ch. 60 IHO S-44 & NOAA HSSD](../../book/chapters/ch60-standards-specifications.qmd)
 
 ---
 
