@@ -1,3 +1,354 @@
 # Survey Planning for Calibration, Error Reduction, and Monitoring {#sec-ch26}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 6) -->
+*Part V translates the error models of Parts II–IV and the calibration infrastructure of @sec-ch25 into field acquisition plans, bridging into moving-target filtering (@sec-ch27) and cost engineering (@sec-ch28).*
+
+**In this chapter.** A survey plan is an error budget written as a schedule. You will translate an operational decision into a governing specification and acceptance-test matrix; design lidar, multibeam sonar, and photogrammetric geometry (swath width, limiting-case line spacing, sidelap or $100\text{–}200\%$ nadir-to-outer overlap, $4\text{–}10\%$ orthogonal cross-lines, altitude, and vessel speed) so biases remain observable; site GNSS bases, withheld checkpoints, reference surfaces, and project tide gauges; schedule flights and cruises around leaf-off phenology, snow cover, water clarity, sea state, GNSS PDOP/Kp geomagnetic limits, tidal intertidal overlap, and sound velocity profiling (SVP) triggers; execute live Total Propagated Uncertainty (TPU), holiday, and cross-line junction quality assurance; choose early between ellipsoidally referenced surveying (ERS) and water-level reduction; and derive the boresight–latency Jacobian rank conditions proving why flat terrain fails while sloped and 3D targets restore full observability.
+
+Coordinate frames, sign conventions, and uncertainty metrics follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is positive **upward** ($\uparrow$), **depth** ($d = -z$ on a shared datum) is positive **downward** ($\downarrow$), body axes follow **Forward–Right–Down ($\text{FRD}$)**, and local horizon frames use **North–East–Down ($\text{NED}$)** or **East–North–Up ($\text{ENU}$)** via @eq-notation-enu-ned.
+
+## From Operational Requirement to Governing Specification
+
+Surveys begin with a decision tolerance—flood-plain slope, dredge volume, or charted under-keel clearance (@sec-ch03)—translated into a named, versioned **governing specification** (@sec-ch60). Marine charting invokes **IHO S-44 Edition 6.2.0** [@iho2024s44] via national manuals such as NOAA's annually updated *Hydrographic Surveys Specifications and Deliverables* (HSSD) [@noaa2025hssd] and *Field Procedures Manual* (FPM) [@noaa2020fpm; @noaafpm2014field]. Topographic lidar cites the **USGS *Lidar Base Specification* (LBS) 2025 rev. A** [@usgs2025lbs] and **ASPRS *Positional Accuracy Standards*, Edition 2 (v2, 2024)** [@asprs2024pas; @abdullah2023asprs]; civil works cite USACE EM 1110-2-1003 [@usace2013hydrographic] or EM 1110-1-1000 [@usace20151110]; aerodromes cite ICAO Annex 15 and PANS-AIM [@icao2018annex; @icao2018procedures]; and Australian/New Zealand tenders cite ICSM specifications [@icsm2010icsm].
+
+Write the **acceptance-test matrix** before drawing tracklines, naming the field dataset satisfying every test:
+- **Topographic LiDAR:** Open first-return Aggregate Nominal Pulse Density ($\text{ANPD}$) and spacing ($\text{NPS}$); spatial-distribution grid compliance; intra- and inter-swath $\text{RMSD}_z$; absolute $\text{RMSE}_V$ on independent Non-Vegetated Vertical Accuracy ($\text{NVA}$) checkpoints with Vegetated Vertical Accuracy ($\text{VVA}$) reported as an informational land-cover stratum under ASPRS Edition 2 [@asprs2024pas] and LBS 2025 rev. A [@usgs2025lbs] (whereas Edition 1 / pre-2024 contracts enforce $1.96\times\text{RMSE}_z$ NVA and 95th-percentile VVA [@asprs2015asprs]); classification, hydro-flattening, and void audits.
+- **Multibeam Bathymetry:** $95\%$ Total Vertical and Horizontal Uncertainty ($\text{TVU}$, $\text{THU}$) against order coefficients ($a_{\text{IHO}}, b_{\text{IHO}}, c_{\text{THU}}, p_{\text{THU}}$); full-bottom coverage and cubic feature-detection proofs; cross-line and adjacent-survey junctions; SVP and water-level logs; and the Descriptive Report [@noaa2025hssd].
+
+::: {.callout-warning title="Definitions That Bite: Accuracy Statistics, Datum Epochs, and Units"}
+1. **Unqualified Numbers:** "10 cm accuracy" is meaningless without statistic ($1\sigma$, $\text{RMSE}_V$, $\text{LE95} = 1.9600\,\sigma_z$, $\text{TVU}_{95\%}$), confidence level, land-cover class, and reference (@sec-ch05). ASPRS Edition 2 $\text{RMSE}_V \le 10.0\text{ cm}$ equals a legacy Edition 1 $\text{LE95}$ of $19.6\text{ cm}$.
+2. **Datums, NSRS Modernization, and Units:** Fix ellipsoidal ($h$), orthometric ($H = h - N$), or chart-datum ($z_{\text{CD}} = h - \text{SEP}$) deliverables, realization, and epoch upfront (@sec-ch09; @sec-ch10). For U.S. projects adopting the modernized NSRS (**NATRF2022/PATRF2022/CATRF2022/MATRF2022**, **NAPGD2022**, **GEOID2022**, **SPCS2022**—final public beta suite released September 15, 2026; legacy submission deadline January 13, 2027), never mix `U.S. Survey Foot` ($1200/3937\text{ m}$, retired December 31, 2022) with `International Foot` ($0.3048\text{ m}$ exact).
+3. **Surface Semantics:** Declare DSM vs. DTM, Class 17 bridge exclusion, and water/shoreline treatment before acquisition (@sec-ch32; @sec-ch33).
+:::
+
+### Ellipsoidally Referenced Surveying vs. Water-Level Reduction
+
+**Ellipsoidally Referenced Surveying (ERS)** [@dodd2011ellipsoidall; @mills2014ellipsoidall] carries PPK or PPP-AR GNSS ellipsoidal height $h(t)$ through measured lever arms and attitude to the transducer and reduces soundings via a separation model $\text{SEP}(\varphi,\lambda)$ such as NOAA VDatum [@parker2003national] or HyVSEP [@robin2016hydrographic] (@sec-ch09). Unlike classical water-level reduction—where heave, static draft, dynamic squat ($\propto v^2$; @barrass2004ship), and tidal zoning errors accumulate—ERS eliminates draft/squat/zoning terms at the cost of strict planning requirements: continuous GNSS lock (outages under bridges create height holes), $\le 1\text{ cm}$ lever-arm surveys, and check tide gauges wherever $\text{SEP}$ model uncertainty approaches $\text{TVU}_{\max}$.
+
+### Regulatory Permits, Airspace, and Marine Consents
+
+Permit lead times frequently exceed acquisition (@sec-ch59):
+- **Airspace:** U.S. small-UAS flights follow 14 CFR Part 107 (VLOS, $\le 120\text{ m}$ [$400\text{ ft}$] AGL, LAANC authorizations, BVLOS/night waivers) and European operations follow EASA Regulation (EU) 2019/947 [@euasa2019commission]; crewed lidar requires ATC coordination, NOTAMs, refuge clearances, and diplomatic overflight permits for foreign aircraft.
+- **Marine and Land:** Under UNCLOS Part XIII [@unitednations1982united], foreign-EEZ or territorial-sea hydrography requires coastal-state diplomatic consent (typically six months ahead). Port work needs harbor-master coordination, marine sanctuaries restrict sonar/anchors, and high-density urban clouds trigger privacy and security publication controls (@sec-ch59).
+
+## Geometric Survey Design: Swath Overlap, Cross-Lines, and Calibration Patterns
+
+Survey geometry determines point density, feature detection, and whether mounting or medium biases become observable (@fig-ch26-planning-loop).
+
+```{mermaid}
+%%| label: fig-ch26-planning-loop
+%%| fig-cap: "Closed-loop survey planning and operational quality-assurance workflow linking requirements, limiting-case geometry, calibration observability, environmental scheduling, and pre-demobilization verification."
+flowchart TD
+    Req["1. Operational Use & Governing Spec (IHO S-44, USGS LBS, ASPRS Ed. 2)"] --> Datum["2. Datum, ERS vs. Tide, Surface Semantics & Permits"]
+    Datum --> Geom["3. Limiting-Case Geometry: Overlap, 4%-10% Cross-Lines & Patch/Boresight"]
+    Geom --> Control["4. Control: GNSS Bases, Withheld Checkpoints & Reference Surface"]
+    Control --> Env["5. Environmental Windows: Leaf-Off, PDOP/Kp, Tides, SVP & Sea State"]
+    Env --> Ops["6. Live & Daily QA: TPU Heatmaps, Holidays & Cross-Line Junctions"]
+    Ops -->|"Pass: Margins Verified"| Deliver["7. Demobilize, Finalize Metadata & Archive Checksums"]
+    Ops -->|"Trigger Breached: Re-run / Recalibrate"| Geom
+```
+
+### Swath Width, Limiting-Case Line Spacing, and Overlap Rules
+
+For cross-track lidar at height $H_{\text{agl}}$ with full field of view $\theta_{\text{FOV}}$, swath width is $W = 2 H_{\text{agl}} \tan(\theta_{\text{FOV}}/2)$. For multibeam sonar at depth $d$ with *usable* half-swath angle $\theta_{\max}$ (bounded by outer-beam $\text{TVU}$ and refraction, not brochure maxima; @sec-ch19), $W = 2 d \tan\theta_{\max}$. With sidelap fraction $f_{\text{lap}}$, line spacing is $S = W(1 - f_{\text{lap}})$, always planned at the **limiting case** (shallowest depth $d_{\min}$ or highest ridge along each line):
+
+- **Topographic LiDAR:** Standard blocks use $20\text{–}35\%$ sidelap ($30\text{–}50\%$ in steep relief) so outer scan edges can be clipped while supporting automated ICP strip adjustment [@glira2015rigorous; @usgs2025lbs].
+- **SfM Photogrammetry:** Nadir grids require $75\text{–}85\%$ forward and $60\text{–}70\%$ side overlap ($85\%/80\%$ over canopy or low texture), plus convergent oblique passes and distributed GCPs to suppress radial self-calibration "doming" [@james2014mitigating; @james2017optimising; @sanzablanedo2018accuracy].
+- **Multibeam Bathymetry ($10\text{–}25\%$ vs. $100\text{–}200\%$ Overlap):** Standard full-coverage lines use $10\text{–}25\%$ overlap ($S \approx 1.5\text{–}1.8\,d_{\min}\tan\theta_{\max}$). Precision coastal or stratified-water surveys enforce **$100\text{–}200\%$ nadir-to-outer overlap** ($S \le d_{\min}\tan\theta_{\max}$), placing outer beams of Line $k$ over the near-nadir track of Line $k+1$ so nadir soundings continuously expose outer-beam refraction smiles/frowns and roll tilt.
+
+Over shoaling shelves, **contour-parallel** tracks stabilize swath width per line, provided cross-lines decouple roll from cross-slope gradient; conversely, over uniform steep flanks where roll mimics bottom slope, **contour-perpendicular** tracks keep port and starboard depth symmetric.
+
+### Orthogonal Cross-Lines, Altitude, Speed, and Feature Detection
+
+**Orthogonal cross-lines** ($90^\circ \pm 10^\circ$ to main lines across the full terrain/depth range) constitute $4\%$ (full coverage) to $8\%$ (sparse) of main-line kilometers under NOAA HSSD [@noaa2025hssd], and $5\text{–}10\%$ in standard USGS LBS practice. Parallel lines share slow temporal drifts (tidal phase lag, IMU thermal drift, PDOP/tropospheric ramps) that mimic terrain; perpendicular crossings acquired on different days and tides create spatial junctions ($\Delta z_{\text{junc}} = z_{\text{main}} - z_{\text{cross}}$) that isolate drift from topography.
+
+For lidar pulse rate $f_p$ and speed $v$, single-swath density is $\rho_{\text{pts}} = f_p/(vW)$. Raising $H_{\text{agl}}$ cuts flight hours but widens footprints and amplifies attitude error: $0.005^\circ$ roll at $H_{\text{agl}} = 1{,}500\text{ m}$ and $\theta_{\text{scan}} = 20^\circ$ shifts elevation by $4.8\text{ cm}$. In MBES, two-way travel time limits ping rate $r$, growing along-track spacing $v/r$ with depth; IHO S-44 Order 1a ($2\text{ m}$ cube detection to $40\text{ m}$) or Special Order ($1\text{ m}$ cubes) frequently forces slower speed ($6\text{–}8\text{ kn}$) or narrower usable sectors ($\pm 50^\circ\text{–}55^\circ$) verified over real targets [@hughesclarke2018impact].
+
+### Boresight Flights and the Four-Step Patch Test
+
+Every sensor mobilization introduces unknown static boresight angles ($\delta\phi, \delta\theta, \delta\psi$) and timing latency ($\delta t_{\text{lat}}$). Calibrate lidar via opposing-direction, dual-altitude flights over building-rich sites [@skaloud2006rigorous; @habib2010alternative], and calibrate MBES via the strict causal four-step **patch test** [@godin1998calibration; @hughesclarke2003reassessment; @noaa2020fpm] (@tbl-ch26-patch): **Latency $\to$ Pitch $\to$ Roll $\to$ Yaw** (solving latency first prevents speed differences from biasing pitch; removing pitch isolates yaw; flat terrain keeps slope out of roll).
+
+| Calibration Step (Strict Order) | Required Terrain / Seabed | Line Geometry & Speed | Observable Signature | Decoupling Estimator |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Time Latency ($\delta t_{\text{lat}}$)** | Steep uniform slope ($\alpha > 15^\circ$) | Same line, **same heading**, two speeds ($v_1 \ll v_2$) | Along-track shift $\Delta x_{\text{lat}}$ | $\delta t_{\text{lat}} = \Delta x_{\text{lat}} / (v_2 - v_1)$ |
+| **2. Pitch ($\delta\theta$)** | Steep uniform slope ($\alpha > 15^\circ$) | Same line, **opposite headings** ($180^\circ$), $v_1 = v_2$ | Doubled along-track separation $\Delta x_{\text{pitch}}$ | $\delta\theta \approx \Delta x_{\text{pitch}} / (2H)$ |
+| **3. Roll ($\delta\phi$)** | Flat horizontal bed ($\alpha < 0.5^\circ$) | Same line, **opposite headings** ($180^\circ$), $v_1 = v_2$ | Swath-edge spread $\Delta z_{\text{roll}}$ | $|\delta\phi| \approx |\Delta z_{\text{roll}}| / (2|y_s|)$ |
+| **4. Yaw / Heading ($\delta\psi$)** | Isolated 3D feature (wreck, pinnacle, gable) | Two **offset parallel lines**, same heading ($y = \pm y_0$) | Opposite along-track shear $\Delta x_{\text{yaw}}$ | $\delta\psi \approx \Delta x_{\text{yaw}} / (2 y_0)$ |
+
+: Strict four-step boresight and multibeam patch-test maneuver sequence [@godin1998calibration; @skaloud2006rigorous; @noaa2020fpm]. {#tbl-ch26-patch}
+
+::: {.callout-note title="Worked Example: 600 km² QL2 LiDAR Block and 40 km² Order 1a MBES Survey"}
+**A. LiDAR Block ($20\text{ km} \times 30\text{ km} = 600\text{ km}^2$).** Requirement: USGS QL2 ($\text{ANPD} \ge 2.0\text{ pulses}\cdot\text{m}^{-2}$, open $\text{RMSE}_V \le 10.0\text{ cm}$), leaf-off woodland/farmland. Sensor: $500\text{ kHz}$, $\theta_{\text{FOV}} = 40^\circ$, $H_{\text{agl}} = 1{,}500\text{ m}$, $v = 60\text{ m}\cdot\text{s}^{-1}$ ($117\text{ kn}$).
+- *Geometry & Effort:* $W = 2(1{,}500)\tan 20^\circ = 1{,}092\text{ m}$; single-swath $\text{ANPD} = 500{,}000/(60 \times 1{,}092) = 7.63\text{ pulses}\cdot\text{m}^{-2}$. At $30\%$ sidelap ($S = 764\text{ m}$), $28$ lines $\times 30\text{ km} = 840\text{ km}$ plus $3$ cross-strips ($60\text{ km}$, $7.1\%$) = $900\text{ km}$ ($4.2\text{ h}$ on-line + $1.3\text{ h}$ turns, two $4\text{ h}$ sorties + $25\%$ weather margin).
+- *Control:* Two GNSS bases on published marks (baselines $\le 18\text{ km}$), $30$ NVA + $20\text{–}30$ VVA checkpoints ($\text{RMSE}_z \le 3.3\text{ cm}$), and start/end boresight flights.
+
+**B. Coastal Multibeam ($10\text{ km} \times 4\text{ km} = 40\text{ km}^2$).** Requirement: IHO S-44 Ed. 6.2.0 Order 1a ($2\text{ m}$ cubes; $\text{TVU}_{\max} = 0.52\text{ m}$ at $10\text{ m}$, $0.72\text{ m}$ at $40\text{ m}$; $\text{THU}_{\max} = 7.0\text{ m}$ at $40\text{ m}$), shoaling $40\text{ m}\to 10\text{ m}$. Vessel: $8\text{ kn}$ ($4.12\text{ m}\cdot\text{s}^{-1}$), usable sector $\pm 60^\circ$ ($W = 3.464\,d$).
+- *Geometry & Effort:* Contour-parallel lines with $25\%$ overlap at band-minimum depth ($S = 2.60\,d_{\min}$) yield $39$ lines at $26\text{ m}$ ($10\text{–}15\text{ m}$), $26$ at $39\text{ m}$ ($15\text{–}25\text{ m}$), and $31$ at $65\text{ m}$ ($25\text{–}40\text{ m}$) = $960\text{ km}$ plus $12$ cross-lines ($48\text{ km}$, $5.0\%$). Total time $\sim 75\text{ h}$ ($\sim 8\text{ days}$) + $1\text{ day}$ patch/reference surface + $1\text{ day}$ gauge levelling + $30\%$ weather = $13\text{ days}$. At $40\text{ m}$, a $1^\circ$ beam at $60^\circ$ spans $w_{\text{across}} = 2.79\text{ m}$, so $2\text{ m}$-cube detection is verified over a target and clipped to $\pm 55^\circ$ where needed [@hughesclarke2018impact].
+:::
+
+## Control Networks, Benchmarks, and Validation Design
+
+Control anchors trajectories to the reference frame and proves final accuracy (@sec-ch25; @sec-ch46).
+
+### GNSS Base Stations, Occupation Length, and Baseline Limits
+
+Base-station coordinate errors propagate one-for-one into every point. Occupy published geodetic marks or establish marks via dual-frequency static occupations $\ge 2\text{ h}$ (OPUS-RS) to $>4\text{ h}$ (static OPUS) repeated on a second day [@soler2006accuracy], logging $\ge 1\text{ Hz}$ at a $10^\circ\text{–}15^\circ$ mask with verified vertical ARP height and named ANTEX model. Because differential ionospheric delay grows $\sim 1\text{–}2\text{ mm}\cdot\text{km}^{-1}$, cap single-base baselines at $\le 10\text{–}15\text{ km}$ (RTK) and $\le 20\text{–}30\text{ km}$ (airborne PPK in quiet conditions), using multiple bases, network VRS, or PPP-AR beyond that (@sec-ch11).
+
+### Ground Control, Checkpoints, Calibration Events, and Planned Removals
+
+Withhold **checkpoints** strictly from **ground control points (GCPs)** used in bundle or strip adjustments; testing on GCPs measures self-fit only. ASPRS Edition 2 recommends $\ge 30$ stratified checkpoints per class [@asprs2024pas] (legacy NDEP/LBS minimum $20$; @ndep2004guidelines), distributed across edges, interior lines, and days, surveyed to $\sigma_{\text{ckpt}} \le \tfrac{1}{3}$ product tolerance (total-station traverses from open GNSS control for VVA under canopy). Free `ICESat-2` profiles [@parrish2019validation] and stable-terrain co-registration [@nuth2011registration] supplement—never replace—field checkpoints.
+
+Schedule per-mobilization **boresight/patch calibrations** plus a densely surveyed **reference surface** checked in opposing headings at mobilization, after any hardware/grounding incident, monthly, and at demobilization. For tide-reduced hydrography, level a project gauge to $\ge 3$ benchmarks with closed loops and run simultaneous comparisons ($\ge 30\text{ days}$ typical) against a harmonic control station [@parker2007tidal]. Allocate $5\text{–}10\%$ of acquisition budget to independent validation, and measure everything processing will later remove (@sec-ch27): fuel-state draft and RTK squat trials, Secchi depth/turbidity, leaf/snow state, and timestamped transient-vehicle logs.
+
+## Environmental Windows and Temporal Scheduling
+
+Atmosphere, canopy, and water are part of the measurement path (@sec-ch35); choosing the right month cuts bias more cheaply than any post-processing filter:
+- **Phenology, Snow, and Solar Radiometry:** Enforce verified **leaf-off** (field photos/NDVI, not calendar months) and **snow-free** windows. Restrict photogrammetry and $532\text{ nm}$ bathymetric lidar to $30^\circ\text{–}45^\circ$ ($50^\circ$ max) solar elevation to limit shadows below $30^\circ$ and specular water-surface glint above $45^\circ$, and verify $1.5\text{–}3$ Secchi depths for green laser penetration (@sec-ch18).
+- **GNSS PDOP and Space Weather:** Schedule for $\text{PDOP} \le 2.5\text{–}3.0$ ($\ge 6\text{–}8$ satellites), halt long-baseline PPK during $\text{Kp} \ge 5$ storms, and avoid post-sunset equatorial ($\pm 20^\circ$ geomagnetic) and auroral scintillation (@sec-ch11).
+- **Sea State:** Enforce stand-down limits (typically Beaufort 4–5, $H_s \gtrsim 1.5\text{–}2.0\text{ m}$ for launches) before bow-wave bubble sweep-down and dynamic roll/heave saturation corrupt swaths.
+
+### Tidal Synchronization Across the "White Ribbon"
+
+To eliminate the coastal **"white ribbon"** gap where surf blocks vessels and water absorbs NIR lasers (@sec-ch56), survey mudflats by shallow-draft boat at spring high tide and fly topo-bathymetric ($532\text{ nm}$) lidar or UAV SfM within $\pm 1.5\text{ h}$ of spring low water. On a $1:80$ foreshore ($\tan\beta = 0.0125$) with spring tide $-0.40\text{ m}$ to $+2.80\text{ m}$ MLLW and launch under-keel clearance $d_{\min} = 1.20\text{ m}$, high-water boats reach $+1.60\text{ m}$ MLLW while low-water flights reach $-0.40\text{ m}$ MLLW, yielding $\Delta z_{\text{overlap}} = 2.00\text{ m}$ vertical and $W_{\text{overlap}} = 160.0\text{ m}$ cross-shore overlap for direct datum verification.
+
+### Sound Velocity Profiling (SVP) Triggers
+
+Because seawater sound speed shifts by $\sim 4.5\text{ m}\cdot\text{s}^{-1}\cdot{^\circ\text{C}}^{-1}$ and $\sim 1.3\text{ m}\cdot\text{s}^{-1}\cdot\text{PSU}^{-1}$ [@mackenzie1981nine; @ioc2010teos], enforce four CTD/MVP cast triggers (@sec-ch19):
+1. **Routine interval:** Full cast every **$2\text{–}4\text{ hours}$**.
+2. **Diurnal thermocline ("Afternoon Effect"):** Mandatory mid-afternoon cast when surface solar heating warms the upper $2\text{–}10\text{ m}$. By @eq-ch19-refrac-sens, if hull SVS tracks $c_0$ ($\delta c_0 = 0$) while a stale morning cast lags afternoon warming by $3.8\text{ m}\cdot\text{s}^{-1}$ ($\delta\bar{c} = \bar{c}_{\text{cast}} - \bar{c}_{\text{true}} = -3.8\text{ m}\cdot\text{s}^{-1}$) at $d = 30.0\text{ m}$ ($c_0 = 1{,}505.5\text{ m}\cdot\text{s}^{-1}$), outer beams at $\theta_b = 65^\circ$ ($\tan^2 65^\circ = 4.599$) suffer $\delta d = d(1 - \tan^2\theta_b)(\delta\bar{c}/c_0) = +0.273\text{ m}$ (nadir $-0.076\text{ m}$), creating a **$34.8\text{ cm}$ "frown"** that exceeds IHO S-44 Special Order ($\text{TVU}_{\max}(30\text{ m}) = 0.336\text{ m}$).
+3. **Hull SVS divergence:** Immediate cast when live transducer-face SVS differs from the active cast surface by $>1.5\text{–}2.0\text{ m}\cdot\text{s}^{-1}$ ($>0.5\text{ m}\cdot\text{s}^{-1}$ Special Order).
+4. **Frontal crossings:** Continuous underway MVP casts across river plumes and tidal fronts.
+
+## Real-Time Quality Assurance, Re-Run Triggers, and Field Documentation
+
+At charter rates of $\$10{,}000\text{–}\$100{,}000\text{ day}^{-1}$, catching errors on site prevents catastrophic remobilizations.
+
+### Live TPU Heatmaps, Holiday Detection, and Cross-Line Junctions
+
+Modern acquisition suites propagate observation variances through the Jacobian $\boldsymbol{\Sigma}_{xyz} = \mathbf{J}\boldsymbol{\Sigma}_{\text{obs}}\mathbf{J}^\top$ into green/yellow/red compliance maps against IHO S-44 $\text{TVU}_{\max}$ and $\text{THU}_{\max}$. On terrain or channel walls of slope $\alpha$ ($\tan\alpha = \|\nabla z\|_2$), horizontal uncertainty $\sigma_H = \text{THU}_{95\%}/2.4477$ couples vertically (@eq-notation-slope-tpu):
+
+$$
+\text{TVU}_{95\%,\text{eff}} = \sqrt{\text{TVU}_{95\%,0}^2 + \left(\frac{1.9600}{2.4477}\tan\alpha \cdot \text{THU}_{95\%}\right)^2}
+$$ {#eq-ch26-slope-tpu}
+
+In a $20\text{ m}$ Special Order channel ($\text{TVU}_{\max} = 0.292\text{ m}$), an outer swath passing flat-bed limits ($\text{TVU}_{95\%,0} = 0.240\text{ m}$, $\text{THU}_{95\%} = 1.10\text{ m}$) rises to $\text{TVU}_{95\%,\text{eff}} = 0.429\text{ m}$ on a $22^\circ$ bank, alerting operators to clip the outer sector. Concurrently, live cell accumulators flag density shortfalls ($\text{ANPD}$ or $<5$ soundings/cell for Special Order) as **holidays** and plot infill tracks, while background daemons (e.g., HydrOffice QC Tools) check cross-line junctions $\Delta z_{\text{junc}} = z_{\text{main}} - z_{\text{cross}}$ live.
+
+### Daily QC Loop, Re-Run Triggers, and Pre-Mobilization Documentation
+
+Execute a daily evening QC gate:
+- **LiDAR:** Check forward/backward GNSS–INS separation ($>5\text{–}10\text{ cm}$ sustained flags lines), open first-return $\text{ANPD}$, low-sun hillshades, inter-swath $\text{RMSD}_z$ ($\le 8\text{ cm}$ LBS limit; $5\text{ cm}$ internal trigger), and overflown checkpoints.
+- **Multibeam:** Audit motion/heave/PPK flags, SVP/SVS agreement, cross-lines binned by **beam angle and depth** (never pooled RMS alone), tide/SEP ties, and holiday polygons.
+
+Define objective **re-run triggers** in advance (trajectory separation, density, overlap/cross-line exceedance, holiday area, weather, and post-incident recalibration). Because mobilization dominates project cost (@sec-ch28), budget climatological weather contingency ($10\%$ arid spring to $40\text{–}50\%$ temperate winter seas), carry critical spares, and freeze three artifacts before line 1: (1) **Project Instructions** (spec, lines GIS layer, signed lever arms, boresight, control, datum/SEP, triggers, deliverables); (2) an **ISO 19115 / FGDC / STAC metadata skeleton** (@sec-ch44); and (3) **write-once nightly checksummed raw directories** (@sec-ch29). Complete field-binder checklists appear in @sec-app-g; the planning sequence spans ten gates:
+
+1. Lock operational use, governing specification/edition, deliverables, and acceptance-test mapping.
+2. Freeze datum, frame, epoch, geoid/$\text{SEP}$, ERS vs. tide reduction, and DSM/DTM semantics.
+3. Design limiting-case geometry (shallowest depth/ridge, sidelap or $100\text{–}200\%$ MBES overlap, $4\text{–}10\%$ cross-lines, density/feature margin).
+4. Design control (verified bases within baseline limits, $\ge 30$ stratified withheld checkpoints $\le \frac{1}{3}$ spec, tide gauges, per-mobilization calibration and reference surface).
+5. Specify verified environmental windows (leaf-off, snow, Secchi, sea state, PDOP/Kp, SVP triggers).
+6. Establish daily QC loop, live TPU/holiday thresholds, and objective re-run triggers.
+7. Schedule field measurements for planned removals (squat, waterline, canopy, vehicles).
+8. Obtain airspace, UNCLOS/port, land-access, and privacy clearances ahead of windows.
+9. Set climatological weather contingency, critical spares, and window-abandonment rules.
+10. Freeze project instructions, metadata skeleton, write-once raw naming, and daily checksums.
+
+::: {.callout-tip title="Try It: Daily Lidar Swath-Overlap Auditing with PDAL and GDAL"}
+Extract ground returns (`Classification == 2`) from adjacent strips with `PDAL` [@butler2021pdal] and difference $1.0\text{ m}$ rasters with `GDAL` [@warmerdam2008geospatial]. Mean offset within $\pm 2\text{ cm}$ and $\sigma$ of $3\text{–}5\text{ cm}$ on flat pavement confirm calibration; cross-track ramps or $>5\text{ cm}$ offsets trigger recalibration before the next flight.
+
+```bash
+for s in strip_017 strip_018; do
+  pdal translate "${s}.laz" "${s}_gnd.tif" range gdal \
+    --filters.range.limits="Classification[2:2]" \
+    --writers.gdal.resolution=1.0 --writers.gdal.output_type=mean \
+    --writers.gdal.nodata=-9999 --writers.gdal.data_type=float32
+done
+gdal_calc.py --extent=intersect -A strip_017_gnd.tif -B strip_018_gnd.tif \
+  --outfile=overlap_diff.tif --NoDataValue=-9999 \
+  --calc="(A-B)*((A!=-9999)&(B!=-9999))+(-9999)*((A==-9999)|(B==-9999))"
+gdalinfo -stats overlap_diff.tif | grep -E "MINIMUM|MAXIMUM|MEAN|STDDEV"
+```
+:::
+
+## Mathematical Foundations
+
+### Boresight–Latency Jacobian and Rank Analysis (Flat vs. Sloped Terrain)
+
+In a track-aligned right-handed **$\text{FRD}$** horizon frame $t = (x_{\text{fwd}}, y_{\text{stbd}}, d)$ with velocity $\dot{\mathbf{p}}_{\text{IMU}}^t = [v, 0, 0]^\top$ and downward vertical $d = -z$ ([Notation Reference](../front-matter/notation.qmd)), linearize @eq-notation-direct-georef for straight-and-level motion ($\mathbf{R}_b^t \approx \mathbf{I}_3$), nadir-plane sensor vector $\mathbf{r}^s = [0, y_s, H]^\top$ (clearance $H > 0$, starboard offset $y_s = H\tan\theta_b$), small boresight vector $\boldsymbol{\delta\theta} = [\delta\phi, \delta\theta, \delta\psi]^\top$ ($\mathbf{R}_s^b \approx \mathbf{I}_3 + [\boldsymbol{\delta\theta}]_\times$, @eq-notation-skew), and latency $\delta t_{\text{lat}}$:
+
+$$
+\begin{bmatrix} \Delta x_{\text{fwd}} \\ \Delta y_{\text{stbd}} \\ \Delta d \end{bmatrix} = \begin{bmatrix} 0 & H & -y_s & v \\ -H & 0 & 0 & 0 \\ y_s & 0 & 0 & 0 \end{bmatrix} \begin{bmatrix} \delta\phi \\ \delta\theta \\ \delta\psi \\ \delta t_{\text{lat}} \end{bmatrix}, \qquad \Delta z_{\text{up}} = -\Delta d = -y_s\,\delta\phi.
+$$ {#eq-ch26-jac-3d}
+
+Comparing observed elevation $z_{\text{obs}} = z_{\text{true}} + \Delta z_{\text{up}}$ against terrain $z_{\text{terr}}(x + \Delta x_{\text{fwd}}, y + \Delta y_{\text{stbd}}) \approx z_{\text{true}} + S_x \Delta x_{\text{fwd}} + S_y \Delta y_{\text{stbd}}$ (slopes $S_x = \partial z_{\text{terr}}/\partial x_{\text{fwd}}, S_y = \partial z_{\text{terr}}/\partial y_{\text{stbd}}$) yields the $1\times 4$ **vertical-residual Jacobian row**:
+
+$$
+\mathbf{j}_Z = \frac{\partial(\Delta Z)}{\partial [\delta\phi, \delta\theta, \delta\psi, \delta t_{\text{lat}}]} = \begin{bmatrix} -y_s + S_y H & -S_x H & S_x y_s & -S_x v \end{bmatrix}.
+$$ {#eq-ch26-jac-row}
+
+Stacking $M$ observations with weights $\mathbf{W} = \operatorname{diag}(\sigma_{z,i}^{-2})$ forms normal matrix $\mathbf{N} = \mathbf{J}^\top \mathbf{W} \mathbf{J}$, proving three observability regimes (@fig-ch26-observability) [@skaloud2006rigorous; @glennie2007rigorous; @godin1998calibration]:
+
+1. **Flat Terrain ($S_x = S_y = 0$):** $\mathbf{j}_{Z,\text{flat}} = [-y_s, 0, 0, 0]$, so $\mathbf{N}_{\text{flat}} = \operatorname{diag}(\sum w_i y_{s,i}^2, 0, 0, 0)$ has **$\operatorname{Rank}(\mathbf{N}_{\text{flat}}) = 1 < 4$**. Only roll $\delta\phi$ is observable; pitch, yaw, and latency span a 3D null space because horizontal shifts along a level plane cause zero elevation residual.
+2. **Constant-Speed Slope + Flat Passes ($S_x \neq 0, y_s \approx 0, v = v_1$):** Nadir slope observations alone yield $\mathbf{j}_Z = [0, -S_x H, 0, -S_x v_1]$ (Rank 1); when stacked with Case 1's flat-terrain off-nadir roll passes, along-track slope activates pitch ($-S_x H$) and latency ($-S_x v_1$), yielding **$\operatorname{Rank}(\mathbf{N}) = 2$** (matching `J_1spd` in @fig-ch26-observability) because pitch and latency remain collinear ($\Delta x_{\text{nadir}} = H\delta\theta + v_1\delta t_{\text{lat}}$) while yaw remains unobservable.
+3. **Full Four-Step Patch Test ($\operatorname{Rank}(\mathbf{N}) = 4$):** Two speeds $v_1 \neq v_2$ over $S_x \neq 0$ create nonsingular $2\times 2$ determinant $\det = S_x^2 H (v_2 - v_1) \neq 0$, reciprocal passes flip $S_x \to -S_x$ to double pitch sensitivity, and offset parallel lines ($y_s = \pm y_0, S_x \neq 0$) flip odd yaw ($S_x y_s$) against even pitch ($-S_x H$), restoring full column rank ($\operatorname{Rank}(\mathbf{N}) = 4$).
+
+### Geometric Conditioning of Intersecting Lines of Position
+
+Linearizing two range measurements $(r_1, r_2)$ of noise $\sigma_r$ from beacons intersecting at angle $\gamma \in (0, \pi)$ gives design matrix $\mathbf{H} = [\hat{\mathbf{u}}_1, \hat{\mathbf{u}}_2]^\top$ and radial horizontal dilution of precision [@umbach1976hydrographic]:
+
+$$
+\text{HDOP}(\gamma) = \frac{\sigma_{\text{radial}}}{\sigma_r} = \sqrt{\operatorname{tr}\!\big((\mathbf{H}^\top \mathbf{H})^{-1}\big)} = \frac{\sqrt{2}}{\sin\gamma}.
+$$ {#eq-ch26-hdop}
+
+Orthogonal crossings ($\gamma = 90^\circ$) minimize $\text{HDOP} = \sqrt{2} \approx 1.414$; Umbach's $30^\circ\text{–}150^\circ$ limits double error ($2\sqrt{2} \approx 2.828$), and falling on the three-station sextant circumcircle ("danger circle"; @hawley1928hydrographic) drives $\det(\mathbf{H}^\top\mathbf{H}) \to 0$.
+
+```{python}
+#| label: fig-ch26-observability
+#| fig-cap: "Observability, adaptive spacing, and live TPU limits: (a) normalized Jacobian singular values (meters per 1 mrad angle and 10 ms latency) proving Rank 1 on flat terrain, Rank 2 on a single-speed slope, and Rank 4 for the 4-step patch test; (b) adaptive 200% MBES lines over a shoaling 10-40 m shelf vs. mean-depth fixed spacing exposing inshore holidays; (c) slope-coupled effective TVU95 vs. terrain slope and THU95 against IHO S-44 Ed. 6.2.0 limits at 20 m depth."
+import numpy as np
+import matplotlib.pyplot as plt
+
+def j_row(y_s, H, v, Sx, Sy):
+    return np.array([(-y_s + Sy * H) * 1e-3, (-Sx * H) * 1e-3, (Sx * y_s) * 1e-3, (-Sx * v) * 1e-2])
+
+H0 = 40.0
+ys = np.linspace(-50.0, 50.0, 11)
+J_flat = np.vstack([j_row(y, H0, 4.0, 0.0, 0.0) for y in ys] * 2)
+J_1spd = np.vstack([J_flat, *[j_row(0.0, H0, 4.0, s, 0.0) for s in [0.35]*5 + [-0.35]*5]])
+J_full = np.vstack([
+    J_flat,
+    *[j_row(0.0, H0, 2.0, 0.35, 0.0) for _ in range(4)],
+    *[j_row(0.0, H0, 6.0, 0.35, 0.0) for _ in range(4)],
+    *[j_row(0.0, H0, 4.0, -0.35, 0.0) for _ in range(4)],
+    *[j_row(35.0, H0, 4.0, 0.35, 0.0) for _ in range(4)],
+    *[j_row(-35.0, H0, 4.0, 0.35, 0.0) for _ in range(4)],
+])
+svs = [np.clip(np.linalg.svd(J, compute_uv=False), 1e-5, None) for J in (J_flat, J_1spd, J_full)]
+
+depth_fn = lambda x: 10.0 + 30.0 * (x / 1000.0)
+tan60 = np.tan(np.radians(60.0))
+x_adapt = [0.0]
+while x_adapt[-1] < 1000.0:
+    nxt = x_adapt[-1] + 0.90 * depth_fn(x_adapt[-1]) * tan60
+    if nxt > 1000.0:
+        break
+    x_adapt.append(nxt)
+x_fixed = np.arange(0.0, 1000.0, 0.90 * 25.0 * tan60)
+
+alphas = np.linspace(0.0, 35.0, 71)
+tvu_sp, tvu_1a = np.hypot(0.25, 0.0075 * 20.0), np.hypot(0.50, 0.0130 * 20.0)
+
+fig, (ax1, ax2, ax3) = plt.subplots(1, 3, figsize=(11.6, 3.8))
+modes = np.arange(1, 5)
+for dx, sv, col, lbl in zip([-0.25, 0.0, 0.25], svs, ["#D95F02", "#7570B3", "#1B9E77"],
+                            ["Flat Only (Rank 1)", "1-Spd Slope (Rank 2)", "4-Step Patch (Rank 4)"]):
+    ax1.bar(modes + dx, sv, width=0.25, color=col, label=lbl)
+ax1.set_yscale("log"); ax1.set_ylim(5e-6, 1.0)
+ax1.axhline(1e-4, color="0.5", ls=":", lw=1.0, label="Null Threshold")
+ax1.set(xticks=modes, xlabel="Singular Mode", ylabel="Singular Value (m / unit bias)", title="(a) Boresight Jacobian Rank")
+ax1.grid(True, which="both", alpha=0.25); ax1.legend(loc="upper right", fontsize=7.0, frameon=True)
+
+xg = np.linspace(0, 1000, 200)
+ax2.fill_between(xg, -depth_fn(xg), 0.0, color="#2B4C6F", alpha=0.14)
+ax2.plot(xg, -depth_fn(xg), "#2B4C6F", lw=2.0, label="Seabed z = -d (m)")
+for i, xl in enumerate(x_adapt):
+    ax2.plot([xl, xl], [0.0, -depth_fn(xl)], "#1B9E77", lw=0.9, label="Adaptive (200%)" if i == 0 else None)
+for i, xl in enumerate(x_fixed):
+    ax2.plot(xl, 1.5, "v", color="#D95F02", ms=4.0, label="Mean-Depth (Holidays)" if i == 0 else None)
+ax2.axvspan(0, 400, color="#D95F02", alpha=0.10, label="Shoal Holiday Zone")
+ax2.set(xlabel="Cross-Shore Distance (m)", ylabel="Elevation z (m, + up)", title="(b) Adaptive vs. Fixed Spacing", xlim=(0, 1000), ylim=(-43, 5))
+ax2.grid(True, alpha=0.25); ax2.legend(loc="lower left", fontsize=7.0, frameon=True)
+
+for thu, col, ls in [(0.6, "#1B9E77", "-"), (1.2, "#2B4C6F", "--"), (2.0, "#D95F02", "-.")]:
+    ax3.plot(alphas, np.hypot(0.22, (1.9600 / 2.4477) * np.tan(np.radians(alphas)) * thu), color=col, ls=ls, lw=2.0, label=f"THU95 = {thu:.1f} m")
+ax3.axhline(tvu_sp, color="#7570B3", lw=1.3, ls=":", label=f"S-44 Special ({tvu_sp:.2f} m)")
+ax3.axhline(tvu_1a, color="0.3", lw=1.3, ls=":", label=f"S-44 Order 1a ({tvu_1a:.2f} m)")
+ax3.set(xlabel="Terrain Slope alpha (deg)", ylabel="Effective TVU95 (m)", title="(c) Slope-Coupled TVU (d = 20 m)", xlim=(0, 35), ylim=(0.15, 1.15))
+ax3.grid(True, alpha=0.25); ax3.legend(loc="upper left", fontsize=7.0, frameon=True)
+plt.tight_layout(); plt.show()
+```
+
+## Validation, Error Budgets, and Uncertainty
+
+Write the planned uncertainty budget at the **most demanding geometry** (swath edge, deepest water, furthest base, densest canopy) and verify positive margin against specification.
+
+::: {.callout-important title="Uncertainty Budget: 1,500 m AGL QL2 LiDAR vs. 30 m S-44 Order 1a MBES (1σ)"}
+Representative $1\sigma$ open-surface vertical budgets under sound planning vs. degraded choices [@hodgson2004accuracy; @hare1995accuracy]:
+
+| Error Component ($1\sigma$) | Airborne QL2 ($1{,}500\text{ m}$ AGL, Base $\le 20\text{ km}$) | Degraded LiDAR (Leaf-On, $45\text{ km}$ Base, $\text{Kp}=6$) | Order 1a MBES ($30\text{ m}$ Depth, $60^\circ$ Beam, Fresh SVP) |
+| :--- | :---: | :---: | :---: |
+| GNSS trajectory / PPK height | $3.0\text{–}5.0\text{ cm}$ | $10.0\text{–}20.0\text{ cm}$ | $5.0\text{ cm}$ (ERS) |
+| INS attitude + boresight at edge | $2.0\text{–}3.5\text{ cm}$ | $5.0\text{–}8.0\text{ cm}$ | $1.8\text{ cm}$ ($0.02^\circ$) |
+| Range, timing, and lever arm | $1.5\text{–}2.5\text{ cm}$ | $3.0\text{–}5.0\text{ cm}$ | $3.9\text{ cm}$ (range + draft) |
+| Medium refraction (air / SVP+SVS) | $0.5\text{ cm}$ | $0.5\text{ cm}$ | $10.8\text{ cm}$ ($1.5\text{ m}\cdot\text{s}^{-1}$) |
+| Datum model ($N$ geoid / $\text{SEP}$) | $1.5\text{–}3.0\text{ cm}$ | $3.0\text{–}5.0\text{ cm}$ | $8.0\text{ cm}$ ($\text{SEP}$ / zoning) |
+| Ground / canopy definition | $1.5\text{ cm}$ (leaf-off) | $10.0\text{–}20.0\text{ cm}$ (leaf-on) | — |
+| **Combined RSS ($1\sigma$)** | **$4.7\text{–}7.6\text{ cm}$** | **$15.6\text{–}30.3\text{ cm}$** | **$15.0\text{ cm}$ ($\text{TVU}_{95\%} = 29.4\text{ cm}$)** |
+
+Because ASPRS Edition 2 folds checkpoint variance via $\text{RMSE}_{\text{obs}} = \sqrt{\text{RMSE}_{\text{prod}}^2 + \sigma_{\text{ckpt}}^2}$, keeping $\sigma_{\text{ckpt}} \le \tfrac{1}{3}\text{RMSE}_{\text{spec}}$ limits inflation to $5.4\%$.
+:::
+
+Audit every bias against the **observability matrix** (@tbl-ch26-observability); any error lacking an exposing observation must be documented as bounded solely by prior calibration.
+
+| Systematic Error Source | Residual Signature | Exposing Planning Element | Invisible To |
+| :--- | :--- | :--- | :--- |
+| Base coordinate or ARP blunder | Constant block-wide offset | Published-mark check & withheld checkpoints | Overlap & cross-lines |
+| Trajectory drift / tide jump | Step or ramp across lines/days | Orthogonal cross-lines on different days/tides | Single-day overlap |
+| Roll misalignment ($\delta\phi$) | Cross-track tilt reversing on reciprocal passes | Flat-ground reciprocal overlap & cross-lines | Nadir-only profiles |
+| Pitch ($\delta\theta$) & latency ($\delta t_{\text{lat}}$) | Along-track scarp offset; speed shift | Two-speed & reciprocal slope passes ($S_x \neq 0$) | Flat terrain ($S_x = S_y = 0$) |
+| Yaw ($\delta\psi$) | Opposite along-track shear on outer targets | Offset parallel lines straddling 3D target ($y = \pm y_0$) | Flat ground / nadir slopes |
+| Mirror scale / stale SVP | Symmetric edge smile or frown ($\propto \tan^2\theta$) | $100\text{–}200\%$ nadir-to-outer overlap & beam-angle bins | Scalar pooled RMS |
+
+: Planning observability matrix linking biases to exposing field geometry. {#tbl-ch26-observability}
+
+For normal errors over $n$ checkpoints, the $95\%$ confidence band on $\sigma$ spans $\sigma[1 \mp 1.96/\sqrt{2n}]$ ($\pm 31\%$ at $n=20$, $\pm 25\%$ at $n=30$, $\pm 14\%$ at $n=100$; @sec-ch46), and one outlier sets the 95th percentile at $n=20$—motivating ASPRS Edition 2's $n \ge 30$ rule [@asprs2024pas]. Never confuse $2\text{ cm}$ overlap precision with absolute accuracy. Report planned vs. realized budgets, calibration residuals, day- and angle-stratified cross-lines, checkpoint statistics ($\mu_e, \sigma_e, \text{RMSE}_V, \text{NMAD}$), environmental logs, and deviations.
+
+::: {.callout-note title="Worked Example: Day-Stratified Cross-Line Audit vs. Pooled Statistics"}
+A $30\text{ m}$ depth Order 1a survey ($\text{TVU}_{\max} = 0.634\text{ m}$, single-sounding $\sigma_{\text{allowed}} = 0.323\text{ m}$) shows pooled cross-line minus main-line differences of mean $-0.04\text{ m}$ and $\sigma_{\Delta z} = 0.18\text{ m}$ (single-sounding $\sigma = 0.18/\sqrt{2} = 0.127\text{ m}$)—passing globally. Splitting by day exposes Day 3 at **$+0.11\text{ m}$** and Day 5 at **$-0.19\text{ m}$**, a $0.30\text{ m}$ offset matching tide-gauge re-levelling logged on Day 4. Cross-lines created the observation; day-stratified reporting caught the datum jump.
+:::
+
+## Historical Evolution
+
+Survey planning evolved around proving closure before leaving the field (`⟨H⟩` marks milestones from @schwehr2024gis; full timeline in @sec-app-c). Nineteenth-century geodetic networks—the Principal Triangulation of Great Britain (`1791–1853 ⟨H⟩`), Great Trigonometrical Survey of India (`1802`), and U.S. Coast Survey (`1807 ⟨H⟩`)—mandated closed triangles and double-run levelling loops. Jean H. Hawley codified orthogonal cross-lines, depth-scaled line spacing, wet lead-line deck checks, and three-point sextant "danger circle" avoidance in the 1928 USC&GS *Hydrographic Manual* (SP 143) [@hawley1928hydrographic]; aerial photogrammetry standardized $60\%/30\%$ overlap after the American Society of Photogrammetry's founding (`1934 ⟨H⟩`) and 1947 NMAS [@ubb1947united; @maune2018technologies].
+
+Melvin J. Umbach's 1976 4th Edition *Hydrographic Manual* [@umbach1976hydrographic] added the daily steel-plate acoustic **bar check** ($2\text{–}30\text{ m}$) and restricted radio LOP crossings to $30^\circ\text{–}150^\circ$ ($\text{HDOP} \le 2\sqrt{2}$). Kinematic GPS–INS trajectories (late 1980s–1990s) shifted emphasis to base siting and boresight calibration [@skaloud2006rigorous], while NOAA's *FPM* (`1997 ⟨H⟩`) [@noaafpm2014field; @noaa2020fpm] and *HSSD* (`2000 ⟨H⟩`) [@noaa2025hssd] mandated patch tests, IHO S-44 TPU, and CUBE gridding [@calder2003automatic]. USGS 3DEP LBS [@heidemann2018lidar; @usgs2025lbs] and ASPRS standards [@asprs2015asprs; @asprs2024pas] codified $\text{ANPD}$, inter-swath $\text{RMSD}_z$, and NVA/VVA checks, joined today by ERS hydrography, `ICESat-2` control (`2018 ⟨H⟩`), and airspace-governed UAS workflows.
+
+## Software Ecosystem
+
+Planning and QA tools span open-source and commercial suites (full catalog in @sec-app-f):
+- **`QGIS` (Flight Planner / Terrain Tools):** Open-source mission polygons, terrain-following lines, and sun/viewshed checks. *Caveat:* Lacks native multibeam ray tracing or vendor lidar MTA simulators.
+- **`PDAL` [@butler2021pdal], `GDAL` [@warmerdam2008geospatial], `lidR` [@roussel2020lidr], `xdem`:** Scripted $\text{ANPD}$, ground-overlap differencing, and stable-terrain checks. *Caveat:* Require custom wrappers for project dashboards.
+- **`HydrOffice QC Tools` & `Kluster`:** Open-source NOAA/UNH Python suites for S-44 holiday/flier/cross-line checks and Dask/Zarr TPU/patch-test processing. *Caveat:* `Kluster` supports Kongsberg `.all`/`.kmall` natively; other sonars need conversion.
+- **`MB-System` [@caress1996improved] & `GMT` [@wessel2019generic]:** Batch swath planning, cross-line adjustment (`mbnavadjust`), and track plotting. *Caveat:* Steep CLI learning curve; batch rather than live helm QA.
+- **Free Geodetic Utilities (`NOAA VDatum` [@parker2003national], `NGS OPUS` [@soler2006accuracy], `Trimble GNSS Planning`, `LAANC`):** Separation grids, static baselines, PDOP plots, and airspace clearances. *Caveat:* VDatum accuracy degrades outside dense gauge networks.
+- **Commercial Suites (`POSPac`, `Inertial Explorer`, `HYPACK`/`HYSWEEP`, `Qinsy`/`Qimera`, `CARIS HIPS`, `Kongsberg SIS`, `Leica FlightPro`, `RIEGL RiPLAN`, `UgCS`/`ODM`):** Live separation plots, TPU heatmaps, patch-test wizards, and MTA/density simulators. *Caveat:* Archive proprietary TPU/filter settings with deliverables.
+
+## Standards and Guides
+
+Key authorities (master registry in @sec-app-d):
+- **IHO S-44 Ed. 6.2.0 (October 2024):** [@iho2024s44] Exclusive, Special, Order 1a/1b, and Order 2 $\text{TVU}_{\max}$/$\text{THU}_{\max}$, feature detection, and coverage.
+- **NOAA HSSD (2025/2026) & FPM (2014/2020+):** [@noaa2025hssd; @noaafpm2014field; @noaa2020fpm] Project instructions, $4\text{–}8\%$ cross-lines, holiday justifications, patch tests, SVP triggers, ERS, and Descriptive Reports.
+- **USGS *Lidar Base Specification* 2025 rev. A (June 2025):** [@usgs2025lbs] `QL0`–`QL3` open $\text{ANPD}$, spatial distribution, inter-swath $\text{RMSD}_z$, and ASPRS Ed. 2 alignment.
+- **ASPRS *Positional Accuracy Standards*, Edition 2 (v2, June 2024):** [@asprs2024pas; @abdullah2023asprs] Direct $\text{RMSE}_V$/$\text{RMSE}_H$, $\ge 30$ checkpoint guidance, quadrature checkpoint folding, and Addendum II field protocols (succeeding Ed. 1 [@asprs2015asprs]).
+- **USACE EM 1110-2-1003 (2013) & EM 1110-1-1000 (2015):** [@usace2013hydrographic; @usace20151110] Civil-works hydrographic and lidar planning/QC.
+- **ICSM (2010), ICAO Annex 15 / PANS-AIM, & Regulatory Frameworks:** [@icsm2010icsm; @icao2018annex; @icao2018procedures; @euasa2019commission; @unitednations1982united] Aerodrome mapping, 14 CFR Part 107 / EASA UAS rules, UNCLOS Part XIII consent, and IOC Manuals and Guides No. 14 gauge installation.
+
+## Common Pitfalls
+
+- **Omitting cross-lines to cut $5\text{–}8\%$ hours** $\to$ tidal, thermal-IMU, and trajectory drifts mimic terrain $\to$ number and fly $4\text{–}10\%$ orthogonal cross-lines early across all depths/elevations.
+- **Calibrating only on flat ground** $\to$ $\operatorname{Rank}(\mathbf{N}_{\text{flat}}) = 1$ leaves pitch, yaw, and latency unidentifiable $\to$ run the strict four-step sequence ($\delta t_{\text{lat}} \to \delta\theta \to \delta\phi \to \delta\psi$) over steep slopes, flat beds, and offset 3D features.
+- **Clustering checkpoints along access roads** $\to$ samples one line, day, and cover class $\to$ stratify $\ge 30$ points across canopy, slope, and edges before mobilization.
+- **Using an unverified base mark or mismeasuring ARP height** $\to$ injects constant block-wide bias invisible to overlap $\to$ occupy published marks or dual $>4\text{ h}$ static CORS sessions, photograph ARP, and test checkpoints early.
+- **Flying $>30\text{ km}$ single-base PPK baselines during $\text{Kp} \ge 5$ storms** $\to$ ionospheric decorrelation breaks carrier-phase fixing $\to$ add bases, use VRS/PPP-AR, and schedule quiet geomagnetic windows.
+- **Spacing MBES lines on mean depth or brochure swath** $\to$ outer beams fail TVU and holidays open on shoals $\to$ plan from shallowest track depth using usable $\theta_{\max}$.
+- **Keeping morning SVP casts through sunny afternoons** $\to$ upper warming curls outer beams into $\tan^2\theta_b$ frowns $\to$ cast every $2\text{–}4\text{ h}$ or when hull SVS shifts $>1.5\text{ m}\cdot\text{s}^{-1}$.
+- **Treating one start-of-season patch test as permanent** $\to$ hull flexure, shock, or sensor swaps shift boresight angles $\to$ recalibrate after any mechanical event and check monthly on a reference surface.
+- **Scheduling by fiscal calendar instead of phenology/clarity** $\to$ leaf-on canopy, snowpack, or turbid plumes create unremovable DTM biases $\to$ enforce verifiable leaf-off/snow-free/Secchi contract gates.
+- **Overwriting raw logs or demobilizing before live QA** $\to$ destroys reprocessing lineage and causes $\$50{,}000+$ return flights $\to$ mirror checksummed raw files nightly and clear holiday/junction gates on site.
+
+## Key Takeaways
+
+- **Observability is designed in:** Overlap, $4\text{–}10\%$ orthogonal cross-lines, per-mobilization calibrations, and withheld checkpoints are inexpensive once mobilized and provide the only objective proof of accuracy.
+- **Specifications dictate field datasets:** Lock governing standards, datum/ERS choice, deliverables, and acceptance tests before drawing lines; every test requires dedicated field observations.
+- **Plan at the limiting case:** Set spacing at shallowest depth or highest ridge, size density for canopy/feature loss, and preserve positive margin in the worst-case uncertainty budget.
+- **Geometry governs Jacobian rank:** Flat ground observes only roll ($\operatorname{Rank} = 1$); multi-speed steep slopes decouple latency and pitch, and offset 3D targets restore yaw for full $\operatorname{Rank} = 4$ calibration.
+- **Align with environmental physics:** Verified leaf-off/snow-free windows, quiet PDOP/Kp, spring high/low-tide overlap, and SVS-triggered casts prevent systematic biases software cannot fix.
+- **Audit live and stratify reports:** Run daily overlap, holiday, slope-coupled TPU, and day-stratified cross-line checks before departure.

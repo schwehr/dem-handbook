@@ -1,3 +1,329 @@
 # Moving and Transient Objects: Vehicles, Ships, AIS/ADS-B, and Plumes {#sec-ch27}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 6) -->
+*Part V shifts from calibration infrastructure (@sec-ch25) and survey planning (@sec-ch26) to operational nuisance targets during collection, before cost engineering (@sec-ch28) and point-cloud cleaning (@sec-ch30) finalize deliverables.*
+
+**In this chapter.** You will classify moving and transient objects—vehicles, moored and underway vessels, aircraft, cranes, industrial plumes, stockpiles, surf wakes, and sea ice—by their persistence relative to acquisition time and their 2.5D consequence. You will layer detection methods across LiDAR, photogrammetry, multibeam sonar, and SAR, and derive the exact along-track stereo motion-to-height coupling that turns moving ships and trucks into spires or subterranean pits. You will fuse maritime AIS and aviation ADS-B telemetry with sensor epochs—respecting GPST–UTC offsets, Message 5 hull offsets, barometric versus GNSS geometric height, Kelvin wake wedges, and dark-vessel reverse checks—to build non-destructive masks. Finally, you will deliver flagged point clouds and mask polygons alongside stratified recall/precision audits, synthetic-mask interpolation bounds, and transient error budgets.
+
+## Taxonomy of Transient Objects and 2.5D Consequences
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): subaerial **elevation** ($z$, ellipsoidal height $h$, orthometric height $H$) is **positive upward ($\uparrow$)**, **bathymetric depth** ($d$) is **positive downward ($\downarrow$)** ($z = -d$ on a common zero), and platform trajectories use the Forward–Right–Down ($\text{FRD}$) body frame and North–East–Down ($\text{NED}$) local tangent plane (distinct from terrestrial $\text{ENU}$).
+
+Photogrammetric bundle adjustment, InSAR, airborne LiDAR, and multibeam sonar share one kinematic postulate: *the target surface stays stationary while the platform moves*. Real scenes violate this continuously. Classifying transients begins with persistence relative to acquisition dwell, because persistence governs which physical cues can isolate them (@tbl-ch27-taxonomy):
+
+- **Seconds scale (kinematic movers).** Moving vehicles, trains, aircraft in flight, birds, breaking waves, and wakes persist for less time than overlapping swaths or stereo pairs take to cross them. Overlap inconsistency and single-sensor kinematic artifacts—stereo spikes/pits, LiDAR length skew, and pushbroom color fringes—expose them.
+- **Hours scale (quasi-static transients).** Parked cars, moored or anchor-swinging ships, apron aircraft, livestock, event tents, and tower cranes (fixed masts with hourly slewing jibs) remain stationary across one survey. Overlap sees them identically; removal relies on height/footprint geometry, learned detectors, or cooperative tracking telemetry.
+- **Days to months scale (semi-permanent and engineered surfaces).** Construction excavations, spoil heaps, scaffolding, stockpiles, landfills, plough berms, wildfire scars, flood debris, and sea/lake ice are real surfaces at the acquisition epoch. Here the question is **definition**, not detection: whether a heap belongs in the product depends on specification (@sec-ch32, @sec-ch55).
+
+Because a 2.5D grid stores one height per cell, unremoved objects become topography or bathymetry: a car becomes a $1.5\text{ m}$ hill (or a floodplain levee along a curb); a moored bulk carrier becomes a $15\text{–}40\text{ m}$ DSM building or a sonar shoal at keel depth; a crane jib becomes a $50\text{–}70\text{ m}$ ridge; and a dense cooling-tower steam base becomes a mound above the stack.
+
+| Object class | Height / extent | Persistence | Overlap signal? | Unmitigated 2.5D / sensor fate |
+| :--- | :--- | :--- | :--- | :--- |
+| Moving car / truck | $1.5\text{–}4\text{ m}$ / $2.5 \times 4.5\text{–}18\text{ m}$ | Seconds | Yes | Stereo spire/pit; LiDAR skew; DSM smear |
+| Parked car | $1.5\text{ m}$ / $2 \times 4.5\text{ m}$ | Hours | No | DSM blob; DTM plateau in dense lots |
+| Moving ship + wake | $10\text{–}40\text{ m}$ / $30\text{–}400\text{ m}$ + $2\text{ km}$ | Seconds–min | Yes | Orbital spire ($+500\text{–}700\text{ m}$); false SDB shoal; wake gap |
+| Moored ship | $10\text{–}40\text{ m}$ / $20\text{–}350\text{ m}$ | Hours–weeks | Swings on tide | DSM building; sonar false shoal; ALB shadow |
+| Aircraft | $3\text{–}18\text{ m}$ / $15\text{–}80\text{ m}$ | Sec / hours | Flight only | Rainbow fringe; ICESat-2/stereo spike; apron building |
+| Tower crane | $30\text{–}80\text{ m}$ mast / $50\text{–}70\text{ m}$ jib | Months | Partly (jib) | Azimuth-shifting spoke; bad strip-adjustment tie |
+| Smoke / steam plume | $50\text{–}500\text{ m}$ above stack | Sec–continuous | Wind shear | Floating noise; stereo hole; DTM base mound |
+| Stockpile / dump / snow | $2\text{–}30\text{ m}$ / $10\text{–}200\text{ m}$ | Weeks–years | No | Terrain or object by product definition |
+| Sea ice / iceberg / surf | $0.3\text{–}30\text{ m}$ freeboard | Hours–months | Surf only | False islands/shorelines; flat frozen-lake "ground" |
+
+: Taxonomy of moving and transient objects by persistence scale and 2.5D artifact. {#tbl-ch27-taxonomy}
+
+## Multi-Pass, Kinematic, and Learned Detection Strategies
+
+Production pipelines layer point classification, multi-pass medians, scan-line motion cues, photogrammetric masks, and learned detectors while preserving rejected observations non-destructively.
+
+### Classification Semantics and Ground-Filter Limits
+
+**ASPRS LAS 1.4 – R15** [@asprs2019las] assigns isolated artifacts to **Class 7 (low noise)** and **Class 18 (high noise)**, non-ground returns to **Class 1**, and transient exclusions to **Class 22 (Temporal Exclusion)** (added in R14 alongside Classes 19–21), alongside `withheld`/`overlap` flags and documented user classes (`64–255`). The **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs] requires project-wide consistency so noise and vehicles stay out of ground Class 2.
+
+Bare-earth filters—progressive TIN densification [@axelsson2000generation], progressive morphological filtering [@zhang2003progressive], and cloth simulation [@zhang2016easy] (@sec-ch30)—strip isolated cars because a $1.5\text{ m}$ step over $2\text{ m}$ breaks slope limits, yet systematically miss: (1) dense parking lots wider than the filter structuring window (merging roofs into a "ground" plateau); (2) vehicles against kerbs or retaining walls; (3) vehicles under tree canopy with sparse ground seeds; and (4) cars on steep ramps or $0.8\text{ m}$ sheep in tussock grass.
+
+### Multi-Pass Filtering, LiDAR Motion Cues, and Image Masks
+
+Overlapping LiDAR strips, cross-lines, mobile forward/rear scanners, or repeat images support per-cell **temporal medians** or minima that erase seconds-scale movers present in a minority of looks, though requiring $\ge 3$ passes and lowering point density while leaving parked lots untouched. Within single LiDAR swaths, moving targets exhibit along-track length stretching/compression and cross-track parallelogram shear (e.g., $0.30\text{ m}$ shift per scan line at $30\text{ m}\cdot\text{s}^{-1}$ and $100\text{ Hz}$). Flagging isolated scan-line discontinuities catches fast traffic cheaply but confuses cars with overhead wires or fences [@matikainen2016remote] (@sec-ch32).
+
+In SfM/MVS (@sec-ch20), per-image masks generated manually or via semantic segmentation [@kirillov2023segment] exclude movers from dense matching and texturing. Interpolating masked holes (@sec-ch34) is harmless on flat pavement but errs up to footprint width times local slope across kerbs or breaklines. At project scale, rotated aerial detectors (trained on DOTA [@xia2018dota]) and 3D point-cloud segmenters (DALES [@varney2020dales]; Hessigheim 3D [@kolle2021hessigheim]; @sec-ch37) locate parked vehicles, containers, cranes, and ships, though $95\%$ open-lot recall routinely drops to $60\%\text{–}70\%$ under trees, shadows, or snow.
+
+::: {.callout-tip title="Rule of Thumb: Propose with Detectors or Telemetry, Confirm in Elevation Geometry"}
+Never delete or reclassify returns solely from a 2D detector box or external tracking fix. Use detectors and AIS/ADS-B tracks to **propose** candidate polygons, then **confirm** geometrically ($1\text{–}4\text{ m}$ above local ground and $3\text{–}25\text{ m}^2$ cluster area for cars; $> 3\text{ m}$ above water for ship superstructures) before flagging into Class 22.
+:::
+
+The PDAL pipeline [@butler2021pdal] below tags urban vehicle candidates into Class 22 non-destructively without dropping ground or buildings:
+
+```json
+[
+  "urban_tile.laz",
+  {"type": "filters.outlier", "method": "statistical", "mean_k": 8, "multiplier": 3.0},
+  {"type": "filters.hag_nn", "count": 8},
+  {"type": "filters.assign", "value": [
+    "Classification = 18 WHERE Classification == 7 && HeightAboveGround > 20.0"
+  ]},
+  {"type": "filters.cluster", "tolerance": 0.7, "min_points": 15,
+   "where": "HeightAboveGround >= 1.0 && HeightAboveGround <= 4.0 && Classification != 2"},
+  {"type": "filters.assign", "value": ["Classification = 22 WHERE ClusterID > 0"]},
+  {"type": "writers.las", "filename": "urban_tile_flagged.laz",
+   "minor_version": 4, "extra_dims": "all"}
+]
+```
+
+Downstream Python filtering keeps clusters with bounding-box area $3\text{–}25\text{ m}^2$ while rejecting elongated hedgerows and low walls via aspect ratio and road context.
+
+## Stereo Epipolar Motion Coupling and Moving-Target Ghosts
+
+In along-track pushbroom stereo—spaceborne (WorldView-2/3, Pléiades, ASTER, SkySat [@bhushan2021automated; @defranchis2014automatic]) and airborne three-line scanners (e.g., Leica ADS100)—a forward camera images a target at $t_1$ and an aft/nadir camera images it at $t_2 = t_1 + \Delta t$ ($\Delta t \approx 1\text{–}60\text{ s}$). Static Semi-Global Matching ($\text{SGM}$) [@hirschmuller2008stereo] misinterprets horizontal target motion $\Delta x_{\text{along}} = v_{\text{along}}\Delta t$ as topographic parallax (@sec-ch20).
+
+::: {.callout-warning title="Definitions That Bite: Stereo Velocity Sign and ADS-B Pressure Altitude"}
+1. **Along-track stereo velocity sign:** Define $v_{\text{along}} = \mathbf{v} \cdot \hat{\mathbf{e}}_{\text{track}}$ as **positive in the platform flight direction** ($v_{\text{plat}} > 0$). An **approaching (anti-parallel) target** ($v_{\text{along}} < 0$) shortens the ray separation and reconstructs **above ground as a positive spire ($\Delta z_{\text{artifact}} > 0$)**; a **co-moving (parallel) target** ($v_{\text{along}} > 0$) widens ray separation and reconstructs **below ground as a negative pit ($\Delta z_{\text{artifact}} < 0$)**.
+2. **ADS-B altitude datum:** Standard 1090 MHz ADS-B altitude messages broadcast **barometric pressure altitude** ($1013.25\text{ hPa}$ isobar), which diverges from WGS 84 ellipsoidal height $h$ by **$\pm 100\text{ to }600\text{ m}$**. Always intersect 3D aircraft sightlines using the separate **GNSS geometric height field ($h_{\text{GNSS}}$)**—never pressure flight levels.
+:::
+
+Three operational behaviors govern stereo DSM artifacts:
+
+1. **Satellite cars vanish while ships erupt as $+700\text{ m}$ spires:** On a $617\text{ km}$ Sun-synchronous satellite ($v_{\text{plat}} = 6{,}880\text{ m}\cdot\text{s}^{-1}, B/H_{\text{agl}} = 0.60, \Delta t \approx 53.8\text{ s}$), a car at $100\text{ km}\cdot\text{h}^{-1}$ ($27.8\text{ m}\cdot\text{s}^{-1}$) moves $1{,}495\text{ m}$ ($3{,}000\text{ pixels}$ at $0.5\text{ m}$ GSD), exceeding $\text{SGM}$ disparity bounds and dropping out. A $350\text{ m}$ ship steaming anti-parallel at $15.55\text{ kn}$ ($-8.0\text{ m}\cdot\text{s}^{-1}$) moves $430\text{ m}$—staying inside pyramid search bounds to form a $\sim +717\text{ m}$ harbor spire.
+2. **Airborne $2:1$ spire-to-pit asymmetry:** In airborne three-line scanners ($v_{\text{plat}} = 75\text{ m}\cdot\text{s}^{-1}$), highway speeds ($25\text{ m}\cdot\text{s}^{-1}$) represent one-third of aircraft speed, so the $(v_{\text{plat}} - v_{\text{along}})$ denominator makes co-moving pits twice as deep as oncoming spires.
+3. **Cross-track $y$-parallax and rainbow aircraft:** Pure cross-track motion ($v_{\text{cross}} \ne 0$) creates epipolar misses (`NoData` tears), except on periodic freight trains or waves where $\text{SGM}$ locks onto shifted cars. Band-sequential pushbroom arrays (e.g., Sentinel-2) separate red, green, and blue exposures by fractions of a second, splitting moving aircraft into displaced RGB "rainbow" ghosts.
+
+## Cooperative Vessel and Aircraft Tracking: AIS and ADS-B Fusion
+
+Because commercial ships and rule-airspace aircraft broadcast GNSS state vectors continuously, cooperative radio archives enable automated spatiotemporal masking (@fig-ch27-ais-adsb-pipeline).
+
+```{mermaid}
+%%| label: fig-ch27-ais-adsb-pipeline
+%%| fig-cap: "Seven-step AIS and ADS-B spatiotemporal masking pipeline integrating clock synchronization, kinematic hull/wake geometry, data confirmation, and dark-target reverse checks."
+flowchart TD
+    S1["1. Align Sensor Clocks (GPST to UTC, 18 s offset 2017-2026)"]
+    S2["2. Decode Telemetry (AIS via libais/pyais; ADS-B 1090ES CPR)"]
+    S3["3. Clean & Interpolate Tracks (drop bad flags, cap gaps <= 10 s)"]
+    S4["4. Build Exclusion Geometry (Hull A,B,C,D + buffer + Kelvin wake; 3D aircraft cone)"]
+    S5["5. Spatiotemporal Join (intersect swath/ping/frame footprints and epochs)"]
+    S6["6. Confirm in Data & Reverse Check (verify >3 m hull or shoal; audit unmatched artefacts)"]
+    S7["7. Flag & Deliver (LAS Class 22 / withheld, sonar flags, mask polygons + lineage)"]
+
+    S1 --> S2 --> S3 --> S4 --> S5 --> S6 --> S7
+```
+
+### Maritime Automatic Identification System (AIS)
+
+Standardized by **ITU-R M.1371** (M.1371-0 in 1998 `⟨H⟩`; M.1371-5 [@itu2014recommendati]; @schwehr2007marine) and mandated under **IMO SOLAS Chapter V** (2002 `⟨H⟩`–2004: international voyages $\ge 300\text{ GT}$, cargo $\ge 500\text{ GT}$, all passenger ships; U.S. 33 CFR 164.46 for commercial vessels $\ge 65\text{ ft}$), AIS broadcasts via Self-Organizing TDMA on VHF $161.975 / 162.025\text{ MHz}$:
+
+- **Dynamic reports:** **Class A** (Messages 1, 2, 3) transmits every $3\text{ min}$ moored/anchored ($< 3\text{ kn}$), $10\text{ s}$ at $0\text{–}14\text{ kn}$ ($3\tfrac{1}{3}\text{ s}$ turning), $6\text{ s}$ at $14\text{–}23\text{ kn}$ ($2\text{ s}$ turning), and $2\text{ s}$ above $23\text{ kn}$. **Class B** (Messages 18/19) transmits every $30\text{ s}$ above $2\text{ kn}$ and every $3\text{ min}$ otherwise. Fields include latitude/longitude ($\sim 0.19\text{ m}$ quantization), $\text{SOG}$ ($0.1\text{ kn}$), $\text{COG}$ ($0.1^\circ$), true heading $\psi$ ($1^\circ$; `511` if absent), a **1-bit accuracy flag** ($1$: $< 10\text{ m}$ DGNSS; $0$: $10\text{–}30\text{ m}$ code GNSS), and a **seconds-only UTC timestamp (`0–59`)** (`60–63` special states) requiring full epoch reconstruction from receiver arrival clocks.
+- **Static hull offsets (Messages 5 & 24):** Sent every $6\text{ min}$, static messages give MMSI, vessel type, draft, and four **antenna-to-hull distances** $(A_{\text{bow}}, B_{\text{stern}}, C_{\text{port}}, D_{\text{starboard}})$ in metres ($L = A+B, W = C+D$). On a $400\text{ m}$ ship with an aft bridge antenna ($A = 330\text{ m}, B = 70\text{ m}$), centering a symmetric box on the broadcast coordinate leaves **$130\text{ m}$ of the bow unmasked**.
+
+Terrestrial VHF reaches $20\text{–}40\text{ nmi}$ with port slot collisions; satellite AIS provides global coverage with pass gaps, compiled in archives such as **Global Fishing Watch** [@kroodsma2018tracking] `⟨H⟩` and decoded via `libais` [@schwehr2013all] `⟨H⟩` or `pyais`.
+
+### Aviation ADS-B Out
+
+**ADS-B Out** broadcasts GNSS position, velocity, identity, and integrity at $\sim 2\text{ Hz}$ (ID every $5\text{ s}$) on **1090 MHz Extended Squitter** (worldwide) and **978 MHz UAT** (U.S. $< 18{,}000\text{ ft}$), mandatory since 2020 in U.S. (14 CFR 91.225/91.227) and European rule airspace. **Compact Position Reporting (CPR)** [@sun20211090] gives $\sim 5\text{ m}$ resolution with `NIC`/`NACp`/`SIL` bounds (`NACp` $10\text{–}11$ indicates $95\%$ horizontal accuracy $< 10\text{ m}$ / $< 3\text{ m}$). Commercial airliners at $9\text{–}12\text{ km}$ occasionally cross **ICESat-2 ATLAS** [@markus2017ice], **ISS GEDI** [@dubayah2020global], or satellite stereo swaths; crowdsourced **OpenSky Network** vectors [@schafer2014bringing] support 3D sightline masking using $h_{\text{GNSS}}$ into Class 22, though low-altitude remote coverage, gliders, military flights, and drones remain sparse.
+
+### Seven-Step Fusion Workflow and Dependent-Surveillance Limits
+
+1. **Synchronize clocks:** Convert UTC archives to sensor $\text{GPST}$ ($\text{GPST} - \text{UTC} = +18\text{ s}$ from 2017–2026, @sec-ch06; forgetting $18\text{ s}$ shifts a $12\text{ kn}$ ship by **$111\text{ m}$**).
+2. **Decode and sanitize tracks:** Drop timestamps $\ge 60$ unless receiver-resolved, invalid lat/lon ($0^\circ/91^\circ/181^\circ$), and speeds $> 50\text{ kn}$. Interpolate gaps $\le 10\text{ s}$ in metric UTM (`MovingPandas`, @graser2019movingpandas); average moored $3\text{ min}$ fixes and add anchor-swing radius.
+3. **Construct footprints:** Build oriented rectangles from $(A,B,C,D)$ and $\psi$ (falling back to $\text{COG}$ when $\text{SOG} > 2\text{ kn}$, or circle radius $\max(A+B, C+D)$ when stationary), expanded by GNSS accuracy, interpolation residual, and $A\sin\sigma_\psi$. Union stereo epochs $t_1, t_2$ and spike corridors; append astern Kelvin wakes for SDB/InSAR; use $100\text{ m}$ 3D tubes for cruising aircraft and airport apron polygons for parked jets.
+4. **Spatiotemporal join:** Intersect swath segments, sonar pings, or frame exposures with active footprints.
+5. **Confirm in data:** Flag points $> 3\text{ m}$ above water, consistent hull shoals, or stereo ghosts while preserving surrounding water/seabed returns.
+6. **Reverse check:** Independently detect ship/aircraft anomalies and match backward to tracks [@pelich2019large]; unmatched features measure dark vessels, towed barges, and small craft.
+7. **Archive provenance:** Record tracks, clock offset, buffer formula, and match/unmatched statistics.
+
+::: {.callout-caution title="Case File: Bridge-House Antenna Offsets, Dark Vessels, and Spoofing"}
+AIS and ADS-B are **dependent surveillance**: targets self-report GNSS fixes with operator-entered static dimensions [@imo2015revised]. Stale $(A,B,C,D)$ offsets, unequipped barges $200\text{ m}$ behind broadcasting tugs, port slot collisions, and **GNSS jamming or AIS spoofing** [@balduzzi2014security] (placing tracks kilometres inland) limit mask precision to $10\text{–}50\text{ m}$ underway ($10\text{–}20\text{ m}$ moored) and completeness from $\sim 95\%$ of large commercial ships to $< 50\%$ in small-craft harbors. **Verdict:** AIS and ADS-B are indispensable for triage, masking, and QC evidence—never sufficient alone.
+:::
+
+## Obscurants, Industrial Plumes, Construction, and Engineered Surfaces
+
+### Fires, Smoke, Industrial Steam Plumes, Dust, and Fog
+
+- **Cooling-tower steam plumes:** Continuous $50\text{–}300\text{ m}$ industrial plumes appear across every flight line, defeating temporal medians. Statistical outlier filters trim sparse upper wisps while **leaving dense plume bases $20\text{–}50\text{ m}$ above stacks**, which bare-earth filters can warp into DTM mounds once nearby roofs are stripped. Mask with wind-oriented source cylinders anchored to stack coordinates and declare the occluded footprint as a void (@sec-ch34).
+- **Wildfire smoke, heat shimmer, and valley fog:** NIR LiDAR penetrates thin haze; dense smoke triggers premature first returns or photogrammetric matching holes, whereas X-, C-, and L-band SAR (@sec-ch21) penetrates dry smoke and ash cleanly (though convective rain attenuates X/Ku-band). Heat shimmer adds centimetre-scale random LiDAR noise without bias. Morning valley inversion fog reflects airborne LiDAR as an unnaturally flat "ground" plane across valley floors—detectable in imagery and slope histograms.
+
+### Construction, Demolition, Dumps, Stockpiles, and Snow
+
+Under USGS LBS [@usgs2025lbs], construction excavations and spoil heaps represent **ground at the acquisition epoch** (dated in metadata), whereas machinery, scaffolding, and cranes must be excluded. **Tower cranes** present a sharp trap: sparse LiDAR misses the mast while capturing the $50\text{–}70\text{ m}$ jib slewed to different azimuths across strips, forming radial DSM spokes and corrupting strip-adjustment ties [@glira2015rigorous] (@sec-ch25); porous scaffolding likewise traps ground filters at plank-deck level. Post-disaster demolition rubble ($2\text{–}10\text{ m}$ deep) hides pre-event terrain and belongs in before/after DSM change products (@sec-ch36).
+
+**Landfills, quarry stockpiles, port coal/ore piles, and snow plough berms** ($2\text{–}30\text{ m}$) require a **definition decision**: mining/earthwork surveys treat stockpiles as the target [@tucci2019monitoring; @hugenholtz2015earthwork] (@sec-ch55); floodplain hydraulics retain floodway heaps as obstacles; illegal-dump enforcement detects them via differencing; and national DTMs stipulate snow-free collection [@deems2013lidar] while retaining dated earthworks. Never silently smooth heaps without checking specification.
+
+## Maritime Wakes, Breaking Surf, and Sea/Lake Ice
+
+### Wave Refraction and Vessel Wakes in Bathymetry
+
+In airborne bathymetric LiDAR ($\text{ALB}$, @sec-ch18), a $10^\circ$ wind-wave face [@cox1954measurement] refracts a nadir $532\text{ nm}$ beam ($n_p \approx 1.3415$, $n_g \approx 1.3643$ [@quan1995empirical]) to $7.43^\circ$ relative to the tilted normal—deflecting the underwater ray $2.57^\circ$ off vertical and shifting the seabed coordinate $\sim 0.45\text{ m}$ laterally at $10\text{ m}$ depth [@westfeld2017analysis; @mandlburger2019feasibility]. Unmodeled surface error $\delta z_s$ biases depth by $\sim +0.73\,\delta z_s$ (bed height by $+0.27\,\delta z_s$). Breaking surf reconstructs as mobile $1\text{–}3\text{ m}$ ridges in stereo and extinguishes green LiDAR via entrained bubbles.
+
+Displacement vessels trail a **Lord Kelvin gravity-wave wedge** of exact half-angle $\theta_{\text{Kelvin}} = \arcsin(1/3) \approx 19.47^\circ$ plus a central bubble plume persisting $\tau_{\text{decay}} \approx 180\text{–}360\text{ s}$ ($0.5\text{–}3.0\text{ km}$):
+
+- **SDB (@sec-ch22):** Foam spikes blue/green log-ratios [@stumpf2003determinatio; @lyzenga2006multispectra], charting false **$1\text{–}3\text{ km}$ shoal sandbars** along shipping lanes.
+- **ALB & MBES (@sec-ch19):** Wakes cause shoaled dropouts in ALB and outer-beam aeration gaps in MBES; outer beams striking moored hulls form false keel-depth shoals promoted by $\text{CUBE}$ [@calder2003automatic]. Rejecting hulls without re-running or flagging leaves unrecorded holidays.
+
+### Sea Ice, Icebergs, and Shore-Fast Ice
+
+In high-latitude surveys (@sec-ch57), floating icebergs and pressure ridges reconstruct at $0.3\text{–}30\text{ m}$ freeboard as phantom islands; frozen lakes mimic flat ground that hydro-flattening enforces (@sec-ch33); and grounded shore-fast ice shifts apparent shorelines offshore. Because ice is unrecorded by AIS, apply **acquisition-epoch optical/SAR water–ice masks** paired with ICESat-2 or repeat passes [@kwok2008icesat] instead of summer shoreline vectors.
+
+## Non-Destructive Mask Deliverables and Lineage
+
+Deliver transient interventions as auditable products: (1) preserve excluded returns in **ASPRS LAS 1.4 R15** Class 7/18/22, documented user classes, or `withheld` flags, and retain `MB-System` [@caress1996improved] / $\text{CUBE}$ sonar rejection flags; (2) deliver vector/raster **mask polygons** storing `reason_code`, `time_start`/`time_end` ($\text{GPST}$ and $\text{UTC}$), `method`, `buffer_m`, and `MMSI`/`ICAO24`; and (3) flag interpolated DEM cells (@sec-ch34) and record software, clock offsets, and project recall/precision in **ISO 19115** metadata [@iso2014iso] (@sec-ch44).
+
+## Mathematical Foundations
+
+### Exact Along-Track Stereo Motion-to-Height Coupling
+
+Consider a pushbroom sensor flying along $+x$ at altitude $H$ above datum with speed $v_{\text{plat}} > 0$. A forward array pitched by $\theta_f > 0$ images a target at $t_1$ at $(x_1, z_{\text{true}})$ ($H_{\text{agl}} = H - z_{\text{true}} > 0$); an aft array pitched by $\theta_a \ge 0$ images it at $t_2 = t_1 + \Delta t$. With $v_{\text{along}} = \mathbf{v} \cdot \hat{\mathbf{e}}_{\text{track}}$ positive along platform motion, sensor stations satisfy $x_s(t_1) = x_1 - H_{\text{agl}}\tan\theta_f$ and $x_s(t_2) = x_1 + v_{\text{along}}\Delta t + H_{\text{agl}}\tan\theta_a$. Subtracting relates the static stereo air-base $B = H_{\text{agl}}(\tan\theta_f + \tan\theta_a)$ to the coupled lag $\Delta t$:
+
+$$
+v_{\text{plat}}\,\Delta t = B + v_{\text{along}}\,\Delta t \implies \Delta t = \frac{B}{v_{\text{plat}} - v_{\text{along}}}.
+$$ {#eq-ch27-stereo-lag}
+
+Intersecting both sightlines under the static hypothesis at $(x_{\text{app}}, z_{\text{app}})$ via $x_{\text{app}} - x_s(t_1) = (H - z_{\text{app}})\tan\theta_f$ and $x_s(t_2) - x_{\text{app}} = (H - z_{\text{app}})\tan\theta_a$, summing, and substituting $x_s(t_2) - x_s(t_1) = B + v_{\text{along}}\Delta t$ yields the exact apparent elevation error:
+
+$$
+\Delta z_{\text{artifact}} = z_{\text{app}} - z_{\text{true}} = -\frac{H_{\text{agl}}}{B}\,v_{\text{along}}\,\Delta t = -\frac{v_{\text{along}}}{v_{\text{plat}} - v_{\text{along}}}\,H_{\text{agl}}.
+$$ {#eq-ch27-stereo-dz}
+
+### LiDAR Kinematic Skew and AIS Hull + Wake Envelope
+
+In scanning LiDAR sweeping along $+x$ at $v_{\text{plat}}$, a target of true length $L_{\text{true}}$ moving at $(v_{\text{along}}, v_{\text{cross}})$ is scanned over $\Delta t = L_{\text{true}} / |v_{\text{plat}} - v_{\text{along}}|$, yielding longitudinal scaling $L_{\text{app}} = v_{\text{plat}}\Delta t$, net cross-track drift $\Delta y = v_{\text{cross}}\Delta t$, and point-cloud parallelogram shear $\gamma_{\text{shear}}$:
+
+$$
+L_{\text{app}} = L_{\text{true}}\left|\frac{v_{\text{plat}}}{v_{\text{plat}} - v_{\text{along}}}\right|, \qquad \Delta y = L_{\text{true}}\frac{v_{\text{cross}}}{|v_{\text{plat}} - v_{\text{along}}|}, \qquad \tan\gamma_{\text{shear}} = \frac{v_{\text{cross}}}{v_{\text{plat}}}\operatorname{sgn}(v_{\text{plat}} - v_{\text{along}}).
+$$ {#eq-ch27-lidar-skew}
+
+For an AIS hull defined by offsets $(A, B, C, D)$, 95% GNSS radius $r_{95,\text{GNSS}}$ ($10\text{ m}$ flagged, $30\text{ m}$ unflagged), interpolation bound $\delta_{\text{interp}}(\tau_{\text{lag}})$, and heading uncertainty $\sigma_\psi$, the hull buffer $b_{\text{hull}}$ and padded Kelvin wake trapezoid (@fig-ch27-stereo-and-mask) satisfy:
+
+$$
+b_{\text{hull}} = r_{95,\text{GNSS}} + \delta_{\text{interp}}(\tau_{\text{lag}}) + \max(A, B)\sin\sigma_\psi, \qquad L_{\text{wake}} = \tau_{\text{decay}}\cdot\text{SOG}, \quad \theta_{\text{wake}} = \arcsin\!\left(\frac{1}{3}\right) + \delta\theta_{\text{shear}} \approx 22^\circ.
+$$ {#eq-ch27-ais-buffer}
+
+```{python}
+#| label: fig-ch27-stereo-and-mask
+#| fig-cap: "Kinematic elevation distortion and cooperative AIS exclusion geometry (seed 42): (a) exact along-track stereo motion-to-height artifact showing anti-parallel spires (+z), parallel pits (-z), and 2:1 asymmetry in airborne 3-line stereo; (b) asymmetric AIS hull polygon (A=150 m, B=30 m, C=12 m, D=20 m) with 20 m buffer and 22-deg padded Kelvin wake versus a naive centered box that leaves 60 m of the bow unmasked."
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib.patches import Polygon
+
+rng = np.random.default_rng(42)
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.6, 4.3), constrained_layout=True)
+
+v_axis = np.linspace(-35.0, 35.0, 300)
+ax1.plot(v_axis, -(v_axis / (75.0 - v_axis)) * 3000.0, color="#D55E00", lw=2.0,
+         label=r"Airborne 3-line ($H=3\,\mathrm{km},\ v_{\mathrm{plat}}=75\,\mathrm{m/s}$)")
+ax1.plot(v_axis, -(v_axis / (6880.0 - v_axis)) * 617000.0, color="#0072B2", lw=2.0, ls="--",
+         label=r"Orbital stereo ($H=617\,\mathrm{km},\ v_{\mathrm{plat}}=6880\,\mathrm{m/s}$)")
+ax1.axhline(0.0, color="0.4", lw=0.9); ax1.axvline(0.0, color="0.4", lw=0.9)
+ax1.scatter([-25.0, 25.0], [750.0, -1500.0], color="#D55E00", zorder=5, s=42)
+ax1.scatter([-8.0], [716.6], color="#0072B2", zorder=5, s=42, marker="s")
+ax1.annotate("Truck (-25 m/s)\n+750 m spire", xy=(-25.0, 750.0), xytext=(-33.0, 1280.0),
+             fontsize=7.8, arrowprops=dict(arrowstyle="->", color="#D55E00", lw=0.9))
+ax1.annotate("Truck (+25 m/s)\n-1500 m pit", xy=(25.0, -1500.0), xytext=(4.5, -1850.0),
+             fontsize=7.8, arrowprops=dict(arrowstyle="->", color="#D55E00", lw=0.9))
+ax1.annotate("Ship (-8 m/s)\n+717 m spire", xy=(-8.0, 716.6), xytext=(1.5, 620.0),
+             fontsize=7.8, arrowprops=dict(arrowstyle="->", color="#0072B2", lw=0.9))
+ax1.set_xlim(-35.0, 35.0); ax1.set_ylim(-2300.0, 1800.0)
+ax1.set_xlabel(r"Target along-track velocity $v_{\mathrm{along}}$ ($\mathrm{m\cdot s^{-1}}$)")
+ax1.set_ylabel(r"Apparent elevation artifact $\Delta z_{\mathrm{artifact}}$ ($\mathrm{m}$)")
+ax1.set_title("(a) Stereo Epipolar Motion-to-Height Coupling")
+ax1.legend(fontsize=7.5, loc="upper right"); ax1.grid(True, alpha=0.25)
+
+A, B, C, D, buf = 150.0, 30.0, 12.0, 20.0, 20.0
+hull_xy = np.array([[-B, -D], [A, -D], [A, C], [-B, C]])
+mask_xy = np.array([[-B - buf, -D - buf], [A + buf, -D - buf], [A + buf, C + buf], [-B - buf, C + buf]])
+naive_xy = np.array([[-(A + B) / 2.0, -D], [(A + B) / 2.0, -D], [(A + B) / 2.0, C], [-(A + B) / 2.0, C]])
+theta_k, theta_pad, L_wake = np.arcsin(1.0 / 3.0), np.deg2rad(22.0), 420.0
+wake_x0, wake_yc, wake_y0 = -B, (C - D) / 2.0, (C + D) / 2.0 + buf
+wake_x1, wake_y1 = -B - L_wake, wake_y0 + L_wake * np.tan(theta_pad)
+wake_poly = np.array([[wake_x0, wake_yc - wake_y0], [wake_x1, wake_yc - wake_y1],
+                      [wake_x1, wake_yc + wake_y1], [wake_x0, wake_yc + wake_y0]])
+
+ax2.add_patch(Polygon(wake_poly, closed=True, facecolor="#56B4E9", alpha=0.25, edgecolor="#0072B2", ls="-.", lw=1.2, label="Kelvin wake mask (22 deg)"))
+ax2.add_patch(Polygon(mask_xy, closed=True, facecolor="#E69F00", alpha=0.28, edgecolor="#D55E00", lw=1.4, label="Buffered hull mask (+20 m)"))
+ax2.add_patch(Polygon(hull_xy, closed=True, facecolor="#009E73", alpha=0.55, edgecolor="#005A40", lw=1.5, label="True hull (A=150, B=30 m)"))
+ax2.add_patch(Polygon(naive_xy, closed=True, facecolor="none", edgecolor="black", ls="--", lw=1.3, label="Naive centered box (misses bow)"))
+ax2.scatter([0.0], [0.0], color="black", s=45, zorder=6, label="AIS GNSS antenna (0, 0)")
+xr = np.linspace(wake_x0, wake_x1, 50)
+ax2.plot(xr, wake_yc + (C + D) / 2.0 + (wake_x0 - xr) * np.tan(theta_k), color="#0072B2", ls=":", lw=1.1)
+ax2.plot(xr, wake_yc - (C + D) / 2.0 - (wake_x0 - xr) * np.tan(theta_k), color="#0072B2", ls=":", lw=1.1)
+ax2.annotate("60 m unmasked\nbow if centered", xy=(125.0, 0.0), xytext=(30.0, -145.0),
+             fontsize=7.6, arrowprops=dict(arrowstyle="->", color="black", lw=0.9))
+ax2.text(-370.0, 145.0, r"$\theta_{\mathrm{Kelvin}} = 19.47^\circ$", fontsize=8.0, color="#0072B2")
+ax2.set_xlim(-475.0, 215.0); ax2.set_ylim(-230.0, 270.0); ax2.set_aspect("equal")
+ax2.set_xlabel("Ship longitudinal axis (m, +bow)"); ax2.set_ylabel("Ship transverse axis (m, +port)")
+ax2.set_title("(b) AIS Hull Offsets & Kelvin Wake Envelope")
+ax2.legend(fontsize=7.1, loc="upper right"); ax2.grid(True, alpha=0.25)
+plt.show()
+```
+
+## Validation, Error Budgets, and Uncertainty
+
+Transient filtering introduces **misses** (vehicles left in DTMs, hulls left on charts) and **false removals** (low walls or rocks removed), plus **interpolation error** inside masked holes (@sec-ch46). Because **ASPRS Positional Accuracy Standards Edition 2 v2** [@asprs2024pas] $\text{RMSE}_V$ and $\text{RMSE}_H$ checkpoints sit deliberately on open ground, they miss transient blunders entirely; projects must audit transients separately:
+
+1. **Stratified recall/precision with binomial intervals:** Label transients on stratified tiles (parking lots, highways, tree-lined streets, harbors, cooling towers, construction) and report recall/precision with $95\%$ Wilson confidence intervals [@jcgm2008jcgm]: $95\%$ recall over $n=100$ cars yields **$88.8\%\text{–}97.9\%$**, whereas $n=20$ widens to **$76.4\%\text{–}99.1\%$**.
+2. **Blunder counts and volumetric residual:** Report missed objects as discrete blunder counts rather than folding them into Gaussian variance. Leaving $5\%$ of $2{,}000$ parked cars ($100$ cars $\times 9\text{ m}^2 \times 1.5\text{ m}$) in a $1\text{ m}$ DTM injects $1{,}350\text{ m}^3$ of false fill and $900$ cells with $1.0\text{–}1.5\text{ m}$ local errors capable of blocking urban flood routing.
+3. **Synthetic-mask interpolation audit:** Cut synthetic holes matching empirical mask sizes across *unmasked* terrain in the same geomorphic stratum, interpolate, and measure residual $\text{NMAD}$ [@hohle2009accuracy] ($2\text{–}5\text{ cm}$ on flat pavement; $0.5\text{–}2.0\text{ m}$ across ramps or quay edges).
+4. **Bidirectional AIS/ADS-B and IHO audits:** Verify position with moored vessels, verify the $+18\text{ s}$ GPST–UTC offset with moving vessels, and report forward and reverse match rates. Under **IHO S-44 Ed. 6.2.0** [@iho2024s44] and **NOAA HSSD** [@noaa2025hssd], confirmed hull masks require seabed re-survey or explicit holiday flags, and wake dropouts in feature-detection corridors require re-runs.
+
+::: {.callout-note title="Worked Example: Ship Mask Buffer and Stereo Spire/Pit Verification"}
+1. **AIS mask buffer:** A $180\text{ m} \times 32\text{ m}$ container ship steams at $14\text{ kn}$ ($7.20\text{ m}\cdot\text{s}^{-1}$) sending Class A every $6\text{ s}$ with accuracy flag $= 1$ ($r_{95} = 10\text{ m}$) and Message 5 offsets $A = 150, B = 30, C = 12, D = 20\text{ m}$. A LiDAR strip crosses $2.7\text{ s}$ after the last fix (after $+18\text{ s}$ UTC-to-GPST alignment): linear interpolation shifts the antenna $19.4\text{ m}$, and a $2^\circ$ heading uncertainty adds $150\sin 2^\circ = 5.2\text{ m}$ at the bow. With $\delta_{\text{interp}} = 5\text{ m}$, @eq-ch27-ais-buffer gives $b_{\text{hull}} = 10 + 5 + 5 = \mathbf{20\text{ m}}$, expanding the rectangle to **$220\text{ m} \times 72\text{ m}$ ($15{,}840\text{ m}^2$, $2.75\times$ hull area)**; without accuracy flag or heading (Class B, $b_{\text{hull}} \approx 45\text{ m}$), it expands to $270\text{ m} \times 122\text{ m}$ ($5.72\times$ hull area).
+2. **Orbital stereo spire:** At $H_{\text{agl}} = 617{,}000\text{ m}, v_{\text{plat}} = 6{,}880\text{ m}\cdot\text{s}^{-1}, B/H_{\text{agl}} = 0.60$ ($B = 370{,}200\text{ m}$), an oncoming ship at $v_{\text{along}} = -8.00\text{ m}\cdot\text{s}^{-1}$ gives $\Delta t = 53.75\text{ s}$ ($\Delta x = -430.0\text{ m}$) and $\Delta z_{\text{artifact}} = -\frac{-8.00}{6{,}880 + 8.00}\times 617{,}000 = \mathbf{+716.6\text{ m}}$ (@eq-ch27-stereo-dz).
+3. **Airborne 3-line asymmetry:** At $H_{\text{agl}} = 3{,}000\text{ m}, v_{\text{plat}} = 75\text{ m}\cdot\text{s}^{-1}, \theta_f = 27^\circ, \theta_a = 0^\circ$ ($B = 1{,}528.6\text{ m}$), a $25\text{ m}\cdot\text{s}^{-1}$ truck yields a **$+750.0\text{ m}$ spire** oncoming ($\Delta t = 15.29\text{ s}$) versus a **$-1{,}500.0\text{ m}$ pit** co-moving ($\Delta t = 30.57\text{ s}$).
+:::
+
+::: {.callout-important title="Uncertainty Budget: Residual Transient Error in a 1 m Urban and Coastal DTM"}
+Indicative post-mitigation residuals after layered filtering (ground filter + multi-pass median + AIS/ADS-B fusion + detector + manual review; replace with project measurements):
+
+| Transient error source | Residual rate / magnitude | Spatial concentration |
+| :--- | :--- | :--- |
+| Parked cars surviving filter + detector | $1\%\text{–}5\%$ ($1.0\text{–}1.5\text{ m}$ blunder) | Tree-canopy lots, kerbsides, ramps |
+| Vehicles in DSM | $100\%$ retained (by definition) | Roadways and lots (document) |
+| Unmasked moored hulls (dark / small craft) | Few per harbor ($5\text{–}20\text{ m}$) | Marinas, towed barges |
+| Cooling-tower plume base surviving filter | $1$ mound ($20\text{–}50\text{ m}$) / stack | Power stations in cold air |
+| Slewing tower-crane jibs | $1$ thin ridge ($50\text{–}70\text{ m}$) / strip | Urban construction zones |
+| False removals (static features flagged) | $0.5\%\text{–}2\%$ of masked clusters | Low walls, hedges, coastal rocks |
+| Interpolation inside masked footprints | $0.02\text{–}0.05\text{ m}$ ($\text{NMAD}$) flat; $0.5\text{–}2.0\text{ m}$ steep | Quay walls, ramps, stockpiles |
+:::
+
+## Historical Evolution
+
+Multi-minute exposures erased pedestrians from nineteenth-century plates, and early photogrammetrists flew at dawn to catch empty streets (full chronology in @sec-app-c; `⟨H⟩` marks milestones from @schwehr2024gis). At $10\text{–}30\text{ m}$ grid spacing vehicles remained sub-resolution; transient filtering became critical only with sub-metre LiDAR and national bare-earth DTMs in the 2000s. **ASPRS LAS (2003)** `⟨H⟩` introduced noise classes, LAS 1.1 (2005) added `withheld`, and LAS 1.4 (2011; R14/R15 2019 [@asprs2019las]) added `overlap` and Class 22 (Temporal Exclusion). Cooperative tracking evolved in parallel: **AIS** was standardized in ITU-R M.1371-0 (1998) `⟨H⟩`, mandated under SOLAS from 2002 `⟨H⟩`, decoded openly by `libais` from 2010 `⟨H⟩` [@schwehr2013all], received from orbit from 2008–2010, and opened by **Global Fishing Watch** (2016) `⟨H⟩` [@kroodsma2018tracking]. **ADS-B** followed via **OpenSky** (2013) [@schafer2014bringing] and 2020 mandates. Matching SAR ship detections against AIS [@pelich2019large] formalized the bidirectional detect–match–audit workflow now augmented by learned detectors [@xia2018dota] and promptable segmentation [@kirillov2023segment].
+
+## Software Ecosystem
+
+Practitioners combine open-source and commercial tools across domains (full catalog in @sec-app-f):
+
+- **PDAL & `lidR`:** [@butler2021pdal; @roussel2020lidr] Outlier, `hag_nn`, Euclidean clustering, and Class 22 / `withheld` tagging. *Caveat:* PDAL lacks a built-in multi-strip temporal median; compute per-strip rasters first.
+- **CloudCompare & OpenDroneMap:** Cloth simulation filtering, interactive editing, and per-image `masks` directories. *Caveat:* Manual CloudCompare edits drop mask polygon provenance unless exported separately.
+- **`libais`, `pyais`, & `MovingPandas`:** [@schwehr2013all; @graser2019movingpandas] `!AIVDM` decoding and projected trajectory interpolation. *Caveat:* AIS decoders return seconds-only stamps (`0–59`) literally; full UTC requires intact receiver timestamps.
+- **`pyModeS`, OpenSky API, & Global Fishing Watch:** [@sun20211090; @schafer2014bringing; @kroodsma2018tracking] 1090ES CPR decoding and historical archives. *Caveat:* OpenSky thins at low altitude; GFW focuses on fishing fleets and omits many port workboats.
+- **MB-System, CARIS HIPS & SIPS, & QPS Qimera:** [@caress1996improved; @calder2003automatic] Swath editing preserving rejection flags and $\text{CUBE}$ hypothesis review. *Caveat:* $\text{CUBE}$ can promote moored hulls as valid shoals when pings agree.
+- **Agisoft Metashape, Pix4D, & TerraSolid TerraScan:** Automated image masking and macro-driven point classification. *Caveat:* Segmentation recall degrades on snow or shadow unless audited on project tiles.
+
+## Standards and Guides
+
+- **ASPRS LAS 1.4 – R15 (2019):** [@asprs2019las] Classes 7, 18, 22 (Temporal Exclusion), `withheld`/`overlap` flags, and user classes `64–255`.
+- **USGS Lidar Base Specification 2025 rev. A (Jun 2025):** [@usgs2025lbs] Bare-earth rules, noise exclusion, and void documentation.
+- **ASPRS Positional Accuracy Standards Ed. 2 v2 (Jun 2024):** [@asprs2024pas; @abdullah2023asprs] Direct $\text{RMSE}_V / \text{RMSE}_H$ reporting across NVA/VVA strata, requiring separate reporting of transient blunders.
+- **ITU-R M.1371-5 (2014) & IMO SOLAS Ch. V / Res. A.1106(29):** [@itu2014recommendati; @imo2015revised] AIS intervals, accuracy flags, and Message 5 $(A,B,C,D)$ offsets.
+- **RTCA DO-260B/C, DO-282B, & 14 CFR 91.225/91.227:** ADS-B 1090ES/UAT MOPS and `NIC`/`NACp` bounds [@sun20211090].
+- **IHO S-44 Ed. 6.2.0 (Oct 2024), S-102 Ed. 3.0.0 (Dec 2024), & NOAA HSSD (2025+):** [@iho2024s44; @iho2024s102; @noaa2025hssd] Anomaly investigation and bathymetric holiday documentation.
+- **ISO 19115-1 / 19115-2:** [@iso2014iso] Mask lineage and acquisition-epoch metadata (master registry in @sec-app-d).
+
+## Common Pitfalls
+
+- **Baking dense parking lots into bare-earth DTMs** $\to$ structuring windows narrower than the lot convert car roofs into terrain plateaus $\to$ inspect commercial hillshades and pair filters with detector proposals.
+- **Centering symmetric AIS boxes on broadcast coordinates** $\to$ aft bridge antennas ($A \gg B$) leave $> 100\text{ m}$ of bow unmasked $\to$ build polygons from Message 5/24 $(A,B,C,D)$ offsets and true heading.
+- **Forgetting the $18\text{ s}$ GPST–UTC offset** $\to$ displaces a $12\text{ kn}$ vessel $111\text{ m}$ and an airliner $4.5\text{ km}$ $\to$ convert archives explicitly to $\text{GPST}$ and verify on moving targets.
+- **Intersecting ADS-B pressure altitude with 3D sightlines** $\to$ $1013.25\text{ hPa}$ flight levels err by $\pm 100\text{–}600\text{ m}$ vertically $\to$ use $h_{\text{GNSS}}$ geometric height or horizontal nadir tubes.
+- **Assuming AIS completeness and skipping the reverse check** $\to$ barges under tow, small craft, and spoofed tracks evade AIS $\to$ detect anomalies independently and audit unmatched targets.
+- **Charting moored hulls as shoals or leaving unflagged gaps** $\to$ $\text{CUBE}$ promotes hull hits, or editors delete them silently $\to$ confirm with AIS, re-survey beneath, or publish holiday polygons.
+- **Relying on statistical outlier filters for cooling-tower steam** $\to$ dense plume bases survive and warp bare-earth interpolation $\to$ apply wind-oriented stack masks and report occluded voids.
+- **Including slewing crane jibs in strip-adjustment ties** $\to$ shifting $50\text{–}70\text{ m}$ jibs bias boresight alignment $\to$ mask crane swing radii prior to tie-point matching.
+- **Deleting points or smoothing dated stockpiles** $\to$ destroys audit lineage and volumetric/enforcement signals $\to$ flag Class 22 / `withheld`, deliver mask polygons, and retain dated earthworks unless spec excludes them.
+- **Quoting paper recall benchmarks on shadowed or snowy surveys** $\to$ domain shift drops detector recall by $25\text{–}35$ points $\to$ audit stratified project tiles and report binomial confidence intervals.
+
+## Key Takeaways
+
+- Classify transients by persistence relative to dwell: **seconds-scale** targets vary across passes and exhibit kinematic distortions; **hours-scale** targets stay fixed across one survey and need geometry, detectors, or telemetry; **months-scale** surfaces require product definitions and epoch dating.
+- Along-track pushbroom stereo couples target speed $v_{\text{along}}$ via $\Delta z_{\text{artifact}} = -\frac{v_{\text{along}}}{v_{\text{plat}} - v_{\text{along}}} H_{\text{agl}}$, lifting oncoming vessels and trucks into positive spires while punching parallel movers into subterranean pits.
+- AIS and ADS-B provide essential triage and QC provenance, yet remain dependent surveillance ($10\text{–}50\text{ m}$ mask uncertainty, incomplete equipage, stale $(A,B,C,D)$ offsets, GPST–UTC shifts, and spoofing); always confirm in 3D data and run reverse dark-target checks.
+- Steam plumes, valley fog, slewing crane jibs, aerated Kelvin wakes ($\theta_{\text{Kelvin}} \approx 19.47^\circ$), and sea/shore ice require physics-aware masks anchored to stack coordinates, wake geometry, and acquisition-date imagery.
+- Flag excluded points non-destructively (LAS Class 22 / `withheld`, Class 7/18, or sonar rejection flags), pair deliverables with vector mask polygons (`reason_code`, `GPST`/`UTC` bounds, `MMSI`/`ICAO24`), and record interpolated-cell flags in ISO 19115 lineage.
+- Audit transient filtering separately from open-ground NVA checkpoints by reporting stratified recall/precision with $95\%$ Wilson intervals, discrete blunder counts/volumes, and synthetic-mask interpolation $\text{NMAD}$ across flat and breakline terrain.
+- Retain dated construction excavations, spoil heaps, and stockpiles according to product specification and acquisition-epoch metadata rather than smoothing them silently, while masking scaffolding and slewing crane jibs before strip adjustment.

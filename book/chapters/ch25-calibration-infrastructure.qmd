@@ -1,3 +1,339 @@
 # Calibration Targets, Reference Networks, and Benchmarks {#sec-ch25}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 6) -->
+*Part V shifts from sensor physics (@sec-ch17 through @sec-ch24) to operational survey engineering: the active networks, passive monuments, engineered targets, calibration beds, and statistical separation protocols that anchor raw sensor outputs to SI units and verifiable accuracy.*
+
+**In this chapter.** You will distinguish **calibration**, **verification**, and **validation** under metrological standards and trace elevation measurements to the SI second and metre through clocks, refractive index, and underwater sound speed. You will work with active infrastructure—**IGS** and national **CORS** stations, **`ANTEX 1.4`** phase-center models, **NTRIP** real-time streams, electronic **SAR transponders** and **PARCs**, and **NOAA NWLON** water-level stations tied to tidal benchmark arrays—and evaluate passive monuments from the **1833 Buttermilk** bedrock mark to **3D deep-rod** installations. You will design and use geometric targets and calibration ranges (**Siemens stars**, **USAF 1951** bars, **AprilTags**, **ChArUco** boards, **QR fiducials**, **CEOS PICS**, **LiDAR boresight** beds, **trihedral corner reflectors**, and **hydrographic patch-test** sites), exploit **ICESat-2**, **GEDI**, and redundancy as quasi-truth, and enforce strict **control-versus-checkpoint** independence via the four-question audit, convex-hull geometry, and the $3\times$ accuracy rule.
+
+Coordinate conventions follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z, h, H$) is **positive upward ($\uparrow$)**, **depth** ($d$) is **positive downward ($\downarrow$)** with $z = -d$ on a shared datum, terrestrial local tangent planes use **East–North–Up ($\text{ENU}$)**, and marine/aerospace kinematics use **North–East–Down ($\text{NED}$)** and **Forward–Right–Down ($\text{FRD}$)**.
+
+## Metrological Traceability and Calibration Governance
+
+Raw laser travel times, stereo pixel coordinates, radar phase differences, and acoustic delays carry physical meaning only through an unbroken calibration chain. The *International Vocabulary of Metrology* (**JCGM 200:2012**, VIM) [@jcgm2012jcgm] separates three operations that DEM workflows routinely conflate:
+
+1. **Calibration** relates instrument indications to values realized by reference standards—with uncertainties—and applies that relation to compute measurement results (solving boresight angles, lever arms, focal length, range zero-offsets, latency, or sound-speed bias); it does not certify fitness.
+2. **Verification** supplies objective evidence that a product meets specified criteria (for example, demonstrating $\text{RMSE}_V \le 0.10\text{ m}$ on withheld checkpoints).
+3. **Validation** confirms that those criteria satisfy the intended operational decision (for example, resolving levee crests for hydraulic modeling; @sec-ch03, @sec-ch52).
+
+**SI traceability** links every elevation back to primary realizations of the **SI second** (1967 caesium-133 standard) and **SI metre** (1983 vacuum speed of light, $c_0 = 299{,}792{,}458\text{ m}\cdot\text{s}^{-1}$, defining $1\text{ m} = (c_0 / 299{,}792{,}458)\text{ s}$) [@bipm2019si]. Electromagnetic ranging sensors—LiDAR, radar, GNSS, and EDM—are therefore calibrated clocks whose spatial scale depends on oscillator stability and atmospheric/water group refractive index (@sec-ch06, @sec-ch16, @sec-ch18). Sonar is the exception: its "metre" equals acoustic travel time times seawater sound speed $c_w$, which varies with temperature, salinity, and pressure (@sec-ch19), so hydrographic traceability passes through calibrated velocimeters or conductivity–temperature–depth (CTD) profilers. Coordinate traceability flows from the **International Terrestrial Reference Frame (ITRF)** realized at **GGOS** core sites through national CORS stations to the field rover (@sec-ch08).
+
+While **ISO/IEC 17025:2017** laboratory certificates bound internal sensor behavior, field mounting, thermal flexure, and firmware timing alter the integrated platform. Operational programs therefore maintain three controls: a **configuration registry** (serial numbers, firmware, lever arms, **`ANTEX`** antenna/radome codes, raw calibration archives); a **drift schedule** (annual Allan-variance IMU tests, annual sound-speed/pressure checks, annual tide-gauge leveling, project-start/end airborne boresight and multibeam reference-surface runs); and **event-based triggers** (hard landing, grounding, remount, antenna/radome swap, firmware change, shipping, or unexplained crossline/strip residuals) that immediately invalidate prior extrinsics. Calibration logs and residual reports must ship inside project metadata (@sec-ch44, @sec-ch47).
+
+## Active Reference Networks and Electronic Calibrators
+
+Active infrastructure operates continuously with power and telemetry to resolve time-varying Earth processes—plate motion, post-glacial rebound, hydrologic loading, tropospheric delay, and tides (@sec-ch06, @sec-ch10; @fig-ch25-active-chain).
+
+```{mermaid}
+%%| label: fig-ch25-active-chain
+%%| fig-cap: "Active calibration infrastructure linking space-geodetic reference frames, GNSS phase-center models, electronic SAR calibrators, and coastal tidal datum gauges to operational DEMs."
+flowchart TD
+    subgraph Geodesy["1. Space Geodesy and GNSS Frame"]
+        GGOS["GGOS Core Sites (VLBI, SLR, DORIS, GNSS)"] -->|"Realizes ITRF2020 (~1 mm origin)"| IGS["IGS Global Network (~500 Stations) and ANTEX 1.4"]
+        IGS -->|"Densifies National Frame"| CORS["National CORS (NOAA ~1800, GEONET ~1300)"]
+        CORS -->|"Hourly/Daily RINEX"| PPP["Post-Processing (OPUS, AUSPOS, CSRS-PPP)"]
+        CORS -->|"RTCM 3.3 MSM via NTRIP Caster"| NTRIP["Real-Time VRS / MAC Kinematics"]
+    end
+
+    subgraph Radar["2. Active Radar Calibrators"]
+        TX["SAR Electronic Transponder (Calibrated Delay < 0.1 ns)"] -->|"Absolute Slant Range and Radiometry"| SARCAL["SAR Geolocation and RCS Calibration"]
+        PARC["PARC (Cross-Polarized H-to-V / V-to-H Loopback)"] -->|"Decouples Cross-Talk and Channel Imbalance"| SARCAL
+    end
+
+    subgraph Water["3. Coastal Water-Level Junction"]
+        NWLON["NOAA NWLON (~210) / GLOSS (~300) Gauges"] -->|"Annual Leveling <= 3 mm * sqrt(K)"| TBM["Tidal Benchmark Array (5-10 Marks)"]
+        TBM <-->|"Co-Located GNSS (SONEL)"| SEP["Ellipsoid-to-Chart-Datum Separation (VDatum)"]
+    end
+
+    PPP & NTRIP & SARCAL & SEP --> DEM["SI-Traceable Topo-Bathymetric DEM"]
+```
+
+### IGS, CORS, ANTEX Phase Centers, and NTRIP Streams
+
+A few dozen **GGOS** core sites co-locate VLBI (orientation/scale), SLR (geocentre origin), DORIS, and GNSS with millimeter local ties, realizing **ITRF2020** to $\sim 1\text{ mm}$ origin and $0.1\text{ ppb}$ scale [@altamimi2023itrf2020a]. The **International GNSS Service (IGS)** [@dow2009internationa; @rebischung2016igs] coordinates $\sim 500$ stations for precise orbits and clocks, while national **CORS** networks—NOAA's U.S. CORS ($\sim 1{,}800$ stations) [@snay2008continuously], EUREF, and Japan's GEONET ($\sim 1{,}300$ stations)—densify the frame regionally. High-grade CORS employ **deep-drilled braced monuments** ($4\text{–}5$ stainless legs driven $5\text{–}15\text{ m}$ into bedrock/competent strata and welded into a tetrahedral apex) to isolate choke-ring antennas from frost heave and soil swell.
+
+CORS support elevation surveys at three latencies: (1) hourly/daily RINEX files feeding **OPUS**, **AUSPOS**, **CSRS-PPP**, and **APPS** [@soler2006accuracy; @kouba2001precise]; (2) real-time **RTCM 3.3 MSM** streams broadcast via **NTRIP** (Source $\to$ Server $\to$ HTTP Caster $\to$ Client submitting `$GPGGA`/`$GNGGA` for **VRS** or **MAC** network RTK; @weber2005networked); and (3) daily coordinate time series tracking plate velocities $\mathbf{v}$, seasonal loading, and step offsets $\Delta\mathbf{x}_j\mathcal{H}(t - t_j)$ [@blewitt2016midas] to propagate coordinates between survey epoch $t$ and datum epoch $t_0$.
+
+A GNSS antenna's electrical **phase center (APC)** shifts with carrier frequency, elevation, and azimuth relative to its physical **Antenna Reference Point (ARP)** (@eq-ch25-apc). Since November 2006 (GPS Week 1400), the IGS replaced legacy relative calibrations with **absolute robotic/anechoic calibrations** distributed in **`ANTEX 1.4`** (`igs20.atx`) [@schmid2007generation; @rothacher2010antex]. Mixing relative and absolute models—or omitting the exact radome code—biases heights by $2\text{–}10\text{ cm}$ (@sec-ch11). Physical mark-to-ARP antenna height remains the top gross blunder source: always measure in two units and photograph the setup.
+
+### Electronic SAR Transponders and Polarimetric PARCs
+
+At L-band ($\lambda \approx 24\text{ cm}$), passive trihedral reflectors need $2.5\text{–}5\text{ m}$ apertures to stand above ground clutter. **Electronic SAR transponders** overcome this using compact horn antennas ($<0.5\text{ m}$), a low-noise amplifier, a calibrated digital RF or fiber delay line ($\tau_{\text{delay}} < 0.1\text{ ns}$, i.e., $<1.5\text{ cm}$ two-way range), precision attenuator, and high-power amplifier, synthesizing an effective RCS exceeding $+60\text{ dBsm}$ for absolute slant-range geolocation and radiometric gain [@freeman1992sar]. Because trihedrals produce only co-polarized returns ($S_{hv} = S_{vh} = 0$), **Polarimetric Active Radar Calibrators (PARCs)** receive on one polarization ($H$) and retransmit on the orthogonal channel ($V$), yielding the off-diagonal scattering matrix (@eq-ch25-parc) required to decouple cross-talk and $H/V$ imbalance in PolInSAR canopy/DTM inversions (@sec-ch21).
+
+### Continuous Water-Level Stations and NOAA NWLON
+
+NOAA's **NWLON** ($\sim 210$ U.S. coastal/Great Lakes stations) and the IOC's **GLOSS** core network ($\sim 300$ gauges globally) anchor the 19-year metonic **National Tidal Datum Epoch (NTDE)** (1983–2001, transitioning to 2002–2020) and transfer chart datums (**MLLW**, **LAT**) to active hydrographic surveys [@gill2000tidal; @noaa2020fpm]. **SONEL** aggregates co-located **GNSS at tide gauges** to separate sea-level rise from vertical land motion [@woppelmann2016vertical]. Modern gauges span **acoustic sounding tubes** (Aquatrak with internal sound-speed calibration pin), **$26/80\text{ GHz}$ FMCW microwave radar** (non-contact, immune to water temperature/salinity and biofouling—now standard), and **submerged quartz pressure/nitrogen bubblers** (barometrically compensated for ice/wave zones). To catch pier settlement, NOAA and IOC guidelines mandate annual **First-Order Class I double-run spirit leveling** ($\Delta h_{\text{closure}} \le 3.0\text{ mm}\sqrt{K}$ for loop length $K$ in km) tying the gauge reference mark to **5–10 onshore tidal benchmarks**, with GNSS linking the array to the ellipsoid for **NOAA VDatum** separation models (@sec-ch09; @parker2003national).
+
+## Passive Monuments, Calibration Ranges, and Engineered Targets
+
+### Geodetic Benchmarks: From Buttermilk 1833 to 3D Deep-Rod Monuments
+
+The oldest surviving U.S. survey mark is the **1833 Buttermilk** triangulation station (`1833 ⟨H⟩`; @noaangs2007buttermilk; @schwehr2024gis), set by Ferdinand Hassler in Westchester County, New York, by driving an iron cone and copper bolt directly into crystalline bedrock; two centuries of re-surveys confirm virtually zero local vertical drift. By contrast, $9\text{ cm}$ cast bronze disks installed in shallow concrete posts, retaining walls, or bridge abutments during 1900–1980 suffer $5\text{–}30\text{ cm}$ settlement, frost ratcheting, and basin groundwater subsidence [@poland1975land; @coplin1999houston; @sec-ch10]. Moreover, published **NAVD 88** heights reflect 1930s–1980s leveling [@zilkoski1992results] with decimeter continental tilt and static epoch bias—driving the transition to the CORS- and geoid-based **NAPGD2022 / NATRF2022** modernized NSRS (final public beta released September 15, 2026; legacy submission deadline January 13, 2027; official FGCS release projected 2027).
+
+Every benchmark datasheet requires auditing: (1) **stability code** (`A` bedrock/deep rod to `D` questionable); (2) **height method** (adjusted First/Second-Order leveling vs. `GPS OBS` or superseded); (3) **recovery condition**; and (4) **two-mark verification**—always occupy at least two independent marks and verify their measured height difference matches published values [@zilkoski1997guidelines; @zilkoski2008guidelines]. Where bedrock is absent, modern **3D deep-rod monuments** drive $14\text{ mm}$ stainless rods $10\text{–}30\text{ m}$ to refusal inside a grease-filled outer PVC sleeve across the upper $3\text{–}6\text{ m}$ active frost/moisture zone, while **OPUS-Share** (since 2008) supplies dated GNSS ellipsoidal heights on recovered marks.
+
+### Optical, Photogrammetric, and Coded Fiducial Targets
+
+Optical targets evaluate spatial frequency response (PSF/MTF) or supply sub-pixel control in aerial/UAV SfM (@sec-ch20):
+
+- **Siemens star & USAF 1951 targets:** Alternating radial spokes (`1930s ⟨H⟩`) yield spatial frequency $f(r) = N / (2\pi r)$; the blur circle radius $r_{\text{blur}}$ marks resolution cutoff and ellipticity exposes motion smear or astigmatism. Google painted a $\sim 20\text{ m}$ rooftop Siemens star in Mountain View, California (`2010 ⟨H⟩`; @schwehr2024gis) to audit satellite/aerial PSF. **USAF 1951** (MIL-STD-150A) three-bar arrays scale by $2^{1/6}$, while **ISO 12233** slanted-edge targets ($5^\circ\text{–}10^\circ$ tilt) quantify continuous MTF [@iso122332017iso].
+- **QR codes, AprilTags, and ChArUco boards:** The Naval Postgraduate School painted a $\sim 121\text{ m}^2$ ($\sim 10\text{ m} \times 10\text{ m}$) **QR-code roof target** on King Hall in Monterey (`2015 ⟨H⟩`; @schwehr2024gis), demonstrating orbital machine-readable calibration. In automated UAV mapping, **AprilTag** (`tag36h11`) panels [@olson2011apriltag] detect cleanly down to $\sim 12\text{–}16\text{ px}$ for GCPs, while multi-square **ChArUco** boards anchor pre-flight interior orientation [@zhang2000flexible].
+- **GCP panels & metric ranges:** Checkerboards, Maltese crosses, or chevrons must use **matte Lambertian surfaces** (avoiding glossy solar blooming at $DN=255$) sized **$8\text{–}12 \times \text{GSD}$**. Permanent aerial metric camera ranges include USGS **Sioux Falls**, Finland's **Sjökulla** [@honkavaara2008permanent], and **Vaihingen/Enz**.
+
+### Pseudo-Invariant Calibration Sites (PICS) and Altimeter Cal/Val
+
+The **2007 USGS/CEOS Cal/Val Test Sites Catalog** (`2007 ⟨H⟩`) standardizes global **PICS** for orbital intercalibration [@chander2013overview]: **Railroad Valley Playa** (Nevada, $1{,}435\text{ m}$ clay playa for optical radiometry and airborne/ICESat-2 flatness), **Libya-4** (Sahara sand sea), **Dome C / Concordia** (Antarctica, $3{,}233\text{ m}$ ice benchmark for CryoSat-2/ICESat-2), and **White Sands** (New Mexico gypsum flats). Dedicated **satellite altimeter cal/val** stations beneath ground tracks—**Harvest** (California), **Corsica**, **Bass Strait**, **Gavdos**, **Lake Issykkul**, and **Salar de Uyuni** [@fricker2005assessment]—quantify absolute mission range bias and drift (@sec-ch21).
+
+### LiDAR, SAR Corner Reflector, and Hydrographic Calibration Beds
+
+- **Airborne and TLS LiDAR beds:** Because roll tilts a swath vertically while pitch shifts along track, airborne **boresight sites** combine flat aprons (roll) with **$30^\circ\text{–}45^\circ$ pitched gable roofs** (pitch and heading) flown in reciprocal and orthogonal crossing strips [@skaloud2006rigorous; @habib2010alternative]. LiDAR pads require diffuse reflectance ($\rho \approx 50\%$) rather than glass-bead retroreflective tape, which triggers premature discriminator firing ($3\text{–}8\text{ cm}$ upward **range walk**). TLS ranges follow **ISO 17123-9** with $100\text{–}200\text{ mm}$ matte spheres and reflectance panels [@kaasalainen2009radiometric].
+- **SAR corner reflectors:** Perforated aluminum trihedrals (e.g., Geoscience Australia's $\sim 40$-reflector **Surat Basin** array [@garthwaite2015design] and NISAR sites) align within $\pm 1^\circ\text{–}2^\circ$ of satellite look vector for sub-meter geolocation and InSAR stability.
+- **Hydrographic patch-test beds & reference surfaces:** Multibeam **patch tests** solve offsets sequentially: (1) **latency** (same direction, two speeds over a slope), (2) **pitch** (reciprocal lines, identical speed over a $>15^\circ\text{–}30^\circ$ scarp), (3) **roll** (reciprocal lines on flat seabed), and (4) **yaw** (offset parallel lines over a discrete feature in outer beams) [@godin1998calibration; @hughesclarke2003dynamic]. Yaw targets must exceed $1.5\text{–}2.0\times$ local footprint $D_{\text{fp}}(d) \approx d\,\theta_{\text{3dB}}/\cos^2\theta$ (a $0.5\text{ m}$ block visible at $10\text{ m}$ vanishes inside a $7\text{ m}$ outer-beam footprint at $100\text{ m}$). Field checks add **bar checks**, **lead lines**, vessel **squat trials**, $38.1\text{ mm}$ tungsten-carbide **calibration spheres** [@demer2015calibrationa], daily **reference surfaces** [@noaa2020fpm; @noaa2025hssd], and naval ranges (AUTEC, Nanoose Bay).
+
+| Sensor Modality | Recommended Calibration Bed / Target | Sizing and Geometry Rule | Observable Solved | Fatal Target Mistake |
+| :--- | :--- | :--- | :--- | :--- |
+| **Optical / UAV SfM** | Matte checkerboard, Maltese cross, AprilTag, ChArUco | Span $\ge 8\text{–}12 \times \text{GSD}$ | Sub-pixel $(u, v)$, focal/distortion | Glossy paint causing solar blooming ($DN = 255$) |
+| **Airborne / TLS LiDAR** | Runway + $30^\circ\text{–}45^\circ$ gable roofs; diffuse $\rho\approx 50\%$ pad; TLS spheres | Pad $\ge 3\text{–}5\times$ pulse spacing; spheres $100\text{–}200\text{ mm}$ | Roll, pitch, heading boresight; range offset | Glass-bead tape inducing $3\text{–}8\text{ cm}$ range walk |
+| **Spaceborne SAR / InSAR** | Perforated trihedral reflector (aligned to LOS) or PARC | Leg $a \ge 5\text{–}10\,\lambda$ ($0.8\text{ m}$ C-band; $2.5\text{ m}$ L-band) | Slant-range phase center, RCS, $H/V$ matrix | Unperforated dish holding water/snow; off-LOS tilt |
+| **Multibeam Sonar** | Flat bed + $>15^\circ$ scarp + isolated block/wreck; reference grid | Target width $\ge 1.5\text{–}2.0\times D_{\text{fp}}(d)$ | Latency, pitch, roll, yaw; daily bias/SVP curl | Running patch test on flat mud (pitch/yaw unobservable) |
+
+: Multi-modal calibration targets, sizing rules, observables, and primary failure modes. {#tbl-ch25-targets}
+
+## Control, Independent Checkpoints, and Global Quasi-Truth
+
+### Strict Separation of Control and Checkpoints
+
+::: {.callout-warning title="Definitions That Bite: Control Points vs. Checkpoints"}
+**Control** and **check** are mutually exclusive pipeline roles, never shared attributes. A **ground control point (GCP)** enters bundle adjustment, strip alignment, or calibration optimization; a **checkpoint (CP)** is strictly withheld from all parameter and model-selection steps and compared solely against the final surface. Reporting GCP adjustment residuals as accuracy understates true terrain error by $3\times\text{–}10\times$.
+:::
+
+Four geometric and statistical principles govern valid control and validation networks (@fig-ch25-cal-diagnostics):
+
+1. **Convex hull and the "diving board" effect:** GCPs must enclose the mapping footprint within their **convex hull** (every $4\text{–}6$ air bases along block perimeters). Corridor-clustered GCPs along one road leave swath roll unconstrained, causing outer margins to flare upward or downward.
+2. **Interior grid and vertical ($Z$) span:** Perimeter-only GCPs allow radial distortion $k_1$ to correlate with camera altitude $Z_0$, bowing flat blocks into domes [@james2014mitigating; @wu2014critical]. Valley-only GCPs hide focal-length scale error $\Delta f / f$ inside altitude shifts, producing centimeter valley residuals and decimeter ridge biases. Distribute both GCPs and CPs across interiors and full terrain relief.
+3. **The $3\times$ accuracy rule and ASPRS Editions 1 vs. 2:** Reference survey uncertainty must satisfy $\sigma_{\text{ref}} \le \frac{1}{3}\sigma_{\text{DEM}}$ ($+5.4\%$ inflation; @eq-ch25-3xrule). **ASPRS Edition 1 (2015)** [@asprs2015asprs] used $M \ge 20$ checkpoints per stratum with parametric $\text{NVA}_{95\%} = 1.96\,\text{RMSE}_V$ and 95th-percentile $\text{VVA}_{95\%}$. **ASPRS Edition 2 (2023; v2 June 2024)** [@abdullah2023asprs; @asprs2024pas] and **USGS LBS 2025 rev. A** [@usgs2025lbs] report $\text{RMSE}_V$ and $\text{RMSE}_H$ directly with checkpoint uncertainty folded in quadrature, retain NVA/VVA as land-cover strata (VVA as-found), and raise standard minimums to **$M = 30$**.
+4. **Spatial block cross-validation for ML DEMs:** Because terrain is spatially autocorrelated, random pixel/tile splits leak local topography across train/test folds; partition datasets into spatial blocks separated by exclusion deadbands $W_{\text{buffer}} \ge L_c$ exceeding the empirical variogram correlation length [@roberts2017cross; @valavi2019blockcv; @mila2022nearest].
+
+::: {.callout-tip title="Rule of Thumb: Multi-Modal Target Sizing and Checkpoint Independence"}
+Size optical panels to $8\text{–}12 \times \text{GSD}$ (matte finish), airborne LiDAR diffuse pads to $3\text{–}5\times$ pulse spacing, and hydrographic patch-test features to $1.5\text{–}2.0 \times D_{\text{fp}}(d)$. Enforce $\sigma_{\text{ref}} \le \frac{1}{3}\sigma_{\text{DEM}}$, collect $M \ge 30$ checkpoints per primary land-cover stratum (Edition 2; $20$ legacy), and survey $\ge 25\%$ of checkpoints from an independent base or static-to-CORS/leveling chain.
+:::
+
+### Redundancy as Self-Calibration and Global Quasi-Truth
+
+**Redundancy** provides continuous internal self-calibration: leveling **loop closures** [@fgcc1984standards], hydrographic **crosslines** ($\sim 4\%$ of main-scheme length at full coverage and $\sim 8\%$ at partial coverage under **NOAA HSSD** [@noaa2025hssd]), **$20\%\text{–}30\%$ airborne sidelap plus cross-strips** [@glira2015rigorous], and SLAM loop closures (@sec-ch14). Because shared systematic errors (wrong `ANTEX` file, corrupted tide gauge) cancel identically across overlapping lines, redundancy measures *precision* rather than absolute accuracy.
+
+Three free quasi-truth sources supplement local checks (@sec-ch46, @sec-ch47): **ICESat-2 (`ATL06`/`ATL08`)** ($0.7\text{ m}$ photon spacing, $\sim 11\text{ m}$ footprint, centimeter ice / $0.5\text{–}1.0\text{ m}$ land accuracy; @brunt2019assessment; @neuenschwander2019atl08) and **GEDI (`L2A`)** ($25\text{ m}$ footprint; @dubayah2020global), both requiring geoid conversion and slope stratification; **Nuth & Kääb stable-terrain co-registration** relating unchanged-ground residuals to slope $\alpha$ and aspect $\psi_{\text{aspect}}$ via $\Delta h/\tan\alpha = a\cos(b - \psi_{\text{aspect}}) + c$ [@nuth2011registration; @hugonnet2022uncertainty; @sec-ch36]; and NGS **Geoid Slope Validation Surveys (`GSVS11/14/17`)** verifying $h, H, N$ along $300\text{ km}$ profiles to $\sim 1\text{ cm}$ [@smith2013confirming; @wang2017geoid].
+
+## Mathematical Foundations
+
+### GNSS Antenna Phase Center Vector (`ANTEX`)
+
+The vector from physical ARP to the frequency-, elevation-, and azimuth-dependent electrical phase center combines a constant 3D **Phase Center Offset** $\mathbf{r}_{\text{PCO}}$ in topocentric $(\text{N}, \text{E}, \text{U})$ axes and a directional **Phase Center Variation** $\Delta r_{\text{PCV}}$ along satellite line-of-sight $\hat{\mathbf{e}}_{\text{los}}$ [@rothacher2010antex]:
+
+$$
+\mathbf{r}_{\text{APC}}(f, \theta, \alpha) = \mathbf{r}_{\text{PCO}}(f) + \Delta r_{\text{PCV}}(f, \theta, \alpha)\,\hat{\mathbf{e}}_{\text{los}}(\theta, \alpha), \qquad \mathbf{r}_{\text{PCO}}(f) = \begin{bmatrix} \Delta N_0 \\ \Delta E_0 \\ \Delta U_0 \end{bmatrix}_f
+$$ {#eq-ch25-apc}
+
+### PARC Scattering Matrix and Trihedral Corner Reflector RCS
+
+A **PARC** transmitting $H\to V$ cross-polarized returns produces a purely off-diagonal scattering matrix isolating $H/V$ cross-talk and gain/phase imbalance:
+
+$$
+\mathbf{S}_{\text{PARC}} = \begin{bmatrix} 0 & 0 \\ G_{vh} e^{j\phi_{vh}} & 0 \end{bmatrix}
+$$ {#eq-ch25-parc}
+
+For a passive triangular trihedral corner reflector of orthogonal plate leg $a$ viewed along boresight $\hat{\mathbf{n}} = \frac{1}{\sqrt{3}}[1,1,1]^\top$ ($\theta_{\text{axis}} \approx 54.74^\circ$), the base forms an equilateral triangle of side $a\sqrt{2}$ and area $A_{\text{triangle}} = \frac{\sqrt{3}}{2}a^2$. Tracing three internal specular bounces in barycentric coordinates $(u,v,w)=(x/a, y/a, z/a)$ ($u+v+w=1$) shows that rays exit without edge clipping iff $\max(u,v,w) \le \frac{2}{3}$. Clipping the three inactive outer corners (area $\frac{1}{9}A_{\text{triangle}}$ each) leaves a regular hexagonal effective aperture $A_{\text{eff}} = \frac{2}{3}A_{\text{triangle}} = a^2/\sqrt{3}$, giving physical-optics peak RCS [@garthwaite2015design]:
+
+$$
+\sigma_{\max} = \frac{4\pi}{\lambda^2}\left(\frac{a^2}{\sqrt{3}}\right)^2 = \frac{4\pi a^4}{3\lambda^2}, \qquad \sigma_{\max,\text{dB}} = 10\log_{10}\!\left(\frac{4\pi a^4}{3\lambda^2}\right)
+$$ {#eq-ch25-rcs}
+
+For arbitrary look vector $\hat{\mathbf{k}} = [\ell, m, n]^\top$ ($\ell, m, n > 0$, ordered $\ell_1 \le \ell_2 \le \ell_3$, $s = \ell_1 + \ell_2 + \ell_3$):
+
+$$
+\sigma(\hat{\mathbf{k}}) = \begin{cases} 3\,\sigma_{\max}\left(s - \dfrac{2}{s}\right)^2, & 2\ell_3 \le s \text{ (near boresight)} \\[8pt] 3\,\sigma_{\max}\left(\dfrac{4\ell_1 \ell_2}{s}\right)^2, & 2\ell_3 > s \text{ (far off-boresight)} \end{cases}
+$$ {#eq-ch25-rcs-angle}
+
+At $a = 1.00\text{ m}$, $\sigma_{\max}$ equals $+36.39\text{ dBsm}$ (X-band, $\lambda=0.031\text{ m}$) and $+31.26\text{ dBsm}$ (C-band, $0.056\text{ m}$), but drops to $+18.76\text{ dBsm}$ at L-band ($0.236\text{ m}$)—requiring $a = 2.50\text{ m}$ ($+34.68\text{ dBsm}$) or an active transponder.
+
+### Optical Slanted-Edge Fourier Chain ($\text{ESF} \to \text{LSF} \to \text{MTF}$)
+
+Imaging a high-contrast slanted step edge blurs into the **Edge Spread Function** $\text{ESF}(x) = I_{\text{ideal}} * \text{PSF}(x)$ [@iso122332017iso]. Its spatial derivative recovers the **Line Spread Function**, whose normalized Fourier transform yields the **Modulation Transfer Function**:
+
+$$
+\text{LSF}(x) = \frac{d}{dx}\text{ESF}(x), \qquad \text{MTF}(f) = \frac{\left|\int_{-\infty}^{\infty} \text{LSF}(x)\,e^{-i2\pi f x}\,dx\right|}{\int_{-\infty}^{\infty} \text{LSF}(x)\,dx}
+$$ {#eq-ch25-mtf}
+
+For a Fermi–Dirac edge $\text{ESF}(x) = B + A[1 + \exp(-(x - x_0)/\tau)]^{-1}$, $\text{MTF}(f) = \frac{2\pi^2 f\tau}{\sinh(2\pi^2 f\tau)}$: at Nyquist ($f = 0.50\text{ cycles}\cdot\text{px}^{-1}$), a crisp camera ($\tau = 0.35\text{ px}$) gives $0.219$ (optimal $0.15\text{–}0.25$), whereas blurred imagery ($\tau = 0.70\text{ px}$) collapses to $0.014 \ll 0.05$.
+
+### Variance Inflation ($3\times$ Rule) and $\chi^2$ Sample-Size Confidence
+
+Observed vertical differences $\Delta z = z_{\text{DEM}} - z_{\text{ref}}$ combine product and reference uncertainties in quadrature:
+
+$$
+\sigma_{\Delta z} = \sqrt{\sigma_{\text{DEM}}^2 + \sigma_{\text{ref}}^2} = \sigma_{\text{DEM}}\sqrt{1 + \left(\frac{\sigma_{\text{ref}}}{\sigma_{\text{DEM}}}\right)^2}
+$$ {#eq-ch25-3xrule}
+
+At $\sigma_{\text{ref}} = \frac{1}{3}\sigma_{\text{DEM}}$, inflation is $+5.4\%$ ($\sqrt{10/9} \approx 1.054$); at $\sigma_{\text{ref}} = \sigma_{\text{DEM}}$, it jumps to $+41.4\%$ ($\sqrt{2}$). For $M$ independent Gaussian residuals, $M\,\widehat{\text{RMSE}}_V^2 / \sigma_z^2 \sim \chi^2_M$ bounds true $\sigma_z$ at $95\%$ confidence:
+
+$$
+\sqrt{\frac{M}{\chi^2_{M,\,0.975}}}\;\widehat{\text{RMSE}}_V \;\le\; \sigma_z \;\le\; \sqrt{\frac{M}{\chi^2_{M,\,0.025}}}\;\widehat{\text{RMSE}}_V
+$$ {#eq-ch25-chi2}
+
+As @fig-ch25-cal-diagnostics illustrates, $M=5$ spans $[0.624,\, 2.453]\times$, whereas $M=20$ (ASPRS Ed. 1) spans $[0.765,\, 1.444]\times$ and $M=30$ (ASPRS Ed. 2) tightens to $[0.799,\, 1.337]\times$.
+
+## Validation, Error Budgets, and Uncertainty
+
+**The four-question checkpoint independence test.** Audit every accuracy claim with four binary checks:
+
+1. **Pipeline withholding:** Were checkpoints excluded from every bundle adjustment, camera self-calibration, boresight solve, strip alignment, and gridding choice?
+2. **Infrastructure independence:** Were $\ge 25\%$ of checkpoints surveyed from a *different* base station or independent method (static-to-CORS/OPUS or differential leveling) than the control?
+3. **Adversarial spatial and vertical sampling:** Do checkpoints probe block corners, swath edges, highest ridges, lowest valleys, and canopy rather than only paved valley roads?
+4. **Documented $3\times$ precision:** Is checkpoint uncertainty stated and verified $\le \frac{1}{3}$ of the product's target accuracy?
+
+A "no" to (1) invalidates the report; a "no" to (2) hides datum and base-height blunders; a "no" to (3) misses doming, boresight roll, and focal-scale extrapolation; and a "no" to (4) contaminates statistics with reference-survey noise.
+
+```{python}
+#| label: fig-ch25-cal-diagnostics
+#| fig-cap: "Quantitative calibration and validation diagnostics: (a) two-sided 95% chi-squared confidence bounds on true population sigma_z versus independent checkpoint count M (ASPRS Ed. 1 M=20 vs. Ed. 2 M=30), and (b) trihedral corner reflector peak RCS scaling across X-, C-, and L-bands."
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.stats import chi2
+
+rng = np.random.default_rng(42)
+M = np.arange(5, 61)
+lo = np.sqrt(M / chi2.ppf(0.975, df=M))
+hi = np.sqrt(M / chi2.ppf(0.025, df=M))
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.4, 4.2))
+
+ax1.fill_between(M, lo, hi, color="#56B4E9", alpha=0.28, label="95% CI Band ($\\sigma_z / \\widehat{\\mathrm{RMSE}}_V$)")
+ax1.plot(M, hi, color="#0072B2", lw=2.0, label="Upper 95% Bound")
+ax1.plot(M, lo, color="#009E73", lw=2.0, label="Lower 95% Bound")
+ax1.axhline(1.0, color="#444444", lw=1.0, ls=":")
+for m_val, col, lbl, tx, ty in [
+    (5, "#D55E00", "M=5 [0.62, 2.45]", 7.0, 2.48),
+    (20, "#CC79A7", "Ed. 1 M=20 [0.77, 1.44]", 12.0, 1.95),
+    (30, "#000000", "Ed. 2 M=30 [0.80, 1.34]", 33.5, 1.56),
+]:
+    idx = m_val - 5
+    ax1.axvline(m_val, color=col, lw=1.2, ls="--")
+    ax1.scatter([m_val, m_val], [lo[idx], hi[idx]], color=col, zorder=5, s=28)
+    ax1.annotate(lbl, xy=(m_val, hi[idx]), xytext=(tx, ty), arrowprops=dict(arrowstyle="->", color=col, lw=0.9), fontsize=7.8, color=col)
+ax1.set(xlabel="Independent Checkpoint Count $M$", ylabel="Multiplier on Sample $\\widehat{\\mathrm{RMSE}}_V$", title="(a) Sample-Size Uncertainty ($\\chi^2_M$ 95% CI)", xlim=(3, 61), ylim=(0.45, 2.75))
+ax1.grid(True, alpha=0.3)
+ax1.legend(loc="upper right", fontsize=7.8, frameon=True)
+
+a = np.linspace(0.4, 3.2, 250)
+for band, lam, col, ls in [("X-band (3.1 cm)", 0.031, "#0072B2", "-"), ("C-band (5.6 cm)", 0.056, "#009E73", "--"), ("L-band (23.6 cm)", 0.236, "#D55E00", "-.")]:
+    rcs_db = 10.0 * np.log10(4.0 * np.pi * (a ** 4) / (3.0 * lam ** 2))
+    ax2.plot(a, rcs_db, color=col, lw=2.1, ls=ls, label=band)
+ax2.axhline(30.0, color="#555555", lw=1.1, ls=":", label="+30 dBsm Calibration Margin")
+ax2.scatter([1.0, 1.0, 2.5], [36.39, 31.26, 34.68], color=["#0072B2", "#009E73", "#D55E00"], zorder=5, s=36)
+ax2.annotate("1.0 m L-band (+18.8 dBsm)", xy=(1.0, 18.76), xytext=(1.22, 19.5), arrowprops=dict(arrowstyle="->", color="#D55E00", lw=1.0), fontsize=7.8, color="#D55E00")
+ax2.annotate("2.5 m L-band (+34.7 dBsm)", xy=(2.5, 34.68), xytext=(1.60, 25.5), arrowprops=dict(arrowstyle="->", color="#D55E00", lw=1.0), fontsize=7.8, color="#D55E00")
+ax2.set(xlabel="Trihedral Leg Length $a$ (m)", ylabel="Peak Boresight RCS $\\sigma_{\\max}$ (dBsm)", title="(b) Corner Reflector RCS Across SAR Bands", xlim=(0.4, 3.2), ylim=(5, 62))
+ax2.grid(True, alpha=0.3)
+ax2.legend(loc="lower right", fontsize=7.8, frameon=True)
+
+plt.tight_layout()
+plt.show()
+```
+
+::: {.callout-important title="Uncertainty Budget: Infrastructure Chain for an Airborne LiDAR DEM"}
+Representative $1\sigma$ vertical contributions ($\text{cm}$) for a PPK airborne LiDAR survey over flat open ground at $1{,}200\text{ m}$ AGL ($40^\circ$ scan angle, half-swath $436.8\text{ m}$):
+
+| Infrastructure Link | $1\sigma$ ($\text{cm}$) | Governing Mechanism and Bound |
+| :--- | :---: | :--- |
+| CORS / base coordinate realization | $1.5$ | Frame realization, epoch velocity applied |
+| Base antenna height blunder | $0.0$ (or gross) | Dual-unit tape + photo + 2nd-base check |
+| `ANTEX 1.4` PCO/PCV (base + aircraft) | $1.5$ | Exact antenna + radome in `igs20.atx` |
+| Kinematic PPK aircraft trajectory | $4.0$ | Baseline length, PDOP, fixed ambiguities |
+| IMU-to-GNSS lever arm survey | $0.8$ | Total-station or TLS survey ($<1\text{ cm}$) |
+| Residual boresight ($0.003^\circ$ roll at edge) | $2.3$ | $436.8\text{ m} \times 5.2\times 10^{-5}\text{ rad}$ |
+| Range zero-offset calibration | $1.5$ | Hard flat apron check |
+| Regional geoid model ($N$) uncertainty | $3.0$ | GEOID18/GEOID2022 + GSVS benchmark check |
+| Independent checkpoint survey ($\sigma_{\text{ref}}$) | $2.5$ | Network RTK / static-to-CORS ($<1/3$ target) |
+| **Combined RSS ($\widehat{\text{RMSE}}_V$ / legacy 95%)** | **$6.6$ / $13.0$** | ASPRS Ed. 2 $\text{RMSE}_V$; Ed. 1 $1.96\,\text{RMSE}_V$ |
+:::
+
+::: {.callout-note title="Worked Example: Boresight Observability and Valley-Clustered Scale Drift"}
+1. **LiDAR boresight observability:** At $1{,}200\text{ m}$ AGL ($40^\circ$ scan angle, half-swath $436.8\text{ m}$), a $0.01^\circ$ roll error tilts edges by $\pm 7.62\text{ cm}$ ($15.2\text{ cm}$ split between opposing strips on flat tarmac). The same $0.01^\circ$ pitch shifts points $20.94\text{ cm}$ along track—zero vertical error on flat ground, but $20.94\tan 30^\circ = 12.09\text{ cm}$ per pass ($24.2\text{ cm}$ split) on a $30^\circ$ pitched gable roof.
+2. **Valley-clustered GCP illusion:** In a UAV SfM canyon spanning $200\text{–}1{,}200\text{ m}$, placing all $6$ GCPs along a valley road ($200\text{–}350\text{ m}$, $\bar{Z}_{\text{GCP}} = 275\text{ m}$) absorbs a $-0.05\%$ focal-length error ($\epsilon_s = -5\times 10^{-4}$) into camera altitude. Valley GCP residuals appear tiny ($5\times 10^{-4}\times 75\text{ m} = 3.75\text{ cm}$, $\text{RMSE}_{\text{GCP},z} \approx 3\text{ cm}$), whereas withheld ridge checkpoints at $1{,}200\text{ m}$ reveal $\Delta Z = -5\times 10^{-4}(1{,}200 - 275) = -0.463\text{ m}$ ($-46.3\text{ cm}$).
+:::
+
+::: {.callout-caution title="Case File: The Superseded Base Station Hidden by Same-Crew Checkpoints"}
+A coastal county airborne LiDAR survey passed all 40 project checkpoints against a $15\text{ cm}$ specification—every one surveyed by the same RTK crew from the same temporary base station used for flight control. Independent comparison against NGS First-Order bedrock marks later exposed a uniform $11\text{ cm}$ vertical datum bias: the base coordinate came from a superseded datasheet entry. Because checkpoints shared the flawed base, Question (2) of the independence audit failed (@sec-ch49).
+:::
+
+## Historical Evolution
+
+Two centuries of calibration practice shifted elevation control from mechanical monuments toward global space-geodetic frames (`⟨H⟩` marks milestones from @schwehr2024gis; full chronology in @sec-app-c):
+
+- **1807–1834 (`1807 ⟨H⟩`, `1833 ⟨H⟩`):** Ferdinand Hassler founded the U.S. Survey of the Coast (`1807 ⟨H⟩`) on calibrated bars, installed the **Buttermilk** bedrock copper bolt in **1833** (`1833 ⟨H⟩`; @noaangs2007buttermilk), and measured the $14.0\text{ km}$ Fire Island baseline (1834).
+- **1930s–1951:** Siemens & Halske introduced the **Siemens star** (`1930s ⟨H⟩`), followed by the **USAF 1951** three-bar target and the 1947 National Map Accuracy Standards [@ubb1947united].
+- **1967–1996:** SI redefinitions of the second (1967) and metre (1983) made ranging instruments traceable clocks [@bipm2019si]. FGCC (1984) formalized leveling classes [@fgcc1984standards], IOC established GLOSS (1985), NOAA launched **CORS** (1994), and USCG commissioned **DGPS** (`1996 ⟨H⟩`).
+- **1998–2008:** **FGDC NSSDA** (1998) [@fgdcnssda1998geospatial] and @godin1998calibration codified digital RMSE and patch tests; @zhang2000flexible spread camera calibration; **NTRIP** was standardized (2004) [@weber2005networked]; IGS adopted **absolute `ANTEX`** (2006) [@schmid2007generation]; @skaloud2006rigorous formalized LiDAR boresight; and the **USGS/CEOS catalog** (`2007 ⟨H⟩`) plus **OPUS-Share** (2008) standardized PICS and shared marks.
+- **2010–2026 (`2010 ⟨H⟩`, `2015 ⟨H⟩`):** Google's Mountain View Siemens star (`2010 ⟨H⟩`), NGS `GSVS11` [@smith2013confirming], Surat Basin corner reflectors (2014–2015), and NPS King Hall's rooftop QR code (`2015 ⟨H⟩`) linked physical targets to computer vision. **ICESat-2** and **GEDI** (2018) added global quasi-truth, **ASPRS Edition 2** (2023/2024) updated checkpoint classes, and NOAA's modernized NSRS (**NATRF2022** / **NAPGD2022**) entered final public beta in September 2026.
+
+## Software Ecosystem
+
+Practitioners combine open-source libraries, agency portals, and commercial suites (full catalog in @sec-app-f):
+
+- **Open-source tools:** **`OpenCV`** (`cv2.aruco`, `CharucoDetector`; @zhang2000flexible; @olson2011apriltag) and **`Kalibr`** [@rehder2016extending] handle fiducials and camera–IMU calibration (*caveat:* OpenCV assumes pinhole/Brown–Conrady optics unless rolling shutter is modeled). **`PDAL`** (`filters.icp`; @butler2021pdal) and **`xdem`** [@glaciohack2024xdem] perform strip ICP and @nuth2011registration co-registration (*caveat:* `filters.icp` fixes its first input and solves rigid transforms, not boresight angles). **`MB-System`** [@caress1996improved; @wessel2019generic], **`Kluster`**, and **`HydrOffice QC Tools`** execute patch tests and reference-surface checks (*caveat:* flat-mud runs yield degenerate pitch/yaw). **`RTKLIB`** [@takasu2009development], **`PRIDE PPP-AR`** [@geng2019pride], **`AllanTools`**, **`SlideRule`**, and **`icepyx`** process GNSS, IMU variance, and ICESat-2 data.
+- **Public portals:** **NGS OPUS / OPUS-Projects / OPUS-Share**, **AUSPOS**, **CSRS-PPP**, **NOAA VDatum**, **USGS/CEOS Cal/Val Portal**, and **IGS `igs20.atx`** (*caveat:* enforce epoch velocity transforms between ITRF2020 and national frames).
+- **Commercial suites:** **`TerraMatch`**, **`RiPROCESS`**, **`HxMap`**, **`CARIS HIPS`**, **`Qimera`**, **`Hypack`**, **`Metashape`**, **`Pix4D`**, **`Leica Cyclone`**, and **`POSPac`** (*caveat:* automated self-calibration can overfit distortion or strip drift unless audited on withheld checkpoints).
+
+```bash
+# MB-System & GMT daily multibeam reference-surface verification
+mbgrid -I ref_datalist.mb-1 -O refsurf -A2 -F1 -E1/1/m! -C2 -R-70.65/-70.60/41.50/41.53
+mbgrid -I today_datalist.mb-1 -O today -A2 -F1 -E1/1/m! -R-70.65/-70.60/41.50/41.53
+gmt grdmath today.grd refsurf.grd SUB = diff.grd
+gmt grdinfo -L2 diff.grd | grep -E "mean|stdev"
+```
+
+```python
+# Audit withheld Check Points (CPs) and flag GCP convex-hull extrapolation
+import numpy as np
+from scipy.spatial import Delaunay
+
+def audit_checkpoints(gcp_xy: np.ndarray, cp_xyz: np.ndarray, z_dem: np.ndarray, is_veg: np.ndarray):
+    inside = Delaunay(gcp_xy).find_simplex(cp_xyz[:, :2]) >= 0
+    err = z_dem - cp_xyz[:, 2]
+    return {
+        "pct_outside_hull": float(100.0 * (~inside).mean()),
+        "rmse_nva_m": float(np.sqrt(np.mean(err[~is_veg] ** 2))),
+        "vva_95th_m": float(np.percentile(np.abs(err[is_veg]), 95)) if np.any(is_veg) else np.nan,
+    }
+```
+
+## Standards and Guides
+
+Key standards governing calibration, networks, and verification (master registry in @sec-app-d):
+
+- **JCGM 200:2012 (VIM) & ISO/IEC 17025:2017:** [@jcgm2012jcgm] Calibration, verification, validation, SI traceability, and accredited laboratory certificates.
+- **ASPRS Positional Accuracy Standards Edition 2 (2023; v2 June 2024) & USGS LBS 2025 rev. A:** [@abdullah2023asprs; @asprs2024pas; @usgs2025lbs] Direct $\text{RMSE}_V$/$\text{RMSE}_H$ reporting, $M \ge 30$ checkpoints, quadrature checkpoint uncertainty, replacing Edition 1 [@asprs2015asprs] $1.96\times$ NVA / 95th-percentile VVA statistics.
+- **FGCC (1984) & FGDC NSSDA (`FGDC-STD-007.3-1998`):** [@fgcc1984standards; @fgdcnssda1998geospatial] Leveling misclosure orders and the $3\times$ reference accuracy rule.
+- **IHO S-44 Ed. 6.2.0 (Oct 2024), NOAA HSSD (2025+), & NOAA FPM (2014/2020+):** [@iho2024s44; @noaa2025hssd; @noaa2020fpm] Survey-order TVU/THU, patch-test order, sound-speed verification, reference surfaces, and $\sim 4\%$/$\sim 8\%$ crosslines.
+- **NGS NOS-58 (1997), NOS-59 (2008), & Modernized NSRS (2026–2027):** [@zilkoski1997guidelines; @zilkoski2008guidelines] Traceable GNSS height procedures transitioning to **NATRF2022 / NAPGD2022 / GEOID2022**.
+- **ISO 12233:2017, ISO 17123-9, IEEE Std 952-2020, IGS `ANTEX 1.4`, & CEOS WGCV:** [@iso122332017iso; @ieee2020ieee; @rothacher2010antex; @chander2013overview] Slanted-edge MTF, TLS ranges, IMU Allan variance, absolute antenna models, and PICS standards.
+
+## Common Pitfalls
+
+- **Reporting GCP residuals as DEM accuracy** $\to$ optimization forces low residuals at control while hiding doming and tilt $\to$ withhold independent checkpoints under the Cardinal Rule.
+- **Surveying checkpoints from the same base/session as GCPs** $\to$ checkpoints inherit identical base and antenna errors $\to$ collect $\ge 25\%$ of checkpoints from an independent CORS/OPUS or leveled benchmark.
+- **Linear corridor GCP clustering ("diving board" effect)** $\to$ swath roll pivots around the road line, flaring edges $\to$ distribute GCPs across a convex hull plus interior points.
+- **Valley-only GCPs below steep terrain** $\to$ focal-length error $\Delta f / f$ hides in camera altitude and extrapolates on ridges $\to$ span full project relief with both GCPs and CPs.
+- **Patch testing on flat, featureless mud** $\to$ pitch, yaw, and latency are unobservable and solvers return noise $\to$ use $>15^\circ\text{–}30^\circ$ scarps and discrete features $\ge 1.5\text{–}2\times D_{\text{fp}}(d)$.
+- **Glossy optical panels or retroreflective LiDAR targets** $\to$ solar glare blooms CMOS centroids and photon spikes trigger $3\text{–}8\text{ cm}$ range walk $\to$ use matte Lambertian paint ($\rho \le 50\%\text{–}60\%$).
+- **Mixing relative and `ANTEX 1.4` antenna models (or omitting radomes)** $\to$ injects $2\text{–}10\text{ cm}$ vertical bias $\to$ match exact `ANTEX` antenna + radome strings across base and rover.
+- **Trusting unverified legacy brass-disk datasheets** $\to$ bridge settlement, frost heave, and subsidence shift marks by decimeters $\to$ check stability codes/recovery dates and occupy two independent marks.
+- **Equating crossline or strip-overlap precision with accuracy** $\to$ shared `ANTEX` or tide biases cancel in self-calibration $\to$ verify externally with withheld checkpoints.
+- **Random train/test splits in ML DEM pipelines** $\to$ spatial autocorrelation leaks neighboring terrain across folds $\to$ enforce spatial block cross-validation with deadbands $W_{\text{buffer}} \ge L_c$.
+
+## Key Takeaways
+
+- **Calibration** solves sensor corrections, **verification** proves specification compliance, and **validation** confirms decision fitness; SI traceability passes through clocks and refractive indices on land, and calibrated sound-speed sensors underwater.
+- Active **IGS/CORS** networks (with **`ANTEX 1.4`** PCO/PCV models and velocity fields), **SAR transponders/PARCs**, and **NOAA NWLON** gauges (leveled $\le 3.0\text{ mm}\sqrt{K}$ to $5\text{–}10$ benchmarks) anchor dynamic frames and tidal datums.
+- Bedrock marks (**1833 Buttermilk**) and **3D deep-rod** sleeved monuments preserve elevation stability, whereas shallow infrastructure disks and unverified datasheets drift.
+- Effective targets fit sensor physics: **Siemens stars**, **USAF 1951**, **AprilTags**, **ChArUco** boards, and **QR targets** for optics; diffuse pads and $30^\circ\text{–}45^\circ$ gable roofs for LiDAR; perforated **trihedrals** ($\sigma_{\max}\propto a^4/\lambda^2$) for SAR; and **CEOS PICS** for orbital intercalibration.
+- Valid accuracy claims require passing the **four-question checkpoint independence test**, **convex-hull and full-$Z$ geometry**, the **$3\times$ reference rule** ($\sigma_{\text{ref}} \le \frac{1}{3}\sigma_{\text{DEM}}$), and **ASPRS Edition 2** ($M \ge 30$) or **IHO S-44 Ed. 6.2.0** limits.
+- Redundancy (crosslines, strip overlap, loop closures) and global quasi-truth (**ICESat-2**, **GEDI**, Nuth & Kääb co-registration) strengthen internal checks after geoid and slope reduction, and calibration logs must ship inside project metadata.

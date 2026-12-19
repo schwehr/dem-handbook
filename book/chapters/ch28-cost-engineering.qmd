@@ -1,3 +1,350 @@
 # Cost Engineering Across Acquisition, Processing, and Use {#sec-ch28}
 
-<!-- TODO_STAGE_PLACEHOLDER (Stage 6) -->
+*Part V concludes by translating calibration (@sec-ch25), survey geometry (@sec-ch26), and transient-object masking (@sec-ch27) into lifecycle economics—quantifying where budgets actually go, when accuracy pays for itself, and which cost cuts reappear as systematic error or legal liability.*
+
+**In this chapter.** Elevation data are capital-intensive to acquire and nearly free to copy, meaning most of a dataset's lifecycle cost is locked in during the first week of planning. You will decompose total lifecycle cost across mobilization, platform hours, manual editing labor, validation, storage, egress, and licensing, and identify which terms dominate airborne LiDAR, multibeam echosounder ($\text{MBES}$), uncrewed aerial vehicle ($\text{UAV}$), and orbital missions. You will structure "map once, use many times" coalitions modeled on USGS 3DEP, IWG-OCM, and Seabed 2030; deploy tiered screening from Sentinel-2 Satellite-Derived Bathymetry ($\text{SDB}$) and `ICESat-2` photons down to uncrewed surface vessels ($\text{USV}$s) and crewed ships; ingest **IHO B-12 Ed. 3.0.0** crowdsourced bathymetry; run idempotent cloud spot pipelines and **COG**/**COPC**/**Zarr** HTTP Range streaming; optimize target accuracy via Value-of-Information ($\text{EVI}$) analysis; trigger refreshes from detected change; and budget fuel and compute carbon alongside financial risk.
+
+## Lifecycle Cost Structure and Scaling Laws
+
+Throughout this chapter, coordinate and vertical conventions follow the [Notation Reference](../front-matter/notation.qmd): **elevation** ($z$, ellipsoidal height $h$, orthometric height $H$) is **positive upward ($\uparrow$)** in $\text{ENU}$ local frames, whereas **water depth** ($d = -z$ on a common vertical zero) is **positive downward ($\downarrow$)** in $\text{NED}$/$\text{FRD}$ frames.
+
+The cost of an elevation survey never scales linearly with area or line kilometers. Fixed setup charges, weather risk, and post-collection labor dominate unit economics, and cutting the wrong term shifts a modest upfront expense into a catastrophic downstream loss.
+
+### Fixed Mobilization, Platform Hours, and Processing Labor
+
+Every survey budget decomposes into six cost pools whose weights invert across modalities (@tbl-ch28-cost-drivers):
+
+1. **Mobilization ($C_{\text{mob}}$):** Ferry flights or vessel transits, permits, sensor integration, boresight or patch-test calibration (@sec-ch25), base stations, tide gauges, and demobilization. Below $20\text{ km}^2$, mobilization often exceeds half of acquisition cost; in remote hydrography, transit consumes weeks of ship time.
+2. **Platform hours:** Crewed survey aircraft bill by flight hour; hydrographic ships bill $\text{US}\$25{,}000\text{–}\text{US}\$65{,}000\text{ day}^{-1}$. Because the clock runs during turns, transit, and weather holds, the productive **on-line fraction** ($\eta_{\text{on}} \approx 0.50\text{–}0.70$ airborne; lower for small boats in sea state) governs unit throughput.
+3. **Field and editing labor:** Pilots, hydrographers, trajectory analysts, and QA reviewers. Hand-editing noise spikes (fish, kelp, multipath) historically absorbed up to $80\%$ of hydrographic labor before hypothesis-based estimators [@calder2003automatic]; in LiDAR and photogrammetry, manual classification and breaklines play the same role.
+4. **Validation:** Independent checkpoints, crosslines, and QA audits cost $5\%\text{–}10\%$ of acquisition when designed upfront (@sec-ch26; @sec-ch46), and far more when retrofitted.
+5. **Storage, compute, and egress:** `LAZ` point clouds ($8\text{–}20\text{ pts}\cdot\text{m}^{-2}$, no waveforms) need $1\text{–}3\text{ GB}\cdot\text{km}^{-2}$; raw multibeam with water-column logs reaches tens of gigabytes per day. Standard object storage ($\approx\text{US}\$0.02\text{ GB}^{-1}\cdot\text{month}^{-1}$; cold tiers $10\times$ less) is cheap, whereas **egress** ($\text{US}\$0.05\text{–}\text{US}\$0.09\text{ GB}^{-1}$) dominates distribution: downloading a $100\text{ TB}$ archive in full $100$ times costs $\text{US}\$500{,}000\text{–}\text{US}\$900{,}000$ in transfer alone.
+6. **Licensing:** Annual seats for certified hydrographic/LiDAR suites run thousands to tens of thousands of dollars, while commercial satellite stereo/SAR bills per $\text{km}^2$ with redistribution clauses that can block publishing derived flood maps (@sec-ch59).
+
+| Method | Dominant Cost Terms | Primary Scaling Variable | Typical False Economy |
+|---|---|---|---|
+| **Airborne LiDAR (`QL2`/`QL1`)** | Mobilization, flight hours, classification labor | Weakly with area $A$; strongly with terrain/canopy | Fewer cross-strips, fewer checkpoints, leaf-on flights |
+| **Shallow-Water $\text{MBES}$** | Vessel day rate, weather standby, editing labor | Line kilometers at shallowest depth; sea state | Skipping patch test, omitting crosslines, cutting $100\%$ coverage |
+| **$\text{UAV}$ LiDAR / $\text{SfM}$** | Field crew days, $\text{GCP}$ survey, processing | Number of launch sites and airspace access | Too few $\text{GCP}$s, zero checkpoints, uncalibrated self-calibration |
+| **Satellite Stereo / $\text{InSAR}$** | Data license, compute, co-registration control | Strongly with area $A$ (per-$\text{km}^2$ license) | No independent control; trusting vendor accuracy specs |
+| **Satellite-Derived Bathymetry** | Calibration soundings, atmospheric/turbidity QC | Scene count and validation transects | Uncalibrated ratio models; ignoring turbidity (@sec-ch22) |
+| **Crowdsourced Bathymetry** | Aggregation pipelines, offset/tide QC | Number of contributing vessels | Treating uncalibrated vessel logs as charted depths |
+
+: Lifecycle cost drivers, scaling variables, and common false economies across elevation acquisition modalities. {#tbl-ch28-cost-drivers}
+
+### Mobilization Dilution and Platform Break-Evens
+
+Dividing fixed mobilization $C_{\text{mob}}$ over larger project areas $A$ drives the steep $1/A$ decay in unit cost ($\text{US}\$\cdot\text{km}^{-2}$) until a single deployment saturates aircraft endurance or weather windows (@fig-ch28-scaling-voi). Above that saturation threshold, unit cost flattens toward the marginal variable cost of line flying and processing.
+
+```{python}
+#| label: fig-ch28-scaling-voi
+#| fig-cap: "Lifecycle economic scaling and Value-of-Information optimization (seed 42). (a) Unit acquisition cost per square kilometer versus survey area A, illustrating fixed mobilization dilution and the break-even crossover (~14 km^2) between multi-site UAV operations and crewed airborne LiDAR (3DEP QL2). (b) Total expected lifecycle cost C_acq + E[Loss] versus DEM vertical uncertainty sigma_z for high-consequence levee freeboard design (optimal sigma_z* = 0.08 m) versus a low-consequence regional viewshed (optimal sigma_z* = 0.56 m)."
+
+import numpy as np
+import matplotlib.pyplot as plt
+
+areas = np.logspace(-1, 4, 300)
+c_uav = 1500.0 / areas + 1800.0       # low mob, high multi-site VLOS marginal floor
+c_als = 24000.0 / areas + 150.0       # crewed 3DEP QL2 airborne LiDAR
+c_alb = 55000.0 / areas + 320.0       # airborne topo-bathy LiDAR
+c_usv = 12000.0 / areas + 190.0       # uncrewed surface vessel multibeam
+c_mbes = 140000.0 / areas + 1400.0    # crewed coastal/hydrographic MBES
+
+idx_cross = np.argmin(np.abs(c_uav - c_als))
+
+fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9.4, 3.8), constrained_layout=True)
+
+ax1.loglog(areas, c_uav, color="#9467BD", lw=2.0, ls="--", label="UAV LiDAR / SfM")
+ax1.loglog(areas, c_als, color="#1F77B4", lw=2.2, label="Crewed ALS (3DEP QL2)")
+ax1.loglog(areas, c_alb, color="#17BECF", lw=1.9, ls="-.", label="Airborne Topo-Bathy LiDAR")
+ax1.loglog(areas, c_usv, color="#2CA02C", lw=2.0, label="Autonomous USV MBES")
+ax1.loglog(areas, c_mbes, color="#D62728", lw=2.1, label="Crewed MBES Vessel")
+ax1.axvline(areas[idx_cross], color="gray", lw=0.9, ls=":", alpha=0.8)
+ax1.scatter([areas[idx_cross]], [c_als[idx_cross]], color="#333333", s=26, zorder=5)
+ax1.annotate(f"UAV / ALS break-even\n(~{areas[idx_cross]:.0f} km^2)",
+             xy=(areas[idx_cross], c_als[idx_cross]), xytext=(0.35, 520),
+             fontsize=7.3, color="#333333",
+             arrowprops=dict(arrowstyle="->", color="#444444", lw=0.9))
+ax1.set_xlim(0.1, 10000)
+ax1.set_ylim(100, 3e5)
+ax1.set_xlabel("Survey block area A (km^2)")
+ax1.set_ylabel("Unit acquisition cost (US$ km^-2)")
+ax1.set_title("(a) Mobilization Dilution and Platform Break-Evens")
+ax1.legend(fontsize=7.1, loc="upper right", frameon=True)
+ax1.grid(True, which="both", alpha=0.25)
+
+sig = np.linspace(0.03, 0.80, 300)
+c_acq = 12.0 + 3.0 / (sig**1.4)
+l_levee = 1645.0 * sig + 2200.0 * sig**2
+l_view = 15.0 * sig**2
+tot_levee = c_acq + l_levee
+tot_view = c_acq + l_view
+
+idx_opt_lev = np.argmin(tot_levee)
+idx_opt_view = np.argmin(tot_view)
+
+ax2.plot(sig, tot_levee / 1e3, color="#D62728", lw=2.2, label="Levee design: C_acq + E[Loss]")
+ax2.plot(sig, l_levee / 1e3, color="#D62728", lw=1.3, ls=":", alpha=0.75, label="Levee expected freeboard/risk loss")
+ax2.plot(sig, tot_view / 1e3, color="#2CA02C", lw=2.0, ls="--", label="Regional viewshed: C_acq + E[Loss]")
+ax2.plot(sig, c_acq / 1e3, color="#1F77B4", lw=1.8, label="Corridor survey cost C_acq(sigma_z)")
+ax2.scatter([sig[idx_opt_lev]], [tot_levee[idx_opt_lev] / 1e3], color="#D62728", zorder=5, s=36)
+ax2.scatter([sig[idx_opt_view]], [tot_view[idx_opt_view] / 1e3], color="#2CA02C", zorder=5, s=36)
+ax2.annotate(f"Optimal sigma_z* = {sig[idx_opt_lev]:.2f} m\n(QL2/QL1 LiDAR regime)",
+             xy=(sig[idx_opt_lev], tot_levee[idx_opt_lev] / 1e3),
+             xytext=(0.17, 1.35), fontsize=7.3, color="#901010",
+             arrowprops=dict(arrowstyle="->", color="#901010", lw=0.9))
+ax2.annotate(f"Optimal sigma_z* = {sig[idx_opt_view]:.2f} m\n(Free 30 m DEM regime)",
+             xy=(sig[idx_opt_view], tot_view[idx_opt_view] / 1e3),
+             xytext=(0.38, 0.55), fontsize=7.3, color="#146414",
+             arrowprops=dict(arrowstyle="->", color="#146414", lw=0.9))
+ax2.set_xlim(0.03, 0.80)
+ax2.set_ylim(0.0, 2.8)
+ax2.set_xlabel("DEM vertical uncertainty sigma_z (m, 1-sigma)")
+ax2.set_ylabel("Total expected cost (US$ millions)")
+ax2.set_title("(b) Value-of-Information Accuracy Optimization")
+ax2.legend(fontsize=7.0, loc="upper left", frameon=True)
+ax2.grid(True, alpha=0.25)
+
+plt.show()
+```
+
+Platform choice follows clear area and accuracy break-evens (@sec-ch15): free $30\text{ m}$ global grids (**Copernicus DEM**, **ALOS World 3D**, **NASADEM**) suffice for regional slope and viewshed studies (@sec-ch48; @bielski2024demix); $0.3\text{–}0.5\text{ m}$ commercial satellite stereo wins for remote $1\text{–}2\text{ m}$ $\text{DSM}$s where mobilization is prohibitive; crewed airborne LiDAR dominates sub-decimeter bare-earth $\text{DTM}$s above $15\text{ km}^2$; $\text{UAV}$ LiDAR/$\text{SfM}$ wins below $\sim 10\text{ km}^2$ and for repeat monitoring; and $\text{TLS}$/$\text{RTK}$ serve hectare-scale engineering tolerances.
+
+## Acquisition Optimization: Coalitions, Tiered Screening, and Opportunistic Feeds
+
+The single largest avoidable expenditure in elevation mapping is collecting the same terrain or seabed twice because specifications, datums, or funding cycles were uncoordinated.
+
+### Map Once, Use Many Times: 3DEP, IWG-OCM, and Seabed 2030
+
+Pooled multi-agency governance amortizes one mobilization across dozens of downstream users:
+
+- **USGS 3D Elevation Program (3DEP):** Grounded in the **NEEA** [@dewberry2012national] and @snyder2012program / @sugarbaker2014program, 3DEP's annual **Broad Agency Announcement (BAA)** pools federal, state, local, tribal, and utility funds under the **USGS Lidar Base Specification** [@usgs2025lbs], publishing public-domain data so highway, flood, and county agencies never re-fly identical terrain.
+- **IWG-OCM & NOAA NOMEC:** The U.S. **Interagency Working Group on Ocean and Coastal Mapping (IWG-OCM)** and **NOMEC** Council align port, defense, academic, and offshore-energy priorities and mandate "transit mapping" so research ships log multibeam swaths between stations at near-zero marginal ship cost.
+- **Seabed 2030:** @mayer2018nippon estimated conventional global seafloor mapping at billions of dollars and hundreds of ship-years. Pooling hydrographic submissions and transits raised modern-resolution coverage from $\approx 6\%$ (2017) to **$26.1\%$** (`GEBCO_2024`, @gcg2024gebco), **$27.3\%$** (`GEBCO_2025`, @gbcg2025gebco), and **$28.7\%$** (`GEBCO_2026`, April 2026, @gbcg2026gebco).
+
+To resolve specification compromises in coalitions, embed a **buy-up** clause allowing partners (such as utilities needing `QL1` wire density) to fund incremental lines inside the shared `QL2` mobilization.
+
+### Right-Sizing Specifications and Multi-Sensor Payloads
+
+Over-specifying point density or vertical precision inflates labor and storage; under-specifying forces a full re-collection (@sec-ch03). NEEA showed stepping from `QL3` ($\ge 0.5\text{ pts}\cdot\text{m}^{-2}$) to `QL2` ($\ge 2\text{ pts}\cdot\text{m}^{-2}$, $\text{RMSE}_V \le 10\text{ cm}$ NVA) captured major flood and engineering gains for modest extra flight hours, whereas nationwide `QL1` ($\ge 8\text{ pts}\cdot\text{m}^{-2}$) initially exceeded most user willingness to pay [@dewberry2012national]. Always specify to the **most demanding credible use over the data's lifetime**. Co-mounted sensors (nadir camera with LiDAR, hyperspectral with topo-bathy, backscatter/water-column with $\text{MBES}$) add negligible platform cost—collect them if processing is funded, or archive raw streams with full calibration metadata for later use.
+
+### Tiered SDB + ICESat-2 Screening to Autonomous and Crewed Assets
+
+Blindly deploying $\text{US}\$45{,}000\text{-day}^{-1}$ crewed survey ships across vast, poorly charted archipelagos wastes most of the budget on benign or optically navigable waters. Instead, modern hydrographic programs operate a **three-tier sensing funnel** (@fig-ch28-tiered-funnel) that escalates sensor cost strictly in proportion to physical hazard and turbidity.
+
+```{mermaid}
+%%| label: fig-ch28-tiered-funnel
+%%| fig-cap: "Map-once multi-agency coalition architecture feeding a three-tier hydrographic screening funnel, crowdsourced bathymetry ingestion, and cloud-native HTTP Range delivery."
+flowchart TD
+    Coalition["Coalitions: 3DEP BAA / IWG-OCM / NOMEC / Seabed 2030"] --> T1["Tier 1: Spaceborne Screening (~US$0 to 5 km^-2) - Sentinel-2 SDB + ICESat-2"]
+    T1 --> Gate1{"Turbid Water or Shoal Hazard?"}
+    Gate1 -->|"Clear and Low Risk"| Archive1["Publish B-13 Reconnaissance Grid"]
+    Gate1 -->|"Hazard or Opacity Flagged"| T2["Tier 2: USVs and Airborne Topo-Bathy LiDAR (~US$50 to 250 km^-2)"]
+    T2 --> Gate2{"Deep-Draft Port or S-44 Special/Exclusive?"}
+    Gate2 -->|"No"| CloudQC["Cloud CUBE / CHRT and Automated QC"]
+    Gate2 -->|"Yes"| T3["Tier 3: Crewed Multibeam Vessel (~US$1,000 to 5,000 km^-2)"]
+    T3 --> CloudQC
+    CSB["IHO B-12 Ed. 3.0.0 Crowdsourced Vessels -> DCDB"] --> CloudQC
+    CloudQC --> CloudOut["COG / COPC / Zarr + STAC HTTP Range Streaming"]
+```
+
+1. **Tier 1 — Spaceborne optical screening and photon control ($\approx \text{US}\$0\text{–}\$5\text{ km}^{-2}$):** Free Sentinel-2 and Landsat imagery inverted via log-ratio or radiative-transfer **Satellite-Derived Bathymetry ($\text{SDB}$)** [@stumpf2003determinatio; @peeri2014satellite; @iho2024b13] maps clear nearshore waters down to $15\text{–}25\text{ m}$ depth. Pairing passive imagery with spaceborne photon-counting `ICESat-2` `ATLAS` ($532\text{ nm}$) bathymetric retrievals—corrected for air–water phase refraction ($n_p \approx 1.335\text{–}1.342$) and pulse-group delay ($n_g \approx 1.357\text{–}1.365$) to avoid a $+1.6\%\text{–}1.8\%$ depth bias (@sec-ch18; @sec-ch22)—supplies absolute vertical control transects without deploying a single boat [@parrish2019validation; @forfinskisarko2019active; @thomas2021space; @babbel2021icesat]. Tier 1 immediately partitions coastlines into low-priority deep areas, clear shoals needing verification, and turbid deltas where optical methods fail.
+2. **Tier 2 — Autonomous $\text{USV}$s and airborne topo-bathy LiDAR ($\approx \text{US}\$50\text{–}\$250\text{ km}^{-2}$):** Where Tier 1 flags shoal hazards or persistent turbidity, uncrewed surface vessels ($\text{USV}$s such as Saildrone Surveyor or Exail DriX) and airborne $532\text{ nm}$ LiDAR bridge the $0\text{–}40\text{ m}$ coastal gap at roughly $75\%$ lower daily operating cost than crewed survey ships, cutting offshore hotel load and crew-transfer standby.
+3. **Tier 3 — Crewed full-capability $\text{MBES}$ vessels ($\approx \text{US}\$1{,}000\text{–}\$5{,}000\text{ km}^{-2}$):** High-cost crewed hydrographic ships are reserved strictly for deep-draft shipping channels, approaches, and berth boxes requiring **IHO S-44 Ed. 6.2.0** Exclusive Order ($a = 0.15\text{ m}, b = 0.0075, \text{THU}_{\max} = 1.0\text{ m}$) or Special Order ($a = 0.25\text{ m}, b = 0.0075, \text{THU}_{\max} = 2.0\text{ m}$) cubic-meter object detection [@iho2024s44].
+
+### Crowdsourced Bathymetry (IHO B-12 Ed. 3.0.0) and Archive Reuse
+
+Under **IHO B-12 Edition 3.0.0** (2023) [@iho2023b12], cargo ships, fishing trawlers, tugboats, and yachts install NMEA 0183/2000 loggers that stream time-stamped $\text{GNSS}$ positions and soundings through trusted nodes into the **IHO Data Centre for Digital Bathymetry (DCDB)** at NOAA NCEI. Marginal collection cost is near zero, yet usefulness depends on contributor metadata: without draft, transducer offset, dynamic squat, tide, and sound speed, a $2\text{ m}$ draft offset in $10\text{ m}$ water creates a $20\%$ bias (@sec-ch15). Cross-track adjustment against overlapping tracks isolates static biases, making $\text{CSB}$ powerful for reconnaissance and change screening—though never a drop-in substitute for S-44 charting. Prior to any tender, **archive triage** across OpenTopography [@crosby2020zero], AWS `3DEP`, Copernicus, EMODnet, and NCEI `BAG` holdings often uncovers existing decimeter data needing only datum alignment or validation (@sec-ch47).
+
+::: {.callout-tip title="Rule of Thumb: Mobilization Scaling and Archive Triage"}
+Crewed airborne LiDAR unit costs fall steeply up to the single-mobilization saturation block of roughly $1{,}500\text{–}3{,}000\text{ km}^2$ and flatten thereafter; below $\sim 10\text{–}15\text{ km}^2$, fixed mobilization drives unit prices above multi-site $\text{UAV}$ operations unless the block is pooled into a regional `3DEP`-style consortium. Before signing any collection contract, spend one analyst day auditing public archives, `ICESat-2` crossings, and `IHO B-12` $\text{CSB}$ tracks: validating an existing dataset costs roughly $2\%\text{–}5\%$ of flying a new one.
+:::
+
+## Processing Automation, Spot Compute, and Cloud-Native Streaming
+
+### Hypothesis-Driven Cleaning (CUBE/CHRT) and Learned Classifiers
+
+Automation cuts labor honestly only when failure modes remain observable and quantifiable. In hydrography, **CUBE** [@calder2003automatic] and its variable-resolution successor **CHRT** [@calder2017computationa] replaced manual click-cleaning of billions of soundings with recursive Kalman-filtered depth hypotheses weighted by Total Propagated Uncertainty ($\text{TPU}$). Hydrographers transition from deleting individual noise spikes to adjudicating flagged multi-hypothesis nodes—cutting manual editing time sharply while leaving an auditable uncertainty layer.
+
+In airborne LiDAR, progressive $\text{TIN}$ densification [@axelsson2000generation], cloth-simulation filtering [@zhang2016easy], and deep point-cloud segmenters (@sec-ch30; @sec-ch37) reach $>95\%$ per-point benchmark accuracy on major classes. Yet per-point accuracy masks **spatially clustered errors**—an entire levee embankment misclassified as brush or a dense river-surface plume classified as terrain. Budgeted visual QA across representative tiles catches systematic failure in minutes; dropping human review altogether converts processing savings into downstream flood-model failures.
+
+### Idempotent Cloud Spot Pipelines and Open vs. Commercial Tooling
+
+Point-cloud classification, dense $\text{SfM}$ matching, and $\text{InSAR}$ unwrapping are bursty workloads ideally matched to **interruptible cloud spot (preemptible) virtual machines**, which typically price at $10\%\text{–}35\%$ of on-demand compute rates ($\alpha_{\text{spot}} \approx 0.10\text{–}0.35$). Realizing those $65\%\text{–}90\%$ savings without preemption thrashing requires decomposing monolithic jobs into **small, idempotent spatial tiles** (`COPC` octree nodes or $1\text{ km}^2$ `COG` chunks) managed by containerized workflows (`PDAL` JSON pipelines [@butler2021pdal], `GDAL` [@warmerdam2008geospatial], `Dask` [@rocklin2015dask], `Ames Stereo Pipeline` [@beyer2018ames]) that run in $5\text{–}15\text{ min}$ per worker and commit atomic outputs to object storage (@eq-ch28-spot-cost). Reproducible containerized pipelines also slash the cost of **reprocessing**—the normal lifecycle state whenever a geoid model updates (such as the transition to **NAPGD2022** / **GEOID2022**) or a classification rule improves (@sec-ch29; @sec-ch45).
+
+Open-source stacks (`PDAL`, `GDAL`, `GMT` [@wessel2019generic], `lidR` [@roussel2020lidr], `MB-System` [@caress1996improved], `Kluster`, `MicMac` [@rupnik2017micmac], `xdem` [@glaciohack2024xdem]) eliminate per-seat licensing walls across unlimited spot nodes. Commercial suites (**CARIS**, **QPS**, **HYPACK**, **Terrasolid**, **Metashape**) remain cost-effective where interactive analyst ergonomics and certified compliance workflows justify seat costs; hybrid production shops run batch automation on open cloud pipelines and reserve commercial seats for final interactive editing and certification. For learned classifiers, inference compute is inexpensive while **training-label curation** dominates cost—making shared open benchmarks (@sec-app-h) a direct capital saver.
+
+### HTTP Range Streaming with COG, COPC, Zarr, and STAC
+
+Legacy geospatial distribution forced every user needing one bridge abutment or watershed to download multi-gigabyte `.zip` archives, shifting storage and bandwidth costs onto both publisher and consumer. Cloud-native formats invert that arithmetic:
+
+1. **Cloud Optimized GeoTIFF (`COG`, OGC 1.0, 2023) [@ogc2023cloud]:** Combines $256\times 256$ or $512\times 512$ internal tiles with embedded overview pyramids so clients fetch only required byte ranges via **HTTP `GET Range` requests**. Pairing lossless **`ZSTD`** compression with floating-point byte-shuffling (`PREDICTOR=3`) delivers $2\times\text{–}4\times$ faster decompression than `DEFLATE` at tighter ratios. Where bounded lossy compression is contractually permitted, **Limited Error Raster Compression (`LERC` / `LERC_ZSTD`)** enforces a strict per-pixel ceiling $\|\hat{z}_{i,j} - z_{i,j}\|_\infty \le \epsilon_{\max}$ (e.g., `MAX_Z_ERROR=0.01` for $1\text{ cm}$ tolerance), achieving $5\times\text{–}15\times$ compression on smooth bathymetric or bare-earth floating-point grids.
+2. **Cloud Optimized Point Cloud (`COPC` 1.0, 2021) [@hobuinc2021cloud]:** Embeds a hierarchical octree spatial index inside a backward-compatible **LAS 1.4 R15** [@asprs2019las] / **LAZ** [@isenburg2013laszip] container, letting viewers and analytics stream only the octree depth and bounding box needed.
+3. **Zarr v3 & Icechunk [@zdt2023zarr; @abernathey2021cloud; @earthmover2024icechunk]:** Chunked multi-dimensional array stores (with transactional **Icechunk** versioning) allow `Xarray` [@hoyer2017xarray] and `Dask` workers to slice multi-terabyte time-series $\text{DEM}$ stacks directly from object storage.
+4. **STAC Catalogs & Lifecycle Tiering [@hanson2021spatiotempor]:** Lightweight JSON **SpatioTemporal Asset Catalog (`STAC`)** indexes decouple discovery from storage tiers, letting operators keep hot overview pyramids and active `COG`s in Standard storage while moving raw archival `LAZ` waveforms to cold infrequent-access tiers without breaking spatial queries.
+
+To quantify the egress impact, consider a $250{,}000\text{ km}^2$ national $1\text{ m}$ `float32` $\text{DEM}$ ($1\text{ TB}$ raw; $\approx 400\text{ GB}$ lossless `ZSTD`/`DEFLATE` `COG`) queried by $1{,}000$ users each needing a $50\text{ km}^2$ watershed at full native resolution ($\eta_{\text{oh}} = 1.5$ tile-overfetch factor, $r_{\text{egress}} = \text{US}\$0.09\text{ GB}^{-1}$). Under full-archive downloads, egress costs $1{,}000 \times 400 \times 0.09 = \text{US}\$36{,}000$; under `COG` HTTP Range streaming (@eq-ch28-egress), egress drops to $\text{US}\$10.80$—a **$99.97\%$ transfer reduction**.
+
+```bash
+# Produce an analysis-ready COG with ZSTD + floating-point predictor and internal overviews
+gdal_translate input_dem.tif output_cog.tif \
+  -of COG -co COMPRESS=ZSTD -co PREDICTOR=3 -co LEVEL=9 \
+  -co BLOCKSIZE=512 -co OVERVIEWS=IGNORE_EXISTING -co BIGTIFF=IF_SAFER
+```
+
+## Downstream Publication, Refresh Triggers, and the Cost of Errors
+
+Small investments at publication multiply across downstream users: publishing **pre-computed overviews**, **classified `COPC` point clouds** alongside `DTM`s, **water/void/transient masks** (@sec-ch27), **calibration reports**, and standard derived rasters (hillshade, slope, hydro-conditioned channels) stops hundreds of users from reprocessing raw streams or misapplying a `DSM` as bare earth.
+
+Rather than rigid calendar cycles (e.g., 3DEP's nominal 8-year interval) that re-fly stable bedrock while dynamic coasts erode, trigger re-surveys via **free change screening**: Sentinel-1 coherence and Sentinel-2 optical masks flag construction and coastal retreat; `ICESat-2` repeat tracks and `IHO B-12` $\text{CSB}$ flag linear height/depth changes; permits and dredging logs flag earthworks. Re-survey only where detected change exceeds $\text{LoD}_{95\%}$ *and* alters a costly decision (@sec-ch35; @sec-ch36), publishing the co-registered difference map $\Delta\hat{z}$ as a primary deliverable.
+
+Errors remain the most expensive lifecycle line item because third parties pay them later with steep multipliers: inaccurate flood-map terrain drives costly FEMA **`LOMA`** appeals and mis-sited levees [@dewberry2012national; @fema2022guidelines]; failed `NVA` or crossline tolerances force full re-flights and lost ship weeks; and "free" $30\text{ m}$ global $\text{DSM}$s with $3\text{–}5\text{ m}$ canopy/urban bias distort inundation exposure [@kulp2019triple].
+
+Formal **benefit–cost** and **Value-of-Information (`EVI`)** analyses [@macauley2006value; @omb2023circular] quantify when accuracy pays for itself. Across $>600$ activities, **NEEA** [@dewberry2012national] documented $\text{US}\$1.2\text{ billion}\cdot\text{yr}^{-1}$ in conservative benefits (potential $\text{US}\$13\text{ billion}\cdot\text{yr}^{-1}$) against $\approx\text{US}\$150\text{ million}\cdot\text{yr}^{-1}$ for an 8-year national `QL2` cycle—a **$4.7{:}1$ benefit–cost ratio**. Extending to inland and coastal bathymetry, **3D Nation** [@dewberry2022nation] identified **1,352 mission-critical activities** yielding **$\text{US}\$13.5\text{ billion}\cdot\text{yr}^{-1}$** in potential annual benefits.
+
+::: {.callout-caution title="Case File: USS Guardian Grounding (2013) — The Price of an Uncorrected Chart Position"}
+On January 17, 2013, the U.S. Navy mine countermeasures ship *USS Guardian* grounded on **Tubbataha Reef** in the Sulu Sea and was cut apart in place as a total hull loss. The official Command Investigation [@usnavy2013command] found that the coastal-scale **Digital Nautical Chart** misplaced the reef by roughly **$8\text{ nmi}$** (having not yet incorporated corrected 2011 survey data) and that the bridge team relied on that unverified chart without cross-checking visual bearings, radar, or complementary references. Reported salvage alone approached **$\text{US}\$45\text{ million}$**, alongside total loss of the vessel and roughly **$\text{US}\$1.97\text{ million}$** in reef-damage compensation—orders of magnitude larger than the single survey day required to verify and propagate a reef position update.
+:::
+
+::: {.callout-note title="Worked Example: Value-of-Information Optimization for a 10 km Levee"}
+Consider designing a $10\text{ km}$ flood-protection levee whose crest elevation equals the $100\text{-yr}$ water surface plus a one-sided $95\%$ reliability freeboard allowance of $1.6449\,\sigma_z$ (`LE90`, @eq-notation-confidence) against DEM uncertainty along the alignment. Using a legacy $10\text{ m}$ DEM with $\sigma_z = 0.50\text{ m}$ demands $1.6449 \times 0.50 = 0.822\text{ m}$ of uncertainty freeboard; upgrading to `3DEP QL2` airborne LiDAR ($\sigma_z = 0.10\text{ m}$) cuts that allowance to $0.164\text{ m}$—a **$0.658\text{ m}$ crest reduction**. At an illustrative embankment-raising cost of $\text{US}\$1.0\text{ million}\cdot\text{km}^{-1}\cdot\text{m}^{-1}$ (unit costs vary with geotechnical foundation and right-of-way), the expected construction saving is $10\text{ km} \times 0.658\text{ m} \times \text{US}\$1.0\text{ M} = \text{US}\$6.58\text{ million}$, against roughly $\text{US}\$40{,}000\text{–}\$80{,}000$ to fly a $200\text{ km}^2$ `QL2` hydraulic corridor. With $p_{\text{act}} \approx 1$, $\text{EVI} > \text{US}\$6.4\text{ million}$; for a generic single-reach corridor with lower total loss scale ($\text{US}\$0.0\text{–}2.8\text{ million}$, saving $\sim\text{US}\$1.1\text{ million}$ from $\sigma_z = 0.50\text{ m}$ to $0.10\text{ m}$), @fig-ch28-scaling-voi b illustrates the same qualitative Value-of-Information U-curve and sub-decimeter optimum ($\sigma_z^* = 0.08\text{ m}$). Conversely, for a regional slope or viewshed map whose decision threshold is insensitive to sub-meter noise, $\text{EVI} \approx 0$ and a free $30\text{ m}$ global $\text{DEM}$ captures full value.
+:::
+
+## Energy and Carbon Accounting
+
+Tender evaluations increasingly account for fuel burn and compute electricity alongside monetary budgets. A twin-turboprop survey aircraft burns roughly $300\text{–}400\text{ L}\cdot\text{h}^{-1}$ of jet fuel, so flying a $600\text{ km}^2$ `QL2` block over $10\text{ flight h}$ consumes $3{,}000\text{–}4{,}000\text{ L}$—emitting roughly **$8\text{–}10\text{ t}\ \text{CO}_2$** ($\approx 13\text{–}17\text{ kg}\ \text{CO}_2\cdot\text{km}^{-2}$), tiny relative to the civil infrastructure decisions it optimizes, yet doubled immediately if omitted calibration triggers a re-flight. Marine emissions scale steeply with displacement: coastal launches burn hundreds of liters per day and ocean-going survey vessels burn tens of tonnes per day, explaining why diesel-electric or wind/solar **$\text{USV}$s** (cutting survey fuel burn and carbon footprints by $\sim 90\%$) and **$\text{IHO B-12}$ transit/crowdsourced logging** are central to sustainable ocean mapping. On the compute side, training large 3D deep neural networks carries non-trivial energy and carbon footprints [@strubell2019energy]; running inference with shared pre-trained weights, executing reproducible pipelines once rather than repeatedly, and streaming `COG`/`COPC` subsets instead of moving terabytes across continents minimize both cloud bills and grid emissions.
+
+## Mathematical Foundations
+
+**Lifecycle cost decomposition and mobilization dilution.** Total lifecycle cost $C_{\text{life}}$ over area $A$ combines fixed mobilization $C_{\text{mob}}$, platform endurance-limited block re-mobilizations ($\lceil A / A_{\text{cap}}\rceil - 1$, where $A_{\text{cap}}$ is single-deployment capacity), productive line flying/steaming at speed $v_{\text{surv}}$, effective swath $W_{\text{eff}} = W_{\text{swath}}(1 - f_{\text{ov}})$, and on-line fraction $\eta_{\text{on}}$, plus weather-standby expectation $\mathbb{E}[T_{\text{wx}}]$ and downstream processing, validation, publication, and licensing pools:
+
+$$
+C_{\text{acq}}(A) = C_{\text{mob}}\left\lceil \frac{A}{A_{\text{cap}}} \right\rceil + \left(\frac{r_{\text{plat}}}{\eta_{\text{on}}\,v_{\text{surv}}\,W_{\text{eff}}}\right) A + c_{\text{crew}}\big(T_{\text{surv}}(A) + \mathbb{E}[T_{\text{wx}}]\big), \qquad C_{\text{life}} = C_{\text{acq}} + C_{\text{proc}} + C_{\text{val}} + C_{\text{pub}} + C_{\text{lic}}
+$$ {#eq-ch28-lifecycle-cost}
+
+For $A \le A_{\text{cap}}$, unit acquisition cost $c_{\text{acq}}(A) = C_{\text{mob}}/A + c_{\text{var}}$ decays hyperbolically toward $c_{\text{var}}$ (@fig-ch28-scaling-voi a).
+
+**Cloud spot-pipeline preemption overhead.** For $M_{\text{tile}}$ idempotent tiles each of compute duration $T_{\text{tile}}$ running on interruptible spot instances priced at fraction $\alpha_{\text{spot}} \in (0, 1)$ of on-demand rate $r_{\text{ondem}}$, Poisson preemption at rate $\lambda_{\text{pre}}$ forces a restart whenever an interruption precedes completion. By renewal theory, expected billed compute cost is:
+
+$$
+\mathbb{E}[C_{\text{spot}}] = M_{\text{tile}}\,\alpha_{\text{spot}}\,r_{\text{ondem}}\,\frac{e^{\lambda_{\text{pre}} T_{\text{tile}}} - 1}{\lambda_{\text{pre}}} \approx M_{\text{tile}}\,\alpha_{\text{spot}}\,r_{\text{ondem}}\,T_{\text{tile}}\left(1 + \frac{\lambda_{\text{pre}} T_{\text{tile}}}{2}\right) \quad (\lambda_{\text{pre}} T_{\text{tile}} \ll 1)
+$$ {#eq-ch28-spot-cost}
+
+Sharding into short tiles ($\lambda_{\text{pre}} T_{\text{tile}} \le 0.05$) limits preemption overhead below $2.5\%$ while capturing $(1 - \alpha_{\text{spot}}) \approx 75\%$ cloud compute savings; monolithic 10-hour uncheckpointed jobs ($\lambda_{\text{pre}} T \ge 2$) blow up exponentially.
+
+**HTTP Range streaming egress scaling.** Let $S_{\text{tot}}$ be the compressed archive size over area $A_{\text{tot}}$, queried by $N_{\text{usr}}$ users each reading area $A_{\text{use}}$ at pyramid overview level $k \ge 0$ (decimation factor $4^{-k}$) with tile-alignment overhead $\eta_{\text{oh}} \approx 1.1\text{–}1.5$ and egress price $r_{\text{egress}}$:
+
+$$
+C_{\text{egress,full}} = N_{\text{usr}}\,S_{\text{tot}}\,r_{\text{egress}}, \qquad C_{\text{egress,range}} = N_{\text{usr}}\,S_{\text{tot}}\,\eta_{\text{oh}}\,\frac{A_{\text{use}}}{A_{\text{tot}}}\,4^{-k}\,r_{\text{egress}}
+$$ {#eq-ch28-egress}
+
+**Value-of-Information (`EVI`) and optimal accuracy.** Given prior height uncertainty $z$, observation dataset $y$ of precision $\sigma_z$, decision action $a$, and utility $U(a, z)$ [@macauley2006value], the expected value of acquiring dataset $y$ is:
+
+$$
+\text{EVI}(y) = \mathbb{E}_y\!\left[\max_a \mathbb{E}_{z \mid y}[U(a, z)]\right] - \max_a \mathbb{E}_z[U(a, z)]
+$$ {#eq-ch28-evi}
+
+Equivalently, minimizing expected total lifecycle cost over survey uncertainty $\sigma_z$ under action probability $p_{\text{act}} \in [0, 1]$ balances acquisition outlay against operational decision loss $L(\sigma_z)$ (@fig-ch28-scaling-voi b):
+
+$$
+\sigma_z^* = \underset{\sigma_z}{\arg\min}\Big[ C_{\text{acq}}(\sigma_z) + p_{\text{act}}\,L(\sigma_z) \Big]
+$$ {#eq-ch28-optimal-sigma}
+
+**Checkpoint sample-size confidence width.** For $M$ independent Gaussian residuals with sample standard deviation $\hat{\sigma}_z$, the exact two-sided $95\%$ confidence interval scales via $\chi^2_{M-1}$, while the asymptotic half-width scales as $1/\sqrt{2(M-1)}$:
+
+$$
+\hat{\sigma}_z \sqrt{\frac{M - 1}{\chi^2_{0.975,\, M - 1}}} \le \sigma_z \le \hat{\sigma}_z \sqrt{\frac{M - 1}{\chi^2_{0.025,\, M - 1}}}, \qquad \frac{\Delta\sigma_{z,95\%}}{\hat{\sigma}_z} \approx \frac{1.9600}{\sqrt{2(M - 1)}}
+$$ {#eq-ch28-ci-width}
+
+Halving checkpoints from $M = 40$ to $M = 20$ widens the asymptotic $95\%$ confidence interval from $\pm 22.2\%$ to $\pm 31.8\%$ (exact $\chi^2$ factor $[0.819,\, 1.284]$ to $[0.760,\, 1.461]$).
+
+**Change-triggered refresh and lifecycle carbon.** On screening epoch difference $\Delta\hat{z}_{\text{screen}} = \hat{z}_2 - \hat{z}_1$ with per-epoch uncertainties $\sigma_{z,1}, \sigma_{z,2}$ (@sec-ch36), re-survey is justified on tile $\Omega_k$ only when detected change exceeds $\text{LoD}_{95\%}$ and the resulting risk reduction exceeds local acquisition cost:
+
+$$
+\left|\Delta\hat{z}_{\text{screen}}\right| > \text{LoD}_{95\%} = 1.9600\sqrt{\sigma_{z,1}^2 + \sigma_{z,2}^2} \quad \text{and} \quad p_{\text{act}}\,\Delta L_k > C_{\text{acq},k}
+$$ {#eq-ch28-refresh}
+
+Lifecycle greenhouse-gas emissions $E_{\text{CO}_2}$ integrate fuel burn ($F_p$ fuel rate $\times$ hours $t_p$ $\times$ emission factor $\text{EF}_{\text{fuel}}$), cloud power ($P_j t_j \times \text{PUE}_j \times$ grid carbon intensity $\text{CI}_{\text{grid},j}$), and the expected penalty of acceptance-failure re-surveys ($p_{\text{fail}} E_{\text{re-fly}}$):
+
+$$
+E_{\text{CO}_2} = \sum_p F_p\,t_p\,\text{EF}_{\text{fuel}} + \sum_j P_j\,t_j\,\text{PUE}_j\,\text{CI}_{\text{grid},j} + p_{\text{fail}}\,E_{\text{re-fly}}
+$$ {#eq-ch28-carbon}
+
+## Validation, Error Budgets, and Uncertainty
+
+Cost engineering is inseparable from uncertainty engineering: every budget item carries variance, and every shortcut carries a physical price tag.
+
+**Budget uncertainty via weather climatology.** A deterministic bid that prices weather standby as a flat $10\%$ contingency understates variance in fog-prone coasts or alpine passes. Model platform days, weather holds from historical airport/buoy climatology, editing labor sensitivity, and acceptance-failure probability $p_{\text{fail}}$ as distributions; a bid that appears $20\%$ cheaper solely by omitting tail weather risk is under-funded, not efficient.
+
+**Structural validation savings.** Rather than cutting checkpoints, reduce validation unit cost structurally (@sec-ch25; @sec-ch46):
+
+- **Reuse national geodetic infrastructure:** Continuously Operating Reference Stations ($\text{CORS}$), `OPUS-Share` monuments, and NOAA tidal benchmarks eliminate bespoke static base networks.
+- **Screen first with `ICESat-2` and stable terrain:** `ICESat-2` `ATL06`/`ATL08` footprints [@neuenschwander2019atl08] offer thousands of decimeter-class open-terrain elevations at zero cost to catch datum offsets or tilts prior to field mobilization, while **Nuth–Kääb** stable-terrain co-registration [@nuth2011registration; @hugonnet2022uncertainty] removes $x, y, z$ shifts between epochs via compute alone. Neither replaces independent stratified field checkpoints in dense canopy or steep terrain, yet both catch common-mode blunders before expensive field crews deploy.
+- **Design crosslines and sequential strata upfront:** Crosslines flown during mobilization cost $5\%\text{–}8\%$ of line kilometers and provide exhaustive internal tie evidence. Stratifying checkpoints across land cover and slope [@asprs2024pas] and using sequential sampling—evaluating an initial $20$ points per stratum first—avoids over-sampling open pavement that sits well below tolerance while concentrating remaining field hours on high-variance floodplains and vegetated (`VVA`) strata.
+
+**Lossy quantization and compression as uncertainty terms.** Storing float32 meters as `int16` meters quantizes terrain to $1\text{ m}$ steps ($\pm 0.50\text{ m}$ maximum rounding error; $0.289\text{ m}$ $1\sigma$ uniform quantization noise), destroying centimeter-grade LiDAR; storing `int16` **centimeters** cuts grid size $50\%$ at $\pm 0.5\text{ cm}$ maximum error ($0.29\text{ cm}$ $1\sigma$). Always exhaust lossless compression first (`LAZ` at $5\text{–}10{:}1$ for point clouds; `ZSTD`/`DEFLATE` with `PREDICTOR=3` at $2\text{–}3{:}1$ for float32 grids). If bounded-error `LERC` is used, fold its $\epsilon_{\max}/\sqrt{3}$ quantization standard deviation into the published uncertainty budget and declare `MAX_Z_ERROR` in metadata. Dropping raw returns or coarsening point coordinates is destructive decimation, never compression.
+
+**Validating reused open archives.** Reusing public archives transfers collection savings only if the user verifies that historical accuracy, epoch, and vertical datum/separation surface still hold locally via `ICESat-2` crossings, stable-terrain differencing, or spot $\text{GNSS}$ checks (@sec-ch47).
+
+::: {.callout-important title="Uncertainty Budget: Cost Cuts and Their Error Price for QL2 LiDAR"}
+Indicative trade-offs for a `3DEP QL2` airborne LiDAR contract; each apparent upfront saving converts directly into statistical uncertainty degradation or systematic bias (@eq-ch28-ci-width):
+
+| Apparent Cost Cut | Immediate Saving | Propagated Uncertainty Consequence |
+|---|---|---|
+| Halve open checkpoints ($40 \to 20$) | $\approx 2$ GNSS field days | $95\%$ CI on $\hat{\sigma}_z$ widens from $\pm 22.2\%$ to $\pm 31.8\%$; tail quantiles volatile |
+| Drop cross-strips ($\approx 7\%$ of line km) | $\approx 7\%$ flight hours | Roll, pitch, and inter-line height biases become unobservable |
+| Single base at $45\text{ km}$ vs. two $\le 20\text{ km}$ | $1$ receiver + setup day | Ambiguity-fix drops; $5\text{–}15\text{ cm}$ vertical trajectory drift on far lines |
+| Fly leaf-on to meet fiscal deadline | Schedule convenience | $+0.10\text{–}0.50\text{ m}$ positive canopy DTM bias; voids; failed `VVA` |
+| Encode DEM as `int16` meters | $50\%$ raster bytes | $1.0\text{ m}$ quantization step ($\pm 0.50\text{ m}$ max, $0.29\text{ m}$ $1\sigma$) destroys survey |
+| Skip classification visual review | Analyst days | Clustered embankment/bridge misclassifications escape flat-road `NVA` |
+| Publish bare-earth DTM only (no `COPC`/`LAZ`) | Object storage only | Downstream users reprocess from scratch or misapply surface semantics |
+:::
+
+**What to report.** Every program economics and metadata dossier should log: validation spend as a percentage of acquisition; which checks were designed-in versus retrofitted; lossless versus bounded-lossy compression codecs and $\epsilon_{\max}$; provenance and local re-validation residuals of any reused archive; and the **benefit–cost** basis and **refresh trigger** governing future updates.
+
+## Historical Evolution
+
+Elevation economics has inverted three times over the past century (@sec-app-c). During the plane-table and spirit-leveling era, field labor dominated costs, stretching national quadrangle programs across decades. Analytical photogrammetry and early orbital remote sensing (Landsat, 1972 `⟨H⟩` [@schwehr2024gis]; archive opened free in 2008 [@wulder2012opening]) slashed per-area acquisition expense, while the 11-day **Shuttle Radar Topography Mission (`SRTM`, 2000 `⟨H⟩`)** established near-global baseline elevation as a free public good.
+
+Airborne LiDAR and swath multibeam restored high vertical accuracy at the price of steep mobilization and manual editing bottlenecks. In hydrography, **CUBE** [@calder2003automatic] resolved the multibeam editing crisis by shifting analysts from click-cleaning to hypothesis adjudication; on land, the **NEEA** [@dewberry2012national] and **USGS 3DEP** [@snyder2012program; @sugarbaker2014program] proved quantitatively that national `QL2` coalitions deliver $>4\text{–}5{:}1$ economic returns. At sea, **Seabed 2030** (launched 2017 at $\approx 6\%$ coverage; reaching $28.7\%$ by `GEBCO_2026` [@gbcg2026gebco]) and **IHO B-12** crowdsourced bathymetry [@iho2023b12] reframed ocean mapping around transit pooling and vessel-of-opportunity logging. Most recently, **COG** (2016 onward; OGC 1.0 in 2023), **COPC** (2021 `⟨H⟩`), and **STAC** (1.0 in 2021 `⟨H⟩`; 1.1 in 2024) drove marginal access and egress costs toward zero, shifting the economic bottleneck to reproducible cloud automation, GPU training curation, and carbon accountability.
+
+## Software Ecosystem
+
+Open and commercial tools cover the full cost-optimized elevation stack (full index in @sec-app-f):
+
+- **Open-source processing & cloud publishing:** `PDAL` [@butler2021pdal], `GDAL` [@warmerdam2008geospatial], `GMT` [@wessel2019generic], `lidR` [@roussel2020lidr], `xdem` [@glaciohack2024xdem], `Ames Stereo Pipeline` [@beyer2018ames], `MicMac` [@rupnik2017micmac], `MB-System` [@caress1996improved], `Kluster`, `ISCE`/`GMTSAR` [@sandwell2011open], `rio-cogeo`, `COPC`/`Entwine`, `Zarr`/`Xarray`/`Dask` [@hoyer2017xarray; @rocklin2015dask], `pystac`, `SlideRule`/`icepyx`, and `DuckDB` spatial / `GeoParquet`. *Caveat:* Open tools offer zero seat-fee scaling on cloud spot clusters but typically lack turnkey interactive 3D editing UX and formal vendor support for statutory chart certification.
+- **Open-archive & public cloud programs:** AWS Open Data (`3DEP` `COPC`/`COG`), **OpenTopography** [@crosby2020zero], Microsoft Planetary Computer, Google Earth Engine (`⟨H⟩`, non-commercial/research tier [@gorelick2017google]), **NOAA VDatum**, and NOAA NCEI `DCDB`/`BAG`. *Caveat:* Hosted free-egress programs cover specific curated buckets; custom cross-region transfers or commercial `GEE` workloads incur standard cloud fees.
+- **Commercial suites & cloud infrastructure:** **Teledyne CARIS**, **QPS Qimera**, **HYPACK**, **Terrasolid**, **Agisoft Metashape**, **Pix4D**, **Global Mapper**, **ArcGIS Pro**, and commercial satellite stereo/SAR providers. *Caveat:* High per-seat or per-$\text{km}^2$ licensing costs plus restrictive derivative redistribution clauses must be checked before contract signature.
+
+## Standards and Guides
+
+Cost, quality, and open reuse specifications interlock across national and international standards (master registry in @sec-app-d):
+
+- **Dewberry (2012, 2022) [@dewberry2012national; @dewberry2022nation] & OMB Circular A-94 (2023) [@omb2023circular]:** Establish national elevation benefit–cost methodology, discount rates, and uncertainty treatment behind `3DEP` and `3D Nation`.
+- **USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs]:** Common technical contract enabling pooled `3DEP` BAA acquisitions across `QL0`–`QL3`.
+- **IHO S-44 Ed. 6.2.0 (2024) [@iho2024s44], S-102 Ed. 3.0.0 [@iho2024s102], S-158:102 Ed. 1.0.0 [@iho2025s158], & NOAA HSSD (v2025.0.00 / 2026) [@noaa2025hssd]:** Define non-negotiable hydrographic survey tolerances, uncertainty grids, and validation checks.
+- **IHO B-12 Ed. 3.0.0 (2023) [@iho2023b12] & B-13 Ed. 1.0.0 (2024) [@iho2024b13]:** Govern crowdsourced bathymetry contributor metadata and satellite-derived bathymetry reconnaissance limits.
+- **ASPRS Positional Accuracy Standards Ed. 2 (2023/2024) [@asprs2024pas; @abdullah2023asprs] & ISO 19157-1:2023 [@iso2023iso]:** Set area-scaled checkpoint counts, `RMSE_V`/`RMSE_H` reporting, and data-quality conformance.
+- **OGC COG 1.0 (2023) [@ogc2023cloud], COPC 1.0 [@hobuinc2021cloud], STAC 1.0/1.1 [@hanson2021spatiotempor], Zarr v3 [@zdt2023zarr], & FAIR Principles [@wilkinson2016fair]:** Standardize cloud-native HTTP Range streaming and machine-actionable reuse.
+
+## Common Pitfalls
+
+- **Cutting control and crosslines to win a low bid** $\to$ Removes the only independent evidence of absolute and relative accuracy $\to$ Keep validation at $5\%\text{–}10\%$ of acquisition and bind crosslines as contract deliverables.
+- **Treating "free" global $\text{DEM}$s as zero-cost inputs** $\to$ Multi-meter vertical biases propagate into mis-sited flood infrastructure $\to$ Evaluate $\text{EVI}$ first; reserve $30\text{ m}$ grids for insensitive decisions.
+- **Encoding `int16` meters or undeclared lossy compression** $\to$ Quantizes terrain in $1\text{ m}$ steps ($\pm 0.50\text{ m}$) or silently degrades surfaces $\to$ Exhaust lossless `LAZ`/`ZSTD` (`PREDICTOR=3`) first, or declare `LERC` `MAX_Z_ERROR` in metadata.
+- **Buying commercial satellite $\text{DEM}$s with restrictive clauses** $\to$ Blocks publishing derived floodplains or public portals $\to$ Audit derivative and redistribution rights before procurement.
+- **Mobilizing twice on adjacent sites or specifying only for the first user** $\to$ Separate ferry flights and `QL3`-then-`QL2` upgrades waste $>30\%$ of funds $\to$ Pool via `3DEP BAA`/`IWG-OCM` consortia and specify to the most demanding credible lifetime use.
+- **Accepting ML classifiers on benchmark accuracy without visual QA** $\to$ $97\%$ per-point scores hide clustered embankment or bridge errors $\to$ Enforce stratified tile review and report project-level precision/recall.
+- **Publishing only final `DTM`s as monolithic `.zip` archives** $\to$ Forces downstream reprocessing and runaway egress bills $\to$ Stream classified `COPC`, `COG`, and `Zarr` with `STAC`, masks, and lineage via HTTP Range.
+- **Scheduling rigid calendar refreshes** $\to$ Re-surveys stable bedrock while dynamic channels go stale $\to$ Trigger targeted updates from free Sentinel-1/2, `ICESat-2`, and `CSB` change screening.
+- **Merging raw `IHO B-12` crowdsourced logs into navigation grids** $\to$ Unknown draft, squat, and tide offsets mimic real bathymetry $\to$ Estimate per-contributor uncertainty and restrict unvalidated `CSB` to reconnaissance.
+
+## Key Takeaways
+
+- Mobilization, weather standby, and manual labor—not line kilometers or storage bytes—govern elevation economics; once mobilized, crosslines, overlap, calibration, and co-mounted sensors are inexpensive and essential.
+- "Map once, use many times" coalitions (`3DEP`, `IWG-OCM`/`NOMEC`, `Seabed 2030`) capture $4\text{–}5{:}1$ national benefit–cost ratios by amortizing mobilization over shared open specifications.
+- Tiered hydrographic screening—`Sentinel-2` `SDB` + `ICESat-2` photons $\to$ `USV`s / topo-bathy LiDAR $\to$ crewed `MBES`—concentrates costly ship days strictly on high-risk turbid channels and `S-44` Exclusive/Special Order ports.
+- **IHO B-12 Ed. 3.0.0** crowdsourced bathymetry and public archive reuse cut collection costs toward zero when paired with explicit vessel-offset metadata, `ICESat-2` checks, and stable-terrain validation.
+- Hypothesis-driven estimators (`CUBE`/`CHRT`), sampled-QA machine learning, and idempotent tile-sharded cloud spot pipelines cut processing and compute costs by $65\%\text{–}90\%$ while keeping workflows reproducible.
+- Publishing `COG`, `COPC`, and `Zarr` assets with `STAC` catalogs, overviews, and classified intermediates slashes HTTP egress by $>99\%$ and avoids downstream reprocessing waste.
+- Buy accuracy via Value-of-Information (`EVI`) optimization, refresh by change detection ($\text{LoD}_{95\%}$), account for fuel and compute carbon, and never cut control, crosslines, calibration, lossless archiving, or license checks.
