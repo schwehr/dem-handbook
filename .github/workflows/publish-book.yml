@@ -44,7 +44,7 @@ jobs:
           python3 checklists/tools/check_checklists.py --quiet
 
       - name: Render Quarto book
-        run: quarto render book
+        run: quarto render book --to html
 
       - name: Validate rendered HTML cross-references and citations
         run: python3 book/tools/check_quarto_book.py --strict --check-html --quiet

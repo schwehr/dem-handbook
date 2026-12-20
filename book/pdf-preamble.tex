@@ -1,0 +1,39 @@
+% PDF typography, Unicode fallback, float, figure-bounding, TOC, and table settings for LuaLaTeX
+\usepackage{fontspec}
+\usepackage{unicode-math}
+\directlua{
+  luaotfload.add_fallback("bookfallback", {
+    "DejaVuSans:mode=harf;",
+    "Symbola:mode=harf;"
+  })
+}
+\setmainfont{TeX Gyre Pagella}[RawFeature={fallback=bookfallback}]
+\setsansfont{DejaVu Sans}
+\setmonofont{DejaVu Sans Mono}[Scale=0.82]
+\setmathfont{TeX Gyre Pagella Math}
+
+\usepackage{microtype}
+\usepackage{etoolbox}
+\usepackage{fvextra}
+\usepackage{xcolor}
+\usepackage{xurl}
+\usepackage{adjustbox}
+
+\definecolor{demblue}{HTML}{1B4F72}
+
+\extrafloats{300}
+\maxdeadcycles=1000
+\emergencystretch=3em
+
+\RedeclareSectionCommand[tocnumwidth=2.5em]{chapter}
+\RedeclareSectionCommand[tocnumwidth=3.2em,tocindent=2.5em]{section}
+\RedeclareSectionCommand[tocnumwidth=4.0em,tocindent=5.7em]{subsection}
+
+\AtBeginEnvironment{longtable}{\scriptsize\setlength{\tabcolsep}{3pt}\renewcommand{\arraystretch}{1.15}\sloppy}
+\AtBeginDocument{%
+  \NewCommandCopy{\origincludegraphics}{\includegraphics}%
+  \renewcommand{\includegraphics}[2][]{%
+    \adjustbox{max size={\linewidth}{0.78\textheight}}{\origincludegraphics[#1]{#2}}%
+  }%
+  \ifdef{\Highlighting}{\RecustomVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\}}}{}%
+}

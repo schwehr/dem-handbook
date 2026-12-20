@@ -22,7 +22,13 @@ pip install -r requirements.txt
 Render the complete HTML book to `book/_book/`:
 
 ```bash
-quarto render book
+quarto render book --to html
+```
+
+Build the complete PDF book to `book/_book/` (requires LuaLaTeX / TeX Live and Chrome/Chromium for Mermaid diagram rendering):
+
+```bash
+quarto render book --to pdf
 ```
 
 Preview interactively during editing:

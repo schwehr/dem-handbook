@@ -129,3 +129,26 @@ format:
     html-math-method: mathjax
     mermaid:
       theme: neutral
+  pdf:
+    documentclass: scrbook
+    classoption: [oneside, open=any]
+    pdf-engine: lualatex
+    papersize: letter
+    geometry:
+      - top=0.85in
+      - bottom=0.85in
+      - left=0.8in
+      - right=0.8in
+    fontsize: 10pt
+    toc: true
+    toc-depth: 2
+    number-sections: true
+    colorlinks: true
+    linkcolor: demblue
+    urlcolor: demblue
+    citecolor: demblue
+    fig-pos: 'htbp'
+    mermaid-format: png
+    mermaid:
+      theme: neutral
+    include-in-header: pdf-preamble.tex
