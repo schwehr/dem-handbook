@@ -64,10 +64,14 @@ jobs:
             texlive-pictures \
             texlive-science \
             fonts-texgyre \
+            fonts-texgyre-math \
             fonts-dejavu \
             fonts-symbola \
             poppler-utils
           fc-cache -fv
+          for f in "TeX Gyre Pagella" "TeX Gyre Pagella Math" "DejaVu Sans" "DejaVu Sans Mono" "Symbola"; do
+            fc-list | grep -qi "$f" || { echo "Missing required PDF font: $f"; exit 1; }
+          done
 
       - name: Ensure headless Chrome for Mermaid PDF diagrams
         if: github.event_name != 'pull_request'
