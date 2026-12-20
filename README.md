@@ -2,6 +2,8 @@
 
 A comprehensive open-access **Quarto** textbook and engineering reference covering terrestrial, coastal, marine, cryospheric, and planetary digital elevation models (DEMs), bathymetry, geodesy, sensing physics, processing pipelines, uncertainty quantification, and operational survey planning.
 
+> **Note:** This book was created with Generative AI (GenAI) under the direction of Kurt Schwehr. See the [Preface](book/index.qmd) for authoring, review, and verification details.
+
 ## Contents
 
 - **[`book/`](book/index.qmd)** — Complete Quarto book source ([`_quarto.yml`](book/_quarto.yml)) organized into **12 Parts (Chapters 1–62)**, **8 Appendices (A–H)**, a unified [Notation & Symbols](book/front-matter/notation.qmd) front-matter reference, and a verified master bibliography ([`book/references.bib`](book/references.bib)).

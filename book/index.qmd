@@ -4,6 +4,10 @@
 
 *The Digital Elevation Models Handbook* is a practitioner-grade reference on measuring, modeling, validating, and using the shape of solid and submerged planetary surfaces. Across both subaerial terrain (land) and subaqueous bathymetry (oceans, estuaries, rivers, and lakes), the handbook treats **validation, error budgets, and uncertainty quantification** as first-class engineering requirements rather than afterthoughts.
 
+::: {.callout-note title="Note on GenAI Creation"}
+This book was created with Generative AI (GenAI) under the direction of Kurt Schwehr. Every chapter and appendix underwent independent technical and standards fact-checking, DOI verification, and automated executable-code validation, but readers should verify safety-critical, legal, or regulatory requirements directly against issuing authorities.
+:::
+
 ::: {.callout-note title="Core Design Principles"}
 1. **End-Use Governs Geometry and Bias:** A nautical chart demands shoal-biased safety; a hydraulic flood model demands hydrologically connected flow paths; a sediment budget demands unbiased mean elevation. No single digital elevation model (DEM) serves all uses without explicit specification.
 2. **Coordinate and Datum Discipline:** Horizontal frames, tectonic epochs, geoid models, tidal separation models, and vertical sign conventions (elevation $+z \uparrow$ versus depth $+d \downarrow$) must be declared and tracked from raw sensor telemetry to final grid cell.
@@ -44,13 +48,13 @@ Alongside this book, the parent repository maintains seven modality-specific ope
 
 ## How to Cite
 
-> Schwehr, K., and Contributors (2026). *The Digital Elevation Models Handbook: From Physics and Sensors to Uncertainty, Semantics, and Applications*. CC BY 4.0. Source repository: <https://github.com/schwehr/dem-handbook>.
+> Schwehr, K. (2026). *The Digital Elevation Models Handbook: From Physics and Sensors to Uncertainty, Semantics, and Applications*. CC BY 4.0. Source repository: <https://github.com/schwehr/dem-handbook>.
 
 When citing an individual chapter, include the chapter title and repository commit or release tag for reproducibility.
 
-## Attribution, AI-Assisted Authoring, and License
+## Attribution, GenAI Creation, and License
 
-- **Authors and Editors:** Kurt Schwehr and Contributors.
-- **Note on AI-Assisted Authoring and Verification:** This unified Quarto handbook synthesizes and expands earlier multi-model LLM/Gemini drafting tracks and deep-research syntheses produced in this repository. Every chapter and appendix underwent independent technical/physics review, standards and DOI fact-checking against primary issuer registries (verified as of late 2026), and automated structural and executable-code validation. Nevertheless, practitioners should verify mission-critical regulatory editions and survey specifications directly against the issuing authority before signing contracts or navigation charts.
+- **Author:** Kurt Schwehr.
+- **Created with GenAI:** This book was created with Generative AI (GenAI), synthesizing and expanding earlier multi-model drafting tracks and deep-research syntheses produced in this repository. Every chapter and appendix underwent independent technical/physics review, standards and DOI fact-checking against primary issuer registries (verified as of late 2026), and automated structural and executable-code validation. Nevertheless, practitioners should verify mission-critical regulatory editions and survey specifications directly against the issuing authority before signing contracts or navigation charts.
 - **Historical Provenance (`⟨H⟩`):** Chronological milestones tagged `⟨H⟩` trace to the open `gis-history` chronology (<https://github.com/schwehr/gis-history>), supplemented by DEM-specific entries tagged `⟨+⟩` in @sec-app-c.
 - **License:** Released under the [Creative Commons Attribution 4.0 International License (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/). You are free to share and adapt the material for any purpose provided appropriate credit is given and changes are indicated.

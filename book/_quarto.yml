@@ -5,7 +5,7 @@ project:
 book:
   title: "The Digital Elevation Models Handbook"
   subtitle: "From Physics and Sensors to Uncertainty, Semantics, and Applications"
-  author: "Kurt Schwehr and Contributors"
+  author: "Kurt Schwehr"
   date: "2026-12-19"
   repo-url: https://github.com/schwehr/dem-handbook
   repo-subdir: book
