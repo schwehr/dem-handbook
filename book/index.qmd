@@ -16,7 +16,7 @@ This book was created with Generative AI (GenAI) under the direction of Kurt Sch
 
 ## Structure of the Handbook
 
-The handbook is organized into twelve parts (62 chapters) and eight reference appendices:
+The handbook is organized into twelve parts (62 chapters) and nine reference appendices:
 
 - **Part I — Foundations, Uses, and Correctness (@sec-ch01–@sec-ch05):** Terrestrial and marine applications, fitness-for-use decision frameworks, surface nomenclature (DEM, DSM, DTM, DBM, TBDEM), and statistical uncertainty metrics.
 - **Part II — Geodesy, Reference Frames, Datums, and Time (@sec-ch06–@sec-ch10):** Hardware timing and relativity, Earth's gravity field and geoids, horizontal frames and map projections, vertical and tidal datums, and dynamic crustal deformation.
@@ -30,13 +30,13 @@ The handbook is organized into twelve parts (62 chapters) and eight reference ap
 - **Part X — Visualization, Cartography, Physical Models, and Accessibility (@sec-ch50–@sec-ch51):** Perception-driven colormaps, shading, 3D rendering, tactile 3D-printed terrain, augmented reality, accessibility, topographic maps, and nautical charts.
 - **Part XI — Domain Deep Dives (@sec-ch52–@sec-ch58):** Hydrology and natural hazards, navigation and robotics, urban 3D/innerspace, living and engineered surfaces, coastal/marine/inland waters, cryosphere and subglacial beds, and planetary DEMs.
 - **Part XII — Governance, Standards, Software, History, and Futures (@sec-ch59–@sec-ch62):** Legal liability, privacy, sovereignty, and national security; standards crosswalk; software landscape; historical synthesis; and open research problems.
-- **Appendices (@sec-app-a–@sec-app-h):** Master glossary, mathematical reference, `⟨H⟩`-anchored chronology, verified standards registry, public product tables, software index, operational checklists, and benchmark datasets with runnable exercises.
+- **Appendices (@sec-app-a–@sec-app-i):** Master glossary, mathematical reference, `⟨H⟩`-anchored chronology, verified standards registry, public product tables, software index, operational checklists, benchmark datasets with runnable exercises, and twenty curated open courseware classes calibrated by student level.
 
 ## Reading Pathways and Professional Alignment
 
 | Reader Profile | Recommended Entry Sequence | Companion Operational Resources |
 |---|---|---|
-| **Quick-Start Core Spine (4 Chapters)** | @sec-ch03 $\to$ @sec-ch05 $\to$ @sec-ch46 $\to$ @sec-ch47 | @sec-app-g |
+| **Quick-Start Core Spine (4 Chapters)** | @sec-ch03 $\to$ @sec-ch05 $\to$ @sec-ch46 $\to$ @sec-ch47 | @sec-app-g, @sec-app-i |
 | **Hydrographer (IHO Cat A / Cat B)** | @sec-ch02, @sec-ch09, @sec-ch13, @sec-ch19, @sec-ch23, @sec-ch24, @sec-ch26, @sec-ch43, @sec-ch53, @sec-ch60 | Repository field binders for AUV, ASV, UNOLS, and bathy-LiDAR (crosswalked in @sec-app-g) |
 | **Topographic LiDAR / SfM Surveyor (ASPRS CP / PLS)** | @sec-ch05, @sec-ch08, @sec-ch11, @sec-ch12, @sec-ch17, @sec-ch20, @sec-ch25, @sec-ch30, @sec-ch32, @sec-ch46 | Repository land UAS and crewed aircraft field binders (crosswalked in @sec-app-g) |
 | **Hydrologist & Hazard Modeler** | @sec-ch01, @sec-ch03, @sec-ch09, @sec-ch33, @sec-ch39, @sec-ch48, @sec-ch52, @sec-ch56 | @sec-app-e, @sec-app-h |

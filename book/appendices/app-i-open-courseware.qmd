@@ -1,0 +1,304 @@
+# Open Courseware and Structured Learning Paths {#sec-app-i}
+
+*This appendix catalogs twenty open-access university, agency, and open-science courses spanning geodesy, GNSS, hydrography, LiDAR, photogrammetry, SAR/InSAR, 3D city modeling, cloud geospatial engineering, and cryospheric altimetry, calibrated by student level and mapped directly to chapters of this handbook.*
+
+**In this appendix.** You will find a four-tier student-level framework defining mathematical, physical, and programming prerequisites; a unified master catalog (@tbl-app-i-ocw-catalog) of twenty verified, zero-paywall open courseware classes; a visual progression map (@fig-app-i-pathways) and curriculum coverage heatmap (@fig-app-i-ocw-coverage); structured profiles explaining **what student level each course serves**, what open materials it provides, and **how it relates to this handbook**; and curated multi-course self-study tracks aligned with Parts I–XII. All courses preserve the coordinate conventions summarized in the [Notation Reference](../front-matter/notation.qmd) ($+z\uparrow$ for land/planetary elevation versus $+d\downarrow$ for hydrographic depth).
+
+::: {.callout-note title="Selection Criteria: Genuine Open Courseware"}
+Every class listed here was verified to provide free, open-access educational materials—syllabi, lecture notes, full textbooks, recorded video playlists, or reproducible Python/R/GIS lab notebooks—without tuition paywalls. We intentionally prioritize complete semester courses and multi-module agency/facility curricula over commercial software vendor marketing tutorials or one-off blog posts.
+:::
+
+## Student-Level Framework and Prerequisites {#sec-app-i-levels}
+
+Elevation mapping draws simultaneously on classical surveying, continuum physics, statistical estimation, and cloud data engineering. Assigning an appropriate course depends on separating **tool fluency** from **mathematical depth**:
+
+- **Introductory Undergraduate / Field Practitioner (Level 1):** Assumes secondary-school trigonometry and basic familiarity with maps or spreadsheets. Introduces geographic coordinates, datums, projections, GIS raster/vector layers, core remote-sensing concepts, and reproducible desktop workflows without requiring multivariable calculus or linear estimation proofs. Best paired with @sec-ch01–@sec-ch04, @sec-ch08, @sec-ch09, and @sec-ch48.
+- **Upper-Division Undergraduate (Level 2):** Assumes calculus through integration, introductory linear algebra (vectors/matrices), basic probability/statistics (mean, variance, regression), and introductory scripting (`Python`, `R`, or shell). Develops geometric optics, stereo/epipolar projection, acoustic propagation, variograms, spatial filtering, and reproducible raster/point-cloud pipelines. Best paired with @sec-ch05, @sec-ch15–@sec-ch20, @sec-ch29–@sec-ch33, and @sec-ch50–@sec-ch55.
+- **Graduate / Master's Specialist (Level 3):** Assumes multivariate calculus, linear algebra (SVD, QR, Cholesky), least-squares adjustment and state estimation (Kalman filtering), Fourier/signal analysis, and fluent scientific programming. Covers full sensor physics (GNSS phase ambiguity, InSAR coherence/unwrapping, acoustic ray tracing, computational geometry, Delaunay/TIN/3D topology, geostatistics). Best paired with @sec-ch06, @sec-ch07, @sec-ch11–@sec-ch14, @sec-ch19, @sec-ch21, @sec-ch39–@sec-ch41, and @sec-ch54–@sec-ch58.
+- **Doctoral / Research & Systems Engineer (Level 4):** Assumes graduate estimation theory, numerical partial differential equations or inverse theory, and scalable Linux/cloud compute literacy. Targets Bayesian graph SLAM, multi-temporal InSAR inversion, out-of-core petabyte Earth-observation architectures, and algorithm validation against primary metrology benchmarks. Best paired with @sec-ch10, @sec-ch14, @sec-ch24, @sec-ch36–@sec-ch39, @sec-ch45, @sec-ch47, and @sec-ch62.
+
+```{mermaid}
+%%| label: fig-app-i-pathways
+%%| fig-cap: "Recommended progression across the four open-courseware student levels, showing entry courses, specialized sensing tracks, and direct bridges into this handbook."
+flowchart LR
+    L1["Level 1: Intro UG and Practitioner\nPSU GEOG 482, MIT 11.520\nNOAA VDatum, ITC Living Textbook"] --> L2["Level 2: Upper-Division UG\nNEON LiDAR, CU Earth Lab\nPSU GEOG 486, OpenTopography"]
+    L2 --> L3A["Level 3A: Surveying and Geometry\nTU Delft GEO1015, GEO1004\nBonn Photogrammetry I and II"]
+    L2 --> L3B["Level 3B: Geodesy, Ocean, and Cloud\nMIT 12.215, UNH/GEBCO, PSU 883\nPSU GEOG 585, TU Delft Acoustics, Liverpool GDS"]
+    L3A --> L4["Level 4: Graduate Research and Frontiers\nMIT 12.540, Bonn MSR2 (SLAM)\nASF OpenSARLab"]
+    L3B --> L4
+    L4 --> HB["Handbook Synthesis\nError Budgets, Forensics, Standards\n(Ch. 46, 47, 60, App. G)"]
+```
+
+## Master Catalog of Twenty Open Courseware Classes {#sec-app-i-catalog}
+
+@tbl-app-i-ocw-catalog indexes all twenty classes alphabetically within rough domain/institutional groupings, providing live canonical course URLs, student levels, primary open formats, and direct chapter mappings into the handbook.
+
+| # | Course (Open Access Link) | Institution | Student Level | Core Prerequisites | Primary Open Materials | Related Handbook Chapters |
+|---:|---|---|---|---|---|---|
+| 1 | [11.520 Workshop on GIS](https://ocw.mit.edu/courses/11-520-a-workshop-on-geographic-information-systems-fall-2005/) | MIT OCW | Level 1–2 (Intro–Upper UG) | Basic quantitative literacy | Lecture notes, GIS labs, exams | @sec-ch01, @sec-ch08, @sec-ch40, @sec-ch41, @sec-ch54 |
+| 2 | [12.215 Modern Navigation](https://ocw.mit.edu/courses/12-215-modern-navigation-fall-2006/) | MIT OCW | Level 2–3 (Upper UG–Grad) | Calculus, linear algebra, classical mechanics | Syllabus, lecture notes, problem sets | @sec-ch06–@sec-ch08, @sec-ch11–@sec-ch13, @sec-ch53 |
+| 3 | [12.540 Principles of GPS](https://ocw.mit.edu/courses/12-540-principles-of-the-global-positioning-system-spring-2012/) | MIT OCW | Level 3–4 (Grad–Doctoral) | Linear algebra, differential eqs., EM wave basics | Full lecture notes, assignments, readings | @sec-ch06, @sec-ch07, @sec-ch10, @sec-ch11, @sec-ch25 |
+| 4 | [Photogrammetry I & II](https://www.ipb.uni-bonn.de/photogrammetry-i-ii/index.html) | Univ. of Bonn | Level 2–3 (Upper UG–Grad) | Linear algebra, multivariable calculus, Python/C++ | Full video lectures, syllabus, exercises | @sec-ch14, @sec-ch16, @sec-ch20, @sec-ch25 |
+| 5 | [Mobile Sensing & Robotics II (SLAM)](https://www.ipb.uni-bonn.de/msr2-2021/index.html) | Univ. of Bonn | Level 3–4 (Grad–Doctoral) | Linear algebra, probability, Python/C++ | Recorded lectures, PDF slides, coding labs | @sec-ch12, @sec-ch14, @sec-ch31, @sec-ch53 |
+| 6 | [GEO1015 Digital Terrain Modelling](https://geo1015.tudelft.xyz/) | TU Delft | Level 3 (Graduate MSc) | Data structures, geometry, Python/C++ | Open textbook, lessons, homework, exams | @sec-ch01, @sec-ch04, @sec-ch30–@sec-ch33, @sec-ch40, @sec-ch52 |
+| 7 | [GEO1004 3D Modelling Built Env.](https://geomatics.bk.tudelft.nl/geo1004/) | TU Delft | Level 3 (Graduate MSc) | Linear algebra, programming, basic CAD/GIS | Open 3D textbook, video playlist, exams | @sec-ch04, @sec-ch40, @sec-ch54, @sec-ch60, @sec-ch61 |
+| 8 | [Acoustic Remote Sensing & Seafloor](https://ocw.tudelft.nl/courses/acoustic-remote-sensing-and-sea-floor-mapping/) | TU Delft OCW | Level 3 (Graduate MSc) | Acoustics/wave physics, calculus, signal proc. | Lecture slides, notes, problem sets | @sec-ch02, @sec-ch19, @sec-ch23, @sec-ch24, @sec-ch53, @sec-ch56 |
+| 9 | [GEOG 482 Nature of Geog. Info.](https://courses.ems.psu.edu/natureofgeoinfo/node/1405) | Penn State | Level 1 (Intro UG–Practitioner) | None beyond secondary math | Full open online textbook (10 chapters) | @sec-ch01, @sec-ch03, @sec-ch04, @sec-ch08, @sec-ch11, @sec-ch59 |
+| 10 | [GEOG 486 Cartography & Visualization](https://courses.ems.psu.edu/geog486/) | Penn State | Level 1–2 (Intro–Upper UG) | Intro GIS concepts | Full CC-licensed lessons & design critiques | @sec-ch08, @sec-ch50, @sec-ch51 |
+| 11 | [GEOG 585 Open Web Mapping](https://courses.ems.psu.edu/geog585/node/2) | Penn State | Level 2–3 (Upper UG–Grad) | Basic HTML/JS/GIS & raster tile concepts | 10 open lessons, transcripts, lab specs | @sec-ch42, @sec-ch44, @sec-ch50, @sec-ch51, @sec-ch60, @sec-ch61 |
+| 12 | [GEOG 883 Remote Sensing Analysis](https://geospatial.psu.edu/geog883) | Penn State | Level 3 (Grad–Practitioner) | Intro remote sensing & GIS statistics | Public syllabus, open guide & toolsets | @sec-ch16, @sec-ch17, @sec-ch21, @sec-ch37, @sec-ch45, @sec-ch46 |
+| 13 | [ITC Living Textbook GIS & EO](https://ltb.itc.utwente.nl/) | Univ. of Twente | Level 1–3 (Intro–Grad) | Scales modularly by topic | Interactive concept map + peer articles | @sec-ch04, @sec-ch05, @sec-ch07–@sec-ch09, @sec-ch16–@sec-ch21, @sec-ch31, @sec-app-a |
+| 14 | [Tidal & Geodetic Datums (COMET)](https://tidesandcurrents.noaa.gov/education/tech-assist/training/comet/) | NOAA / UCAR | Level 1–2 (Practitioner–Upper UG) | Basic coastal/geodetic literacy | Interactive MetEd lessons & quizzes | @sec-ch02, @sec-ch07, @sec-ch09, @sec-ch43, @sec-ch56 |
+| 15 | [GEBCO Ocean Mapping Curriculum](https://www.gebco.net/training) | UNH CCOM / GEBCO | Level 3–4 (Grad Specialist) | Physical sciences, math, oceanography | Detailed IHO/UNH syllabus & seminar archives | @sec-ch02, @sec-ch07, @sec-ch09, @sec-ch13, @sec-ch19, @sec-ch23–@sec-ch26, @sec-ch48, @sec-ch51, @sec-ch53, @sec-ch56, @sec-ch60 |
+| 16 | [ASF OpenSARLab Training](https://github.com/ASFOpenSARlab/opensarlab-notebooks) | UAF ASF | Level 2–4 (Upper UG–Doctoral) | Basic Python, Linux, linear algebra | Open Jupyter notebooks (SAR, InSAR, NISAR) | @sec-ch10, @sec-ch21, @sec-ch36, @sec-ch45, @sec-ch57, @sec-ch61 |
+| 17 | [OpenTopography Learn & Courses](https://opentopography.org/learn) | UCSD / SDSC | Level 1–3 (Intro–Grad) | Varies by workshop module | Webinar recordings, notebooks, sample LAS | @sec-ch10, @sec-ch17, @sec-ch30–@sec-ch32, @sec-ch36, @sec-ch48, @sec-ch61 |
+| 18 | [NEON Airborne LiDAR Tutorials](https://www.neonscience.org/resources/learning-hub/tutorials) | NSF NEON | Level 1–2 (Intro–Upper UG) | Intro R or Python | Step-by-step DTM/DSM/CHM code labs | @sec-ch04, @sec-ch17, @sec-ch30–@sec-ch32, @sec-ch38, @sec-ch46, @sec-ch55 |
+| 19 | [Earth Analytics Course & Books](https://earthdatascience.org/courses/) | CU Boulder | Level 1–2 (Intro–Upper UG) | Basic scientific programming helpful | Open Python/R textbooks & hazard labs | @sec-ch01, @sec-ch29, @sec-ch33, @sec-ch45, @sec-ch52, @sec-ch61 |
+| 20 | [Geographic Data Science & Cloud](https://darribas.org/gds_course/) | Univ. of Liverpool | Level 2–3 (Upper UG–Grad) | Statistics & Python data frames | Lectures, PySAL/H3 notebooks, open book | @sec-ch05, @sec-ch31, @sec-ch38, @sec-ch39, @sec-ch41, @sec-ch61 |
+
+: Verified catalog of twenty open-courseware classes aligned with student tiers and handbook chapters. {#tbl-app-i-ocw-catalog}
+
+::: {.callout-tip title="Additional Open Agency & Ecosystem Curricula"}
+Three additional verified open resources complement @tbl-app-i-ocw-catalog cleanly for specialized workflows: **Spatial Thoughts** ([End-to-End Google Earth Engine](https://courses.spatialthoughts.com/end-to-end-gee.html) and [Mastering GDAL Tools](https://courses.spatialthoughts.com/gdal-tools.html), CC BY 4.0) for cloud GEE and CLI raster pipelines (@sec-ch42, @sec-ch45, @sec-ch61); **IIT Roorkee / NPTEL** ([Advanced Geomatics Engineering](https://nptel.ac.in/courses/105107218)) for video lectures on surveying, GNSS, photogrammetry, and LiDAR (@sec-ch08, @sec-ch17, @sec-ch20); and **University of Washington eScience Institute** ([ICESat-2 Hackweek](https://icesat-2.hackweek.io/)) for photon-counting cryospheric and bathymetric altimetry (@sec-ch18, @sec-ch56, @sec-ch57).
+:::
+
+```{python}
+#| label: fig-app-i-ocw-coverage
+#| fig-cap: "Coverage matrix mapping all twenty open courseware classes (grouped by student-level tier) against the twelve Parts of The Digital Elevation Models Handbook."
+import numpy as np
+import matplotlib.pyplot as plt
+
+courses = [
+    "[#9] PSU GEOG 482 (Intro GIS)",
+    "[#14] NOAA/COMET Datums",
+    "[#1] MIT 11.520 (GIS Workshop)",
+    "[#10] PSU GEOG 486 (Cartography)",
+    "[#18] NEON LiDAR Tutorials",
+    "[#19] CU Earth Analytics",
+    "[#17] OpenTopography Learn",
+    "[#13] ITC Living Textbook",
+    "[#11] PSU GEOG 585 (Web Map)",
+    "[#20] Liverpool GDS (ENVS363/563)",
+    "[#2] MIT 12.215 (Navigation)",
+    "[#4] Bonn Photogrammetry I & II",
+    "[#12] PSU GEOG 883 (RS Analysis)",
+    "[#6] TU Delft GEO1015 (DTM)",
+    "[#7] TU Delft GEO1004 (3D City)",
+    "[#8] TU Delft Acoustics",
+    "[#16] ASF OpenSARLab (SAR/InSAR)",
+    "[#15] UNH/GEBCO Ocean Mapping",
+    "[#3] MIT 12.540 (GPS/GNSS)",
+    "[#5] Bonn MSR2 (SLAM)",
+]
+
+parts = [
+    "I: Uses/UQ", "II: Geodesy", "III: Pos/SLAM", "IV: Sensors",
+    "V: Survey Ops", "VI: Surfaces", "VII: Change/ML", "VIII: Formats",
+    "IX: Validation", "X: Carto/Viz", "XI: Domains", "XII: Stds/SW"
+]
+
+# 2 = Primary coverage, 1 = Supporting coverage, 0 = Outside course scope
+M = np.array([
+    [2, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 1], # 1. PSU 482
+    [1, 2, 0, 0, 1, 1, 0, 1, 0, 0, 2, 1], # 2. NOAA COMET
+    [2, 1, 0, 0, 0, 1, 0, 2, 0, 1, 1, 1], # 3. MIT 11.520
+    [0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 1], # 4. PSU 486
+    [1, 0, 0, 2, 0, 2, 1, 1, 1, 1, 2, 1], # 5. NEON LiDAR
+    [2, 0, 0, 1, 0, 2, 1, 2, 0, 0, 2, 2], # 6. CU Earth Lab
+    [1, 1, 0, 2, 1, 2, 2, 1, 1, 1, 1, 2], # 7. OpenTopography
+    [2, 2, 0, 2, 0, 2, 1, 1, 1, 1, 0, 1], # 8. ITC Textbook
+    [0, 1, 0, 0, 0, 0, 0, 2, 0, 2, 0, 2], # 9. PSU 585
+    [2, 0, 0, 0, 0, 1, 2, 2, 1, 1, 0, 2], # 10. Liverpool GDS
+    [1, 2, 2, 0, 1, 0, 0, 0, 0, 0, 2, 0], # 11. MIT 12.215
+    [0, 0, 2, 2, 2, 1, 0, 0, 1, 0, 1, 1], # 12. Bonn Photo
+    [1, 0, 0, 2, 0, 1, 2, 2, 2, 0, 1, 1], # 13. PSU 883
+    [2, 0, 0, 1, 0, 2, 1, 2, 1, 1, 2, 1], # 14. TU Delft GEO1015
+    [1, 0, 0, 1, 0, 1, 0, 2, 0, 1, 2, 2], # 15. TU Delft GEO1004
+    [1, 0, 0, 2, 1, 1, 0, 0, 1, 0, 2, 1], # 16. TU Delft Acoustics
+    [0, 1, 0, 2, 0, 0, 2, 2, 1, 0, 2, 2], # 17. ASF OpenSARLab
+    [2, 2, 2, 2, 2, 1, 0, 1, 2, 2, 2, 2], # 18. UNH GEBCO
+    [0, 2, 2, 0, 2, 0, 0, 0, 1, 0, 0, 1], # 19. MIT 12.540
+    [0, 0, 2, 1, 1, 2, 0, 0, 1, 0, 2, 1], # 20. Bonn MSR2
+], dtype=float)
+
+fig, ax = plt.subplots(figsize=(11.2, 6.8), dpi=160)
+cmap = plt.matplotlib.colors.ListedColormap(["#f4f6f7", "#a9cce3", "#1b4f72"])
+ax.imshow(M, cmap=cmap, aspect="auto", vmin=0, vmax=2)
+
+ax.set_xticks(np.arange(len(parts)))
+ax.set_xticklabels(parts, rotation=32, ha="right", fontsize=8.5)
+ax.set_yticks(np.arange(len(courses)))
+ax.set_yticklabels(courses, fontsize=8.5)
+
+# Tier divider lines with non-overlapping outside-right labels
+for sep, label in [(3.5, "Level 1 -> Level 2"), (8.5, "Level 2 -> Level 3"), (17.5, "Level 3 -> Level 4")]:
+    ax.axhline(sep, color="#c0392b", linestyle="--", linewidth=1.1)
+    ax.text(len(parts) - 0.35, sep, f" {label}", color="#922b21", fontsize=7.5, ha="left", va="center", fontweight="bold", clip_on=False)
+
+for i in range(len(courses)):
+    for j in range(len(parts)):
+        val = int(M[i, j])
+        if val > 0:
+            lbl = "Primary" if val == 2 else "Supp."
+            col = "white" if val == 2 else "#1b2631"
+            ax.text(j, i, lbl, ha="center", va="center", fontsize=6.5, color=col, fontweight="bold" if val == 2 else "normal")
+
+ax.set_xticks(np.arange(-0.5, len(parts), 1), minor=True)
+ax.set_yticks(np.arange(-0.5, len(courses), 1), minor=True)
+ax.grid(which="minor", color="white", linestyle="-", linewidth=1.0)
+ax.tick_params(which="minor", bottom=False, left=False)
+ax.set_title("Open Courseware Curriculum Coverage Across Handbook Parts I-XII", fontsize=11, fontweight="bold", pad=10)
+plt.tight_layout(rect=[0.0, 0.0, 0.87, 1.0])
+plt.show()
+```
+
+## Detailed Profiles of the Twenty Open Courseware Classes {#sec-app-i-profiles}
+
+### 1. MIT OpenCourseWare `11.520` — A Workshop on Geographic Information Systems
+
+- **URL & Institution:** [11.520: A Workshop on Geographic Information Systems (MIT OCW)](https://ocw.mit.edu/courses/11-520-a-workshop-on-geographic-information-systems-fall-2005/) (Department of Urban Studies and Planning, MIT).
+- **Student Level & Prerequisites:** **Level 1–2 (Introductory to Upper-Division Undergraduate).** Requires no advanced mathematics or programming prior to entry; designed for urban planners, civil/environmental students, and practitioners learning structured spatial analysis.
+- **Open Materials & Strengths:** Complete semester lecture notes, structured ArcGIS/SQL lab exercises, problem sets, exams, and urban census/terrain datasets illustrating spatial joins, raster overlays, and vector-raster integration.
+- **Relation to This Book:** Serves as an accessible on-ramp into @sec-ch01 (terrestrial elevation users), @sec-ch08 (coordinate projections), @sec-ch40 (raster vs. vector data models), @sec-ch41 (spatial topology), and @sec-ch54 (urban built-environment modeling). Where MIT `11.520` focuses on desktop spatial queries, our handbook extends into sub-pixel grid registration (`AREA_OR_POINT`), modern open-source stacks (`GDAL`, `PostGIS`, `GeoParquet`), and metrological uncertainty propagation.
+
+### 2. MIT OpenCourseWare `12.215` — Modern Navigation
+
+- **URL & Institution:** [12.215: Modern Navigation (MIT OCW)](https://ocw.mit.edu/courses/12-215-modern-navigation-fall-2006/) (Department of Earth, Atmospheric, and Planetary Sciences, Prof. Thomas Herring).
+- **Student Level & Prerequisites:** **Level 2–3 (Upper-Division Undergraduate to Early Graduate).** Assumes multivariable calculus, introductory linear algebra, and undergraduate Newtonian mechanics.
+- **Open Materials & Strengths:** Rigorous lecture notes, problem sets, and quantitative derivations spanning reference coordinate transformations, inertial mechanics, celestial/radio navigation, and least-squares GPS estimation.
+- **Relation to This Book:** Directly undergirds Part II and Part III: timekeeping (@sec-ch06), Earth geometry and gravity (@sec-ch07), terrestrial reference frames (@sec-ch08), GNSS (@sec-ch11), inertial mechanization (@sec-ch12), non-GNSS radio/celestial navigation (@sec-ch13), and marine/aviation navigation safety (@sec-ch53). Our handbook complements `12.215` with hydrographic/aerospace lever-arm sign traps (`FRD`/`NED` vs. `RFU`/`ENU`) and operational survey QC.
+
+### 3. MIT OpenCourseWare `12.540` — Principles of the Global Positioning System
+
+- **URL & Institution:** [12.540: Principles of the Global Positioning System (MIT OCW)](https://ocw.mit.edu/courses/12-540-principles-of-the-global-positioning-system-spring-2012/) (EAPS, MIT, Prof. Thomas Herring).
+- **Student Level & Prerequisites:** **Level 3–4 (Graduate to Doctoral).** Assumes linear estimation theory (weighted least squares, Kalman filtering), differential equations, and solid familiarity with coordinate transformations and electromagnetic wave propagation.
+- **Open Materials & Strengths:** Graduate-level lecture notes, assignments, and technical readings deriving carrier-phase observables, ionospheric dispersion, tropospheric zenith delays, relativistic clock shifts, and millimeter-scale crustal deformation geodesy.
+- **Relation to This Book:** Provides the mathematical and physical foundation behind @sec-ch06 (relativity and clock offsets), @sec-ch07 (reference ellipsoids), @sec-ch10 (plate motion and coseismic deformation), @sec-ch11 (carrier-phase RTK/PPK/PPP-AR and LAMBDA integer ambiguity resolution), and @sec-ch25 (CORS calibration infrastructure).
+
+### 4. University of Bonn — Photogrammetry I & II
+
+- **URL & Institution:** [Photogrammetry I & II (University of Bonn, StachnissLab)](https://www.ipb.uni-bonn.de/photogrammetry-i-ii/index.html) (Institute of Geodesy and Geoinformation, Prof. Dr. Cyrill Stachniss).
+- **Student Level & Prerequisites:** **Level 2–3 (Upper-Division Undergraduate to Master's).** Requires undergraduate linear algebra (singular value decomposition, rotations in $SO(3)$), projective geometry basics, and scientific programming (`Python` or `C++`).
+- **Open Materials & Strengths:** Arguably the premier open-access university lecture series on modern photogrammetry, offering full high-definition recorded lectures, cleanly structured derivations of homogeneous coordinates, camera calibration, epipolar geometry, Direct Linear Transform (DLT), RANSAC, bundle adjustment, dense matching, and Structure-from-Motion (SfM).
+- **Relation to This Book:** Maps one-to-one onto @sec-ch20 (photogrammetry, oblique imaging, rolling shutter, and SfM doming mitigation), @sec-ch16 (parallax physics), @sec-ch14 (visual odometry), and @sec-ch25 (self-calibration vs. independent checkpoints). Where Bonn's lectures emphasize geometric computer vision proofs, our handbook integrates practical UAS/aerial survey tolerances, RTK/PPK trajectory fusion, and bare-earth extraction pitfalls.
+
+### 5. University of Bonn — Mobile Sensing and Robotics II (SLAM & State Estimation)
+
+- **URL & Institution:** [Mobile Sensing and Robotics II (University of Bonn, StachnissLab)](https://www.ipb.uni-bonn.de/msr2-2021/index.html) (Institute of Geodesy and Geoinformation, Prof. Dr. Cyrill Stachniss).
+- **Student Level & Prerequisites:** **Level 3–4 (Graduate to Doctoral).** Assumes probability theory, Bayes' rule, matrix calculus, linear systems, and proficiency in `Python` or `C++`.
+- **Open Materials & Strengths:** Full semester video lectures, downloadable PDF slide decks, and programming homeworks covering Bayes filters, Extended/Unscented Kalman filters, Rao–Blackwellized particle filters, iterative closest point (`ICP`) registration, and pose-graph SLAM (`LS-SLAM`).
+- **Relation to This Book:** Directly supports @sec-ch12 (RTS smoothing and GNSS/INS coupling), @sec-ch14 (mobile and underwater bathymetric SLAM, `mbnavadjust`), @sec-ch31 (point-cloud `ICP` registration), and @sec-ch53 (autonomous terrain-relative navigation). Our handbook translates these robotics formulations into geodetic global coordinates, loop-closure drift budgets, and coastal/canyon survey gates.
+
+### 6. TU Delft — `GEO1015`: Digital Terrain Modelling
+
+- **URL & Institution:** [GEO1015: Digital Terrain Modelling (TU Delft)](https://geo1015.tudelft.xyz/) (MSc Geomatics, Delft University of Technology).
+- **Student Level & Prerequisites:** **Level 3 (Graduate MSc).** Assumes data structures, computational geometry concepts, basic GIS, and `Python` or `C++` implementation ability.
+- **Open Materials & Strengths:** A rare university open courseware class dedicated *specifically* to terrain modeling, offering an open computational terrain textbook, lesson notes, programming homework assignments, and past exams covering spatial interpolation (TIN, Delaunay/Voronoi, Kriging, natural neighbor), contour extraction, massive raster visibility, hydrological flow routing/depression removal, and LiDAR ground filtering.
+- **Relation to This Book:** Directly parallels core computational chapters of this handbook: @sec-ch01 (terrestrial uses), @sec-ch04 (surface semantics), @sec-ch30–@sec-ch33 (point-cloud classification, gridding, bare-earth DTMs, hydro-conditioning), @sec-ch40 (TIN/raster data models), and @sec-ch52 (flood modeling). Our handbook complements `GEO1015`'s algorithmic clarity with sensor-side acquisition error budgets, marine bathymetry, and formal ASPRS/USGS/IHO standards.
+
+### 7. TU Delft — `GEO1004`: 3D Modelling of the Built Environment
+
+- **URL & Institution:** [GEO1004: 3D Modelling of the Built Environment (TU Delft)](https://geomatics.bk.tudelft.nl/geo1004/) (3D Geoinformation Group, TU Delft).
+- **Student Level & Prerequisites:** **Level 3 (Graduate MSc).** Assumes linear algebra, vector geometry, basic database/GIS exposure, and programming literacy.
+- **Open Materials & Strengths:** Open textbook repository, lecture video playlist, homework assignments, and sample exams covering 3D boundary representations (`B-Rep`), `ISO 19107` volumetric validity, tetrahedralizations, voxel grids, semantic `CityGML`/`CityJSON` Level-of-Detail (`LoD0`–`LoD3`) schemas, and 3D building reconstruction.
+- **Relation to This Book:** Forms the ideal companion to @sec-ch54 (buildings, cities, height definitions, bridges, and innerspace `IFC`/`IndoorGML` challenges), @sec-ch40 (3D meshes and voxels), @sec-ch04 (2.5D vs. true 3D urban semantics), and @sec-ch60–@sec-ch61 (OGC `CityGML`/`CityJSON` standards and open 3D geometry validators). Our handbook ties `GEO1004`'s geometric validity (`val3dity`) directly to multi-standard building-height reconciliation and aerial/terrestrial survey workflows.
+
+### 8. TU Delft OpenCourseWare — Acoustic Remote Sensing and Sea Floor Mapping
+
+- **URL & Institution:** [Acoustic Remote Sensing and Sea Floor Mapping (TU Delft OCW)](https://ocw.tudelft.nl/courses/acoustic-remote-sensing-and-sea-floor-mapping/) (MSc Geomatics / Acoustic Remote Sensing Group, Prof. D. G. Simons & Dr. M. Snellen).
+- **Student Level & Prerequisites:** **Level 3 (Graduate MSc).** Assumes multivariable calculus, wave physics, signal processing basics, and probability/statistics.
+- **Open Materials & Strengths:** Open OCW lecture slides, notes, and problem sets bridging underwater acoustics physics—wave equation, sonar equation, refraction through sound-speed profiles, beamforming, and sediment-backscatter inversion—with multibeam bathymetry mapping.
+- **Relation to This Book:** Provides deep academic physics behind @sec-ch02 (marine/coastal uses), @sec-ch19 (single-beam, multibeam, sidescan, and synthetic aperture sonar), @sec-ch23 (calibrated seafloor backscatter classification), @sec-ch24 (fluid mud and sub-bottom horizons), @sec-ch53 (nautical charting), and @sec-ch56 (shelf/river surveying).
+
+### 9. Penn State Dutton e-Education — `GEOG 482`: The Nature of Geographic Information
+
+- **URL & Institution:** [GEOG 482: The Nature of Geographic Information (Penn State)](https://courses.ems.psu.edu/natureofgeoinfo/node/1405) (Department of Geography / John A. Dutton Institute).
+- **Student Level & Prerequisites:** **Level 1 (Introductory Undergraduate or Non-Specialist Practitioner).** No prior GIS, calculus, or coding prerequisites required.
+- **Open Materials & Strengths:** Complete ten-chapter peer-reviewed open online textbook covering spatial data models, coordinate systems and GPS basics, topographic data sources (`USGS` DEMs, LiDAR), scale/generalization, remote sensing, and ethical/policy dimensions.
+- **Relation to This Book:** Works as a gentle conceptual primer before tackling @sec-ch01, @sec-ch03 (fitness for use), @sec-ch04 (names and semantics), @sec-ch08 (datums and projections), @sec-ch11 (GNSS), and @sec-ch59 (privacy and legal governance).
+
+### 10. Penn State Dutton e-Education — `GEOG 486`: Cartography and Visualization
+
+- **URL & Institution:** [GEOG 486: Cartography and Visualization (Penn State)](https://courses.ems.psu.edu/geog486/) (John A. Dutton Institute, Penn State).
+- **Student Level & Prerequisites:** **Level 1–2 (Introductory to Upper-Division Undergraduate).** Helpful to have completed an introductory GIS or map-reading module (`GEOG 482` or equivalent).
+- **Open Materials & Strengths:** Full Creative-Commons-licensed online lessons on visual hierarchy, projection distortion trade-offs, terrain shading, contour interval selection, quantitative color ramps, color-vision-deficiency palettes, and uncertainty visualization.
+- **Relation to This Book:** Directly reinforces Part II and Part X: @sec-ch08 (map projections), @sec-ch50 (perceptually uniform colormaps like `cividis`/`batlow`, analytical hillshading, multi-directional oblique shading, accessibility), and @sec-ch51 (topographic contour design and generalization).
+
+### 11. Penn State Dutton e-Education — `GEOG 585`: Open Web Mapping
+
+- **URL & Institution:** [GEOG 585: Open Web Mapping (Penn State)](https://courses.ems.psu.edu/geog585/node/2) (John A. Dutton Institute, Penn State).
+- **Student Level & Prerequisites:** **Level 2–3 (Upper-Division Undergraduate to Graduate Practitioner).** Assumes introductory GIS fluency and basic web technology familiarity (HTML, CSS, JavaScript concepts).
+- **Open Materials & Strengths:** Ten complete `CC BY-NC-SA 4.0` lessons with step-by-step open-source architecture labs covering tiled web rasters, `OGC` web services (`WMS`, `WMTS`, `WFS`), `GeoServer`, `Leaflet`/`OpenLayers`, vector tiles, and cloud-hosted geospatial delivery.
+- **Relation to This Book:** Connects DEM engineering to public dissemination and cloud architectures in @sec-ch42 (tile pyramids, `COG`, compression), @sec-ch44 (STAC metadata and catalogs), @sec-ch50–@sec-ch51 (interactive web terrain rendering), and @sec-ch60–@sec-ch61 (OGC standards and open-source web-GIS software).
+
+### 12. Penn State — `GEOG 883`: Remote Sensing Image Analysis and Applications
+
+- **URL & Institution:** [GEOG 883: Remote Sensing Image Analysis and Applications (Penn State)](https://geospatial.psu.edu/geog883) (with [sample syllabus](https://dutton.psu.edu/geog883_sample_syllabus)).
+- **Student Level & Prerequisites:** **Level 3 (Graduate / Experienced Analyst).** Assumes prior remote-sensing coursework and applied statistics; uses Google Earth Engine, `eCognition`, and `ArcGIS Pro`.
+- **Open Materials & Strengths:** Public graduate curriculum guide and open instructional outline covering multispectral/hyperspectral workflows, LiDAR integration, radar/SAR analysis, object-based image analysis (`OBIA`), supervised machine learning, accuracy matrices, and Google Earth Engine cloud analysis.
+- **Relation to This Book:** Complements @sec-ch16–@sec-ch17 (sensor physics and LiDAR), @sec-ch21 (SAR), @sec-ch37 (classical vs. ML object detection pitfalls including spatial leakage), @sec-ch45 (Google Earth Engine architectures), and @sec-ch46 (rigorous stratified accuracy assessment).
+
+### 13. University of Twente (ITC) — Living Textbook of GIScience and Earth Observation
+
+- **URL & Institution:** [Living Textbook Learning Environment (ITC, University of Twente)](https://ltb.itc.utwente.nl/) (Faculty of Geo-Information Science and Earth Observation, CC BY-NC-ND 4.0).
+- **Student Level & Prerequisites:** **Level 1–3 (Introductory through Graduate Modular Use).** Designed as an interactive concept-map encyclopedia so beginners can enter high-level spatial concepts while MSc students drill into technical sub-nodes.
+- **Open Materials & Strengths:** Hundreds of peer-curated concept articles organized in graphical knowledge graphs spanning *The Core of GIScience*, geodesy, LiDAR, photogrammetry, SAR, spatial interpolation, uncertainty propagation, and the `EO4GEO` Body of Knowledge.
+- **Relation to This Book:** Offers an interactive visual index alongside @sec-ch04–@sec-ch05, @sec-ch07–@sec-ch09, @sec-ch16–@sec-ch21, @sec-ch31, and @sec-app-a (Glossary). Useful when a reader encounters an unfamiliar concept and wants a concept-map diagram showing its prerequisite dependencies.
+
+### 14. NOAA CO-OPS / NGS & UCAR COMET MetEd — Tidal and Geodetic Datums Curriculum
+
+- **URL & Institution:** [NOAA Tides & Currents COMET MetEd Portal](https://tidesandcurrents.noaa.gov/education/tech-assist/training/comet/) (NOAA National Ocean Service / UCAR COMET Program).
+- **Student Level & Prerequisites:** **Level 1–2 (Field Practitioner to Upper-Division Undergraduate).** Requires basic algebra and physical geography; free MetEd registration unlocks interactive lessons and mastery quizzes.
+- **Open Materials & Strengths:** Dedicated operational modules (*Understanding Heights and Vertical Datums*, *NOAA's VDatum: Transforming Heights Between Vertical Datums*, *Accurate Coastal Elevation and Shoreline Data*, *Tidal Analysis Datums Calculator*) featuring animated diagrams of ellipsoid–geoid–tidal datum geometry.
+- **Relation to This Book:** Essential applied training for @sec-ch02 (marine/coastal uses), @sec-ch07 (geoid undulation), @sec-ch09 (vertical and tidal datums, `MLLW`/`NAVD88`/`LAT`), @sec-ch43 (seamless coastal compositing), and @sec-ch56 (white-ribbon land–sea merging and coastal inundation accuracy).
+
+### 15. UNH CCOM & Nippon Foundation / GEBCO — Ocean Mapping Graduate Curriculum
+
+- **URL & Institution:** [Nippon Foundation / GEBCO Training Program Syllabus & Seminars (UNH CCOM)](https://www.gebco.net/training) (Center for Coastal and Ocean Mapping, University of New Hampshire, and International Hydrographic Organization).
+- **Student Level & Prerequisites:** **Level 3–4 (Graduate / Hydrographic Specialist; IHO Cat A Track).** Expects physical science or engineering degree preparation in math, physics, acoustics, and oceanography.
+- **Open Materials & Strengths:** Publishes the canonical IHO Category-A-aligned course architecture (`ESCI/OE` sequence spanning *Geodesy and Positioning for Ocean Mapping*, *Underwater Acoustics*, *Integrated Seabed Mapping Systems*, *Hydrographic Data Management*, *Seafloor Characterization*, and *Ocean Cartography*) alongside open seminar series and GEBCO global compilation guidance.
+- **Relation to This Book:** Directly mirrors the hydrographic spine of our handbook: @sec-ch02, @sec-ch07 & @sec-ch09 (geodesy, geoids, and tidal datums), @sec-ch13 (underwater positioning), @sec-ch19 (sonar systems), @sec-ch23–@sec-ch26 (backscatter, fluid mud, patch tests, survey design), @sec-ch48 (`GEBCO`), @sec-ch51 & @sec-ch53 (ocean cartography and `S-102` navigation), @sec-ch56, and @sec-ch60 (`IHO S-44` / `S-100`).
+
+### 16. Alaska Satellite Facility (UAF) — OpenSARLab SAR & InSAR Training Notebooks
+
+- **URL & Institution:** [ASF OpenSARLab Training Repository](https://github.com/ASFOpenSARlab/opensarlab-notebooks) (Alaska Satellite Facility, University of Alaska Fairbanks).
+- **Student Level & Prerequisites:** **Level 2–4 (Upper-Division Undergraduate through Doctoral).** Requires basic Python/Jupyter fluency and introductory physics or remote-sensing background; advanced InSAR modules assume signal processing concepts.
+- **Open Materials & Strengths:** Openly hosted, executable Jupyter notebooks covering Radiometric Terrain Correction (`RTC`), InSAR phase unwrapping, `MintPy` small-baseline time-series deformation, `NISAR` science workflows, hazard mapping, and cryospheric SAR applications.
+- **Relation to This Book:** Supplies ready-to-run computational labs accompanying @sec-ch10 (coseismic/volcanic deformation and land subsidence), @sec-ch21 (SAR geometry, layover/foreshortening, InSAR phase-to-height sensitivity, coherence), @sec-ch36 (change detection), @sec-ch45 (cloud notebooks), @sec-ch57 (glaciers/cryosphere), and @sec-ch61 (`ISCE`, `MintPy`, `ARIA`).
+
+### 17. OpenTopography (SDSC / UCSD) — Point-Cloud & High-Resolution Topography Courses
+
+- **URL & Institution:** [OpenTopography Learn: Online Training & Short Courses](https://opentopography.org/learn) (San Diego Supercomputer Center, UC San Diego, NSF-supported).
+- **Student Level & Prerequisites:** **Level 1–3 (Introductory Practitioner through Graduate Researchers).** Modular workshops range from zero-code point-cloud exploration to advanced Jupyter workflows for topographic differencing.
+- **Open Materials & Strengths:** Archives full short-course schedules, lecture videos, slide decks, sample `LAS`/`LAZ`/`COPC` datasets, and Jupyter/Python exercises covering Earth-science airborne/terrestrial LiDAR, structure-from-motion (`SfM`), vertical differencing (`3D ICP`), tectonic scarp mapping, and API-driven `USGS 3DEP` access.
+- **Relation to This Book:** Bridges theory to real open LiDAR data for @sec-ch10 (fault scarps and landslides), @sec-ch17 (topographic LiDAR), @sec-ch30–@sec-ch32 (point filtering and bare-earth extraction), @sec-ch36 (3D change detection), @sec-ch48 (public data portals), and @sec-ch61 (`PDAL`, `CloudCompare`, `RiverArchitect`).
+
+### 18. NSF NEON Data Skills — Airborne LiDAR and Raster Data Tutorials
+
+- **URL & Institution:** [NEON Learning Hub: Airborne LiDAR & Raster Tutorials](https://www.neonscience.org/resources/learning-hub/tutorials) (National Ecological Observatory Network / NSF, open educational resource).
+- **Student Level & Prerequisites:** **Level 1–2 (Introductory to Upper-Division Undergraduate).** Requires only introductory `R` or `Python` familiarity; tutorials walk cleanly through every file load and plot.
+- **Open Materials & Strengths:** Self-paced, code-verified `Python` and `R` tutorial series using real airborne LiDAR (`AOP`) tiles to explain raster `GeoTIFF` metadata, resolution, hillshading, building a `DTM` vs. `DSM`, deriving Canopy Height Models (`CHM = DSM - DTM`), and assessing vegetation height uncertainty against field plots.
+- **Relation to This Book:** Acts as an ideal hands-on coding workbook for @sec-ch04 (surface ontology definitions), @sec-ch17 (airborne discrete LiDAR), @sec-ch30–@sec-ch32 (ground classification and DTM generation), @sec-ch38 (sampling and resolution), @sec-ch46 (ground-truth validation), and @sec-ch55 (forestry and canopy heights).
+
+### 19. CU Boulder Earth Lab — Earth Analytics Python/R Courses & Textbooks
+
+- **URL & Institution:** [Earth Data Science Courses & Textbooks (CU Boulder Earth Lab)](https://earthdatascience.org/courses/) (University of Colorado Boulder).
+- **Student Level & Prerequisites:** **Level 1–2 (Introductory to Upper-Division Undergraduate).** Designed specifically to take environmental/geoscience students from zero programming to clean, reproducible Python geospatial workflows (`rioxarray`, `geopandas`, `matplotlib`, `git`).
+- **Open Materials & Strengths:** Free online open textbooks and full course modules covering reproducible open science, spatial raster/vector CRS handling, DEM terrain slope/aspect, post-wildfire/flood hazard mapping, and automated Python workflows without software-license barriers.
+- **Relation to This Book:** Prepares students for @sec-ch01 (flood and hazard DEM users), @sec-ch29 (reproducible processing lineage), @sec-ch33 (hydro-terrain), @sec-ch45 (array pipelines and automated testing), @sec-ch52 (natural hazards), and @sec-ch61 (open Python geospatial stack).
+
+### 20. University of Liverpool — `ENVS363/563`: A Course on Geographic Data Science
+
+- **URL & Institution:** [A Course on Geographic Data Science (`ENVS363/563`)](https://darribas.org/gds_course/) (University of Liverpool, Prof. Dani Arribas-Bel).
+- **Student Level & Prerequisites:** **Level 2–3 (Upper-Division Undergraduate to Master's).** Assumes introductory Python/data-frame skills and undergraduate statistics (regression, correlation, hypothesis testing).
+- **Open Materials & Strengths:** Complete university syllabus, lecture notes, downloadable Python/`PySAL`/`H3` computational notebooks, empirical datasets, assessments, and direct alignment with the open textbook *Geographic Data Science with Python*.
+- **Relation to This Book:** Provides rigorous statistical and spatial-indexing depth supporting @sec-ch05 (spatial dependence and autocorrelation vs. naive IID confidence intervals), @sec-ch31 (spatial weights and interpolation), @sec-ch38–@sec-ch39 (modifiable areal units, resolution effects, geostatistical simulation), @sec-ch41 (hexagonal `H3` discrete global grids), and @sec-ch61.
+
+## Recommended Multi-Course Self-Study Tracks {#sec-app-i-tracks}
+
+Depending on your professional role or academic goals, combine two or three open courses above with this handbook rather than taking courses in isolation:
+
+- **Track A — Hydrography and Coastal Bathymetry (Levels 1 $\to$ 3):** Start with **NOAA COMET MetEd Vertical & Tidal Datums** (#14) alongside @sec-ch09 and @sec-ch56, then study **TU Delft Acoustic Remote Sensing** (#8) and the **UNH/GEBCO Ocean Mapping Syllabus** (#15) alongside @sec-ch19, @sec-ch23–@sec-ch26, and @sec-ch53, pairing with the maritime checklists in `checklists/` (@sec-app-g).
+- **Track B — Topographic LiDAR, SfM Photogrammetry, and Bare-Earth DTMs (Levels 1 $\to$ 3):** Begin with **NEON LiDAR Tutorials** (#18) and **OpenTopography Learn** (#17) for hands-on point-cloud practice (@sec-ch17, @sec-ch30), advance to **Bonn Photogrammetry I & II** (#4) for camera/SfM geometry (@sec-ch20), and deepen algorithmic mastery in **TU Delft `GEO1015`** (#6) alongside @sec-ch31–@sec-ch33.
+- **Track C — Geodesy, Precise GNSS, and Mobile SLAM (Levels 2 $\to$ 4):** Combine **MIT `12.215` Modern Navigation** (#2) with **MIT `12.540` Principles of GPS** (#3) for frames, gravity, and GNSS carrier-phase physics (@sec-ch06–@sec-ch11), then add **Bonn Mobile Sensing & Robotics II** (#5) for `ICP` and SLAM trajectory estimation (@sec-ch12–@sec-ch14).
+- **Track D — Cloud DEMs, SAR Deformation, and Spatial Data Science (Levels 2 $\to$ 4):** Build Python workflow fluency in **CU Earth Lab** (#19), master **Spatial Thoughts GEE/GDAL** and **Liverpool GDS** (#20) for petabyte array processing and spatial statistics (@sec-ch39–@sec-ch45), and add **ASF OpenSARLab** (#16) plus **UW ICESat-2 Hackweek** for InSAR and cryospheric altimetry (@sec-ch21, @sec-ch57).

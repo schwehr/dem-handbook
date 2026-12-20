@@ -1,7 +1,7 @@
 # References {.unnumbered #sec-references}
 
 ::: {.callout-note title="Master Bibliography Scope"}
-This unified bibliography compiles verified peer-reviewed publications, international standards, agency specifications, software documentation, and foundational treatises cited across all 62 chapters and 8 appendices of *The Digital Elevation Models Handbook*. Every chapter citation (`[@citekey]`) resolves against `references.bib`.
+This unified bibliography compiles verified peer-reviewed publications, international standards, agency specifications, software documentation, and foundational treatises cited across all 62 chapters and 9 appendices of *The Digital Elevation Models Handbook*. Every chapter citation (`[@citekey]`) resolves against `references.bib`.
 :::
 
 ::: {#refs}

@@ -7,7 +7,7 @@ Digital elevation modeling sits at the intersection of space geodesy, physical o
 - The letter $f$ denotes **ellipsoidal flattening** in geodesy, **principal focal length** in photogrammetry, **wave or acoustic frequency** in sonar and radar, and **nodal modulation factor** in harmonic tidal analysis.
 - The vertical coordinate itself splits along disciplinary lines: terrestrial cartographers and engineers define **elevation** ($z$, $H$, or $h$) as **positive upward** ($\uparrow$), whereas hydrographers, oceanographers, and acousticians define **depth** ($d$) as **positive downward** ($\downarrow$) into the water column.
 
-This reference establishes the unified mathematical notation, coordinate frame conventions, operator definitions, and SI unit standards [@bipm2019si; @iso201980000] enforced across all 62 chapters and 8 appendices of *The Digital Elevation Models Handbook*. Whenever a disciplinary standard dictates a locally overloaded symbol, explicit subscripts or typographic distinctions (such as $\varphi$ for geodetic latitude versus $\phi$ for roll angle) remove ambiguity.
+This reference establishes the unified mathematical notation, coordinate frame conventions, operator definitions, and SI unit standards [@bipm2019si; @iso201980000] enforced across all 62 chapters and 9 appendices of *The Digital Elevation Models Handbook*. Whenever a disciplinary standard dictates a locally overloaded symbol, explicit subscripts or typographic distinctions (such as $\varphi$ for geodetic latitude versus $\phi$ for roll angle) remove ambiguity.
 
 ## Coordinate Frames and Sign Conventions
 

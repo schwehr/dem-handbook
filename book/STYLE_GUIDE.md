@@ -23,7 +23,7 @@ This document is the binding contract for all authors, reviewers, and automated 
 
 ## 2. File Layout, Numbering, and Length
 
-- All files live under `book/`: `index.qmd`, `front-matter/notation.qmd`, `chapters/ch01-...qmd` through `chapters/ch62-...qmd`, `references.qmd`, and `appendices/app-a-...qmd` through `appendices/app-h-...qmd`.
+- All files live under `book/`: `index.qmd`, `front-matter/notation.qmd`, `chapters/ch01-...qmd` through `chapters/ch62-...qmd`, `references.qmd`, and `appendices/app-a-...qmd` through `appendices/app-i-...qmd`.
 - **Never manually number chapters or sections.** Quarto `number-sections: true` auto-numbers everything.
   - Wrong: `# Chapter 1 — Terrestrial Uses` or `## 1.1 Hydrology`
   - Right: `# Terrestrial Uses {#sec-ch01}` and `## Hydrologic Modeling`
@@ -62,7 +62,7 @@ This document is the binding contract for all authors, reviewers, and automated 
   - **Illustrative external CLI/SDK code (GDAL, PDAL, GMT, GEE JS/Python, R, SQL, C++):** MUST be plain fenced code blocks (` ```bash `, ` ```python `, ` ```javascript `), NEVER `{python}`.
 - **Citations & Cross-References:**
   - Cite exclusively via BibTeX keys from `references.bib` (`[@citekey]` or `@citekey`). Never invent DOIs, years, or citations.
-  - Cross-reference numbered chapters and appendices via Quarto IDs (`@sec-chNN`, `@sec-app-a`–`@sec-app-h`). Never use hardcoded relative `.md`/`.qmd` links between chapters.
+  - Cross-reference numbered chapters and appendices via Quarto IDs (`@sec-chNN`, `@sec-app-a`–`@sec-app-i`). Never use hardcoded relative `.md`/`.qmd` links between chapters.
   - Because `index.qmd` and `front-matter/notation.qmd` are `.unnumbered`, Quarto cannot resolve `@sec-notation` or `@sec-preface`; always link to them with relative Markdown links (`[Notation Reference](../front-matter/notation.qmd)` from `chapters/` or `appendices/`).
 - **Units, Signs, Currency, and Honesty:**
   - SI primary units (`m`, `cm`, `mm`, `km`, `nmi`, `kn`, `″`); imperial in parentheses only when quoting statutory/contractual limits.
@@ -150,3 +150,4 @@ This document is the binding contract for all authors, reviewers, and automated 
 | 13 | `sec-app-f` | `appendices/app-f-software.qmd` | Software Ecosystem Index |
 | 13 | `sec-app-g` | `appendices/app-g-checklists.qmd` | Operational Checklists and Field Binder Crosswalk |
 | 13 | `sec-app-h` | `appendices/app-h-datasets-exercises.qmd` | Benchmark Datasets, Synthetic Terrain Lab, Exercises, and Certification Pathways |
+| 13 | `sec-app-i` | `appendices/app-i-open-courseware.qmd` | Open Courseware and Structured Learning Paths |

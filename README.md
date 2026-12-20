@@ -6,7 +6,7 @@ A comprehensive open-access **Quarto** textbook and engineering reference coveri
 
 ## Contents
 
-- **[`book/`](book/index.qmd)** — Complete Quarto book source ([`_quarto.yml`](book/_quarto.yml)) organized into **12 Parts (Chapters 1–62)**, **8 Appendices (A–H)**, a unified [Notation & Symbols](book/front-matter/notation.qmd) front-matter reference, and a verified master bibliography ([`book/references.bib`](book/references.bib)).
+- **[`book/`](book/index.qmd)** — Complete Quarto book source ([`_quarto.yml`](book/_quarto.yml)) organized into **12 Parts (Chapters 1–62)**, **9 Appendices (A–I)**, a unified [Notation & Symbols](book/front-matter/notation.qmd) front-matter reference, and a verified master bibliography ([`book/references.bib`](book/references.bib)).
 - **[`checklists/`](checklists/README.md)** — Field-ready, signable survey planning and execution checklists across **7 collection modalities** (`underwater-auv`, `autonomous-surface-vessel`, `unols-research-cruise`, `coastal-bathylidar`, `land-drone-lidar-imagery`, `land-aircraft-lidar-imagery`, `satellite-elevation`) plus shared budget, error, insurance, safety, and retrospective templates in [`checklists/_shared/`](checklists/_shared/).
 - **`research/`** — Supporting background notes and source materials.
 

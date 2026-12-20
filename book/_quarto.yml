@@ -112,6 +112,7 @@ book:
     - appendices/app-f-software.qmd
     - appendices/app-g-checklists.qmd
     - appendices/app-h-datasets-exercises.qmd
+    - appendices/app-i-open-courseware.qmd
 
 bibliography: references.bib
 

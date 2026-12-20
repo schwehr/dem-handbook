@@ -251,7 +251,7 @@ def check_file(stage_num, sec_id, rel_path, title, max_stage, bib_keys, all_ids)
     else:
         if not re.search(rf"\{{[^}}]*#{re.escape(sec_id)}(?:\s|\}}|$)", h1_line):
             problems.append(f"H1 missing exact '#{sec_id}': {h1_line}")
-        if re.match(r"^#\s+(?:Chapter\s+\d+|Appendix\s+[A-H]|\d+[\.\s—-])", h1_line, re.I):
+        if re.match(r"^#\s+(?:Chapter\s+\d+|Appendix\s+[A-I]|\d+[\.\s—-])", h1_line, re.I):
             problems.append(f"H1 has manual chapter/appendix number prefix: {h1_line}")
 
     is_stub = PLACEHOLDER_MARKER in text
@@ -272,7 +272,7 @@ def check_file(stage_num, sec_id, rel_path, title, max_stage, bib_keys, all_ids)
         if cline.startswith("## "):
             h2_txt = re.sub(r"\s*\{#[^}]+\}\s*$", "", cline[3:].strip())
             h2s.append(h2_txt)
-            if re.match(r"^(?:\d+\.\d+|[A-H]\.\d+)\b", h2_txt):
+            if re.match(r"^(?:\d+\.\d+|[A-I]\.\d+)\b", h2_txt):
                 problems.append(f"Line {lineno}: manual section number in H2: '{h2_txt}'")
         elif cline.startswith("### ") and re.match(r"^###\s+\d+\.\d+", cline):
             problems.append(f"Line {lineno}: manual section number in H3: '{cline}'")
