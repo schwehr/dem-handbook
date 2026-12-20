@@ -10,6 +10,8 @@ book:
   repo-url: https://github.com/schwehr/dem-handbook
   repo-subdir: book
   repo-actions: [edit, issue]
+  site-url: https://schwehr.github.io/dem-handbook/
+  downloads: [pdf]
   search: true
   chapters:
     - index.qmd

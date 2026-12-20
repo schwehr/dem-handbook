@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - main
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -16,11 +19,9 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-publish:
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -43,17 +44,65 @@ jobs:
           python3 checklists/tools/check_checklists.py --self-test
           python3 checklists/tools/check_checklists.py --quiet
 
-      - name: Render Quarto book
-        run: quarto render book --to html
+      - name: Render and validate HTML book (pull requests)
+        if: github.event_name == 'pull_request'
+        run: |
+          quarto render book --to html
+          python3 book/tools/check_quarto_book.py --strict --check-html --quiet
 
-      - name: Validate rendered HTML cross-references and citations
-        run: python3 book/tools/check_quarto_book.py --strict --check-html --quiet
+      - name: Install LuaLaTeX, Unicode fonts, and Poppler (main / manual deploy)
+        if: github.event_name != 'pull_request'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            texlive-luatex \
+            texlive-latex-base \
+            texlive-latex-recommended \
+            texlive-latex-extra \
+            texlive-fonts-recommended \
+            texlive-fonts-extra \
+            texlive-pictures \
+            texlive-science \
+            fonts-texgyre \
+            fonts-dejavu \
+            fonts-symbola \
+            poppler-utils
+          fc-cache -fv
+
+      - name: Ensure headless Chrome for Mermaid PDF diagrams
+        if: github.event_name != 'pull_request'
+        run: |
+          if ! command -v google-chrome >/dev/null 2>&1; then
+            quarto install chromium --no-prompt
+          fi
+          quarto check
+
+      - name: Render HTML and downloadable PDF book
+        if: github.event_name != 'pull_request'
+        run: quarto render book
+
+      - name: Validate HTML and PDF outputs
+        if: github.event_name != 'pull_request'
+        run: |
+          python3 book/tools/check_quarto_book.py --strict --check-html --quiet
+          test -s book/_book/The-Digital-Elevation-Models-Handbook.pdf
+          pdfinfo book/_book/The-Digital-Elevation-Models-Handbook.pdf
+          touch book/_book/.nojekyll
 
       - name: Upload GitHub Pages artifact
+        if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:
           path: book/_book
 
+  deploy:
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

@@ -31,11 +31,21 @@ Build the complete PDF book to `book/_book/` (requires LuaLaTeX / TeX Live and C
 quarto render book --to pdf
 ```
 
+Build both HTML and downloadable PDF together:
+
+```bash
+quarto render book
+```
+
 Preview interactively during editing:
 
 ```bash
 quarto preview book
 ```
+
+## GitHub Pages Publishing
+
+Pushing to `main` runs [`.github/workflows/publish-book.yml`](.github/workflows/publish-book.yml), which validates the book and checklists, renders both the HTML website and the downloadable PDF (`The-Digital-Elevation-Models-Handbook.pdf`), and deploys them via GitHub Actions to <https://schwehr.github.io/dem-handbook/>. To enable deployment on a fork or fresh repository, set **Settings -> Pages -> Build and deployment -> Source** to **GitHub Actions**.
 
 Run source, rendered HTML, and checklist validators:
 

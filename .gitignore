@@ -119,6 +119,7 @@ _freeze/
 book/_book/
 book/.quarto/
 book/_freeze/
+book/front-matter/*_files/
 book/chapters/*_files/
 book/appendices/*_files/
 
