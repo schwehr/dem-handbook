@@ -21,12 +21,12 @@ Elevation mapping draws simultaneously on classical surveying, continuum physics
 %%| label: fig-app-i-pathways
 %%| fig-cap: "Recommended progression across the four open-courseware student levels, showing entry courses, specialized sensing tracks, and direct bridges into this handbook."
 flowchart LR
-    L1["Level 1: Intro UG and Practitioner\nPSU GEOG 482, MIT 11.520\nNOAA VDatum, ITC Living Textbook"] --> L2["Level 2: Upper-Division UG\nNEON LiDAR, CU Earth Lab\nPSU GEOG 486, OpenTopography"]
-    L2 --> L3A["Level 3A: Surveying and Geometry\nTU Delft GEO1015, GEO1004\nBonn Photogrammetry I and II"]
-    L2 --> L3B["Level 3B: Geodesy, Ocean, and Cloud\nMIT 12.215, UNH/GEBCO, PSU 883\nPSU GEOG 585, TU Delft Acoustics, Liverpool GDS"]
-    L3A --> L4["Level 4: Graduate Research and Frontiers\nMIT 12.540, Bonn MSR2 (SLAM)\nASF OpenSARLab"]
+    L1["Level 1: Intro UG and Practitioner — PSU GEOG 482, MIT 11.520, NOAA VDatum, ITC Living Textbook"] --> L2["Level 2: Upper-Division UG — NEON LiDAR, CU Earth Lab, PSU GEOG 486, OpenTopography"]
+    L2 --> L3A["Level 3A: Surveying and Geometry — TU Delft GEO1015, GEO1004, Bonn Photogrammetry I and II"]
+    L2 --> L3B["Level 3B: Geodesy, Ocean, and Cloud — MIT 12.215, UNH/GEBCO, PSU 883, PSU GEOG 585, TU Delft Acoustics, Liverpool GDS"]
+    L3A --> L4["Level 4: Graduate Research and Frontiers — MIT 12.540, Bonn MSR2 (SLAM), ASF OpenSARLab"]
     L3B --> L4
-    L4 --> HB["Handbook Synthesis\nError Budgets, Forensics, Standards\n(Ch. 46, 47, 60, App. G)"]
+    L4 --> HB["Handbook Synthesis — Error Budgets, Forensics, Standards (Ch. 46, 47, 60, App. G)"]
 ```
 
 ## Master Catalog of Twenty Open Courseware Classes {#sec-app-i-catalog}
@@ -64,6 +64,7 @@ Three additional verified open resources complement @tbl-app-i-ocw-catalog clean
 
 ```{python}
 #| label: fig-app-i-ocw-coverage
+#| echo: false
 #| fig-cap: "Coverage matrix mapping all twenty open courseware classes (grouped by student-level tier) against the twelve Parts of The Digital Elevation Models Handbook."
 import numpy as np
 import matplotlib.pyplot as plt
