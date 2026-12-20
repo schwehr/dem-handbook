@@ -352,3 +352,14 @@ Key authorities (master registry in @sec-app-d):
 - **Geometry governs Jacobian rank:** Flat ground observes only roll ($\operatorname{Rank} = 1$); multi-speed steep slopes decouple latency and pitch, and offset 3D targets restore yaw for full $\operatorname{Rank} = 4$ calibration.
 - **Align with environmental physics:** Verified leaf-off/snow-free windows, quiet PDOP/Kp, spring high/low-tide overlap, and SVS-triggered casts prevent systematic biases software cannot fix.
 - **Audit live and stratify reports:** Run daily overlap, holiday, slope-coupled TPU, and day-stratified cross-line checks before departure.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Hydrographic survey](https://en.wikipedia.org/wiki/Hydrographic_survey) · [Multibeam echosounder](https://en.wikipedia.org/wiki/Multibeam_echosounder) · [Lidar](https://en.wikipedia.org/wiki/Lidar) · [Photogrammetry](https://en.wikipedia.org/wiki/Photogrammetry) · [Geodetic control network](https://en.wikipedia.org/wiki/Geodetic_control_network) · [Tide gauge](https://en.wikipedia.org/wiki/Tide_gauge) · [Vertical datum](https://en.wikipedia.org/wiki/Vertical_datum) · [Propagation of uncertainty](https://en.wikipedia.org/wiki/Propagation_of_uncertainty)
+
+**Related Video Lectures and Tutorials:**
+
+- [**H6.2 - Segment 05 - Total vertical uncertainty at line crossings**](https://www.youtube.com/watch?v=bjaGyEeC_-0) (*Gabriella Alodia*) — Explains how to compute total vertical uncertainty at survey line crossings, directly supporting cross-line geometry and vertical validation planning.
+- [**H6.2 - Segment 03 - Total horizontal uncertainty (THU)**](https://www.youtube.com/watch?v=z4xSpp3B1pI) (*Gabriella Alodia*) — Covers total horizontal uncertainty standards for survey operations, linking operational requirements to governing accuracy specifications.
+- [**LiDAR360 (v4.0) | Tutorial 05: Boresight Error Correction and Strip Alignment**](https://www.youtube.com/watch?v=EDZT8Ag42nk) (*GreenValley International*) — Demonstrates LiDAR boresight error correction and strip alignment workflows, showing how overlapping swaths reduce systematic geometric offsets.
+- [**How to do the Boresight Calibration in LiGeoreference**](https://www.youtube.com/watch?v=OMMnCiT-zXg) (*ReGenesis*) — Walks through LiDAR boresight calibration and residual histogram evaluation, illustrating quantitative quality checks for calibration validation.

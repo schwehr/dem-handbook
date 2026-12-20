@@ -383,3 +383,14 @@ Key specifications governing inertial sensors and kinematic trajectories (master
 - Lever arms, boresight angles, and latency exhibit distinct geometric signatures separated cleanly by reciprocal lines, parallel swaths, and two-speed patch tests.
 - Marine heave is band-limited and relative with post-turn settling lags; induced heave belongs at the transducer exactly once, while $\text{ERS}$ absorbs heave, tides, squat, and settlement into GNSS vertical.
 - Always pair $\text{SMRMSG}$ checks with forward–backward separation, flat-surface overlap maps, and sloped independent control.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Inertial navigation system](https://en.wikipedia.org/wiki/Inertial_navigation_system) · [Inertial measurement unit](https://en.wikipedia.org/wiki/Inertial_measurement_unit) · [Allan variance](https://en.wikipedia.org/wiki/Allan_variance) · [Schuler tuning](https://en.wikipedia.org/wiki/Schuler_tuning) · [Extended Kalman filter](https://en.wikipedia.org/wiki/Extended_Kalman_filter) · [Quaternions and spatial rotation](https://en.wikipedia.org/wiki/Quaternions_and_spatial_rotation) · [Dead reckoning](https://en.wikipedia.org/wiki/Dead_reckoning) · [Ship motions](https://en.wikipedia.org/wiki/Ship_motions)
+
+**Related Video Lectures and Tutorials:**
+
+- [**1. Intro to inertial navigation: attitute and coordinate systems**](https://www.youtube.com/watch?v=EiY3PW3LMM8) (*Dr. Marcelo Santos*) — Introduces attitude representations and reference coordinate frames essential for understanding strapdown inertial mechanization and orientation tracking in trajectory estimation.
+- [**4. Introductory lectures on inertial navigation: error sources**](https://www.youtube.com/watch?v=fTl81XaeLIE) (*Dr. Marcelo Santos*) — Explains core inertial navigation error sources in a university lecture, connecting sensor imperfections directly to trajectory uncertainty and error modeling.
+- [**Conservative Estimation of Inertial Sensor Errors using Allan Variance Data**](https://www.youtube.com/watch?v=zIPQehH2N6M) (*Institute of Navigation*) — Demonstrates conservative inertial sensor error estimation using Allan variance data, supporting reliable sensor error modeling and trajectory quality assessment.
+- [**Visual-Inertial Sensor Calibration -- A Complete Tutorial and Discussion**](https://www.youtube.com/watch?v=BtzmsuJemgI) (*Patrick Geneva*) — Walks through calibrating IMU noise values and multi-sensor extrinsics, reinforcing this chapter's rigid-body calibration and error-modeling topics.

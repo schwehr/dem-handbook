@@ -420,3 +420,14 @@ Key authorities governing radar DEMs and quality reporting (master registry in @
 - **Altimetry connects oceans, ice, and rivers:** Delay-Doppler narrows footprints to $300\text{ m}$, `SWOT KaRIn` maps 2D water across $120\text{ km}$, and SSH slopes invert to global marine gravity bathymetry.
 - **RES and GPR rely on velocity and error grids:** Ice bed DEMs pair $168\text{–}169\text{ m}\cdot\mu\text{s}^{-1}$ sounding with firn offsets and mass conservation, while GPR depth requires density-dependent permittivity.
 - **Audit radar DEMs systematically:** Unify datums, co-register horizontally, mask edited voids, check $\pm h_a$ modes, and stratify ASPRS Edition 2 metrics by slope and cover.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Synthetic-aperture radar](https://en.wikipedia.org/wiki/Synthetic-aperture_radar) · [Interferometric synthetic-aperture radar](https://en.wikipedia.org/wiki/Interferometric_synthetic-aperture_radar) · [Instantaneous phase and frequency](https://en.wikipedia.org/wiki/Instantaneous_phase_and_frequency) · [Radar altimeter](https://en.wikipedia.org/wiki/Radar_altimeter) · [Surface Water and Ocean Topography](https://en.wikipedia.org/wiki/Surface_Water_and_Ocean_Topography) · [Ground-penetrating radar](https://en.wikipedia.org/wiki/Ground-penetrating_radar) · [Radioglaciology](https://en.wikipedia.org/wiki/Radioglaciology) · [Shuttle Radar Topography Mission](https://en.wikipedia.org/wiki/Shuttle_Radar_Topography_Mission)
+
+**Related Video Lectures and Tutorials:**
+
+- [**NASA ARSET: Basics of Synthetic Aperture Radar (SAR), Session 1/4**](https://www.youtube.com/watch?v=Xemo2ZpduHA) (*NASA Video*) — This NASA ARSET session introduces active microwave sensing principles, SAR sensor geometries, and satellite data access relevant to radar elevation mapping.
+- [**NASA ARSET: Introduction to Interferometric SAR (InSAR)**](https://www.youtube.com/watch?v=egP0aoGXHDs) (*NASA Video*) — This NASA ARSET tutorial explains interferometric SAR imaging modes and phase principles used to derive surface topography and deformation products.
+- [**Tutorial 07 Part 03: Swot Mission For Altimetry**](https://www.youtube.com/watch?v=pA9Gbh-C4EM) (*NPTEL IIT Bombay*) — This NPTEL IIT Bombay tutorial examines the SWOT satellite mission, connecting orbital radar altimetry concepts to the chapter's swath interferometry topic.
+- [**Lecture 34 - Ground Penetrating Radar (GPR) and its Applications - Part 1**](https://www.youtube.com/watch?v=RKI9YwHyPA0) (*IIT KANPUR-NPTEL*) — This NPTEL IIT Kanpur lecture introduces ground-penetrating radar principles and subsurface target tracing, directly supporting the subsurface sounding topic.

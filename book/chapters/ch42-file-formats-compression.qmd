@@ -388,3 +388,14 @@ Early elevation data lived in undocumented binaries and fixed-width ASCII cards�
 - Guard vertical sign conventions, pixel registration, and CRS metadata at every boundary: `BAG` (`/BAG_root/elevation`) is $+z \uparrow$ whereas `IHO S-102 Ed. 3.0.0` (`BathymetryCoverage`) is $+d \downarrow$ (use GDAL `-oo DEPTH_OR_ELEVATION=ELEVATION` when aligning with BAG/TBDEMs), verify `AREA_OR_POINT`, and reject retired U.S. Survey Foot (December 31, 2022) mismatches.
 - Reconcile tile origins, shared-edge rules, and 3D exchange conventions across workflows: `XYZ` ($+y\downarrow$) vs. `TMS` ($+y\uparrow$), `SRTM`/`DTED` (`.dt0`–`.dt3`, column-major, signed-magnitude) shared edges, `NetCDF-CF` latitude ordering, `glTF` $+Y\uparrow$ axis swaps, and CAD Ground-to-Grid scaling.
 - Gate every file transfer with automated structural (`pdal info`, `lasvalidate`, `gdalinfo`, `rio cogeo validate`, `S-158:102`) and differential verification checks.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [GeoTIFF](https://en.wikipedia.org/wiki/GeoTIFF) · [LAS file format](https://en.wikipedia.org/wiki/LAS_file_format) · [NetCDF](https://en.wikipedia.org/wiki/NetCDF) · [RINEX](https://en.wikipedia.org/wiki/RINEX) · [DTED](https://en.wikipedia.org/wiki/DTED) · [Tiled web map](https://en.wikipedia.org/wiki/Tiled_web_map) · [Zarr (data format)](https://en.wikipedia.org/wiki/Zarr_(data_format)) · [Bathymetric attributed grid](https://en.wikipedia.org/wiki/Bathymetric_attributed_grid)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Lesson 10h1 - Using the PDAL Pipeline and ArcGIS Pro to Create Derivative Elevation Products**](https://www.youtube.com/watch?v=oHLgPAYzfy4) (*USGS Trainings*) — USGS tutorial using PDAL pipelines and ArcGIS Pro to convert point clouds into derivative gridded elevation surface formats.
+- [**Overview: COPC.io Cloud-Optimized Point Cloud**](https://www.youtube.com/watch?v=rWkKKZYN86A) (*Open Geospatial Consortium*) — OGC technical overview introducing the Cloud-Optimized Point Cloud format for cloud-native point cloud exchange and catalog access.
+- [**Writing Cloud Optimized GeoTIFFs (COGs) - Mastering GDAL Tools**](https://www.youtube.com/watch?v=vHrT9pKmQgQ) (*Spatial Thoughts*) — Hands-on GDAL tutorial explaining Cloud-Optimized GeoTIFF header metadata, internal tiling, and low-resolution overviews for gridded surface storage.
+- [**Tutorial: Zarr**](https://www.youtube.com/watch?v=unGL07trSjA) (*Open Geospatial Consortium*) — OGC tutorial on the Zarr cloud-native array format, examining chunking mechanics and chunk-size tradeoffs for multidimensional datasets.

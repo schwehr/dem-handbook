@@ -354,3 +354,14 @@ Vector topology, breaklines, DGGS, and location codes map to international stand
 - Pick DGGS by invariant: **S2** for exact 1:4 quadtrees and Hilbert scans, **H3** for isotropic 6-neighbor gradients (recomputing each level directly and guarding the 12 pentagons), and **ISEA / rHEALPix** for exact equal area.
 - Convert ECEF $(X, Y, Z)$ to geodetic $(\varphi, \lambda, h)$ before spherical DGGS indexing to prevent a $21.4\text{ km}$ shift, and never sum unnormalized areas on Web Mercator tiles ($\sec^2\varphi$) or Geohash rectangles.
 - Use open, offline, locally bounded codes (MGRS/USNG or Plus Codes) with read-back verification and datum metadata rather than proprietary word triplets.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Simple Features](https://en.wikipedia.org/wiki/Simple_Features) · [DE-9IM](https://en.wikipedia.org/wiki/DE-9IM) · [Contour line](https://en.wikipedia.org/wiki/Contour_line) · [Space-filling curve](https://en.wikipedia.org/wiki/Space-filling_curve) · [Discrete global grid](https://en.wikipedia.org/wiki/Discrete_global_grid) · [Geohash](https://en.wikipedia.org/wiki/Geohash) · [Open Location Code](https://en.wikipedia.org/wiki/Open_Location_Code) · [Military Grid Reference System](https://en.wikipedia.org/wiki/Military_Grid_Reference_System)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Simple feature (sf) geometry objects**](https://www.youtube.com/watch?v=EI5f5tWKYaY) (*Joshua French*) — Introduces OGC simple feature geometry types including points, linestrings, polygons, and multi-geometries, establishing the vector geometry primitives for this chapter.
+- [**Establishing Topology in a Geodatabase**](https://www.youtube.com/watch?v=Evx3EysA_hw) (*Jarlath O'Neil-Dunne*) — Demonstrates enforcing vector topological integrity rules within a geodatabase, illustrating how spatial validation prevents geometry errors covered in this chapter.
+- [**GeoPython 2024: Discrete Global Grid Systems (DGGS) in Python and Xarray**](https://www.youtube.com/watch?v=SSkDaydvAXs) (*GeoPython Conference*) — Explores Discrete Global Grid Systems in Python and Xarray, demonstrating practical indexing workflows for global and regional grids in this chapter.
+- [**Geohash: the algorithm inside and out - Part 1**](https://www.youtube.com/watch?v=vGKs-c1nQYU) (*Josiah Parry*) — Breaks down how Geohash encodes two-dimensional coordinates into one-dimensional strings using Z-order space-filling curves, connecting directly to location codes and indexing.

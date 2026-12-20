@@ -401,3 +401,14 @@ Key specifications and reporting codes include (master registry in @sec-app-d):
 * In earthworks, the **base surface** (floor material, toe line) and **bulk density** ($3\%\text{–}10\%$ scatter) dwarf top-surface noise; correlated long-wavelength errors govern $\sigma_V$.
 * Defeat UAV SfM doming with convergent obliques and on-pile control, verify with independent check points and stable-area $\text{DoD}$s, and harmonize $\text{CSF}$ and vertical datums across design and permit surfaces.
 * Open-pit highwalls require 3D normal differencing (`M3C2`) and slope radar, tailings dams require continuous `InSAR`/GNSS surveillance under `GISTM`, and landfills require separating tipping from anaerobic $\text{CH}_4$ settlement.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Lidar](https://en.wikipedia.org/wiki/Lidar) · [Global Ecosystem Dynamics Investigation](https://en.wikipedia.org/wiki/Global_Ecosystem_Dynamics_Investigation) · [Synthetic-aperture radar](https://en.wikipedia.org/wiki/Synthetic-aperture_radar) · [Structure from motion](https://en.wikipedia.org/wiki/Structure_from_motion) · [Earthworks (engineering)](https://en.wikipedia.org/wiki/Earthworks_(engineering)) · [Open-pit mining](https://en.wikipedia.org/wiki/Open-pit_mining) · [Tailings dam](https://en.wikipedia.org/wiki/Tailings_dam) · [Landfill](https://en.wikipedia.org/wiki/Landfill)
+
+**Related Video Lectures and Tutorials:**
+
+- [**NASA ARSET: Estimating Biomass using GEDI, Part 1/2**](https://www.youtube.com/watch?v=7Gn1rvDe-UI) (*NASA Video*) — This NASA ARSET tutorial demonstrates how GEDI lidar waveforms measure vertical canopy density and ground returns to estimate forest biomass.
+- [**Advanced Photogrammetry Volume Measurements**](https://www.youtube.com/watch?v=9t-EJBVqgLE) (*Geospatial Tips*) — This geospatial tutorial examines methods for accurately measuring photogrammetric earthwork volumes against embankments and inside bunkers for site surveys.
+- [**Geotechnical Engineering in Open Pit Mining**](https://www.youtube.com/watch?v=ooRmj0fUC-Y) (*University of Alberta Geotechnical Centre*) — This University of Alberta geotechnical lecture explores open-pit mining engineering challenges, including seepage water entering excavated pit floors in engineered earthworks.
+- [**Tailings Management for Engineers**](https://www.youtube.com/watch?v=bSCkN3uXtJk) (*Mines - Mining Engineering Department*) — This Mining Engineering Department lecture covers engineering practices and crisis-management escalation for safely operating and monitoring mine tailings storage facilities.

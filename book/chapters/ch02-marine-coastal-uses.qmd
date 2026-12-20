@@ -354,3 +354,13 @@ The U.S. Survey Foot was retired December 31, 2022 [@nist2019deprecation]; U.S. 
 - **Tsunami travel-time sensitivity scales as $h^{-3/2}$:** Shallow shelf depth errors perturb arrival times thousands of times more strongly per kilometre than equivalent deep-ocean errors.
 - **The land–water seam concentrates datum errors:** Reconciling positive-down Chart Datum soundings with positive-up land elevation requires documented separation models whose uncertainty travels downstream.
 - **Uncertainty must travel with the surface:** Per-node uncertainty in S-102/BAG, CATZOC in ENCs, and TID layers in GEBCO prevent users from over-trusting interpolated or legacy depths.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Bathymetry](https://en.wikipedia.org/wiki/Bathymetry) · [Hydrographic survey](https://en.wikipedia.org/wiki/Hydrographic_survey) · [Chart datum](https://en.wikipedia.org/wiki/Chart_datum) · [Nautical chart](https://en.wikipedia.org/wiki/Nautical_chart) · [Under keel clearance](https://en.wikipedia.org/wiki/Under_keel_clearance) · [Dredging](https://en.wikipedia.org/wiki/Dredging) · [Benthic zone](https://en.wikipedia.org/wiki/Benthic_zone) · [United Nations Convention on the Law of the Sea](https://en.wikipedia.org/wiki/United_Nations_Convention_on_the_Law_of_the_Sea)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Applying Under Keel Clearance to Determine Depth of Water**](https://www.youtube.com/watch?v=95WQPhV-hdE) (*Maritime Academia*) — Shows how navigators calculate under-keel clearance and maintain safety margins above minimum limits when assessing water depth from bathymetric charts.
+- [**Ship Squat | Understanding Shallow Water Effects on Ships, UKC, Trim & Safe Navigation**](https://www.youtube.com/watch?v=NfUPQJ-MBDk) (*Sailor's Compass 🧭*) — Explains shallow-water ship squat, trim changes, and widened turning diameters, illustrating why accurate port and channel bathymetry governs safe navigation.
+- [**Lecture 6 - UNCLOS**](https://www.youtube.com/watch?v=t9k4GjISsaA) (*Chris McGrath*) — University lecture examining UNCLOS principles, islands, and reefs, connecting legal frameworks to the chapter's discussion of maritime law and sovereignty.

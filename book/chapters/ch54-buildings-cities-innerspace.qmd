@@ -399,3 +399,14 @@ Urban 3D inventories began on paper with **Sanborn fire-insurance maps** (from 1
 - **Multi-level crossings and air-rights buildings break 2.5D grids:** Maintain separate **Hydro-DTMs**, **Ortho-DEMs**, **Multi-Horizon Elevation Grids (`MHEG`)**, and **3D topological road graphs**.
 - **Innerspace requires explicit physics and geodesy:** Filter near-infrared glazing craters, anchor tunnel **SLAM** with total-station traverses, register **IndoorGML 2.0** / **IFC 4.3** models with $\ge 3$ ties and exact `CSF` scaling, and tag utilities with **ASCE 38-22** Quality Levels.
 - **Validate per building, per solid, and per epoch:** Stratify height RMSE by slope and roof type, enforce ISO 19107 solid validity with `val3dity`, and audit epoch currency against current DSMs.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [3D city model](https://en.wikipedia.org/wiki/3D_city_model) · [CityGML](https://en.wikipedia.org/wiki/CityGML) · [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Photogrammetry](https://en.wikipedia.org/wiki/Photogrammetry) · [Building information modeling](https://en.wikipedia.org/wiki/Building_information_modeling) · [Industry Foundation Classes](https://en.wikipedia.org/wiki/Industry_Foundation_Classes) · [Simultaneous localization and mapping](https://en.wikipedia.org/wiki/Simultaneous_localization_and_mapping) · [Subsurface utility engineering](https://en.wikipedia.org/wiki/Subsurface_utility_engineering)
+
+**Related Video Lectures and Tutorials:**
+
+- [**GEO1004 -- Semantic 3D city models**](https://www.youtube.com/watch?v=WIXGFj2M-xU) (*Hugo Ledoux*) — Explains how semantic 3D city models label buildings, roads, and bridges beyond raw meshes, tying directly to LoDs and CityGML.
+- [**Maybe it’s time to do something with all those 3D city models?**](https://www.youtube.com/watch?v=EGf3832F1B0) (*Hugo Ledoux*) — Examines why national 3D city models often stall at visualization and how practical workflows unlock urban analysis and simulation.
+- [**FOSS4G 2021 - CityJSON: 3D city models for everyone**](https://www.youtube.com/watch?v=vW6L1L4fitY) (*FOSS4G*) — Demonstrates CityJSON semantic surfaces, model versioning, and open-source tools for managing and disseminating structured 3D city models.
+- [**openBIM spatial Digital Twins: Preparing IFC data for GIS and operational platforms**](https://www.youtube.com/watch?v=z2gqU8uwn0I) (*buildingSMART International*) — Details openBIM approaches for resolving BIM-GIS coordinate ambiguity and filtering IFC building interiors for city-scale geospatial platforms.

@@ -374,3 +374,14 @@ Core specifications for object removal, wire classes, and obstacle reporting (ma
 - A conductor position is a coupled thermo-mechanical state under IEEE Std 738 and wind blowout; NERC FAC-003 compliance depends on re-sagging, where state uncertainty ($0.3\text{–}0.6\text{ m}$) dominates LiDAR error ($0.05\text{–}0.15\text{ m}$).
 - Protect sparse thin obstacles—guy-wires, mast tips, turbine blades, flood walls, and marine beacons—from blind `SOR` culling and reconcile DSMs against FAA DOF, NGA DVOF, or ICAO eTOD registries.
 - When infrastructure stacks vertically (multi-level interchanges, tunnels, arcades), move from 2.5D rasters to multi-layer grids, 3D meshes, voxels, or CityGML 3.0 models.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Lidar](https://en.wikipedia.org/wiki/Lidar) · [Point cloud](https://en.wikipedia.org/wiki/Point_cloud) · [LAS file format](https://en.wikipedia.org/wiki/LAS_file_format) · [CityGML](https://en.wikipedia.org/wiki/CityGML) · [Overhead power line](https://en.wikipedia.org/wiki/Overhead_power_line) · [Catenary](https://en.wikipedia.org/wiki/Catenary) · [Triangulated irregular network](https://en.wikipedia.org/wiki/Triangulated_irregular_network)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Lecture 11: Photogrammetry - 3D Mapping, DEM, DTM, and DSM**](https://www.youtube.com/watch?v=_Gdy6Bq89xU) (*IIT Roorkee July 2018*) — IIT Roorkee lecture distinguishing DEM, DTM, and DSM representations in 3D mapping, grounding the chapter's surface ontology and 2.5D terrain limits.
+- [**Introduction to Digital Elevation Models | Spring 2025 Webinar**](https://www.youtube.com/watch?v=tywhaVH3l9Y) (*OpenTopography*) — OpenTopography webinar explaining digital elevation model creation from point clouds, comparing TIN and gridding interpolation methods relevant to bare-earth voids and resolution.
+- [**Tutorial: USGS 3DEP Lidar in OpenTopography**](https://www.youtube.com/watch?v=AouYvcVIxvc) (*OpenTopography*) — OpenTopography tutorial demonstrating how to access, inspect, and process USGS 3DEP lidar point clouds for bare-earth terrain analysis and surface modeling.
+- [**How to create a DSM, DTM & nDSM ?!?**](https://www.youtube.com/watch?v=3y1Gqvux-YM) (*eCognition tv*) — Technical workflow showing how to classify ground areas, interpolate a bare-earth DTM from a DSM, and derive a normalized DSM (nDSM).

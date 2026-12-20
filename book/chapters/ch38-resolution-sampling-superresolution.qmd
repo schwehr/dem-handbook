@@ -427,3 +427,14 @@ Active standards govern resolution, precision, and enhancement reporting (master
 - **Derivatives and Manning's $n$ scale with spacing:** Coarsening flattens slopes and inflates TWI; fine meshes resolve form drag and require grain-only $n$ or sub-grid tables.
 - **Physics anchors truth; ML adds priors:** Altimetry-anchored Shape-from-Shading extracts real slope from irradiance, whereas GAN and diffusion models trade fidelity for sharpness.
 - **Sharper is not truer:** Audit enhanced DEMs against finer truth via 2D PSD ratios, $Q_{0.99}$ tails, feature matching, and mass balance, shipping TID flags and inflated uncertainty.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Ground sample distance](https://en.wikipedia.org/wiki/Ground_sample_distance) · [Nyquist–Shannon sampling theorem](https://en.wikipedia.org/wiki/Nyquist%E2%80%93Shannon_sampling_theorem) · [Aliasing](https://en.wikipedia.org/wiki/Aliasing) · [Quantization (signal processing)](https://en.wikipedia.org/wiki/Quantization_(signal_processing)) · [Topographic wetness index](https://en.wikipedia.org/wiki/Topographic_wetness_index) · [Courant–Friedrichs–Lewy condition](https://en.wikipedia.org/wiki/Courant%E2%80%93Friedrichs%E2%80%93Lewy_condition) · [Photoclinometry](https://en.wikipedia.org/wiki/Photoclinometry) · [Super-resolution imaging](https://en.wikipedia.org/wiki/Super-resolution_imaging)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Lecture 39 : Digital Elevation Models and different types of resolutions**](https://www.youtube.com/watch?v=1tcOoWPYHWY) (*IIT Roorkee July 2018*) — University lecture distinguishing spatial and other DEM resolution types, connecting grid spacing to effective surface detail in this chapter.
+- [**Shannon Nyquist Sampling Theorem**](https://www.youtube.com/watch?v=FcXZ28BX-xE) (*Steve Brunton*) — Explains the Shannon-Nyquist sampling theorem and Fourier reconstruction, grounding how DEM sampling intervals avoid topographic aliasing.
+- [**Lecture 1: Sampling: aliasing, anti-alias filter, oversampling; Signal reconstruction from samples**](https://www.youtube.com/watch?v=cI7bYpW7EvE) (*SSCD IIT Kanpur*) — Covers sampling, aliasing, anti-aliasing filters, and oversampling, illustrating practical strategies to control discretization artifacts in elevation data.
+- [**The basic of terrain analysis. Digital elevation models (DEMs): elevation, slopes, curvatures**](https://www.youtube.com/watch?v=WioRy90j3l8) (*Riccardo Rigon*) — Introduces DEM surface derivatives including slope and curvature, building intuition for how terrain metrics respond to raster resolution.

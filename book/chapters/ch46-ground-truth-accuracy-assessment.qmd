@@ -370,3 +370,14 @@ Active standards governing reference data, reporting, and compliance (master reg
 - Global quasi-truth (`ICESat-2`, `GEDI`, open LiDAR, DEMIX) demands strict filtering, surface-type matching, and registration alignment; separate algorithm benchmarks (`DALES`, `OpenGF`) from product validation and block spatial leakage across ML folds.
 - Combine checkpoint audits with physics-based TPU, swath/crossline checks, Nuth–Kääb alignment, and variogram-based $N_{\text{eff}}$ scaling across all ISO 19157-1 quality dimensions.
 - Convert $\sigma$ into threshold exceedance probability $P(z < T) = \Phi((T - \hat{z})/\sigma)$ and expected loss so uncertainty drives survey procurement, keel clearance, and flood-risk decisions.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Ground truth](https://en.wikipedia.org/wiki/Ground_truth) · [Root mean square deviation](https://en.wikipedia.org/wiki/Root_mean_square_deviation) · [Real-time kinematic positioning](https://en.wikipedia.org/wiki/Real-time_kinematic_positioning) · [Stratified sampling](https://en.wikipedia.org/wiki/Stratified_sampling) · [Propagation of uncertainty](https://en.wikipedia.org/wiki/Propagation_of_uncertainty) · [ICESat-2](https://en.wikipedia.org/wiki/ICESat-2) · [Spatial analysis](https://en.wikipedia.org/wiki/Spatial_analysis) · [Uncertainty quantification](https://en.wikipedia.org/wiki/Uncertainty_quantification)
+
+**Related Video Lectures and Tutorials:**
+
+- [**20150925 New Positional Accuracy Standards for Digital Geospatial Data**](https://www.youtube.com/watch?v=kOolrFGI_tQ) (*ASPRS*) — Explains ASPRS positional accuracy standards, RMSE reporting, and independent QA/QC testing, grounding the chapter's truth hierarchy and validation frameworks.
+- [**How To Calculate Vertical Positional Accuracy Using the ASPRS 2024 Standards? (YDQA EP 97)**](https://www.youtube.com/watch?v=YVRUFOyQRvQ) (*Drone Launch Academy*) — Walks through a worked example of calculating vertical positional accuracy under ASPRS 2024 standards, reinforcing checkpoint assessment and reporting procedures.
+- [**NASA ICESat-2 Data Training #2: Working with Land & Vegetation Height Data**](https://www.youtube.com/watch?v=XFlp8wVEo8s) (*NASA Earthdata*) — Demonstrates extracting ICESat-2 ATL03 photon data for land and vegetation height, illustrating spaceborne reference surfaces over ambiguous vegetated terrain.
+- [**H6.2 - Segment 03 - Total horizontal uncertainty (THU)**](https://www.youtube.com/watch?v=z4xSpp3B1pI) (*Gabriella Alodia*) — Introduces Total Horizontal Uncertainty in hydrographic surveying for under-keel clearance risks, connecting propagated uncertainty metrics to decision-oriented quantification.

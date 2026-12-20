@@ -361,3 +361,14 @@ Polar elevation, bathymetric, and subglacial compilations follow specialized pro
 - Airborne radio-echo sounding ($c_{\text{ice}} \approx 168.4\text{ m}\cdot\mu\text{s}^{-1}$) provides direct bed profiles along sparse tracks, while physics-informed mass conservation (`BedMachine`) ingests complete `InSAR` velocities to carve continuous submarine fjords that kriging misses.
 - Subglacial meltwater follows Shreve's hydraulic potential, where surface slope carries $11.05\times$ the weight of bed slope, explaining uphill basal drainage and the flat hydrostatic mirrors of subglacial lakes.
 - Beneath floating ice shelves, conductive seawater blocks ice radar; airborne Bouguer gravity, through-ice seismics, and `AUVs` (*Autosub*, *Ran*) provide the direct and potential-field bathymetry needed to model ocean-driven grounding-line retreat.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [ICESat-2](https://en.wikipedia.org/wiki/ICESat-2) · [CryoSat-2](https://en.wikipedia.org/wiki/CryoSat-2) · [Firn](https://en.wikipedia.org/wiki/Firn) · [Sea ice thickness](https://en.wikipedia.org/wiki/Sea_ice_thickness) · [Ice shelf](https://en.wikipedia.org/wiki/Ice_shelf) · [Ice sheet](https://en.wikipedia.org/wiki/Ice_sheet) · [Radioglaciology](https://en.wikipedia.org/wiki/Radioglaciology) · [Bathymetry](https://en.wikipedia.org/wiki/Bathymetry)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Measuring Sea Ice Thickness with ICESat-2**](https://www.youtube.com/watch?v=S1_-3uu1VIw) (*ARCHIVED - NASA Climate Change*) — Explains how NASA's ICESat-2 laser altimeter measures Arctic sea-ice freeboard and applies snow-depth models to derive thickness for hydrostatic freeboard analysis.
+- [**186 Swath like Processing of CryoSat 2 SARIn Waveforms over Arctic Sea Ice**](https://www.youtube.com/watch?v=M0whWhxXkps) (*EO Open Science*) — Technical talk detailing multi-peak swath processing of CryoSat-2 SARIn radar waveforms to improve lead detection and cryospheric sea-ice freeboard estimation.
+- [**02_Mathieu Morlighem_Mapping subglacial topography using the conservation of mass**](https://www.youtube.com/watch?v=o1rjbCFXnGM) (*SCAR - Scientific Committee on Antarctic Research*) — Mathieu Morlighem explains combining sparse radio-echo sounding with ice velocity and mass conservation in BedMachine to map Antarctic subglacial bed topography.
+- [**Ocean Modelling: Antarctic Sub-Ice Shelf Cavities**](https://www.youtube.com/watch?v=X8ie74cQfQg) (*Katherine Hutchinson*) — Oceanographer Katherine Hutchinson explains modeling Antarctic sub-ice-shelf cavities in NEMO to capture cavity bathymetry, circulation, and ocean-driven basal melting.

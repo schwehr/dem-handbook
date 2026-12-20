@@ -408,3 +408,14 @@ Composite synthesis, provenance attribution, and accuracy stratification are gov
 - Enforce immutable post-blend hard overrides with verified polarity: pointwise `max` for shoals and levee crests under $+z \uparrow$ (pointwise `min` under $+d \downarrow$), and pointwise `min` for culvert thalwegs.
 - Validate composites per `source_id` stratum rather than pooled globally, using straddling seam-step NMAD as an independent check on propagated uncertainty and sink counts to expose seam-induced drainage dams.
 - Build composites via reproducible versioned scripts and publish release-to-release difference and change-reason rasters so defective surveys can be retracted cleanly.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Vertical datum](https://en.wikipedia.org/wiki/Vertical_datum) · [Geoid](https://en.wikipedia.org/wiki/Geoid) · [Bathymetry](https://en.wikipedia.org/wiki/Bathymetry) · [Multibeam echosounder](https://en.wikipedia.org/wiki/Multibeam_echosounder) · [Lidar](https://en.wikipedia.org/wiki/Lidar) · [Pyramid (image processing)](https://en.wikipedia.org/wiki/Pyramid_(image_processing)) · [Gradient-domain image processing](https://en.wikipedia.org/wiki/Gradient-domain_image_processing)
+
+**Related Video Lectures and Tutorials:**
+
+- [**NOAA's VDatum Tool: Transforming Heights Between Vertical Datums**](https://www.youtube.com/watch?v=BoVUBhbs-6A) (*usoceangov*) — Explains how NOAA's VDatum transforms elevations across vertical and tidal datums, supporting source preparation and consistent land–water seam alignment.
+- [**Lesson 10e1 - Products and Services of the 3D Elevation Program**](https://www.youtube.com/watch?v=CmL9-ol7qtg) (*USGS Trainings*) — Introduces USGS 3DEP regional elevation products and services, showing how framework datasets are accessed and combined with local 3D survey data.
+- [**How a 40-Year-Old Trick Solves Seamless Image Blending**](https://www.youtube.com/watch?v=U7qa7i0K9C4) (*Jia-Bin Huang*) — Demonstrates seamless image blending using Laplacian pyramids and masked per-level linear combinations, illustrating how multiresolution compositing eliminates mosaic seams.
+- [**CVFX Lecture 6: Multiresolution blending and Poisson image editing**](https://www.youtube.com/watch?v=g7zFl8EnbzI) (*Rich Radke*) — Covers multiresolution blending and Poisson image editing in a university lecture, connecting image-processing math directly to seamless compositing and seam removal.

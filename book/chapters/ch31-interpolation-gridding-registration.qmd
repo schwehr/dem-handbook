@@ -407,3 +407,14 @@ Gridding and registration workflows align with active international standards (m
 - A half-cell registration mismatch induces apparent vertical bias exceeding $12\text{ m}$ on $30^\circ$ slopes at $1''$ spacing; verify `AREA_OR_POINT` and run slope-gradient regression before trusting any DEM difference.
 - Match overview decimation kernels to operational risk and vertical sign (`max` on $+z$ or `min` on $+d$ for shoals/obstacles, inverse-variance for multi-sensor uncertainty, `average` for mass balance, `mode` for masks), noting that `gdaladdo` omits `min`/`max`.
 - Validate every grid with withheld checkpoints, void-sized block cross-validation, two-method difference maps, and overview extremum checks.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Triangulated irregular network](https://en.wikipedia.org/wiki/Triangulated_irregular_network) · [Multivariate interpolation](https://en.wikipedia.org/wiki/Multivariate_interpolation) · [Inverse distance weighting](https://en.wikipedia.org/wiki/Inverse_distance_weighting) · [Natural-neighbor interpolation](https://en.wikipedia.org/wiki/Natural-neighbor_interpolation) · [Thin plate spline](https://en.wikipedia.org/wiki/Thin_plate_spline) · [Kriging](https://en.wikipedia.org/wiki/Kriging) · [Variogram](https://en.wikipedia.org/wiki/Variogram) · [Pyramid (image processing)](https://en.wikipedia.org/wiki/Pyramid_(image_processing))
+
+**Related Video Lectures and Tutorials:**
+
+- [**Spatial Interpolation Lecture**](https://www.youtube.com/watch?v=YHYKh-nIPGo) (*Aaron Maxwell*) — University lecture introducing core spatial interpolation concepts and methods for building continuous terrain surfaces from discrete sample points.
+- [**IDW, TIN and Thin Plate Spline: Surface modelling with QGIS**](https://www.youtube.com/watch?v=rf8O3cmiWyQ) (*GroundSurf Geoscience Free-D*) — Compares IDW, TIN, and thin plate spline surface modeling, highlighting tradeoffs in smoothness and data point representation for terrain gridding.
+- [**12b Geostatistics Course: Kriging**](https://www.youtube.com/watch?v=CVkmuwF8cJ8) (*GeostatsGuy Lectures*) — Geostatistics lecture explaining kriging for spatial estimation and kriging variance, connecting statistical interpolation algorithms to gridded elevation uncertainty.
+- [**11 Data Analytics: Variogram Interpretation**](https://www.youtube.com/watch?v=Li-Xzlu7hvs) (*GeostatsGuy Lectures*) — Demonstrates directional variogram modeling and geometric anisotropy across major and minor axes, directly supporting anisotropic interpolation and gridding workflows.

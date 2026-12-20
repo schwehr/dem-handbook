@@ -397,3 +397,14 @@ Key technical standards governing fluid-mud nautical depth, multi-horizon hydrog
 - Calibrate mud compressional velocity ($c_{\text{mud}}$) and local $\rho\text{–}\tau_y$ curves against cores or probes, and schedule event-triggered resurveys after storms or freshets.
 - Anchor terrestrial peat, mine tailings, and bedrock stacks to a single documented surface DEM datum and $+z\uparrow$ sign convention before constrained gridding.
 - Validation audits non-crossing topology across every node, propagates mud-velocity and co-kriging uncertainty into an S-44 TVU budget, and records frequency, rheological threshold, and epoch metadata per layer.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Bathymetry](https://en.wikipedia.org/wiki/Bathymetry) · [Echo sounding](https://en.wikipedia.org/wiki/Echo_sounding) · [Flocculation](https://en.wikipedia.org/wiki/Flocculation) · [Acoustic attenuation](https://en.wikipedia.org/wiki/Acoustic_attenuation) · [Rheology](https://en.wikipedia.org/wiki/Rheology) · [Thixotropy](https://en.wikipedia.org/wiki/Thixotropy) · [Kriging](https://en.wikipedia.org/wiki/Kriging) · [Geological modelling](https://en.wikipedia.org/wiki/Geological_modelling)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Video 6 – Cohesive Sediment Modeling**](https://www.youtube.com/watch?v=5B7IhUrHEec) (*Federal Highway Administration USDOTFHWA*) — USDOT FHWA lecture covering cohesive sediment characteristics, erosion, and modeling concepts foundational to fluid mud and subsurface bed behavior.
+- [**Rheology lecture 15, part 3 \[presented by Dr Bart Hallmark, University of Cambridge\]**](https://www.youtube.com/watch?v=2CGhZ_vs-3g) (*Dr Bart's world of chemical engineering*) — University of Cambridge lecture explaining yield stress in suspensions, directly illuminating the rheological basis of PIANC nautical depth.
+- [**Yield stress and thixotropic materials**](https://www.youtube.com/watch?v=XzgbYwquPjk) (*Rheology - IITM*) — IITM lecture on capturing yield stress and thixotropic loops via stress-versus-strain-rate responses, key to characterizing fluid mud rheology.
+- [**Sub-Bottom Profiling: Mapping Hidden Pipelines**](https://www.youtube.com/watch?v=5vD83LrTuxg) (*Offshore Surveys*) — Explores sub-bottom profiling technology for imaging features buried beneath seabed sediment, directly connecting to marine multi-horizon subsurface surfaces.

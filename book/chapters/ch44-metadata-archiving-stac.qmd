@@ -397,3 +397,14 @@ Cloud storage then shifted discovery from FTP portals [@goodchild2007sharing] to
 - Track change with semantic versions, **BlueTopo**-style contributor/supersession layers, content-addressed arrays (**Zarr v3** / **Icechunk**), **W3C PROV**, and versioned DataCite DOIs.
 - Rescue smooth sheets, aerial film, and legacy tapes before hardware dies, assigning era-based uncertainties for honest composite weighting.
 - Drive discovery from written fitness criteria using **STAC API**, **STAC GeoParquet** (`DuckDB`), **COG**/**COPC** range reads, and **DEMIX** rankings—never trusting nominal spacing or unattributed elevation APIs.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Geospatial metadata](https://en.wikipedia.org/wiki/Geospatial_metadata) · [Well-known text representation of coordinate reference systems](https://en.wikipedia.org/wiki/Well-known_text_representation_of_coordinate_reference_systems) · [Vertical datum](https://en.wikipedia.org/wiki/Vertical_datum) · [Open Archival Information System](https://en.wikipedia.org/wiki/Open_Archival_Information_System) · [Digital preservation](https://en.wikipedia.org/wiki/Digital_preservation) · [Data lineage](https://en.wikipedia.org/wiki/Data_lineage) · [Digital object identifier](https://en.wikipedia.org/wiki/Digital_object_identifier) · [GeoTIFF](https://en.wikipedia.org/wiki/GeoTIFF)
+
+**Related Video Lectures and Tutorials:**
+
+- [**NASA Earthdata Webinar: Implementing ISO 19115 Standards: NASA Earth Science Data**](https://www.youtube.com/watch?v=rvBe_GWgRR4) (*NASA Earthdata*) — Explains how NASA implements ISO 19115 geospatial metadata standards for Earth science datasets, supporting the chapter's core metadata foundations.
+- [**Data Archives & the Open Archival Information System (OAIS)**](https://www.youtube.com/watch?v=1DtkKp_UsJg) (*CESSDA Training*) — Introduces the Open Archival Information System model for managing metadata and ensuring long-term dataset preservation and reuse in archives.
+- [**\[CNG 2025\] Intro to STAC – Matthew Hanson**](https://www.youtube.com/watch?v=1KPvEnH29sU) (*Cloud-Native Geospatial Forum*) — Provides a technical introduction to SpatioTemporal Asset Catalogs and extension maturity levels, establishing the chapter's foundation for geospatial discovery.
+- [**\[CNG 2025\] STACing Geoparquet – Ben Clark**](https://www.youtube.com/watch?v=FWQz7H99qEs) (*Cloud-Native Geospatial Forum*) — Demonstrates combining STAC with GeoParquet for remote-read catalog queries without a server API, directly supporting the chapter's discovery workflow.

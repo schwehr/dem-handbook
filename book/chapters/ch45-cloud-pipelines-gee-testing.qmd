@@ -516,3 +516,14 @@ Cloud elevation pipelines depend on explicit coordinate, encoding, and verificat
 - Google Earth Engine executes identical server-side `DAG`s from both the JavaScript Code Editor and Python (`geemap` / `xee`), requiring explicit `scale` or `crsTransform` pinning to avoid pyramid-level slope flattening.
 - Replace visual hillshade checks with automated CI gates combining exact analytical surfaces (paraboloid, Gaussian hill, plane), `hypothesis` invariants (`nDSM >= 0`, datum round-trips, $k^{-2}$-weighted Green's theorem volume conservation), and `COG`/`STAC`/`S-158:102` validation.
 - Enforce static and runtime guardrails against LLM-emitted geospatial defects by banning legacy `+proj=` strings in favor of compound `OGC WKT2` (`EPSG:6349` or `EPSG:6347+5703`) and asserting `PixelIsArea` versus `PixelIsPoint` (`AREA_OR_POINT`) parity on load.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [GeoTIFF](https://en.wikipedia.org/wiki/GeoTIFF) · [Zarr (data format)](https://en.wikipedia.org/wiki/Zarr_(data_format)) · [Dask (software)](https://en.wikipedia.org/wiki/Dask_(software)) · [External memory algorithm](https://en.wikipedia.org/wiki/External_memory_algorithm) · [CUDA](https://en.wikipedia.org/wiki/CUDA) · [Bounding volume hierarchy](https://en.wikipedia.org/wiki/Bounding_volume_hierarchy) · [Directed acyclic graph](https://en.wikipedia.org/wiki/Directed_acyclic_graph)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Processing Large Geospatial Datasets with Dask & Xarray - Patrick Hoefler**](https://www.youtube.com/watch?v=2ZToLEa9lW8) (*PyCon US*) — Explains scaling large geospatial array processing with Dask and Xarray, tying directly to out-of-core execution and chunked cloud pipelines.
+- [**\[CNG 2025\] Cloud-Native Geospatial DataCube Workflows with Xarray and Zarr – Emma Marshall**](https://www.youtube.com/watch?v=Fxx5qUxJrm0) (*Cloud-Native Geospatial Forum*) — Demonstrates modern cloud-native geospatial datacube workflows using Xarray and Zarr, reinforcing scalable array execution patterns from this chapter.
+- [**Overview: Zarr - A Cloud Native ND Array Format**](https://www.youtube.com/watch?v=KiiKvXzhyMs) (*Open Geospatial Consortium*) — Introduces the Zarr chunked n-dimensional array format and its interoperability with Dask, Xarray, and cloud filesystems for scalable pipelines.
+- [**Module 6: Google Earth Engine Python API - End-to-End GEE**](https://www.youtube.com/watch?v=34yNkLmEHAI) (*Spatial Thoughts*) — Walks through the Google Earth Engine Python API for end-to-end workflows, supporting dual-API integration and automated cloud pipelines.

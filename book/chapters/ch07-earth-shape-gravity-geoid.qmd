@@ -354,3 +354,14 @@ Constants, models, and vertical reference rules align with active standards (mas
 - `GRACE`, `GOCE`, and `GRACE-FO` secure global long-to-medium wavelengths, while airborne gravity (`GRAV-D`) and dense ground surveys govern regional $10\text{–}200\text{ km}$ accuracy; `EGM2008` topographic fill-in zones retain $0.5\text{–}2\text{ m}$ uncertainties.
 - Ocean $\text{MDT}$ separates mean sea level from the geoid by up to $1\text{–}2\text{ m}$, while solid-Earth tides ($20\text{–}30\text{ cm}$), ocean/hydrological loading (centimeters), and permanent-tide conventions ($10\text{–}26\text{ cm}$) must be reconciled across epochs.
 - Validate geoid conversions with withheld benchmarks plotted over distance rather than a single global RMSE, and propagate correlated geoid error separately from local random noise.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Earth ellipsoid](https://en.wikipedia.org/wiki/Earth_ellipsoid) · [Geoid](https://en.wikipedia.org/wiki/Geoid) · [Physical geodesy](https://en.wikipedia.org/wiki/Physical_geodesy) · [Orthometric height](https://en.wikipedia.org/wiki/Orthometric_height) · [Gravity anomaly](https://en.wikipedia.org/wiki/Gravity_anomaly) · [Gravimetry](https://en.wikipedia.org/wiki/Gravimetry) · [Vertical datum](https://en.wikipedia.org/wiki/Vertical_datum) · [Earth tide](https://en.wikipedia.org/wiki/Earth_tide)
+
+**Related Video Lectures and Tutorials:**
+
+- [**1-1 Shapes of the Earth**](https://www.youtube.com/watch?v=39GXXs3anPU) (*Geodesy Digital Academy*) — This Geodesy Digital Academy lecture compares spherical and triaxial Earth approximations, illustrating the progression from simple spheres to reference ellipsoids.
+- [**3.1.1 | Height Datums and Geoid Models**](https://www.youtube.com/watch?v=sYzoXX6sVYg) (*UN-GGCE*) — This UN-GGCE geodesy workshop talk by Jack McCubbine explains height datums and geoid models, directly supporting the chapter's height systems concepts.
+- [**SET Webinar Series: GRAV-D: The High Road to a Purely Gravimetric Vertical Datum**](https://www.youtube.com/watch?v=CSEQhC3elyk) (*SECOORA*) — This SECOORA webinar explains how GRAV-D processes gravity, satellite, and ground data to realize a gravimetric vertical datum and geoid model.
+- [**Exploring the Earth’s Time-Variable Gravity Field using Satellite Observations with Adrian Jäggi,**](https://www.youtube.com/watch?v=gVMUEvkZwj0) (*International Space Science Institute (ISSI)*) — This ISSI lecture by Adrian Jäggi explores Earth's time-variable gravity field using GRACE satellite observations, connecting gravimetry to surface mass changes.

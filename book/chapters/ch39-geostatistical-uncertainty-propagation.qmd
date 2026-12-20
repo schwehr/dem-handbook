@@ -421,3 +421,14 @@ Geostatistical uncertainty modeling and downstream propagation interface with me
 - Propagate ensembles $\{z^{(m)}\}$ through non-linear flood, viewshed, avulsion, slope-stability, and under-keel clearance models to respect Jensen's inequality and replace binary hazard lines with exceedance probabilities.
 - For linear spatial integrals such as earthwork or glacier volume budgets, integrate the nested variogram to obtain $N_{\text{eff}}$ (@eq-ch39-vol-var); for threshold-driven hazards, size $M$ by Binomial precision (@eq-ch39-mc-size).
 - Validate both error models and ensembles by testing standardized residuals ($e/\sigma_z$), directional empirical variograms, split-half Monte Carlo convergence, and out-of-sample reliability curves.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Geostatistics](https://en.wikipedia.org/wiki/Geostatistics) · [Variogram](https://en.wikipedia.org/wiki/Variogram) · [Kriging](https://en.wikipedia.org/wiki/Kriging) · [Gaussian random field](https://en.wikipedia.org/wiki/Gaussian_random_field) · [Homoscedasticity and heteroscedasticity](https://en.wikipedia.org/wiki/Homoscedasticity_and_heteroscedasticity) · [Propagation of uncertainty](https://en.wikipedia.org/wiki/Propagation_of_uncertainty) · [Monte Carlo method](https://en.wikipedia.org/wiki/Monte_Carlo_method)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Semivariogram Explained**](https://www.youtube.com/watch?v=L-hnxGq74q0) (*Aaron Maxwell*) — Explains semivariograms, nugget measurement error, sill, and range to model spatial autocorrelation structures underlying geostatistical error fields.
+- [**13 Data Analytics: Simulation**](https://www.youtube.com/watch?v=3cLqK3lR56Y) (*GeostatsGuy Lectures*) — Introduces geostatistical simulation concepts and conditional algorithms that preserve spatial variance better than kriging for uncertainty modeling.
+- [**SGEMS SGSIM**](https://www.youtube.com/watch?v=Ms4Ac3Ycd-s) (*Jef Karel Caers*) — Demonstrates Sequential Gaussian Simulation in SGeMS to generate equiprobable conditional realizations of spatially correlated continuous fields.
+- [**LECTURE Intro to Spatial Data Error and Uncertainty**](https://www.youtube.com/watch?v=a17PDI2IcUk) (*Suzanne Wechsler*) — Examines spatial data uncertainty, measurement fuzziness, and how input errors propagate downstream through geospatial analysis and modeling.

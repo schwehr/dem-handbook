@@ -301,3 +301,14 @@ Cross-era auditing and next-decade interoperability rely on these standards (mas
 - Global **DGGS** elevation architectures remove polar and antimeridian distortions only when pipelines prevent the $21.4\text{ km}$ ECEF shift, eliminate `H3` roll-up leakage, and bind ITRF epochs to fine cells.
 - Trustworthy **ML terrain modeling** requires the three-layer rule, conformal regional calibration, physics-informed priors, **DEMIX** intercomparison, and **OGC TrainingDML-AI** licence provenance.
 - Future-proofing elevation products requires shipping **uncertainty-bearing cloud-native formats** (`S-102`, `COG`, `COPC`, `Zarr`/`Icechunk`), publishing checkpoints in quality-first `STAC 1.1` catalogs, and archiving raw observations with calibration.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [History of geodesy](https://en.wikipedia.org/wiki/History_of_geodesy) · [National Spatial Reference System](https://en.wikipedia.org/wiki/National_Spatial_Reference_System) · [International Terrestrial Reference System and Frame](https://en.wikipedia.org/wiki/International_Terrestrial_Reference_System_and_Frame) · [General Bathymetric Chart of the Oceans](https://en.wikipedia.org/wiki/General_Bathymetric_Chart_of_the_Oceans) · [Autonomous underwater vehicle](https://en.wikipedia.org/wiki/Autonomous_underwater_vehicle) · [Discrete global grid](https://en.wikipedia.org/wiki/Discrete_global_grid) · [Uncertainty quantification](https://en.wikipedia.org/wiki/Uncertainty_quantification) · [Open Geospatial Consortium](https://en.wikipedia.org/wiki/Open_Geospatial_Consortium)
+
+**Related Video Lectures and Tutorials:**
+
+- [**National Spatial Reference System NSRS Modernization**](https://www.youtube.com/watch?v=cEVL6-c1W8A) (*NC GIS Conference*) — Explains NOAA's National Spatial Reference System modernization, clarifying how updated datums and time-dependent frames affect future elevation workflows.
+- [**Seabed 2030 - Mr. Jamie McMichael Phillips**](https://www.youtube.com/watch?v=TfK5lWGNp1c) (*American Geographical Society*) — Explores the Seabed 2030 effort to map the ocean floor, connecting ocean sensing advances to closing global bathymetric gaps.
+- [**GeoPython 2024: Discrete Global Grid Systems (DGGS) in Python and Xarray**](https://www.youtube.com/watch?v=SSkDaydvAXs) (*GeoPython Conference*) — Demonstrates Discrete Global Grid Systems in Python and Xarray, showing how grid-based data cubes support multi-resolution global elevation analysis.
+- [**AI-DGGS Workshop - Day 1**](https://www.youtube.com/watch?v=1onQ7ol_aOI) (*Open Geospatial Consortium*) — Examines Open Geospatial Consortium standards integrating AI with Discrete Global Grid Systems, highlighting interoperability challenges for next-generation geospatial pipelines.

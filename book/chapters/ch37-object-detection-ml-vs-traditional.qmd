@@ -364,3 +364,14 @@ See @sec-app-d for the master standards registry.
 - Evaluate bare-earth semantics by DTM differencing and spike counts, weighting false-ground commission roughly tenfold over ground omission.
 - Keep machine learning bounded inside classical metrology for semantic masking, candidate flagging, and constrained priors while preserving analytical co-registration and TPU propagation.
 - Validate spatial ML with spatial block CV, publish an Area of Applicability (AoA) raster, verify per-stratum uncertainty calibration, and record lineage using OGC `TrainingDML-AI`, datasheets, and model cards.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Point cloud](https://en.wikipedia.org/wiki/Point_cloud) · [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [LAS file format](https://en.wikipedia.org/wiki/LAS_file_format) · [Random sample consensus](https://en.wikipedia.org/wiki/Random_sample_consensus) · [Image segmentation](https://en.wikipedia.org/wiki/Image_segmentation) · [Object detection](https://en.wikipedia.org/wiki/Object_detection) · [Foundation model](https://en.wikipedia.org/wiki/Foundation_model) · [Cross-validation (statistics)](https://en.wikipedia.org/wiki/Cross-validation_(statistics))
+
+**Related Video Lectures and Tutorials:**
+
+- [**Deep Learning for 3D Point Clouds Analysis - Loic Landrieu | Etincelle #17**](https://www.youtube.com/watch?v=BUvyKrl7-Bk) (*Sony CSL (Paris)*) — Explains graph, kernel, and sparse convolutions for 3D point cloud analysis, connecting deep learning architectures to large-scale semantic labeling.
+- [**Tutorial - Learning on Point Clouds**](https://www.youtube.com/watch?v=pD-hdKizumM) (*SMILES - Summer School of Machine Learning*) — Walks through point cloud deep learning fundamentals and tensor architectures, bridging geometric feature extraction with modern neural segmentation methods.
+- [**768 - Improving Point Cloud Semantic Segmentation by Learning 3D Object Detection**](https://www.youtube.com/watch?v=iLGN_0prwnM) (*ComputerVisionFoundation Videos*) — Demonstrates how joint 3D object detection proposals improve point cloud semantic segmentation, illustrating instance extraction and multi-task model synergies.
+- [**Lecture 15.1 - Semantic Segmentation \[Introduction to Semantic Segmentation\]**](https://www.youtube.com/watch?v=wyftZgUNMbQ) (*UCF CRCV*) — Introduces semantic segmentation concepts and fine-boundary classification from computer vision, grounding class label schemes and neural object delineation.

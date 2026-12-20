@@ -384,3 +384,14 @@ Key authorities (master registry in @sec-app-d):
 - Outer beams amplify roll ($\tan\theta_b$) and refraction ($\tan^2\theta_b$) errors into swath tilts, smiles ($\bar{c}_{\text{model}} > \bar{c}_{\text{true}}$), and frowns ($\bar{c}_{\text{model}} < \bar{c}_{\text{true}}$) that bound usable swath width.
 - Each sonar class serves a distinct niche: SBES profiles; Mills-cross MBES maps 3D swaths; PDBS widens $< 20\text{ m}$ coverage; SAS/InSAS reaches range-independent centimeter resolution; and SBP images sub-seafloor horizons and fluid mud.
 - Calibrate in strict order ($\text{Latency} \to \text{Pitch} \to \text{Roll} \to \text{Yaw}$), propagate TPU into CUBE, validate against IHO S-44 Ed. 6.2.0 via crosslines and reference surfaces, and designate shoal soundings for BAG or S-102 delivery.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Underwater acoustics](https://en.wikipedia.org/wiki/Underwater_acoustics) · [Sound speed profile](https://en.wikipedia.org/wiki/Sound_speed_profile) · [Sonar](https://en.wikipedia.org/wiki/Sonar) · [Echo sounding](https://en.wikipedia.org/wiki/Echo_sounding) · [Multibeam echosounder](https://en.wikipedia.org/wiki/Multibeam_echosounder) · [Side-scan sonar](https://en.wikipedia.org/wiki/Side-scan_sonar) · [Synthetic-aperture sonar](https://en.wikipedia.org/wiki/Synthetic-aperture_sonar) · [Hydrography](https://en.wikipedia.org/wiki/Hydrography)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Underwater Acoustics**](https://www.youtube.com/watch?v=FYk1tbTKkVI) (*The Institute of Marine Engineering, Science and Technology (IMarEST)*) — Explains how water depth and environmental layers alter underwater sound speed profiles and degrade acoustic transmission in ocean acoustics.
+- [**Ph4454: Sonar Transducer Theory and Design - Lecture 1**](https://www.youtube.com/watch?v=_jSyqvTTYT4) (*NPS Physics*) — University lecture from the Naval Postgraduate School introducing sonar transducer theory, hardware probes, and design principles underlying active sonar systems.
+- [**Multibeam Patch Test How To**](https://www.youtube.com/watch?v=Oj-Ns0R7NsE) (*Hydro Survey Labs*) — Demonstrates a complete multibeam echosounder patch test workflow to measure sensor offsets and verify calibration biases for accurate bathymetric mapping.
+- [**Seafloor Backscatter Measurement by Multibeam Echosounders**](https://www.youtube.com/watch?v=z99gKPUNFi4) (*CCOM-JHC*) — Technical talk from CCOM-JHC detailing multibeam seafloor backscatter measurement and systematic postprocessing workflows for acoustic seabed characterization and mapping.

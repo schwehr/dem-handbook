@@ -355,3 +355,14 @@ Principal active standards cited here (master registry in @sec-app-d):
 - **Apply current 2023–2026 editions:** ASPRS Ed. 2 v2 (2024) and LBS 2025 rev. A use direct $\text{RMSE}$, $M \ge 30$, quadrature $\sigma_{\text{cp}}$, and non-pass/fail VVA; S-44 Ed. 6.2.0 (2024), S-102 Ed. 3.0.0 (2024), and S-158:102 Ed. 1.0.0 (2025) modernize digital hydrography.
 - **Test normality before converting bounds:** Gaussian multipliers break under bias and vegetated tails, where empirical $Q_{0.95}(|e|)$ and $\text{NMAD}$ govern.
 - **Write specs by reference and audit every gate:** Name exact edition and tier, append only missing surface/window/sample/remedy clauses, and enforce independent verification.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Hydrographic survey](https://en.wikipedia.org/wiki/Hydrographic_survey) · [S-100 (chart)](https://en.wikipedia.org/wiki/S-100_(chart)) · [Lidar](https://en.wikipedia.org/wiki/Lidar) · [Photogrammetry](https://en.wikipedia.org/wiki/Photogrammetry) · [Geodetic control network](https://en.wikipedia.org/wiki/Geodetic_control_network) · [Aeronautical Information Service](https://en.wikipedia.org/wiki/Aeronautical_Information_Service) · [Spatial data infrastructure](https://en.wikipedia.org/wiki/Spatial_data_infrastructure) · [Root mean square deviation](https://en.wikipedia.org/wiki/Root_mean_square_deviation)
+
+**Related Video Lectures and Tutorials:**
+
+- [**20150925 New Positional Accuracy Standards for Digital Geospatial Data**](https://www.youtube.com/watch?v=kOolrFGI_tQ) (*ASPRS*) — ASPRS experts explain the philosophy and structure of modern positional accuracy standards, grounding how elevation specifications define RMSE and contour equivalencies.
+- [**How To Calculate Vertical Positional Accuracy Using the ASPRS 2024 Standards? (YDQA EP 97)**](https://www.youtube.com/watch?v=YVRUFOyQRvQ) (*Drone Launch Academy*) — Walks through calculating vertical positional accuracy with real drone data under ASPRS 2024 standards, illustrating the chapter's specification test logic.
+- [**Navigating the future with S-100 | UK Hydrographic Office**](https://www.youtube.com/watch?v=EP8gmLJ6n9s) (*ADMIRALTY*) — UK Hydrographic Office specialists discuss standards within the IHO S-100 framework, connecting directly to hydrographic survey and bathymetric product specifications.
+- [**Precision and Accuracy in Geodetic Surveying**](https://www.youtube.com/watch?v=ApKw5qWqYF8) (*The COMET Program/MetEd*) — Produced with NOAA's National Geodetic Survey, this tutorial distinguishes precision from accuracy in geodetic surveying to support control specification design.

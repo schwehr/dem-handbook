@@ -367,3 +367,14 @@ Chapter conventions align with active geodetic and mapping standards (master reg
 - Reconcile ground-vs.-grid distances via $\text{CSF} = k \cdot R_\alpha/(R_\alpha + h)$ or SPCS2022 LDPs, never scale $Z$ by horizontal $\text{CSF}$, and enforce the post-2022 retirement of the U.S. Survey Foot ($0.3048\text{ m}$ exact).
 - Match projections to operators—conformal for slopes/curvature (adding convergence $\gamma$ to aspect), equal-area for basins/volumes, Web Mercator for display tiles only—and reproject once from native archives onto aligned grids (`-tap`).
 - Horizontal offsets $\Delta\mathbf{x}$ convert to vertical DEM error through slope ($\Delta z \approx -\nabla z \cdot \Delta\mathbf{x}$), making datum verification and Nuth–Kääb co-registration essential for change detection and uncertainty budgets.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Geodetic datum](https://en.wikipedia.org/wiki/Geodetic_datum) · [International Terrestrial Reference System and Frame](https://en.wikipedia.org/wiki/International_Terrestrial_Reference_System_and_Frame) · [World Geodetic System](https://en.wikipedia.org/wiki/World_Geodetic_System) · [Helmert transformation](https://en.wikipedia.org/wiki/Helmert_transformation) · [Spatial reference system](https://en.wikipedia.org/wiki/Spatial_reference_system) · [State Plane Coordinate System](https://en.wikipedia.org/wiki/State_Plane_Coordinate_System) · [Map projection](https://en.wikipedia.org/wiki/Map_projection) · [Tissot's indicatrix](https://en.wikipedia.org/wiki/Tissot's_indicatrix)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Lecture 18 : Coordinate Systems**](https://www.youtube.com/watch?v=3qd1JT7sRG8) (*NPTEL IIT Kharagpur*) — An IIT Kharagpur university lecture introducing coordinate reference systems, geodetic datums, and Earth representations underlying classical and modern horizontal frameworks.
+- [**(EN) Terrestrial Reference Frames - Connecting the World through Geodesy**](https://www.youtube.com/watch?v=vvNXv05646M) (*IAG + GGOS Geodesy*) — IAG and GGOS explain terrestrial reference frames, the Global Geodetic Reference Frame, and ITRF realizations for consistent global horizontal positioning.
+- [**Dynamic Coordinate Reference Systems**](https://www.youtube.com/watch?v=IKM-bR6SwVs) (*IOGP - International Association of Oil and Gas Producers*) — IOGP explains dynamic coordinate reference systems, clarifying how time-dependent epochs and datum transformations prevent alignment errors in geospatial datasets.
+- [**Introduction to Geodetic Datums and Reference Frames**](https://www.youtube.com/watch?v=5MVfc33PGMk) (*Jeremy Maurer*) — Introduces geodetic datums and reference frames while highlighting practical pitfalls when converting between latitude-longitude coordinates, UTM projections, and heights.

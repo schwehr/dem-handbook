@@ -394,3 +394,14 @@ Change detection and repeat-survey reporting align with active international spe
 - Volumetric uncertainty is governed by nested spatial correlation ranges and unremoved systematic bias via $N_{\text{eff}}$, never by raster cell count.
 - Distinguish $\text{LoD}_{95\%} = 1.96\,\sigma_\Delta$ (false-alarm control, $50\%$ power) from $\text{MDC}_{95\%,80\%} = 2.80\,\sigma_\Delta$ ($80\%$ detection power), and ship the per-cell uncertainty/LoD raster alongside every change map.
 - Separate anthropogenic earthworks, moving objects, and vegetative phenology semantically using classification-aware masking while keeping co-registration, differencing, and uncertainty propagation strictly grounded in physical metrology.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Exner equation](https://en.wikipedia.org/wiki/Exner_equation) · [Sediment transport](https://en.wikipedia.org/wiki/Sediment_transport) · [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Iterative closest point](https://en.wikipedia.org/wiki/Iterative_closest_point) · [Point cloud](https://en.wikipedia.org/wiki/Point_cloud) · [Interferometric synthetic-aperture radar](https://en.wikipedia.org/wiki/Interferometric_synthetic-aperture_radar) · [Multibeam echosounder](https://en.wikipedia.org/wiki/Multibeam_echosounder) · [Change detection](https://en.wikipedia.org/wiki/Change_detection)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Joe Wheaton - Principles of topographic change detection - 2018 EarthCube A2 HRT Workshop**](https://www.youtube.com/watch?v=QIoK52W5sUM) (*OpenTopography*) — OpenTopography workshop lecture by Joe Wheaton covering principles of topographic change detection, DoD uncertainty, and geomorphic interpretation.
+- [**2013: Geomorphic Change Detection: Harnessing Repeat High Resolution Topography**](https://www.youtube.com/watch?v=Ahor96hs_u8) (*CUAHSI*) — CUAHSI seminar exploring how repeat high-resolution topography quantifies geomorphic processes, sediment fluxes, and volumetric change across landscapes.
+- [**Iterative Closest Point (ICP) - 5 Minutes with Cyrill**](https://www.youtube.com/watch?v=QWDM4cFdKrE) (*Cyrill Stachniss*) — University lecture explaining the Iterative Closest Point algorithm for rigid 3D point-cloud co-registration prior to topographic change comparison.
+- [**Geomorphic Change Detection (GCD) Tutorial**](https://www.youtube.com/watch?v=gjkvyG2uHEA) (*Zach Hilgendorf*) — Practical Geomorphic Change Detection software walkthrough demonstrating statistical significance thresholding, minimum detectable change, and categorized volumetric budgets.

@@ -360,3 +360,14 @@ Key legal, technical, and governance standards governing elevation practice (mas
 - **Security and sovereignty constrain collection:** clear ITAR/EAR rules, India's $1\text{ m}/3\text{ m}$ thresholds, China's `GCJ-02` shift, foreign EEZ MSR consent, and raw-observable forensics against GNSS spoofing.
 - **3D privacy is an inference problem, not a blurring problem:** white-noise masking and parcel cutouts fail mathematically and break drainage; combine resolution minimization, dual-domain MMS scrubbing, tiered access, and open `STAC` metadata.
 - **Equity, wildlife, and CARE governance belong in survey design:** counter lidar deserts with stratified uncertainty, embed community and heritage safeguards pre-flight, and budget acoustic/UAS wildlife mitigations and carbon costs.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [United Nations Convention on the Law of the Sea](https://en.wikipedia.org/wiki/United_Nations_Convention_on_the_Law_of_the_Sea) · [Chart datum](https://en.wikipedia.org/wiki/Chart_datum) · [Creative Commons license](https://en.wikipedia.org/wiki/Creative_Commons_license) · [Daubert standard](https://en.wikipedia.org/wiki/Daubert_standard) · [Restrictions on geographic data in China](https://en.wikipedia.org/wiki/Restrictions_on_geographic_data_in_China) · [International Traffic in Arms Regulations](https://en.wikipedia.org/wiki/International_Traffic_in_Arms_Regulations) · [General Data Protection Regulation](https://en.wikipedia.org/wiki/General_Data_Protection_Regulation) · [Indigenous data governance](https://en.wikipedia.org/wiki/Indigenous_data_governance)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Introduction to Tidal Datums**](https://www.youtube.com/watch?v=k3Yt6A7-4FQ) (*Jeremy Maurer*) — Introduces sea-level and tidal datums for coastal environments, establishing vertical reference foundations for maritime, coastal, and property boundaries.
+- [**GNSS Spoofing Explained | How Fake Satellite Signals Mislead GPS | Modern Navigation Threats**](https://www.youtube.com/watch?v=XwX8pXLyzl8) (*Professor Rahul Jain*) — Explains how fake satellite signals spoof GNSS receivers and how RAIM and multi-constellation tracking mitigate national security and operational navigation threats.
+- [**FAIR and CARE Principles 101 (HASS & Indigenous Summer School 2025)**](https://www.youtube.com/watch?v=UGGdLAeNWX8) (*Australian Research Data Commons - ARDC*) — Introduces the FAIR and CARE data frameworks for researchers, connecting data-sharing and licensing principles with Indigenous data governance and sovereignty.
+- [**The CARE Principles of Indigenous Data Governance**](https://www.youtube.com/watch?v=309QIZt9H74) (*Ontologies In Agriculture*) — Presents the CARE Principles of Indigenous Data Governance, framing ethical stewardship, equity, and Indigenous sovereignty for geospatial and elevation data.

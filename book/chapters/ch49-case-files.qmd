@@ -428,3 +428,13 @@ Normative safeguards in the master registry (@sec-app-d) directly address these 
 - **Test geometry must match error geometry:** global `RMSE` misses swath steps, nadir crosslines miss refraction smiles, and point metrics miss derivative terraces.
 - **Regional elevation inequity** drives global flood uncertainty across South/Southeast Asian deltas, African coasts, and Pacific SIDS, making local tide ties and open `DTM`s critical priorities.
 - **Independent QC is inexpensive insurance:** an hour of sea-level, flat-surface, and `AREA_OR_POINT` checks—plus independent, spatially dispersed checkpoints with raw `RINEX` provenance—prevents billion-dollar failures.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Geodetic datum](https://en.wikipedia.org/wiki/Geodetic_datum) · [Vertical datum](https://en.wikipedia.org/wiki/Vertical_datum) · [Hydrographic survey](https://en.wikipedia.org/wiki/Hydrographic_survey) · [Under keel clearance](https://en.wikipedia.org/wiki/Under_keel_clearance) · [Lidar](https://en.wikipedia.org/wiki/Lidar) · [Subsidence](https://en.wikipedia.org/wiki/Subsidence) · [GNSS spoofing](https://en.wikipedia.org/wiki/GNSS_spoofing)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Taster Lecture Series: Hydrographic Surveying**](https://www.youtube.com/watch?v=rzUgqf7ulrY) (*University of Glasgow*) — Explores hydrographic surveying principles in a University of Glasgow lecture, illuminating how unmapped seafloors and charting limitations create real-world navigation hazards.
+- [**NOAA Science Report Seminar: Science and Technology Highlights**](https://www.youtube.com/watch?v=nns8DMiwGsY) (*NOAA Library*) — Highlights NOAA hydrographic survey operations and charting problem-solving in a science seminar, connecting rapid seafloor mapping to maritime navigation safety.
+- [**Chapter 12: Creating a DEM using a LIDAR Dataset**](https://www.youtube.com/watch?v=uop3QrfDyRw) (*Virginia Geospatial Extension*) — Demonstrates generating bare-earth DEMs and surface DSMs from LiDAR point clouds, clarifying the surface semantics distinctions essential to avoiding elevation interpretation errors.

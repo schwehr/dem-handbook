@@ -350,3 +350,14 @@ SLAM-derived elevation and bathymetric deliverables are governed by output accur
 - Protect global topology against perceptual aliasing in repetitive terrain with $\chi^2$ innovation gates, `PCM` cycle consistency, and `DCS` or `GNC` robust back-ends.
 - Evaluate SLAM trajectories with both un-aligned `APE` (absolute geodetic accuracy), aligned `APE` (internal consistency), and `RPE` (local drift rate) against independent survey truth on the actual project site.
 - Treat formal factor-graph covariances as lower bounds on relative precision; publish empirical uncertainty calibrated from withheld mid-span checkpoints, repeat scans, and cross-section thickness audits.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Simultaneous localization and mapping](https://en.wikipedia.org/wiki/Simultaneous_localization_and_mapping) · [Extended Kalman filter](https://en.wikipedia.org/wiki/Extended_Kalman_filter) · [Particle filter](https://en.wikipedia.org/wiki/Particle_filter) · [Factor graph](https://en.wikipedia.org/wiki/Factor_graph) · [Bundle adjustment](https://en.wikipedia.org/wiki/Bundle_adjustment) · [Iterative closest point](https://en.wikipedia.org/wiki/Iterative_closest_point) · [Visual odometry](https://en.wikipedia.org/wiki/Visual_odometry) · [Georeferencing](https://en.wikipedia.org/wiki/Georeferencing)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Factor Graph - 5 Minutes with Cyrill**](https://www.youtube.com/watch?v=uuiaqGLFYa4) (*Cyrill Stachniss*) — Introduces factor graph formulations for SLAM, explaining how bipartite variable-factor representations generalize probabilistic filtering for modern trajectory estimation.
+- [**Factor Graphs and Robust Perception | Michael Kaess | Tartan SLAM Series**](https://www.youtube.com/watch?v=JmR2YpkLNt0) (*AirLab*) — Explores factor graph optimization and robust perception techniques for handling ambiguous measurements and loop-closure errors in modern SLAM.
+- [**Hands-on LiDAR-Inertial Odometry Tutorial: MOLA-LIO**](https://www.youtube.com/watch?v=z7dwRCbcvs8) (*Jose Luis Blanco*) — Demonstrates configuring and running LiDAR-inertial odometry using MOLA-LIO, bridging sensor fusion concepts with practical SLAM trajectory estimation.
+- [**\[LiDAR SLAM Tutorial\] Integrating FAST-LIO2 and Scan Context**](https://www.youtube.com/watch?v=nu8j4yaBMnw) (*Giseop Kim*) — Shows how to combine FAST-LIO2 LiDAR-inertial odometry with Scan Context descriptors to perform robust place recognition and loop closure.

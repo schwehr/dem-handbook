@@ -337,3 +337,14 @@ Key standards governing calibration, networks, and verification (master registry
 - Effective targets fit sensor physics: **Siemens stars**, **USAF 1951**, **AprilTags**, **ChArUco** boards, and **QR targets** for optics; diffuse pads and $30^\circ\text{–}45^\circ$ gable roofs for LiDAR; perforated **trihedrals** ($\sigma_{\max}\propto a^4/\lambda^2$) for SAR; and **CEOS PICS** for orbital intercalibration.
 - Valid accuracy claims require passing the **four-question checkpoint independence test**, **convex-hull and full-$Z$ geometry**, the **$3\times$ reference rule** ($\sigma_{\text{ref}} \le \frac{1}{3}\sigma_{\text{DEM}}$), and **ASPRS Edition 2** ($M \ge 30$) or **IHO S-44 Ed. 6.2.0** limits.
 - Redundancy (crosslines, strip overlap, loop closures) and global quasi-truth (**ICESat-2**, **GEDI**, Nuth & Kääb co-registration) strengthen internal checks after geoid and slope reduction, and calibration logs must ship inside project metadata.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Calibration](https://en.wikipedia.org/wiki/Calibration) · [Geodetic control network](https://en.wikipedia.org/wiki/Geodetic_control_network) · [Benchmark (surveying)](https://en.wikipedia.org/wiki/Benchmark_(surveying)) · [Real-time kinematic positioning](https://en.wikipedia.org/wiki/Real-time_kinematic_positioning) · [Tide gauge](https://en.wikipedia.org/wiki/Tide_gauge) · [Corner reflector](https://en.wikipedia.org/wiki/Corner_reflector) · [Fiducial marker](https://en.wikipedia.org/wiki/Fiducial_marker) · [ICESat-2](https://en.wikipedia.org/wiki/ICESat-2)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Vertical Datums by Dave Doyle**](https://www.youtube.com/watch?v=Pym5dLiDB00) (*Geospatial Users Group*) — Dave Doyle illustrates how vertical datums expanded over time, connecting geodetic reference frameworks to this chapter's coverage of traceability and benchmarks.
+- [**Introduction to Calibration - Targets and Target Design**](https://www.youtube.com/watch?v=qHSK__TRA1c) (*Tangram Vision*) — This technical talk covers engineered calibration target design, showing how retroreflective rings enhance LiDAR return signals for reliable target detection.
+- [**Trees, ICESat-2, Lasers, and Open Altimetry**](https://www.youtube.com/watch?v=g1kTW604NFM) (*NASA Video*) — NASA demonstrates exploring global ICESat-2 laser altimetry via OpenAltimetry, illustrating how spaceborne elevation datasets serve as global quasi-truth benchmarks.
+- [**How to Use GCPs and Check Points in LiDAR Point Cloud Reconstruction: DJI Terra Quick Tutorial**](https://www.youtube.com/watch?v=WJehXhi9sUc) (*DJI Enterprise*) — This tutorial walks through importing ground control points and independent checkpoints in LiDAR reconstruction, reinforcing the chapter's control versus checkpoint distinction.

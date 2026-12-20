@@ -389,3 +389,14 @@ Key specifications governing photogrammetric DEM deliverables (master registry i
 - **Match sensor kinematics and media physics:** Model rolling-shutter readout velocities on fast drones, spline attitude jitter on orbital pushbroom strips, fiducial/reseau shrinkage on historical film, and 3D vector Snell refraction across water interfaces.
 - **Distinguish DSMs, DTMs, and visualization products:** Passive stereo maps the first visible surface and fails on water, snow, shadows, periodic textures, thin wires, and under closed canopy; treat NeRF and `3DGS` as rendering products inheriting upstream SfM accuracy.
 - **Certify with independent checkpoints:** Report surface type, datum, calibration settings, interpolated fraction, and withheld checkpoint $\text{RMSE}_V$ alongside $\text{NMAD}$ and mean bias rather than trusting reprojection residuals.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Photogrammetry](https://en.wikipedia.org/wiki/Photogrammetry) · [Camera resectioning](https://en.wikipedia.org/wiki/Camera_resectioning) · [Distortion (optics)](https://en.wikipedia.org/wiki/Distortion_(optics)) · [Epipolar geometry](https://en.wikipedia.org/wiki/Epipolar_geometry) · [Computer stereo vision](https://en.wikipedia.org/wiki/Computer_stereo_vision) · [Structure from motion](https://en.wikipedia.org/wiki/Structure_from_motion) · [Bundle adjustment](https://en.wikipedia.org/wiki/Bundle_adjustment) · [Push broom scanner](https://en.wikipedia.org/wiki/Push_broom_scanner)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Introduction to Photogrammetry (Cyrill Stachniss, 2021)**](https://www.youtube.com/watch?v=SyB7Wg1e62A) (*Cyrill Stachniss*) — University lecture introducing photogrammetry principles, multi-view image geometry, and 3D surface reconstruction workflows for mapping terrain and built environments.
+- [**Photogrammetry I - 16b - DLT & Camera Calibration (2015)**](https://www.youtube.com/watch?v=Ou9Uj75DJX0) (*Cyrill Stachniss*) — Explains Direct Linear Transform camera calibration and how temperature shifts during aerial surveys alter intrinsic camera parameters in photogrammetry.
+- [**Computer Vision - Lecture 4.2 (Stereo Reconstruction: Block Matching)**](https://www.youtube.com/watch?v=EVzEJQl8WFk) (*Tübingen Machine Learning*) — Covers dense stereo matching using block correlation, disparity estimation, and left-right consistency checks that underpin stereo elevation extraction.
+- [**Computer Vision - Lecture 3.4 (Structure-from-Motion: Bundle Adjustment)**](https://www.youtube.com/watch?v=MyrVDUnaqUs) (*Tübingen Machine Learning*) — Explains Structure from Motion and bundle adjustment optimization to jointly refine 3D point geometry and camera poses across overlapping imagery.

@@ -327,3 +327,14 @@ Practitioners combine open-source and commercial tools across domains (full cata
 - Flag excluded points non-destructively (LAS Class 22 / `withheld`, Class 7/18, or sonar rejection flags), pair deliverables with vector mask polygons (`reason_code`, `GPST`/`UTC` bounds, `MMSI`/`ICAO24`), and record interpolated-cell flags in ISO 19115 lineage.
 - Audit transient filtering separately from open-ground NVA checkpoints by reporting stratified recall/precision with $95\%$ Wilson intervals, discrete blunder counts/volumes, and synthetic-mask interpolation $\text{NMAD}$ across flat and breakline terrain.
 - Retain dated construction excavations, spoil heaps, and stockpiles according to product specification and acquisition-epoch metadata rather than smoothing them silently, while masking scaffolding and slewing crane jibs before strip adjustment.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Automatic identification system](https://en.wikipedia.org/wiki/Automatic_identification_system) · [Automatic Dependent Surveillance–Broadcast](https://en.wikipedia.org/wiki/Automatic_Dependent_Surveillance%E2%80%93Broadcast) · [Epipolar geometry](https://en.wikipedia.org/wiki/Epipolar_geometry) · [Kelvin wake pattern](https://en.wikipedia.org/wiki/Kelvin_wake_pattern) · [Moving target indication](https://en.wikipedia.org/wiki/Moving_target_indication) · [Point cloud](https://en.wikipedia.org/wiki/Point_cloud) · [Photogrammetry](https://en.wikipedia.org/wiki/Photogrammetry) · [Synthetic-aperture radar](https://en.wikipedia.org/wiki/Synthetic-aperture_radar)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Photogrammetry II - 03a - Epipolar Geometry and Essential Matrix (2015/16)**](https://www.youtube.com/watch?v=vNG0uJR48XE) (*Cyrill Stachniss*) — University photogrammetry lecture deriving epipolar geometry and the essential matrix, foundational for understanding stereo motion coupling and moving-target elevation ghosts.
+- [**Epipolar Geometry | Uncalibrated Stereo**](https://www.youtube.com/watch?v=6kpBqfgSPRc) (*First Principles of Computer Vision*) — Computer vision lecture explaining uncalibrated stereo epipolar geometry and the fundamental matrix, clarifying how object motion violates static stereo matching.
+- [**SAR Ship Detection Tutorial: Find Dark Vessels with Sentinel-1 + AIS**](https://www.youtube.com/watch?v=Kg1Neh2JgwM) (*yingi keme*) — Hands-on tutorial combining Sentinel-1 SAR ship detection with AIS tracks to identify dark vessels, illustrating multi-sensor transient target detection.
+- [**Radar and AIS | Part 2 - AIS**](https://www.youtube.com/watch?v=hVat_lFHsyk) (*Ardent Training*) — Technical training session detailing Automatic Identification System (AIS) vessel transponders and messaging, providing context for cooperative maritime tracking fusion.

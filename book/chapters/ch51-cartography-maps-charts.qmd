@@ -379,3 +379,14 @@ Key cartographic standards and specifications governing this chapter (see @sec-a
 - Aeronautical terrain products enforce conservative upward rounding—computing **Maximum Elevation Figures (MEF)** with $+100\text{–}300\text{ ft}$ allowances rounded up to the next $100\text{ ft}$ and enforcing **eTOD** Areas 1–4 accuracy and spacing tiers.
 - Bridge the land–sea seam explicitly through **NOAA VDatum** separation grids, and recompute **grid convergence** ($\gamma_{\text{conv}}$) plus epoch-dated **magnetic declination** ($\delta$) with annual secular drift rather than copying stale collar diagrams.
 - Execute the **four-pillar cartographic QA protocol** before release: verify crossing-free topology and gap-free `DEPARE` polygons, hydrographic consistency, collar math, and $\ge 90\%$ checkpoint compliance interpolated directly from the contours.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Topographic map](https://en.wikipedia.org/wiki/Topographic_map) · [Nautical chart](https://en.wikipedia.org/wiki/Nautical_chart) · [Scale (map)](https://en.wikipedia.org/wiki/Scale_(map)) · [Contour line](https://en.wikipedia.org/wiki/Contour_line) · [Cartographic generalization](https://en.wikipedia.org/wiki/Cartographic_generalization) · [Electronic navigational chart](https://en.wikipedia.org/wiki/Electronic_navigational_chart) · [Universal Transverse Mercator coordinate system](https://en.wikipedia.org/wiki/Universal_Transverse_Mercator_coordinate_system) · [Magnetic declination](https://en.wikipedia.org/wiki/Magnetic_declination)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Topographic Maps Part 1: Introduction**](https://www.youtube.com/watch?v=IdqA8KZxIvM) (*UF Geomatics - Fort Lauderdale*) — This University of Florida geomatics lecture introduces topographic map series and standard quadrangle scales like 1:24,000, framing the chapter's scale hierarchy.
+- [**Lesson 8 - U.S. Geological Survey Topographic Maps**](https://www.youtube.com/watch?v=TC7JpjL_Fok) (*USGS Trainings*) — This official USGS training examines U.S. Geological Survey topographic maps and geospatial PDFs, connecting national map series to modern cartographic production.
+- [**Hydrographic Survey Review and Nautical Chart Compilation: Challenges and Solutions**](https://www.youtube.com/watch?v=HpGd1ynZNjQ) (*CCOM-JHC*) — This CCOM-JHC seminar explores hydrographic survey review, soundings, and contours during nautical chart compilation, illustrating the chapter's marine mapping workflows.
+- [**Grid convergence and magnetic declination - Martin Rayson**](https://www.youtube.com/watch?v=gD4D9Lmelxg) (*Geomatic Solutions - Martin Rayson*) — This geomatics tutorial differentiates true, grid, and magnetic north through grid convergence and magnetic declination, supporting the chapter's collar metadata section.

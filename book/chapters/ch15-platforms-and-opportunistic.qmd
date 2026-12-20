@@ -358,3 +358,14 @@ Platform operations and deliverables are governed by domain standards (master re
 - Spaceborne tiers complement one another: `CORONA`/`HEXAGON` supply 1960s–1970s baselines, optical tri-stereo delivers sub-meter geometry, `SWOT`/`TanDEM-X`/`NISAR`/`Biomass` pierce clouds and canopy, and `ICESat-2`/`GEDI` supply vertical control.
 - Fixed and crowd infrastructure (`Argus`/`cBathy`, X-band radar, `GNSS-IR`, $\text{DAS}$ fiber, `B-12` $\text{CSB}$, `MEOP`) capture storm dynamics when governed by physics-based inversions and provenance filters.
 - Archive raw trajectories (`SBET`/`SMRMSG`, `.bin`/`.ulg`, draft/squat logs, `RPC`/ephemeris) with final grids so re-processing can repair platform artifacts.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Mobile mapping](https://en.wikipedia.org/wiki/Mobile_mapping) · [Unmanned aerial vehicle](https://en.wikipedia.org/wiki/Unmanned_aerial_vehicle) · [Unmanned surface vehicle](https://en.wikipedia.org/wiki/Unmanned_surface_vehicle) · [Autonomous underwater vehicle](https://en.wikipedia.org/wiki/Autonomous_underwater_vehicle) · [Surface Water and Ocean Topography](https://en.wikipedia.org/wiki/Surface_Water_and_Ocean_Topography) · [NISAR (satellite)](https://en.wikipedia.org/wiki/NISAR_(satellite)) · [GNSS reflectometry](https://en.wikipedia.org/wiki/GNSS_reflectometry) · [Distributed acoustic sensing](https://en.wikipedia.org/wiki/Distributed_acoustic_sensing)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Chapter 5.4. Terrestrial Laser Scanning (TLS)**](https://www.youtube.com/watch?v=ouLWJPbCTzs) (*Reza Maalek*) — University lecture explaining terrestrial laser scanning principles and incidence angle geometry for tripod mounted static elevation collection across field sites.
+- [**Lecture 33: Data Collection with Mobile Laser Scanners**](https://www.youtube.com/watch?v=cpnIN0e9vvA) (*IIT Roorkee July 2018*) — IIT Roorkee lecture detailing mobile laser scanner data collection workflows and repeat surveys for ground vehicle mapping and surface monitoring.
+- [**SWOT: NASA-CNES Satellite to Survey the World's Water (Mission Overview)**](https://www.youtube.com/watch?v=fi4qY7Z5ZKo) (*NASA Jet Propulsion Laboratory*) — NASA JPL mission overview presenting how the spaceborne SWOT satellite surveys global ocean and freshwater elevation across diverse Earth regimes.
+- [**NASA ARSET: An Introduction to NISAR, Part 1 of 3**](https://www.youtube.com/watch?v=lIDXtxFJi6M) (*NASA Video*) — NASA ARSET training introducing the spaceborne NISAR radar mission and how its repeat observations track surface deformation and dynamic topography.

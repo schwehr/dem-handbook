@@ -396,3 +396,14 @@ Software selection, provenance, and round-trip conformance rest on explicit open
 - Validate software like physical instrumentation: slope-regression diagnostics (@eq-ch61-halfcell) isolate half-cell shifts and geoid biases simultaneously, while round-trip reprojection and resampling benchmarks catch kernel and `AREA_OR_POINT` defects before delivery.
 - Pin every pipeline via `pixi`/`conda-forge` lock files and immutable `OCI` containers with baked `proj-data` grids, and track licences and export constraints in an `SPDX` bill of materials.
 - Buy commercial software for validated physics or SLA-backed scale that open chains cannot yet match—never to avoid learning geodetic fundamentals, and never without archiving raw inputs and milestone products in open formats.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [GDAL](https://en.wikipedia.org/wiki/GDAL) · [PROJ](https://en.wikipedia.org/wiki/PROJ) · [Generic Mapping Tools](https://en.wikipedia.org/wiki/Generic_Mapping_Tools) · [GRASS GIS](https://en.wikipedia.org/wiki/GRASS_GIS) · [QGIS](https://en.wikipedia.org/wiki/QGIS) · [CloudCompare](https://en.wikipedia.org/wiki/CloudCompare) · [Google Earth](https://en.wikipedia.org/wiki/Google_Earth) · [Zarr (data format)](https://en.wikipedia.org/wiki/Zarr_(data_format))
+
+**Related Video Lectures and Tutorials:**
+
+- [**Tutorial: Introduction to the Geospatial Data Abstraction Library (GDAL)**](https://www.youtube.com/watch?v=WyCWNXd5c7c) (*Hans van der Kwast*) — Introduces GDAL command-line fundamentals for reading, transforming, and writing raster datasets that underpin core geospatial elevation software stacks.
+- [**Processing Elevation Data - Mastering GDAL Tools**](https://www.youtube.com/watch?v=5oxJhz7yCG8) (*Spatial Thoughts*) — Demonstrates using GDAL utilities to process elevation rasters and generate terrain visualization derivatives like hillshades for operational analysis.
+- [**Day 1 Lecture | 2025 InSAR Processing and Analysis (ISCE+) Short Course**](https://www.youtube.com/watch?v=FbztQNSl9Jk) (*EarthScope Consortium Presentations*) — EarthScope short-course lecture introducing ISCE+ InSAR workflows as a representative sensor-specific production chain for radar interferometry.
+- [**MintPy Tutorial**](https://www.youtube.com/watch?v=BVdVylW_vVQ) (*UNAVCO, Inc.*) — UNAVCO tutorial walking through MintPy epoch inspection and time-series analysis tools used for surface change detection and visualization.

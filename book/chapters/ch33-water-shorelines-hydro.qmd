@@ -372,3 +372,13 @@ Digital drainage extraction started with Peucker and Douglas [-@peucker1975detec
 - Shorelines split into four incompatible ontologies—instantaneous, tidal datum, geomorphic, and legal (*Borax* 1935 MHW; UNCLOS Article 5 charted low-water line)—with horizontal uncertainty amplified as $\sigma_z/\tan\beta_f$.
 - Closing the intertidal white ribbon requires coordinated low-tide LiDAR/UAV, $532\text{ nm}$ topobathy LiDAR, high-tide shallow sonar, a spatially varying VDatum grid, and micro-speckle filtering.
 - Breach culverts before filling, preserve verified natural basins, archive conditioning difference rasters, and isolate synthetic river burn-ins from measured terrain.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Airborne lidar](https://en.wikipedia.org/wiki/Airborne_lidar) · [Constrained Delaunay triangulation](https://en.wikipedia.org/wiki/Constrained_Delaunay_triangulation) · [Watershed delineation](https://en.wikipedia.org/wiki/Watershed_delineation) · [Bathymetry](https://en.wikipedia.org/wiki/Bathymetry) · [Chart datum](https://en.wikipedia.org/wiki/Chart_datum) · [Intertidal zone](https://en.wikipedia.org/wiki/Intertidal_zone) · [Baseline (sea)](https://en.wikipedia.org/wiki/Baseline_(sea))
+
+**Related Video Lectures and Tutorials:**
+
+- [**Lesson 10a - 3DEP Topic Lesson: Digital Elevation Models, Hydro-Flattening, and Hydro-Enforcement**](https://www.youtube.com/watch?v=wvVIMEJiaik) (*USGS Trainings*) — USGS 3DEP training explaining DEM hydro-flattening, hydro-enforcement, and breakline constraints used to model water surfaces and drainage pathways accurately.
+- [**ACPF - Lecture 4: Intro to Hydro-Modification of DEMs**](https://www.youtube.com/watch?v=nUF_djFxE8s) (*North Central Region Water Network*) — Introduces DEM hydro-modification and hydro-conditioning workflows for removing digital dams so terrain models accurately route surface flow.
+- [**The Importance of Accurate Coastal Elevation and Shoreline Data**](https://www.youtube.com/watch?v=WJRft6G1SGw) (*The COMET Program/MetEd*) — COMET/MetEd lesson detailing coastal elevation, shoreline mapping, and seamless topobathymetric lidar transitions across the land-water boundary for inundation modeling.

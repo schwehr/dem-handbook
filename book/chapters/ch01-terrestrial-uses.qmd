@@ -348,3 +348,14 @@ Practitioners process terrestrial DEMs across open-source and commercial tools (
 - **Slope and stability indices are scale-dependent:** Fine-grid noise inflates finite-difference slopes, whereas coarse grids flatten hollows and overestimate Mohr–Coulomb landslide safety ($FS > 1$).
 - **Safety and scientific surfaces invert loss functions:** Aviation TAWS minimizes underestimation risk (upper bounds), whereas earthwork, biomass, and glacier budgets require unbiased means.
 - **Pair checkpoints with structural tests:** Combine ASPRS Edition 2 stratified checkpoints with connectivity, flat-ground slope, and ontology profile checks (@sec-ch46; @sec-ch47).
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Vertical datum](https://en.wikipedia.org/wiki/Vertical_datum) · [Orthophoto](https://en.wikipedia.org/wiki/Orthophoto) · [Orography](https://en.wikipedia.org/wiki/Orography) · [Hydrological model](https://en.wikipedia.org/wiki/Hydrological_model) · [Geomorphometry](https://en.wikipedia.org/wiki/Geomorphometry) · [Viewshed](https://en.wikipedia.org/wiki/Viewshed) · [Terrain awareness and warning system](https://en.wikipedia.org/wiki/Terrain_awareness_and_warning_system)
+
+**Related Video Lectures and Tutorials:**
+
+- [**What's the Difference Between DEMs, DSM, and DTMs? (Natural Areas Example)**](https://www.youtube.com/watch?v=NVVyGTDH1AI) (*OpenTopography*) — Contrasts DEM, DSM, and DTM representations in vegetated terrain, illustrating surface ontologies essential for forestry, ecology, and bare-earth modeling.
+- [**What's the Difference Between DEMs, DSMs, and DTMs? (Urban Area Example)**](https://www.youtube.com/watch?v=7lA117GqYsY) (*OpenTopography*) — Uses hillshades and elevation profiles in built areas to distinguish DSMs from bare-earth DTMs for civil engineering and urban digital twins.
+- [**Terrain Analysis and Hydrologic Modeling using Digital Elevation Models and GIS**](https://www.youtube.com/watch?v=M6sJcx7ge5w) (*David Tarboton*) — Demonstrates D8 flow routing and terrain analysis algorithms on DEMs, grounding the chapter's hydrologic modeling and topographic mapping methods.
+- [**L-16 DEM Based Surface Hydrologic Modelling-2**](https://www.youtube.com/watch?v=DyW7rRH6xlg) (*Digital elevation models and applications - IITR*) — Explains DEM-derived stream power index and surface hydrologic modeling, connecting terrain derivatives to geomorphology, erosion, and flood risk assessment.

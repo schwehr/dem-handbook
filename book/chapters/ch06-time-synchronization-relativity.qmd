@@ -377,3 +377,14 @@ Governing standards for this chapter (master registry in @sec-app-d):
 - Relativity is daily GNSS engineering: $+45.8\text{ }\mu\text{s/day}$ gravitational blueshift minus $7.2\text{ }\mu\text{s/day}$ time dilation equals $+38.6\text{ }\mu\text{s/day}$ (canceled by the $10.229\,999\,995\,43\text{ MHz}$ preset) plus dynamic eccentricity and Sagnac terms, while $10^{-18}$ optical clocks enable $1\text{ cm}$ chronometric leveling.
 - Subtract wavelength-specific Ciddor/Mendes–Pavlis optical group delay ($2.45\text{ m}$ full column at $532\text{ nm}$; $\sim 0.27\text{ m}\cdot\text{km}^{-1}$ AGL airborne) without importing microwave wet-delay terms.
 - Validate timing via reciprocal-heading overlaps, two-speed patch tests, swath-residual vs. roll-rate regressions, and inter-sample $\Delta t_i$ diagnostics.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [International Atomic Time](https://en.wikipedia.org/wiki/International_Atomic_Time) · [Coordinated Universal Time](https://en.wikipedia.org/wiki/Coordinated_Universal_Time) · [Allan variance](https://en.wikipedia.org/wiki/Allan_variance) · [Error analysis for the Global Positioning System](https://en.wikipedia.org/wiki/Error_analysis_for_the_Global_Positioning_System) · [Precision Time Protocol](https://en.wikipedia.org/wiki/Precision_Time_Protocol) · [Atmospheric refraction](https://en.wikipedia.org/wiki/Atmospheric_refraction) · [International Terrestrial Reference System and Frame](https://en.wikipedia.org/wiki/International_Terrestrial_Reference_System_and_Frame) · [Chart datum](https://en.wikipedia.org/wiki/Chart_datum)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Time and Clocks: Quartz Clock, Atomic Clock, Definition of Second, TAI, UTC, What is a Leap Second?**](https://www.youtube.com/watch?v=gwmk8tpS3Mc) (*Dr Nitin Naik - Aston University, UK*) — University lecture covering quartz and atomic clocks, defining the second, TAI, UTC, and leap seconds for chapter time scales.
+- [**Why One Second Ruins a Satellite Picture: UTC, TAI, GPS Time and Leap Seconds**](https://www.youtube.com/watch?v=MqhcBbadUHQ) (*Next Pass*) — Explains UTC, TAI, GPS time, and leap-second offsets, showing how one-second errors disrupt satellite flight dynamics and imaging.
+- [**Allan variance calculation and analysis, by Francois Vernotte (EFTS, 2025)**](https://www.youtube.com/watch?v=41LyFtw-lZs) (*Femto ST (Institut)*) — Seminar from FEMTO-ST Institute covering Allan variance calculation and analysis using time-interval counters to quantify clock stability.
+- [**National Tidal Datum Epoch**](https://www.youtube.com/watch?v=9qHdXDx5J6Y) (*The COMET Program/MetEd*) — COMET/MetEd tutorial introducing tidal datums and the National Tidal Datum Epoch as time-dependent references for elevation heights.

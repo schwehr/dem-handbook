@@ -370,3 +370,14 @@ Key specifications governing schemas and classification accuracy (master registr
 - **CUBE/CHRT** routes TPU-weighted multi-hypothesis anomalies to targeted operator review rather than deleting points—a paradigm directly transferable to topographic QA.
 - Manual review absorbs $25\%\text{–}50\%$ of complex processing labor; control drift via illustrated guides, calibration tiles, double-blind audits, and replayable edit logs.
 - Validate via stratified label QA, per-stratum reference DTMs, crest/bridge/water checks, $\mathrm{nDSM}$ and ground-density masks, and deterministic reruns against **USGS LBS 2025 rev. A** and **ASPRS Edition 2**.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Point cloud](https://en.wikipedia.org/wiki/Point_cloud) · [Lidar](https://en.wikipedia.org/wiki/Lidar) · [LAS file format](https://en.wikipedia.org/wiki/LAS_file_format) · [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Multibeam echosounder](https://en.wikipedia.org/wiki/Multibeam_echosounder) · [Hydrographic survey](https://en.wikipedia.org/wiki/Hydrographic_survey) · [K-d tree](https://en.wikipedia.org/wiki/K-d_tree) · [Type I and type II errors](https://en.wikipedia.org/wiki/Type_I_and_type_II_errors)
+
+**Related Video Lectures and Tutorials:**
+
+- [**CloudCompare - Statistical Outlier Removal filter**](https://www.youtube.com/watch?v=xyx19bCjtaA) (*Thomas Pingel*) — Demonstrates CloudCompare's Statistical Outlier Removal filter and compares automated noise filtering against manual point-cloud cleaning tradeoffs.
+- [**Outlier Removal - Point Cloud Processing in Open3D with Python**](https://www.youtube.com/watch?v=K-0UNQHyVqc) (*Nicolai Nielsen*) — Walks through programmatic 3D point-cloud outlier removal in Open3D with Python, applying algorithmic noise-filtering techniques from this chapter.
+- [**LiDAR Workbench Tutorial 07: Post-AI Ground Classification & DTM Refinement**](https://www.youtube.com/watch?v=nhDAVFuoC-g) (*Benjamin Kabelik*) — Shows profile-based inspection to catch residual errors after automated ground classification, illustrating bare-earth filtering and manual refinement costs.
+- [**How To Classify Lidar & Use it to Create a Grid in Global Mapper Pro | Ask The Experts**](https://www.youtube.com/watch?v=kjAcIiPlg4Q) (*Blue Marble Geographics*) — Explains how to classify LiDAR point clouds and generate gridded elevation surfaces, connecting classification workflows to bare-earth deliverable semantics.

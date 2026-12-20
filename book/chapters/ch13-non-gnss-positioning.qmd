@@ -379,3 +379,14 @@ Key authorities (master registry in @sec-app-d):
 - TRN turns the DEM into the sensor: it requires terrain relief and inherits every datum and registration error of the reference map.
 - Barometers excel at short-term height differences yet drift $10\text{–}30\text{ m}$ daily ($\sim 8.3\text{ m}\cdot\text{hPa}^{-1}$) and scale $0.35\%\cdot\text{K}^{-1}$ with temperature; drone "AGL" is launch-relative unless driven by a verified DSM.
 - Total stations, robotic prism tracking, and differential leveling remain the gold standard ($1\text{–}20\text{ mm}$) under canopy and indoors, while ground-based GNSS-IR turns CORS stations into centimeter-level tide and snow sensors.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Underwater acoustic positioning system](https://en.wikipedia.org/wiki/Underwater_acoustic_positioning_system) · [Inertial navigation system](https://en.wikipedia.org/wiki/Inertial_navigation_system) · [Dead reckoning](https://en.wikipedia.org/wiki/Dead_reckoning) · [TERCOM](https://en.wikipedia.org/wiki/TERCOM) · [Visual odometry](https://en.wikipedia.org/wiki/Visual_odometry) · [Total station](https://en.wikipedia.org/wiki/Total_station) · [Altimeter](https://en.wikipedia.org/wiki/Altimeter) · [GNSS reflectometry](https://en.wikipedia.org/wiki/GNSS_reflectometry)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Sonardyne Training Webinar 3 - Principles of LBL**](https://www.youtube.com/watch?v=4nbjRDt-T2Y) (*Sonardyne*) — Technical webinar explaining Long Baseline acoustic array calibration, transponder interrogation, and subsea trilateration math for accurate underwater positioning beyond GNSS.
+- [**Positioning principles - What is USBL?**](https://www.youtube.com/watch?v=LjtgGiVFQVI) (*Sonardyne*) — Explains Ultra-Short Baseline acoustic positioning principles and planar transceiver arrays that reject surface noise during underwater navigation without GNSS.
+- [**terrain relative navigation mars2020**](https://www.youtube.com/watch?v=5mfT4izpgXo) (*info8uniwue*) — University lecture detailing Mars 2020 terrain-relative and vision-aided inertial navigation, illustrating how terrain matching enables precise localization where GNSS is unavailable.
+- [**Visual-Inertial Navigation Systems: An Introduction**](https://www.youtube.com/watch?v=dXN2E38jvQM) (*Patrick Geneva*) — ICRA workshop talk introducing visual-inertial navigation systems, state estimation, and trajectory evaluation metrics for drift-bounded positioning in GNSS-denied environments.

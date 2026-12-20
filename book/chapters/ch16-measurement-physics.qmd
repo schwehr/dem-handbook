@@ -358,3 +358,14 @@ Physical error structures directly motivate key operational mapping standards (m
 - Sensor footprints ($D = R\theta_{\text{beam}}$, widening as $1/\cos^2\theta_i$) act as low-pass filters that bound effective resolution coarser than point spacing and spread returns over $D\tan\alpha$ on slopes.
 - Identify *which physical surface* each sensor measures—last return, X/L-band scattering center, $532\text{ nm}$ bed vs. $1064\text{ nm}$ void, or fluid-mud horizon—before comparing DEMs.
 - Neyman–Pearson detection thresholds produce heavy-tailed outliers from missed detections and false alarms, requiring median, $\text{NMAD}$, and empirical quantiles alongside RMSE.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Time of flight](https://en.wikipedia.org/wiki/Time_of_flight) · [Lidar](https://en.wikipedia.org/wiki/Lidar) · [Photogrammetry](https://en.wikipedia.org/wiki/Photogrammetry) · [Interferometric synthetic-aperture radar](https://en.wikipedia.org/wiki/Interferometric_synthetic-aperture_radar) · [Radiative transfer](https://en.wikipedia.org/wiki/Radiative_transfer) · [Inverse problem](https://en.wikipedia.org/wiki/Inverse_problem) · [Snell's law](https://en.wikipedia.org/wiki/Snell's_law) · [Detection theory](https://en.wikipedia.org/wiki/Detection_theory)
+
+**Related Video Lectures and Tutorials:**
+
+- [**CVFX Lecture 23: LiDAR and time-of-flight sensing**](https://www.youtube.com/watch?v=1DFDkiepMtY) (*Rich Radke*) — University lecture explaining LiDAR and time-of-flight ranging physics, connecting active illumination principles directly to the chapter's ranging and noise tradeoffs.
+- [**NASA ARSET: Introduction to SAR Interferometry, Session 4/4**](https://www.youtube.com/watch?v=9T1lBnta9P0) (*NASA Video*) — NASA ARSET training introducing SAR interferometry fundamentals and showing how coherent radar phase maps land surface topography and elevation change.
+- [**Lecture 45: SAR Interferometry (InSAR) Technique-01**](https://www.youtube.com/watch?v=qnNyIQNg9ho) (*IIT Roorkee July 2018*) — University lecture developing the mathematical geometry of coherent SAR interferometry, reinforcing the chapter's treatment of phase differences and terrain inversion.
+- [**Introduction to Detection Theory (Hypothesis Testing)**](https://www.youtube.com/watch?v=ODDqE7BwCfE) (*Barry Van Veen*) — University lecture introducing binary hypothesis testing and detector performance tradeoffs, grounding the chapter's detection theory and residual thresholding framework.

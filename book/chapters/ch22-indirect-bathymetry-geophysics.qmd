@@ -393,3 +393,14 @@ Indirect bathymetry and geophysical products obey interlocking hydrographic and 
 - Smith & Sandwell gravity inversion operates inside the $15\text{–}160\text{ km}$ bandpass; upward attenuation erases sharp seamount hazards, making the **GEBCO** $\text{TID}$ layer mandatory.
 - Terrestrial and airborne gravimetry (**GRAV-D**) define centimeter gravimetric geoids (**NAPGD2022**) that convert $\text{GNSS}$ $h$ to orthometric $H$, requiring canopy-free $\text{DTM}$ terrain corrections.
 - Epoch-exact $\text{IGRF}$/$\text{WMM}$ declinations, seafloor age grids, magnetic basement depth, seismic compaction horizons, $\text{AEM}$, and $\text{GPR}$ extend elevation mapping underground and beneath ice—always as attributed physical inferences, never silent substitutes for direct measurement.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Satellite-derived bathymetry](https://en.wikipedia.org/wiki/Satellite-derived_bathymetry) · [Dispersion (water waves)](https://en.wikipedia.org/wiki/Dispersion_(water_waves)) · [Satellite geodesy](https://en.wikipedia.org/wiki/Satellite_geodesy) · [General Bathymetric Chart of the Oceans](https://en.wikipedia.org/wiki/General_Bathymetric_Chart_of_the_Oceans) · [Gravimetry](https://en.wikipedia.org/wiki/Gravimetry) · [International Geomagnetic Reference Field](https://en.wikipedia.org/wiki/International_Geomagnetic_Reference_Field) · [Reflection seismology](https://en.wikipedia.org/wiki/Reflection_seismology) · [Ground-penetrating radar](https://en.wikipedia.org/wiki/Ground-penetrating_radar)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Fully automated satellite-derived bathymetry**](https://www.youtube.com/watch?v=uUKP6Q2ly4A) (*CIDCO*) — Explains automated optical satellite-derived bathymetry principles using seafloor sunlight reflectance to estimate shallow coastal water depths for hydrographic mapping.
+- [**NASA ICESat-2 Data Training #3: Working with Bathymetry Data**](https://www.youtube.com/watch?v=yX0N0ij1iQ4) (*NASA Earthdata*) — Demonstrates accessing and analyzing NASA ICESat-2 coastal bathymetry datasets, supporting indirect bathymetric mapping and validation workflows covered in this chapter.
+- [**6-4 Satellite altimetry and gravity anomaly determination**](https://www.youtube.com/watch?v=hRxnPo4mCwM) (*Geodesy Digital Academy*) — Derives gravity anomaly determination from satellite altimetry integrals, grounding the marine gravity inversion and satellite gravimetry concepts in this chapter.
+- [**Basic Geophysics: Ground Penetrating Radar (GPR)**](https://www.youtube.com/watch?v=_dc_25FDVnU) (*KIT Lehre und Wissen*) — Introduces ground-penetrating radar physics for detecting subsurface layer boundaries and buried objects, illustrating electromagnetic horizon mapping in geophysical surveys.

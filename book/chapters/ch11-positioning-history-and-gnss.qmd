@@ -350,3 +350,14 @@ GNSS and positioning specifications for elevation data follow active internation
 - Select $\text{PPK}$ (forward–backward smoothed) for moving trajectories, $\text{PPP-AR}$ beyond $50\text{ km}$ offshore, and repeated $\text{RTK}/\text{NRTK}$ or static ties for control and checkpoints.
 - GNSS outputs ellipsoidal height ($h$); converting to orthometric ($H = h - N$) or seabed elevation ($z_{\text{bed}} = h_{\text{APC}} - \Delta z_{\text{lever}} - d_{\text{acoustic}}$ via $\text{SEP}$) adds geoid/separation uncertainty and demands strict frame/epoch consistency.
 - Validate setups on published control before surveying, treat formal $\sigma$ values as $2\text{–}5\times$ optimistic, guard against solar-maximum scintillation and jamming/spoofing, and archive raw $\text{RINEX}$ data.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Satellite navigation](https://en.wikipedia.org/wiki/Satellite_navigation) · [Loran-C](https://en.wikipedia.org/wiki/Loran-C) · [Transit (satellite navigation system)](https://en.wikipedia.org/wiki/Transit_(satellite_navigation_system)) · [Pseudorange](https://en.wikipedia.org/wiki/Pseudorange) · [Dilution of precision](https://en.wikipedia.org/wiki/Dilution_of_precision) · [Error analysis for the Global Positioning System](https://en.wikipedia.org/wiki/Error_analysis_for_the_Global_Positioning_System) · [Real-time kinematic positioning](https://en.wikipedia.org/wiki/Real-time_kinematic_positioning) · [Precise Point Positioning](https://en.wikipedia.org/wiki/Precise_Point_Positioning)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Radio Navigation: From LORAN to GPS - Prof Cathryn Mitchell| HAPP Conference 2025**](https://www.youtube.com/watch?v=YnKRAu8Sd2Q) (*St Cross College Oxford*) — Traces radio navigation from wartime LORAN to satellite-based GPS, contextualizing legacy positioning systems and historical elevation survey error envelopes.
+- [**2.4 - Dilution of Precision**](https://www.youtube.com/watch?v=aPLTirCbB5A) (*LaintalAy*) — Explains how satellite geometry drives East, North, Up, and clock Dilution of Precision, directly governing vertical accuracy in GNSS elevation mapping.
+- [**Module-3 | Lecture-8 | GNSS errors and accuracy**](https://www.youtube.com/watch?v=jxiO47sx-Z8) (*Gate Geomatics Engineering*) — Examines core GNSS error sources alongside satellite elevation and azimuth geometry, helping readers evaluate positioning accuracy budgets for terrain surveys.
+- [**How to reduce GNSS & GPS errors - Intro to GNSS Episode 4 – Reducing GNSS Errors, Hexagon | NovAtel**](https://www.youtube.com/watch?v=EIzSD0dZ394) (*NovAtel*) — Compares GNSS error-reduction methods, differential correction infrastructure, and hardware requirements, guiding practitioners toward precise positioning modes for elevation fieldwork.

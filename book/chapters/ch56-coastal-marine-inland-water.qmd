@@ -343,3 +343,14 @@ Depth measurement relied for three millennia on tallow-armed **lead lines** and 
 - Deep-ocean multibeam fidelity is governed by **acoustic footprint** ($w \propto d\,\theta_{\text{bw}}$), **sound-speed refraction** ($\propto \tan^2\theta$), and **roll alignment** ($d\tan\theta\,\delta\phi$), not grid cell size.
 - Great Lakes **IGLD 85** uses dynamic heights subject to decimetre GIA basin tilt (transitioning to **IGLD (2020)** in 2027), while reservoirs require fusing drawdown LiDAR with pool sonar on one datum.
 - **Braided and meandering rivers** require synoptic low-flow channel bathymetry, and **SWOT** WSE and reach slopes ($\ge 10\text{ km}$ averaging) must be tied to GNSS-leveled gauge datums.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Bathymetry](https://en.wikipedia.org/wiki/Bathymetry) · [Multibeam echosounder](https://en.wikipedia.org/wiki/Multibeam_echosounder) · [General Bathymetric Chart of the Oceans](https://en.wikipedia.org/wiki/General_Bathymetric_Chart_of_the_Oceans) · [Seamount](https://en.wikipedia.org/wiki/Seamount) · [Chart datum](https://en.wikipedia.org/wiki/Chart_datum) · [International Great Lakes Datum](https://en.wikipedia.org/wiki/International_Great_Lakes_Datum) · [Dynamic height](https://en.wikipedia.org/wiki/Dynamic_height) · [Surface Water and Ocean Topography](https://en.wikipedia.org/wiki/Surface_Water_and_Ocean_Topography)
+
+**Related Video Lectures and Tutorials:**
+
+- [**NOAA's VDatum Tool: Transforming Heights Between Vertical Datums**](https://www.youtube.com/watch?v=BoVUBhbs-6A) (*usoceangov*) — Demonstrates NOAA's VDatum tool for transforming heights between vertical and tidal datums, connecting coastal inundation modeling to moving water references.
+- [**Mapping the sea floor with the multibeam echosounder and the Moving Vessel Profiler**](https://www.youtube.com/watch?v=_ww2PflbWD8) (*Canada Foundation for Innovation / Fondation canadienne pour l'innovation*) — Shows how multibeam echosounders and Moving Vessel Profilers survey seafloor bathymetry, directly supporting continental shelf, abyssal plain, and seamount mapping.
+- [**Seeing Earth’s Coastlines: SWOT Satellite Provides Higher-Resolution Data than Ever Before**](https://www.youtube.com/watch?v=1JnQ27wN6cM) (*NASA Jet Propulsion Laboratory*) — Explains how NASA's SWOT satellite uses radar pulses to measure coastal ocean surface height, informing coastal zone and moving-reference studies.
+- [**SWOT Mission Unlocks a New View of Our Waterways**](https://www.youtube.com/watch?v=42PUJiJC65Q) (*NASA Goddard*) — Explores how NASA's SWOT mission tracks changing rivers and inland waterways from space, connecting hydrology dynamics to river and lake elevation mapping.

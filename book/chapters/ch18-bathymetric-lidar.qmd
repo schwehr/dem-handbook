@@ -372,3 +372,14 @@ Bathymetric LiDAR follows interlocking hydrographic and topographic specificatio
 - Forward Mie scattering expands seabed footprints to $0.5\,d\text{–}1.0\,d$, inducing multipath deep bias on flat beds and leading-edge shoal bias on slopes and pinnacles.
 - Below $d_{\min} \approx 0.15\text{–}0.43\text{ m}$, merged echoes create the "white ribbon" dead zone; deconvolution, template subtraction, and low-tide NIR flights narrow the gap.
 - Deliver single-datum LAS 1.4 classes 40–45 (preserving Class 45 extinction horizons) and IHO S-102 / BAG uncertainty grids, validated by dry-beach NIR ties and depth-stratified sonar benchmarks.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Lidar](https://en.wikipedia.org/wiki/Lidar) · [Bathymetry](https://en.wikipedia.org/wiki/Bathymetry) · [Electromagnetic absorption by water](https://en.wikipedia.org/wiki/Electromagnetic_absorption_by_water) · [Secchi disk](https://en.wikipedia.org/wiki/Secchi_disk) · [Snell's law](https://en.wikipedia.org/wiki/Snell's_law) · [Turbidity](https://en.wikipedia.org/wiki/Turbidity) · [ICESat-2](https://en.wikipedia.org/wiki/ICESat-2) · [International Hydrographic Organization](https://en.wikipedia.org/wiki/International_Hydrographic_Organization)
+
+**Related Video Lectures and Tutorials:**
+
+- [**13 04 LiDAR Bathymetry (part: A)**](https://www.youtube.com/watch?v=rd3_RJ2_q-g) (*Hydrography ITB*) — University hydrography lecture presenting airborne LiDAR bathymetry fundamentals and survey advantages, directly supporting this chapter's operational systems and hydrographic deliverables topics.
+- [**Bathymetric Lidar and Hydrography Webinar (with expert panel) hosted by Lidar News.**](https://www.youtube.com/watch?v=2cZtLHOMgMs) (*Lidar News*) — Expert panel webinar comparing bathymetric LiDAR, multibeam echosounders, and satellite-derived bathymetry, reinforcing this chapter's multi-sensor integration and coastal hydrographic workflow concepts.
+- [**NASA ARSET: NASA ATL24 Bathymetric Data for Coastal and Near-Shore Applications Part 1/2**](https://www.youtube.com/watch?v=FoOSm5VQ0lc) (*NASA Video*) — NASA ARSET training demonstrating ATL24 spaceborne photon-counting bathymetry data retrieval and nearshore coastal applications, illustrating spaceborne bathymetric processing pipelines.
+- [**NASA ICESat-2 Data Training #3: Working with Bathymetry Data**](https://www.youtube.com/watch?v=yX0N0ij1iQ4) (*NASA Earthdata*) — NASA Earthdata tutorial walking through selecting and exploring ICESat-2 coastal bathymetry photon data, connecting directly to spaceborne bathymetry processing workflows.

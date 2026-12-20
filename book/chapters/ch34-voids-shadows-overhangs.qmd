@@ -350,3 +350,14 @@ Optical **ASTER GDEM** (2009) introduced per-pixel scene-count (`NUM`) bands [@t
 - Restrict rim interpolation to voids smaller than correlation range $r_{\text{var}}$; across larger holes, kriging variance inflates toward the terrain sill, making **delta surface fill** from a registered auxiliary DEM the standard.
 - Deliver per-cell provenance masks (`FLM`/`EDM`/`NUM` pattern) alongside filled DEMs so users never apply open-ground checkpoint accuracy to interpolated or borrowed cells.
 - Report **ISO 19157** omission/commission stratified by cover and slope, enforce **USGS LBS 2025 rev. A** $(4 \times \text{NPS})^2$ and **IHO S-44 Ed. 6.2.0** coverage rules, validate fill error via artificial voiding, and retain swath/strip overlap through QC.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Synthetic-aperture radar](https://en.wikipedia.org/wiki/Synthetic-aperture_radar) · [Lidar](https://en.wikipedia.org/wiki/Lidar) · [Multibeam echosounder](https://en.wikipedia.org/wiki/Multibeam_echosounder) · [Photogrammetry](https://en.wikipedia.org/wiki/Photogrammetry) · [Point cloud](https://en.wikipedia.org/wiki/Point_cloud) · [Signed distance function](https://en.wikipedia.org/wiki/Signed_distance_function) · [Kriging](https://en.wikipedia.org/wiki/Kriging)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Lecture 47: Active microwave Remote Sensing – Radar – Part 4**](https://www.youtube.com/watch?v=10R_B3u1O8Q) (*NPTEL IIT Bombay*) — University lecture explaining radar foreshortening, layover, and shadow geometry, clarifying how active microwave sensors create terrain occlusions and data voids.
+- [**SGP 2020: Poisson Surface Reconstruction with Envelope Constraints**](https://www.youtube.com/watch?v=FjnHE8dWc9w) (*Misha Kazhdan*) — Geometry processing talk presenting Poisson surface reconstruction with signed-distance fields and envelope constraints to model 3D overhangs and fill surface gaps.
+- [**Points as Tori: Fast Pointwise Signed Distance for Point Clouds (SIGGRAPH 2026)**](https://www.youtube.com/watch?v=iCSrsX4camM) (*Nicole Feng*) — SIGGRAPH presentation introducing fast pointwise signed distance computation on point clouds to represent overhanging and multi-valued 3D terrain geometry.
+- [**12b Geostatistics Course: Kriging**](https://www.youtube.com/watch?v=CVkmuwF8cJ8) (*GeostatsGuy Lectures*) — Undergraduate geostatistics lecture covering Kriging for spatial estimation, illustrating the mathematical foundation for DEM void filling and Kriging variance modeling.

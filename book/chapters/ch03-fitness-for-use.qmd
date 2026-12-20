@@ -459,3 +459,13 @@ Contract specifications anchor to primary standards (master registry in @sec-app
 - Effective resolution is bounded by feature width ($\Delta x \le w/3\text{–}w/5$), point spacing, and derivative noise growth ($\propto \sigma_z/\Delta x$ for slope, $\propto \sigma_z/\Delta x^2$ for curvature); resampling creates no physical detail.
 - Horizontal uncertainty leaks into vertical error on slopes ($\Delta z_{\text{err}} = \Delta x_{\text{err}}\tan\alpha$), while vertical bias creates wide floodplain boundary shifts ($\Delta x_{\text{err}} = \Delta z_{\text{err}}/\tan\alpha$).
 - Exhaustive internal-consistency audits catch seams and tilts, whereas sparse external checkpoints catch common-mode datum bias; both are mandatory.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Geodetic datum](https://en.wikipedia.org/wiki/Geodetic_datum) · [Vertical datum](https://en.wikipedia.org/wiki/Vertical_datum) · [Geomorphometry](https://en.wikipedia.org/wiki/Geomorphometry) · [Spatial resolution](https://en.wikipedia.org/wiki/Spatial_resolution) · [Root mean square deviation](https://en.wikipedia.org/wiki/Root_mean_square_deviation) · [Loss function](https://en.wikipedia.org/wiki/Loss_function) · [Propagation of uncertainty](https://en.wikipedia.org/wiki/Propagation_of_uncertainty)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Lecture 21 : Data Quality and Measures**](https://www.youtube.com/watch?v=XcqIdwot8hA) (*NPTEL IIT Kharagpur*) — Explains spatial data quality measures, error, uncertainty, and accuracy versus precision, grounding the chapter's formalization of fitness for use.
+- [**ISO 19157 Collection of Standards for Data Quality**](https://www.youtube.com/watch?v=7orWVqnYV-w) (*Australian Research Data Commons - ARDC*) — Introduces ISO 19157 geospatial data quality standards and vocabularies, connecting standardized quality elements to writing testable DEM specifications.
+- [**Lecture 44 : Common derivatives of DEMs - Slope and aspect-01**](https://www.youtube.com/watch?v=thw3PhOzYJg) (*IIT Roorkee July 2018*) — Examines DEM slope and aspect calculations and shows how derivative products diverge numerically, illustrating derivative sensitivity in surface specifications.

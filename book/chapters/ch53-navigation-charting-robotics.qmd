@@ -381,3 +381,14 @@ Key standards governing navigation elevation surfaces (master registry in @sec-a
 - Drone **400 ft ($120\text{ m}$) AGL** admits four incompatible surfaces (barometric QFE, DTM, DSM, structure radius); state the active surface and epoch in every flight plan.
 - **TRN, BAN, HD maps, and robot elevation maps** operate as active sensors governed by Fisher Information ($\nabla z$), bias, construction staleness, and latency ($\tau_{\text{lat}}$).
 - Unbroken **lineage**, rapid **currency** (Notices to Mariners, AIRAC/NOTAMs, fleet updates), and **delivered uncertainty** govern every safe go/no-go decision.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Electronic navigational chart](https://en.wikipedia.org/wiki/Electronic_navigational_chart) · [Chart datum](https://en.wikipedia.org/wiki/Chart_datum) · [Under keel clearance](https://en.wikipedia.org/wiki/Under_keel_clearance) · [Terrain awareness and warning system](https://en.wikipedia.org/wiki/Terrain_awareness_and_warning_system) · [Vertical datum](https://en.wikipedia.org/wiki/Vertical_datum) · [TERCOM](https://en.wikipedia.org/wiki/TERCOM) · [Particle filter](https://en.wikipedia.org/wiki/Particle_filter) · [High-definition map](https://en.wikipedia.org/wiki/High-definition_map)
+
+**Related Video Lectures and Tutorials:**
+
+- [**S-100: A new generation of data standards | UK Hydrographic Office**](https://www.youtube.com/watch?v=JH5bXY8KJ9A) (*ADMIRALTY*) — Explores the IHO S-100 hydrographic data framework, illustrating how standardized marine navigation layers support safe, modern electronic charting.
+- [**What is GPWS? | Basic GPWS Modes | Difference between GPWS & EGPWS/TAWS | Preventing CFIT**](https://www.youtube.com/watch?v=ZKyAHbsoPzY) (*JxJ AVIATION*) — Contrasts basic GPWS warning modes with EGPWS and TAWS systems, explaining how aviation terrain alerting helps prevent controlled flight into terrain.
+- [**Understanding the Particle Filter | | Autonomous Navigation, Part 2**](https://www.youtube.com/watch?v=NrzmH_yerBU) (*MATLAB*) — Explains how particle filters work and how parameter tuning impacts autonomous navigation solutions, supporting this chapter's terrain-referenced localization concepts.
+- [**Advanced Mobile Robotics: Lecture 6-1: Particle Bayes Filters (Monte Carlo Localization)**](https://www.youtube.com/watch?v=kuBTbxX3WwE) (*Carlotta A. Berry, PhD*) — University mobile robotics lecture introducing particle Bayes filters and Monte Carlo localization for estimating robot state from map measurements.

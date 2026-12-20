@@ -412,3 +412,13 @@ Forensic verdicts map onto active edition standards and quality vocabularies (@s
 - Independent external references (`ICESat-2`, benchmarks, co-registered DEMs via @nuth2011registration) expose datum and scale errors; corroborating across two references prevents evaluator blunders.
 - Decompose accuracy claims into statistic, sample size, strata, and independence; enforce contractual QA under ASPRS Edition 2, USGS LBS, NOAA HSSD, or IHO S-44.
 - Close with a concise fitness-for-use memo separating bias from random noise, inflating unverified strata, and stating a clear operational verdict.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Geoid](https://en.wikipedia.org/wiki/Geoid) · [Multibeam echosounder](https://en.wikipedia.org/wiki/Multibeam_echosounder) · [Vertical datum](https://en.wikipedia.org/wiki/Vertical_datum) · [Spatial reference system](https://en.wikipedia.org/wiki/Spatial_reference_system) · [GeoTIFF](https://en.wikipedia.org/wiki/GeoTIFF) · [Hydrographic survey](https://en.wikipedia.org/wiki/Hydrographic_survey) · [Lidar](https://en.wikipedia.org/wiki/Lidar)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Lesson 10h1 - Using the PDAL Pipeline and ArcGIS Pro to Create Derivative Elevation Products**](https://www.youtube.com/watch?v=oHLgPAYzfy4) (*USGS Trainings*) — This USGS tutorial demonstrates building PDAL pipelines to generate derivative elevation products, supporting file triage and morphological derivative sweeps in forensic audits.
+- [**NOAA’s VDatum: Transforming Heights between Vertical Datums**](https://www.youtube.com/watch?v=FuLa6xjwNco) (*The COMET Program/MetEd*) — This NOAA and COMET lesson explains vertical datum transformations with VDatum, supporting external cross-checks and vertical reference verification during provenance audits.
+- [**Introducing Coordinate Systems and Transformations**](https://www.youtube.com/watch?v=kG6vdjDDs8s) (*Esri Events*) — This technical talk covers geodetic coordinate systems, Earth-centered datums, and transformations needed to verify spatial alignment during external dataset cross-checks.

@@ -443,3 +443,14 @@ Pipeline lineage, deliverables, and QA gates rest on overlapping specifications 
 - Store human edits as replayable polygon rules with authorship, and quantify inter-operator variance across dual-edited sample tiles.
 - Separate linear systematic biases ($b_k$) from quadrature random variances ($\sigma_k^2$) and trajectory correlations ($M_{\text{eff}}$) in stage-wise error budgets.
 - Enforce unit invariants, stratified regression gates on benchmark tiles, and buffered halo seam checks ($w_{\text{buf}} \ge \sum r_j$) on every distributed pipeline.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [EOSDIS](https://en.wikipedia.org/wiki/EOSDIS) · [Point cloud](https://en.wikipedia.org/wiki/Point_cloud) · [GDAL](https://en.wikipedia.org/wiki/GDAL) · [GeoTIFF](https://en.wikipedia.org/wiki/GeoTIFF) · [Data lineage](https://en.wikipedia.org/wiki/Data_lineage) · [Geospatial metadata](https://en.wikipedia.org/wiki/Geospatial_metadata) · [W3C Prov](https://en.wikipedia.org/wiki/W3C_Prov)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Lesson 10h1 - Using the PDAL Pipeline and ArcGIS Pro to Create Derivative Elevation Products**](https://www.youtube.com/watch?v=oHLgPAYzfy4) (*USGS Trainings*) — Demonstrates building a PDAL pipeline to create derivative elevation products from LiDAR data, illustrating practical multi-stage DEM processing workflows.
+- [**Accessing & Processing Open USGS 3DEP Data on OpenTopography**](https://www.youtube.com/watch?v=R09uujJZnkI) (*OpenTopography*) — Walks through accessing and processing USGS 3DEP elevation data on OpenTopography, demonstrating cloud-hosted execution of sensor-specific LiDAR pipeline stages.
+- [**NASA Earthdata Webinar: Implementing ISO 19115 Standards: NASA Earth Science Data**](https://www.youtube.com/watch?v=rvBe_GWgRR4) (*NASA Earthdata*) — Explains designing and implementing ISO 19115 metadata models for NASA Earth science datasets, supporting standardized documentation of computational lineage.
+- [**Writing Cloud Optimized GeoTIFFs (COGs) - Mastering GDAL Tools**](https://www.youtube.com/watch?v=vHrT9pKmQgQ) (*Spatial Thoughts*) — Shows how GDAL writes Cloud-Optimized GeoTIFFs with metadata headers and downsampled overviews, directly supporting cloud execution and multi-resolution retention.

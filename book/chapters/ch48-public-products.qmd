@@ -446,3 +446,13 @@ Primary specifications govern product metadata and acceptance (master registry i
 - Maker accuracies are floors; independent stratified validation reveals $1.5\text{–}3\times$ higher RMSE via canopy bias and slope-coupled geolocation error (@eq-ch48-slope-rmse).
 - Provenance rasters (`TID`, `EDM`/`FLM`/`HEM`, `MSK`/`NUM`, `QI`, BlueTopo contributor) are integral to the data; at **$28.7\%$ mapped in GEBCO_2026**, $> 71\%$ of ocean cells remain geophysical predictions.
 - Audit every candidate DEM locally against datum-harmonized **ICESat-2** (`ATL08`/`ATL06`) or **GEDI** before trusting it in design or risk models.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Shuttle Radar Topography Mission](https://en.wikipedia.org/wiki/Shuttle_Radar_Topography_Mission) · [TanDEM-X](https://en.wikipedia.org/wiki/TanDEM-X) · [Elevation](https://en.wikipedia.org/wiki/Elevation) · [Bathymetry](https://en.wikipedia.org/wiki/Bathymetry) · [General Bathymetric Chart of the Oceans](https://en.wikipedia.org/wiki/General_Bathymetric_Chart_of_the_Oceans) · [ICESat-2](https://en.wikipedia.org/wiki/ICESat-2) · [Vertical datum](https://en.wikipedia.org/wiki/Vertical_datum)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Lesson 10a - 3DEP Topic Lesson: Digital Elevation Models, Hydro-Flattening, and Hydro-Enforcement**](https://www.youtube.com/watch?v=wvVIMEJiaik) (*USGS Trainings*) — USGS training comparing 3DEP DEM types, hydro-flattening, and hydro-enforcement to guide selecting national high-resolution elevation products for specific purposes.
+- [**Global Bathymetry | What is Bathymetry + How to Access on OpenTopography**](https://www.youtube.com/watch?v=mwY1QVNwx7M) (*OpenTopography*) — OpenTopography tutorial introducing global bathymetry across coastal-to-submarine terrain and demonstrating how to access public seafloor elevation datasets for product evaluation.
+- [**DLR-Webcast: TanDEM-X - Earth observation in 3D**](https://www.youtube.com/watch?v=_1LjFOaL1Pc) (*DLR*) — DLR webcast presenting the TanDEM-X 3D Earth observation mission, illustrating global elevation products used for ice mass, drainage, and crisis mapping.

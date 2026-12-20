@@ -369,3 +369,14 @@ The Shuttle Radar Topography Mission (SRTM; 2000 acquisition ⟨H⟩, 2003/2014�
 - Terrain indices ($\text{TWI}$, $\text{SPI}$, $\text{HAND}$) and slope-stability factors ($FS$) shift with spacing and routing; smooth micro-noise for hillslope gradients while keeping crisp barriers and unfilled basins for cold-air pooling.
 - Natural hazards require matched ontologies: hydro-enforced DTMs for floods, seamless topobathymetry for tsunamis, $0.5\text{–}2\text{ m}$ sub-canopy DTMs for landslides/debris flows, 3D meshes for rockfall, winter snow DSMs for avalanches, and current-epoch DEMs for lava flows.
 - Propagate spatially correlated DEM error via Monte Carlo ensembles on flat floodplains ($\delta x = -\delta z / \tan\beta$) to report probabilistic inundation bands alongside regulatory deterministic outlines.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Hydrological model](https://en.wikipedia.org/wiki/Hydrological_model) · [Shallow water equations](https://en.wikipedia.org/wiki/Shallow_water_equations) · [Geomorphometry](https://en.wikipedia.org/wiki/Geomorphometry) · [Topographic wetness index](https://en.wikipedia.org/wiki/Topographic_wetness_index) · [Bathymetry](https://en.wikipedia.org/wiki/Bathymetry) · [Chart datum](https://en.wikipedia.org/wiki/Chart_datum) · [Urban flooding](https://en.wikipedia.org/wiki/Urban_flooding)
+
+**Related Video Lectures and Tutorials:**
+
+- [**HEC-RAS 2D Class: 3.1 - Equation Selection (Shallow Water Flow or Diffusion Wave)**](https://www.youtube.com/watch?v=KAeQAdNRQTc) (*HEC RAS*) — USACE HEC-RAS training compares shallow water and diffusion wave equation approximations, illustrating core hydraulic model family tradeoffs for flood depth estimation.
+- [**Lecture 9, Part 1 - Shallow Water Equations (Deriving Continuity Equation)**](https://www.youtube.com/watch?v=p0ZJ7V70DmY) (*Mostafa Momen*) — University lecture deriving the shallow water continuity equation from flow depth and velocity, grounding the physics behind hydraulic DEM modeling.
+- [**Hydrologic Conditioning of DEMs, Part 1: Overview**](https://www.youtube.com/watch?v=djt5ieJF8gE) (*A. Marcelle Lewandowski*) — Introduces hydrologic conditioning of DEMs to correct confused stream networks, directly supporting surface ontology, thin features, and culvert breaching.
+- [**Calculate the Topographic Wetness Index in QGIS**](https://www.youtube.com/watch?v=aHCLCUwg3O0) (*Hans van der Kwast*) — Step-by-step QGIS tutorial deriving Topographic Wetness Index from a DTM, demonstrating terrain indices and topoclimatic derivatives for catchment saturation.

@@ -457,3 +457,14 @@ Since 2010, **RVT** [@zaksek2011sky; @kokalj2017airborne] standardized SVF, open
 - Isolate **display filtering** on named copies, apply **shoal-biased generalization** on isobaths and LoDs, and mask signed DoDs below $\text{LoD}_{95\%}$.
 - Treat **3DGS/NeRF** as non-metric unless regularized via **2DGS**; pair **Terrain-RGB** and **OGC 3D Tiles** with `gl.NEAREST` unpacking, explicit datums, and `RTC_CENTER` `float64` rebasing.
 - Extrude **metric, watertight 2-manifold solids** ($\chi = 2$) with declared $VE$ for tactile access, and fuse **RTK + VIO/VPS + depth occlusion** for centimetre-accurate field AR.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Terrain cartography](https://en.wikipedia.org/wiki/Terrain_cartography) · [Lambertian reflectance](https://en.wikipedia.org/wiki/Lambertian_reflectance) · [Crater illusion](https://en.wikipedia.org/wiki/Crater_illusion) · [Hypsometric tints](https://en.wikipedia.org/wiki/Hypsometric_tints) · [Color blindness](https://en.wikipedia.org/wiki/Color_blindness) · [Point cloud](https://en.wikipedia.org/wiki/Point_cloud) · [Tactile graphic](https://en.wikipedia.org/wiki/Tactile_graphic) · [Augmented reality](https://en.wikipedia.org/wiki/Augmented_reality)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Topographic Hillshades Visualization Techniques + How to Download on OpenTopography**](https://www.youtube.com/watch?v=MhchHN1qLD0) (*OpenTopography*) — Explains OpenTopography hillshade visualization products and elevation downloads, illustrating practical terrain illumination and relief shading techniques for this chapter.
+- [**0301 Visualize landscape with shaded relief**](https://www.youtube.com/watch?v=qYEs2vMPWdI) (*GISatMidd*) — Demonstrates generating shaded relief, draping elevation layers, adjusting transparency, and spotting rendering artifacts in terrain visualization workflows.
+- [**Color (Ch 10) I, Visualization Analysis & Design, 2021**](https://www.youtube.com/watch?v=QNDd_hvdORw) (*Tamara Munzner*) — Tamara Munzner introduces human visual perception and color channels, grounding how luminance, hue, and saturation guide scientific terrain colormaps.
+- [**A Better Default Colormap for Matplotlib | SciPy 2015 | Nathaniel Smith and Stéfan van der Walt**](https://www.youtube.com/watch?v=xAoljeRJ3lU) (*Enthought*) — Presents the perceptual and colorblind accessibility principles behind modern scientific colormaps, connecting visual perception directly to inclusive terrain rendering.

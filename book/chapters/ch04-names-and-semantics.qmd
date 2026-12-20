@@ -369,3 +369,13 @@ Key standards defining surface semantics, coordinate metadata, and accuracy repo
 - Civil and coastal semantics follow function: keep **dams and levees** everywhere; strip **bridges** from DTMs yet keep them in DBBMs; keep **culvert fills** in geometric DTMs yet breach or 1D-link them in Hydro-DEMs; and strip **open-pile piers** from seabed grids while keeping **solid jetties**.
 - "WGS84" spans an ellipsoid, a system, eight realizations, a $2\text{ m}$ EPSG:4326 ensemble, geoids, and Web Mercator; always declare realization and epoch.
 - Definitional mismatches act as deterministic biases and aspect-dependent shifts that can be budgeted, caught via stratified screening, and prevented with explicit metadata.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Bathymetry](https://en.wikipedia.org/wiki/Bathymetry) · [Geoid](https://en.wikipedia.org/wiki/Geoid) · [Orthometric height](https://en.wikipedia.org/wiki/Orthometric_height) · [Vertical datum](https://en.wikipedia.org/wiki/Vertical_datum) · [Chart datum](https://en.wikipedia.org/wiki/Chart_datum) · [World Geodetic System](https://en.wikipedia.org/wiki/World_Geodetic_System) · [Measurement uncertainty](https://en.wikipedia.org/wiki/Measurement_uncertainty)
+
+**Related Video Lectures and Tutorials:**
+
+- [**What's the Difference Between DEMs, DSMs, and DTMs? (Urban Area Example)**](https://www.youtube.com/watch?v=7lA117GqYsY) (*OpenTopography*) — Contrasts DEM, DSM, and DTM surfaces using urban hillshades and elevation profiles, clarifying the elevation surface hierarchy and terminology collisions.
+- [**Introduction to Digital Elevation Models | Spring 2025 Webinar**](https://www.youtube.com/watch?v=tywhaVH3l9Y) (*OpenTopography*) — Introduces digital elevation model generation, TIN surfaces, and adjustable grid resolution, linking gridding choices to this chapter's metrological and resolution terms.
+- [**Geoid Vs Ellipsoid Explained.**](https://www.youtube.com/watch?v=y33_I5xRynQ) (*Offshore Surveys*) — Explains the difference between geoid and ellipsoid reference surfaces for measuring elevation, grounding this chapter's height systems and reference frames.

@@ -378,3 +378,14 @@ Key specifications governing topographic LiDAR (master registry in @sec-app-d):
 - **DTM fidelity is ecological and spectral:** Leaf-off timing, canopy transmission, salt-marsh merging, and NIR water voids constrain DTMs more than laser specs.
 - **Orbital LiDAR anchors global DEMs:** ICESat-2 (`ATL06`/`ATL08`) and nocturnal full-power GEDI (`L2A`) provide independent ITRF profiles once slope effects are filtered.
 - **Audit sequentially:** Check voids, open $\text{ANPD}$, mapped overlap $\text{RMSD}_z$ and hillshades, ASPRS Ed. 2 checkpoints (plus bias), classification, and LAS 1.4 / LBS 2025 rev. A metadata.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Lidar](https://en.wikipedia.org/wiki/Lidar) · [Laser scanning](https://en.wikipedia.org/wiki/Laser_scanning) · [Point cloud](https://en.wikipedia.org/wiki/Point_cloud) · [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Georeferencing](https://en.wikipedia.org/wiki/Georeferencing) · [ICESat-2](https://en.wikipedia.org/wiki/ICESat-2) · [Global Ecosystem Dynamics Investigation](https://en.wikipedia.org/wiki/Global_Ecosystem_Dynamics_Investigation) · [LAS file format](https://en.wikipedia.org/wiki/LAS_file_format)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Introduction to (airborne) lidar with Malek Singer (Lidar 100 micro-session 1)**](https://www.youtube.com/watch?v=86hADrfysQY) (*Canada Wildfire*) — Introduces airborne laser scanning architecture, ranging principles, and platform fundamentals in a technical talk supporting this chapter's topographic LiDAR foundations.
+- [**Lecture 34: Data Collection with Airborne LiDAR Systems**](https://www.youtube.com/watch?v=_-_0h1-zGvw) (*IIT Roorkee July 2018*) — University lecture comparing airborne and terrestrial laser scanning data collection, coverage, and accuracy across different topographic LiDAR platform regimes.
+- [**Airborne Lidar Field Operations Lecture**](https://www.youtube.com/watch?v=L1dfGL7158w) (*Chris Hopkinson*) — University field operations lecture explaining airborne LiDAR flight maneuvers like figure-eights for heading calibration, directly supporting direct georeferencing and strip adjustment.
+- [**LiDAR Remote Sensing Part 3: Data Analysis**](https://www.youtube.com/watch?v=wpW1cx7WMXQ) (*UF Geomatics - Fort Lauderdale*) — University geomatics lecture covering LiDAR point-cloud data analysis workflows and public resources, connecting directly to topographic LiDAR deliverables and quality assurance.

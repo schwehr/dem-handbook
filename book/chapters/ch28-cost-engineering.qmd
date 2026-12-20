@@ -348,3 +348,14 @@ Cost, quality, and open reuse specifications interlock across national and inter
 - Hypothesis-driven estimators (`CUBE`/`CHRT`), sampled-QA machine learning, and idempotent tile-sharded cloud spot pipelines cut processing and compute costs by $65\%\text{–}90\%$ while keeping workflows reproducible.
 - Publishing `COG`, `COPC`, and `Zarr` assets with `STAC` catalogs, overviews, and classified intermediates slashes HTTP egress by $>99\%$ and avoids downstream reprocessing waste.
 - Buy accuracy via Value-of-Information (`EVI`) optimization, refresh by change detection ($\text{LoD}_{95\%}$), account for fuel and compute carbon, and never cut control, crosslines, calibration, lossless archiving, or license checks.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Multibeam echosounder](https://en.wikipedia.org/wiki/Multibeam_echosounder) · [Bathymetry](https://en.wikipedia.org/wiki/Bathymetry) · [ICESat-2](https://en.wikipedia.org/wiki/ICESat-2) · [Unmanned surface vehicle](https://en.wikipedia.org/wiki/Unmanned_surface_vehicle) · [GeoTIFF](https://en.wikipedia.org/wiki/GeoTIFF) · [Value of information](https://en.wikipedia.org/wiki/Value_of_information) · [Carbon accounting](https://en.wikipedia.org/wiki/Carbon_accounting)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Introduction to Crowdsourced Bathymetry**](https://www.youtube.com/watch?v=MyO4_HW6R_g) (*GEBCO SCRUM*) — Explains how crowdsourced bathymetry mobilizes opportunistic vessel feeds and hydrographic coalitions to reduce ocean-mapping acquisition costs.
+- [**Lesson 10e1 - Products and Services of the 3D Elevation Program**](https://www.youtube.com/watch?v=CmL9-ol7qtg) (*USGS Trainings*) — Reviews USGS 3DEP products and web services, contrasting direct file downloads against hosted access to manage downstream processing and storage costs.
+- [**Overview: Cloud-Optimized GeoTIFF**](https://www.youtube.com/watch?v=wjHtJicaRsI) (*Open Geospatial Consortium*) — Introduces Cloud-Optimized GeoTIFF architecture and explains how HTTP range requests reduce server infrastructure and downstream publication costs in cloud environments.
+- [**Tutorial: Zarr**](https://www.youtube.com/watch?v=unGL07trSjA) (*Open Geospatial Consortium*) — Demonstrates Zarr array chunking trade-offs in cloud storage, connecting chunk sizing to I/O overhead, parallel processing, and streaming efficiency.

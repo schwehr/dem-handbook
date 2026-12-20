@@ -385,3 +385,14 @@ Key standards governing planetary elevation products (full registry in @sec-app-
 - **Use 3D polyhedra and Roche dynamic elevation on small bodies:** Overhangs and Brillouin divergence invalidate 2.5D rasters and harmonics; watertight meshes and Werner–Scheeres geopotentials govern slope stability.
 - **Separate precision from accuracy without circular checks:** Report matching precision, held-out altimetry residuals, lander radio ties, and `figure_of_merit` masks distinctly, and compute slopes at engineering baselines.
 - **Planetary rigor strengthens terrestrial mapping:** Crossover adjustment, open pipelines (ISIS3/ASP), and PDS4 provenance directly power Earth glacier stereo and GNSS-denied AUV SLAM.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Planetary coordinate system](https://en.wikipedia.org/wiki/Planetary_coordinate_system) · [Planetary cartography](https://en.wikipedia.org/wiki/Planetary_cartography) · [SPICE (observation geometry system)](https://en.wikipedia.org/wiki/SPICE_(observation_geometry_system)) · [Mars Orbiter Laser Altimeter](https://en.wikipedia.org/wiki/Mars_Orbiter_Laser_Altimeter) · [Push broom scanner](https://en.wikipedia.org/wiki/Push_broom_scanner) · [Photoclinometry](https://en.wikipedia.org/wiki/Photoclinometry) · [Lakes and rivers of Titan](https://en.wikipedia.org/wiki/Lakes_and_rivers_of_Titan) · [Polygon mesh](https://en.wikipedia.org/wiki/Polygon_mesh)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Intro To SPICE #1 : Where Exactly Are We?**](https://www.youtube.com/watch?v=WfkRzJMVjUs) (*OpenPlanetary*) — Introduces NASA NAIF SPICE time systems, reference frames, and kernels, foundational tools for defining off-Earth planetary coordinates and spacecraft geometry.
+- [**Lecture 6-1 Satellite Altimetry Principle**](https://www.youtube.com/watch?v=MbMTaYWRNPs) (*Geodesy Digital Academy*) — Explains satellite altimetry range equations, orbit determination, and atmospheric and geophysical corrections that underpin planetary laser and radar altimetry elevation models.
+- [**Ames Stereo Pipeline DEM Generation with HiRISE Tutorial 4/5: stereo gui and point2dem**](https://www.youtube.com/watch?v=pfYbM_azMko) (*Meredith Campbell*) — Demonstrates inspecting HiRISE pushbroom stereo matches and running Ames Stereo Pipeline's point2dem to generate gridded planetary elevation products.
+- [**Gravity Field of Asteroids - Alfonso Caldiero | IUGG ECSNet**](https://www.youtube.com/watch?v=Xwcgd1BjwUs) (*IAG + GGOS Geodesy*) — Explores how spacecraft tracking and gravity-field inversion reveal irregular asteroid mass distributions, key context for dynamic elevation on small bodies.

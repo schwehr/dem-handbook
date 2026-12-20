@@ -355,3 +355,14 @@ Vertical-datum and tidal specifications align with active authorities (master re
 - Tidal datums require 19-year NTDE averaging (or 5-year modified epochs on rapidly moving coasts) to span the 18.61-year nodal cycle, shifting upward $5\text{–}15\text{ cm}$ per epoch under relative sea-level rise.
 - Ellipsoidally Referenced Surveying (ERS) with a Separation Model ($\text{SEP} = N + \text{TSS} + \Delta z_{\text{CD}-\text{LMSL}}$) eliminates zoning, draft, squat, and heave-filter drift while concentrating coastal uncertainty in estuarine $\sigma_{\text{SEP}}$.
 - Validate coastal and riverine datums cheaply and directly at the water surface by comparing calm-water LiDAR elevations and MHW intersections against independent gauge records.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Vertical datum](https://en.wikipedia.org/wiki/Vertical_datum) · [Geoid](https://en.wikipedia.org/wiki/Geoid) · [Earth ellipsoid](https://en.wikipedia.org/wiki/Earth_ellipsoid) · [Orthometric height](https://en.wikipedia.org/wiki/Orthometric_height) · [Normal height](https://en.wikipedia.org/wiki/Normal_height) · [Dynamic height](https://en.wikipedia.org/wiki/Dynamic_height) · [Chart datum](https://en.wikipedia.org/wiki/Chart_datum) · [North American Vertical Datum of 1988](https://en.wikipedia.org/wiki/North_American_Vertical_Datum_of_1988)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Understanding Dynamic-Helmert-Orthometric Heights - Dave B. Zilkoski - 2016**](https://www.youtube.com/watch?v=4Oqr2uHcszI) (*LSU Center for GeoInformatics*) — Former NGS Director Dave Zilkoski explains dynamic and Helmert-orthometric height systems, Great Lakes water levels, and national geopotential vertical datums.
+- [**Week 24: GNSS-Derived Orthometric Heights**](https://www.youtube.com/watch?v=4j6B3sW9xX0) (*Trent Keenan*) — Former NGS Chief Geodesist David Doyle examines deriving orthometric heights from GNSS measurements across NAVD 88 and regional US vertical datums.
+- [**Introduction to Tidal Datums**](https://www.youtube.com/watch?v=k3Yt6A7-4FQ) (*Jeremy Maurer*) — Geoscientist Jeremy Maurer introduces tidal datums and sea-level reference surfaces used to establish consistent vertical measurements in coastal surveying and mapping.
+- [**NOAA's VDatum Tool: Transforming Heights Between Vertical Datums**](https://www.youtube.com/watch?v=BoVUBhbs-6A) (*usoceangov*) — NOAA demonstrates transforming elevations between ellipsoidal, orthometric, and tidal datums like MHHW across the land–water seam using VDatum separation models.

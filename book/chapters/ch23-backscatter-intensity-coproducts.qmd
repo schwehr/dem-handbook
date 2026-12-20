@@ -342,3 +342,14 @@ Key specifications governing backscatter, intensity, and substrate co-products (
 - **Use harmonic footprints across the swath:** Pairing $A_{\text{pulse}}$ and $A_{\text{beam}}$ harmonically avoids $1/\cos\theta_g$ singularities at normal incidence on steep slopes.
 - **Invert full angular curves with ARA:** Preserving $BS(\theta_g)$ across $30\text{–}50$-ping patches enables Jackson composite-roughness inversion for grain size ($\phi$) and acoustic impedance rather than subjective greyscale shading.
 - **Archive raw radiometric records permanently:** Preserving 16-bit LAS intensity, full-waveform echo widths, WCI, and multibeam snippets prevents catastrophic misclassification of hazards, biology, and infrastructure.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Backscatter](https://en.wikipedia.org/wiki/Backscatter) · [Multibeam echosounder](https://en.wikipedia.org/wiki/Multibeam_echosounder) · [Synthetic-aperture radar](https://en.wikipedia.org/wiki/Synthetic-aperture_radar) · [Lidar](https://en.wikipedia.org/wiki/Lidar) · [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Target strength](https://en.wikipedia.org/wiki/Target_strength) · [Acoustic seabed classification](https://en.wikipedia.org/wiki/Acoustic_seabed_classification) · [Reflectance](https://en.wikipedia.org/wiki/Reflectance)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Seafloor Backscatter Measurement by Multibeam Echosounders**](https://www.youtube.com/watch?v=z99gKPUNFi4) (*CCOM-JHC*) — Explains multibeam echosounder seafloor backscatter principles and postprocessing corrections needed to normalize angular effects for accurate substrate mapping.
+- [**Implementing a Reference Backscatter Calibration Technique on a Multi-Sector Multibeam Echosounder**](https://www.youtube.com/watch?v=ijCmqJEhWiU) (*CCOM-JHC*) — Demonstrates reference backscatter calibration across multi-sector multibeam sonar swaths, showing how removing dB offsets prevents instrument artifacts in substrate products.
+- [**How to Radiometrically Terrain Correct Sentinel-1 Using ESA's SNAP Toolbox**](https://www.youtube.com/watch?v=Zt9XtPqeT3A) (*ASF Videos*) — Walks through radiometric terrain correction of Sentinel-1 SAR backscatter in ESA SNAP, demonstrating DEM-based normalization of topographic amplitude distortions.
+- [**NASA ARSET: Basics of Synthetic Aperture Radar (SAR), Session 1/4**](https://www.youtube.com/watch?v=Xemo2ZpduHA) (*NASA Video*) — Introduces active SAR amplitude interpretation and terrain-induced geometric distortions, establishing why radiometric and geometric corrections precede substrate analysis.

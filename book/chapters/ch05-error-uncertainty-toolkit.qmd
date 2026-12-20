@@ -425,3 +425,14 @@ Statistical conventions in this chapter align with active standards (master regi
 - Account for multi-scale spatial autocorrelation on stable terrain when budgeting areal volumes: $N_{\text{eff}}$ is routinely orders of magnitude smaller than the raster cell count $M$.
 - Validate propagated uncertainty layers against independent standardized residuals $z_i = e_i/\sigma_i$; any mismatch between a bottom-up budget and observed RMSE points directly to an unmodeled systematic error.
 - Treat weighted least squares and the Kalman filter as one unified engine across GNSS, INS, bundle adjustment, strip adjustment, patch tests, and SLAM, reading $\hat{\sigma}_0^2$, redundancy numbers, and rejected residuals.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Observational error](https://en.wikipedia.org/wiki/Observational_error) · [Root mean square deviation](https://en.wikipedia.org/wiki/Root_mean_square_deviation) · [Median absolute deviation](https://en.wikipedia.org/wiki/Median_absolute_deviation) · [Circular error probable](https://en.wikipedia.org/wiki/Circular_error_probable) · [Measurement uncertainty](https://en.wikipedia.org/wiki/Measurement_uncertainty) · [Propagation of uncertainty](https://en.wikipedia.org/wiki/Propagation_of_uncertainty) · [Accuracy and precision](https://en.wikipedia.org/wiki/Accuracy_and_precision) · [Kalman filter](https://en.wikipedia.org/wiki/Kalman_filter)
+
+**Related Video Lectures and Tutorials:**
+
+- [**20150925 New Positional Accuracy Standards for Digital Geospatial Data**](https://www.youtube.com/watch?v=kOolrFGI_tQ) (*ASPRS*) — Presents ASPRS positional accuracy standards for digital geospatial data, connecting RMSE testing and QA/QC validation to elevation accuracy metrics.
+- [**H6.2 - Segment 03 - Total horizontal uncertainty (THU)**](https://www.youtube.com/watch?v=z4xSpp3B1pI) (*Gabriella Alodia*) — Explains Total Horizontal Uncertainty in hydrographic surveying, connecting survey requirements and under-keel clearance considerations to this chapter's TPU concepts.
+- [**How to Calculate Uncertainty Propagation by hand or by EES using RSS Method**](https://www.youtube.com/watch?v=ZXsNYMblohA) (*Professor Behrang*) — Demonstrates calculating uncertainty propagation using the root-sum-square sensitivity method, illustrating how input errors propagate into derived quantities.
+- [**SLAM Course - 03 - Kalman Filter - Cyrill Stachniss**](https://www.youtube.com/watch?v=ELyQMGF_WIg) (*Cyrill Stachniss*) — Covers the mathematical foundations of the Kalman and Extended Kalman filters, directly supporting this chapter's state estimation and filtering topics.

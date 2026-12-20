@@ -350,3 +350,14 @@ Data-model structures and uncertainty semantics are governed by active specifica
 - Constrained TINs preserve breaklines and density; 3D meshes represent overhangs with visual LoD bounds; `OctoMap`/TSDF voxels track `unknown` space; and `3DGS`/`2DGS` splats serve display rather than physical error budgets.
 - Space-filling curves (`Morton` vs. edge-adjacent `Hilbert`) and octrees (`COPC`) govern cloud I/O, while `CHRT` and `VR-BAG` let sounding density and uncertainty dictate grid resolution.
 - Pair every derived surface with a declared uncertainty type, checkpoint calibration, and conversion lineage along the richness ladder.
+
+## Further Exploration: Wikipedia and Video Resources
+
+**Key Wikipedia References:** [Point cloud](https://en.wikipedia.org/wiki/Point_cloud) · [Digital elevation model](https://en.wikipedia.org/wiki/Digital_elevation_model) · [Triangulated irregular network](https://en.wikipedia.org/wiki/Triangulated_irregular_network) · [Polygon mesh](https://en.wikipedia.org/wiki/Polygon_mesh) · [Voxel](https://en.wikipedia.org/wiki/Voxel) · [Implicit surface](https://en.wikipedia.org/wiki/Implicit_surface) · [Gaussian splatting](https://en.wikipedia.org/wiki/Gaussian_splatting) · [Octree](https://en.wikipedia.org/wiki/Octree)
+
+**Related Video Lectures and Tutorials:**
+
+- [**Tutorial: USGS 3DEP Lidar in OpenTopography**](https://www.youtube.com/watch?v=AouYvcVIxvc) (*OpenTopography*) — This OpenTopography tutorial shows how to discover, access, and process USGS 3DEP lidar point clouds, linking raw observations to terrain data models.
+- [**Lidar Point Cloud to DEM (or raster) with PDAL**](https://www.youtube.com/watch?v=tvL25Y7O-Dw) (*Geospatial School*) — This PDAL walkthrough demonstrates converting irregular lidar point clouds into regular raster DEM grids, illustrating key resolution and interpolation choices.
+- [**TUM AI Lecture Series - The 3D Gaussian Splatting Adventure: Past, Present, Futur (George Drettakis)**](https://www.youtube.com/watch?v=DjOqkVIlEGY) (*Matthias Niessner*) — In this TUM AI lecture, George Drettakis examines 3D Gaussian splatting across past and present approaches, illuminating modern splat data models.
+- [**Designing a location database: QuadTrees and Hilbert Curves**](https://www.youtube.com/watch?v=OcUKFIjhKu0) (*Gaurav Sen*) — This engineering talk explains how quadtrees and Hilbert curves recursively organize spatial points, grounding the chapter on spatial indexing and hierarchies.
