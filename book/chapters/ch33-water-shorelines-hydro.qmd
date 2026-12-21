@@ -347,7 +347,7 @@ Digital drainage extraction started with Peucker and Douglas [-@peucker1975detec
 - **USGS Lidar Base Specification 2025 rev. A** [@usgs2025lbs; @heidemann2018lidar]: Hydro-flattening ($2\text{-acre}$ ponds, $30\text{ m}$ rivers), monotonic breaklines, ASPRS Class 9/20, and enforcement/conditioning separation.
 - **ASPRS LAS 1.4 R15** [@asprs2019las] & **Positional Accuracy Standards Ed. 2 (2023/v2 2024)** [@asprs2024pas]: Water/ignored-ground classes and $\text{RMSE}_V$/$\text{RMSE}_H$ accuracy reporting.
 - **NOAA NOS CO-OPS 1 & 3** [@gill2000tidal; @parker2007tidal], **NOAA HSSD (2025)** [@noaa2025hssd], **FGDC Shoreline Metadata Profile** [@fgdc2001shoreline], and **Shalowitz / Reed** [@shalowitz1962shore; @reed2000shore]: Tidal datums, NTDE epochs, CUSP compilation, and *Borax* doctrine.
-- **IHO S-44 Ed. 6.2.0** [@iho2024s44], **S-102 Ed. 3.0.0** [@iho2024s102], **S-57 Ed. 3.1** [@iho2000iho], **S-4 Ed. 4.10.0** [@iho2026s4], and **UNCLOS (1982)** [@unitednations1982united]: Subaqueous TVU/THU, positive-up bathymetric grids, `COALNE` encoding, and maritime baselines.
+- **IHO S-44 Ed. 6.2.0** [@iho2024s44], **S-102 Ed. 3.0.0** [@iho2024s102], **S-57 Ed. 3.1** [@iho2000iho], **S-4 Ed. 4.10.0** [@iho2026s4], and **UNCLOS (1982)** [@unitednations1982united]: Subaqueous TVU/THU, positive-down ($+d \downarrow$) bathymetric grids, `COALNE` encoding, and maritime baselines.
 - **FEMA Flood Risk Elevation Guidance** [@fema2022guidelines]: Surveyed channel geometry and hydraulic structure representation. See @sec-app-d.
 
 ## Common Pitfalls

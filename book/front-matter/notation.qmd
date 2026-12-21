@@ -56,7 +56,7 @@ $$ {#eq-notation-enu-ned}
 ::: {.callout-warning title="Definitions That Bite: Elevation (+z Up) vs. Bathymetric Depth (+d Down)"}
 Throughout this handbook, **elevation** $z$ (as well as ellipsoidal height $h$ and orthometric height $H$) is strictly defined as **positive upward** ($\uparrow$, in $\text{m}$), whereas **water depth** $d$ is defined as **positive downward** ($\downarrow$, in $\text{m}$) below the designated water-surface or vertical datum:
 $$z = -d \quad \text{(when referenced to the exact same vertical datum zero surface)}$$
-In seamless topo-bathymetric DEMs (TBDEMs) and international standards such as **IHO S-102** [@iho2024s102] and OGC NetCDF/CF, gridded elevation values are stored **positive-up ($z$)** so subaqueous terrain carries negative values ($z < 0$) and subaerial terrain carries positive values ($z > 0$). Conversely, legacy hydrographic soundings, IHO S-44 Total Vertical Uncertainty (TVU) formulas [@iho2024s44], and acoustic ray-tracing equations operate on positive-down depth $d > 0$.
+In seamless topo-bathymetric DEMs (TBDEMs), **ONSWG BAG v2.0.1** [@onswg2022bathymetric], and OGC NetCDF/CF, gridded elevation values are stored **positive-up ($z$)** so subaqueous terrain carries negative values ($z < 0$) and subaerial terrain carries positive values ($z > 0$). Conversely, **IHO S-102 Edition 3.0.0** [@iho2024s102] (`BathymetryCoverage`, `EPSG:6498`, fill `1000000.0`, negative drying heights), legacy hydrographic soundings, IHO S-44 Total Vertical Uncertainty (TVU) formulas [@iho2024s44], and acoustic ray-tracing equations operate on positive-down depth $d > 0$ (GDAL's `S102` driver requires `-oo DEPTH_OR_ELEVATION=ELEVATION` to negate S-102 depths into $+z \uparrow$ workflows).
 :::
 
 ### Master Table: Coordinate Frames, Positions, and Attitude Angles
@@ -266,8 +266,8 @@ Consider an Ellipsoidally Referenced Survey (ERS) multibeam sounding relative to
 1. **$\text{NED} \to \text{ENU}$ (@eq-notation-enu-ned):** $[E, N, U]_{\text{ENU}}^\top = [-45.00, +120.00, -20.00]^\top\text{ m}$, giving seafloor ellipsoidal height $h = -28.00 + (-20.00) = -48.00\text{ m}$ (neglecting $\sim 1.3\text{ mm}$ Earth curvature over $128\text{ m}$).
 2. **Vertical Datum Triad (@eq-notation-height-triad):** With local geoid undulation $N = -30.50\text{ m}$ and VDatum Ellipsoid-to-MLLW separation $\text{SEP} = -31.20\text{ m}$:
    - Orthometric elevation: $H = h - N = -48.00 - (-30.50) = -17.50\text{ m}$ ($\uparrow$).
-   - Chart-datum elevation (S-102): $z_{\text{MLLW}} = h - \text{SEP} = -48.00 - (-31.20) = -16.80\text{ m}$ ($\uparrow$).
-   - Chart depth (S-44): $d_{\text{MLLW}} = -z_{\text{MLLW}} = +16.80\text{ m}$ ($\downarrow$).
+   - Chart-datum elevation (BAG / TBDEM): $z_{\text{MLLW}} = h - \text{SEP} = -48.00 - (-31.20) = -16.80\text{ m}$ ($\uparrow$).
+   - Chart depth (IHO S-44 / S-102 Ed. 3.0.0): $d_{\text{MLLW}} = -z_{\text{MLLW}} = +16.80\text{ m}$ ($\downarrow$).
 3. **Slope-Coupled S-44 Compliance (@eq-notation-slope-tpu):** For IHO S-44 Special Order ($a_{\text{IHO}} = 0.25\text{ m}, b_{\text{IHO}} = 0.0075$), $\text{TVU}_{\max}(16.80\text{ m}) = \sqrt{0.25^2 + (0.0075 \times 16.80)^2} = 0.280\text{ m}$ at $95\%$. If flat-bed sensor uncertainties are $\text{TVU}_{95\%} = 0.20\text{ m}$ ($\sigma_{z,0} = 0.1020\text{ m}$) and $\text{THU}_{95\%} = 1.20\text{ m}$ ($\sigma_H = 0.4903\text{ m}$) on a $\alpha = 15^\circ$ slope ($\tan 15^\circ = 0.2679$):
    $$\sigma_{z,\text{total}} = \sqrt{(0.1020)^2 + (0.2679 \times 0.4903)^2} = 0.1663\text{ m} \implies \text{TVU}_{95\%,\text{total}} = 1.9600 \times 0.1663 = 0.326\text{ m}$$
    Although the sensor passes Special Order on flat bottom ($0.20 \le 0.280\text{ m}$), horizontal uncertainty on a $15^\circ$ slope pushes effective vertical uncertainty to $0.326\text{ m}$, failing Special Order.

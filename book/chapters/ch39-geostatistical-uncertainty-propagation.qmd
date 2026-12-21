@@ -396,7 +396,7 @@ Geostatistical uncertainty modeling and downstream propagation interface with me
 - **ISO 19157-1:2023 [@iso2023iso]:** Defines spatial data quality elements, quantitative positional accuracy reporting, and uncertainty lineage metadata.
 - **ASPRS Positional Accuracy Standards Edition 2, Version 2 (2024) [@asprs2024pas; @abdullah2023asprs] and USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs]:** Mandates direct $\text{RMSE}_V$, $\text{RMSE}_H$, and $\text{RMSE}_{3D}$ reporting by land-cover stratum with checkpoint uncertainty folded in quadrature (retiring Edition 1's $1.96\times$ NVA multiplier and VVA pass/fail threshold).
 - **FGDC-STD-007.3-1998 (NSSDA) [@fgdc1998geospatial]:** Legacy $95\%$ linear ($1.9600\,\text{RMSE}_z$) and circular ($1.7308\,\text{RMSE}_r$) multipliers referenced in archival datasets.
-- **IHO S-44 Ed. 6.2.0 (2024) [@iho2024s44], IHO S-102 Ed. 3.0.0 (2024) [@iho2024s102], IHO S-158:102 Ed. 1.0.0 (2025) [@iho2025s158], NOAA HSSD [@noaa2025hssd], and ONS BAG v2.0.1 [@onswg2022bathymetric]:** Mandates per-sounding TPU modeling and co-registered $95\%$ `Uncertainty` grids alongside positive-up ($+z$) bathymetry.
+- **IHO S-44 Ed. 6.2.0 (2024) [@iho2024s44], IHO S-102 Ed. 3.0.0 (2024) [@iho2024s102], IHO S-158:102 Ed. 1.0.0 (2025) [@iho2025s158], NOAA HSSD [@noaa2025hssd], and ONS BAG v2.0.1 [@onswg2022bathymetric]:** Mandates per-sounding TPU modeling and co-registered $95\%$ `Uncertainty` grids alongside positive-down ($+d \downarrow$) S-102 Ed. 3.0.0 or positive-up ($+z \uparrow$) BAG bathymetry.
 - **FEMA Guidance No. 47 (2022) [@fema2022guidelines] and NRC (2007) [@nrc2007floodplain]:** Operational floodplain elevation standards supporting ensemble flood-risk mapping.
 
 ## Common Pitfalls

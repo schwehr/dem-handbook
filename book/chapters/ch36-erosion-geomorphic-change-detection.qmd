@@ -366,7 +366,7 @@ Practitioners implement co-registration, DoD budgets, M3C2, and InSAR/image trac
 Change detection and repeat-survey reporting align with active international specifications (master registry in @sec-app-d):
 
 - **ASPRS Positional Accuracy Standards Edition 2, v2 (2024) [@asprs2024pas; @abdullah2023asprs] and USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs]:** Define $\text{RMSE}_V/\text{RMSE}_H$ reporting (replacing Ed. 1 $1.96\times$ NVA multipliers and VVA pass/fail), ground-classification consistency, and hydro-flattening rules essential for comparable repeat LiDAR collections.
-- **IHO S-44 Edition 6.2.0 (2024) [@iho2024s44] and S-102 Edition 3.0.0 (2024) [@iho2024s102]:** Set bathymetric TVU/THU survey orders governing achievable seabed $\text{LoD}_{95\%}$ and positive-up gridded uncertainty storage.
+- **IHO S-44 Edition 6.2.0 (2024) [@iho2024s44] and S-102 Edition 3.0.0 (2024) [@iho2024s102]:** Set bathymetric TVU/THU survey orders governing achievable seabed $\text{LoD}_{95\%}$ and positive-down ($+d \downarrow$) gridded bathymetry/uncertainty storage.
 - **USACE EM 1110-2-4000 (*Sedimentation Investigations of Rivers and Reservoirs*):** Governs reservoir range-line and multibeam DoD capacity surveys against historical pre-impoundment surfaces.
 - **USGS DSAS User Guide [@himmelstoss2021shoreline] and FGDC Shoreline Metadata Profile (`FGDC-STD-001.2-2001`) [@fgdc2001shoreline]:** Mandate explicit documentation of shoreline proxy, tide stage, and vertical datum per epoch.
 - **ISO 19157-1:2023 [@iso2023iso] and WGMS Geodetic Mass-Balance Guidelines [@zemp2013reanalysing]:** Standardize data-quality lineage, density conversion ($\rho_{\Delta V}$), and uncertainty reporting across multi-epoch inventories.

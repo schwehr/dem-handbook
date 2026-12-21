@@ -142,7 +142,7 @@ Two choices define what every grid cell means, yet raster headers rarely record 
 
 Thirty LiDAR ground returns inside one $1\text{ m} \times 1\text{ m}$ cell yield five distinct products depending on the aggregation rule:
 - **Arithmetic mean:** Low-noise estimate conserving volume $\iint z\,dA$ for earthworks and mass balance.
-- **Minimum (`min`):** On $+z$ LiDAR, suppresses residual grass but turns every low noise spike into a hydrologic sink; on $+d \downarrow$ bathymetry, enforces **shoal-biased** chart safety (equivalent to `max` on $+z$ `IHO S-102` and `BAG` grids).
+- **Minimum (`min`):** On $+z$ LiDAR, suppresses residual grass but turns every low noise spike into a hydrologic sink; on $+d \downarrow$ bathymetry (including native **IHO S-102 Ed. 3.0.0**), enforces **shoal-biased** chart safety (equivalent to `max` on $+z$ `BAG` and `NOAA CUDEM` grids).
 - **Maximum (`max`):** On $+z$ DSMs, preserves towers, wires, and canopy crowns for aviation; on hydrologic DTMs, creates artificial channel dams.
 - **Median or quantile:** Outlier-resistant estimator for noisy stereo photogrammetry or single-photon LiDAR.
 - **Interpolated center evaluation:** Evaluates a continuous surface (TIN, spline, kriging) at cell center $(x_i, y_j)$.
@@ -216,13 +216,13 @@ Default `average`, `bilinear`, or `cubic` [@keys1981cubic; @duchon1979lanczos] d
 
 ::: {.callout-warning title="Definitions That Bite: Positive-Down Depth (+d) vs. Positive-Up Elevation (+z) Overview Sign Trap"}
 Verify vertical sign conventions in the [Notation Reference](../front-matter/notation.qmd) before building pyramids:
-- **Positive-down depth ($+d \downarrow$, legacy hydrography):** Shoals have small positive values ($d = +2.0\text{ m}$ vs. $+40.0\text{ m}$); **shoal-biased** decimation uses **`min`**.
-- **Positive-up elevation ($+z \uparrow$, mandatory in `IHO S-102`, `BAG`, `NOAA CUDEM`, and `GEBCO`):** Shoals have less-negative values ($z = -2.0\text{ m}$ vs. $-40.0\text{ m}$). Running `-r min` selects $-40.0\text{ m}$ and **erases the shoal**. On positive-up bathymetry and topo-bathy DEMs, **shoal-biased decimation MUST use `max`**.
+- **Positive-down depth ($+d \downarrow$, native `IHO S-102 Ed. 3.0.0` `BathymetryCoverage` and legacy hydrography):** Shoals have small positive values ($d = +2.0\text{ m}$ vs. $+40.0\text{ m}$); **shoal-biased** decimation MUST use **`min`** (unless S-102 is opened with GDAL `-oo DEPTH_OR_ELEVATION=ELEVATION`, which negates values to $+z \uparrow$).
+- **Positive-up elevation ($+z \uparrow$, mandatory in `BAG`, `NOAA CUDEM`, and `GEBCO`):** Shoals have less-negative values ($z = -2.0\text{ m}$ vs. $-40.0\text{ m}$). Running `-r min` selects $-40.0\text{ m}$ and **erases the shoal**. On positive-up bathymetry and topo-bathy DEMs, **shoal-biased decimation MUST use `max`**.
 :::
 
 | Overview Kernel | Block Rule ($m \times m$) | Domain & Sign | Operational Purpose |
 | :--- | :--- | :--- | :--- |
-| **Shoal-Biased** | $\min_k d_k$ (`+d`) / $\max_k z_k$ (`+z`) | Marine charting (`S-102`, `BAG`) | Preserves shallowest hazard at every zoom |
+| **Shoal-Biased** | $\min_k d_k$ (`+d`) / $\max_k z_k$ (`+z`) | Marine charting (`S-102` $+d\downarrow$ `min`; `BAG` $+z\uparrow$ `max`) | Preserves shallowest hazard at every zoom |
 | **Tallest-Obstacle** | $\max_k z_k$ (`+z`) | Aviation (`DTED`), powerlines | Preserves towers, masts, and ridges |
 | **Uncertainty-Weighted** | $\sum_k (z_k/\sigma_k^2)/\sum_k \sigma_k^{-2}$ | Multi-sensor `BAG`, `CUDEM` | Downweights noisy SDB/interpolated cells |
 | **Arithmetic Mean (`average`)** | $\frac{1}{M}\sum_k z_k$ | Hydrology, volumetrics | Conserves regional volume $\iint z\,dA$ |
@@ -233,7 +233,7 @@ Verify vertical sign conventions in the [Notation Reference](../front-matter/not
 Notably, GDAL's `gdaladdo` supports `nearest`, `average`, `rms`, `gauss`, `bilinear`, `cubic`, `cubicspline`, `lanczos`, `average_magphase`, and `mode`, **omitting `min` and `max`**. Build shoal- or obstacle-biased overviews per tier with `gdalwarp -ovr NONE -r max` (or `-r min` on $+d$) and attach them explicitly:
 
 ```bash
-# Shoal-biased overviews on positive-up (+z) S-102/BAG GeoTIFF via gdalwarp
+# Shoal-biased overviews on positive-up (+z) BAG/CUDEM GeoTIFF via gdalwarp (use -r min on +d S-102)
 gdalwarp -ovr NONE -r max -tr 2 2 bathy_pos_up_1m.tif ovr_2m.tif
 gdalwarp -ovr NONE -r max -tr 4 4 ovr_2m.tif ovr_4m.tif
 gdal raster overview add --overview-src ovr_2m.tif bathy_pos_up_1m.tif
@@ -382,7 +382,7 @@ Gridding and registration workflows align with active international standards (m
 - **OGC GeoTIFF 1.1 [@ogc2019ogc] and OGC COG 1.0 [@ogc2023ogc]:** Normative `GTRasterTypeGeoKey` (`RasterPixelIsArea` vs. `RasterPixelIsPoint`) and internal overview encoding.
 - **USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs]:** Quality-level cell spacings, mandatory 3D hydro-flattening breaklines, and void-handling deliverables.
 - **ASPRS Positional Accuracy Standards Ed. 2, v2 (2024) [@asprs2024pas; @abdullah2023asprs]:** Mandates accuracy evaluation (`RMSE_V`, `RMSE_H`) on the interpolated DEM surface at withheld checkpoints.
-- **IHO S-44 Ed. 6.2.0 [@iho2024s44], S-102 Ed. 3.0.0 [@iho2024s102], S-158:102 Ed. 1.0.0 [@iho2025s158], NOAA HSSD (v2025.0.00 / 2026) [@noaa2025hssd], and ONS BAG v2.0.1 [@onswg2022bathymetric]:** Positive-up ($+z$) depth-plus-uncertainty grids and shoal-biased sounding preservation.
+- **IHO S-44 Ed. 6.2.0 [@iho2024s44], S-102 Ed. 3.0.0 [@iho2024s102], S-158:102 Ed. 1.0.0 [@iho2025s158], NOAA HSSD (v2025.0.00 / 2026) [@noaa2025hssd], and ONS BAG v2.0.1 [@onswg2022bathymetric]:** Gridded bathymetry-plus-uncertainty deliverables (positive-down $+d \downarrow$ in S-102 Ed. 3.0.0 vs. positive-up $+z \uparrow$ in BAG) and shoal-biased sounding preservation.
 - **NOAA NCEI CUDEM Guidance [@amante2009etopo1; @amante2023continuously]:** Multi-source coastal gridding, delta-surface void filling, and spatially explicit cross-validated uncertainty rasters.
 
 ## Common Pitfalls
@@ -390,7 +390,7 @@ Gridding and registration workflows align with active international standards (m
 - **Unconstrained spline overshoot at scarps** $\to$ biharmonic bending rings beyond sample bounds $\to$ compare with TIN-linear, apply Smith–Wessel tension $T > 0$, or enforce breaklines.
 - **Using `min`-binned LiDAR DTMs for hydrology** $\to$ low outliers create artificial sinks that fragment drainage $\to$ use `mean` or TIN/RST interpolation for hydrology.
 - **Using `mean`-binned grids for nautical charts** $\to$ isolated shoals average into surrounding deep water $\to$ enforce shoal-biased selection or CUBE with designated soundings.
-- **Swapping `min` and `max` on $+z$ vs. $+d$ pyramids** $\to$ `-r min` on positive-up `S-102`/`BAG` erases shoals by keeping the deepest abyss $\to$ use `min` on $+d$, `max` on $+z$.
+- **Swapping `min` and `max` on $+z$ vs. $+d$ pyramids** $\to$ `-r min` on positive-up `BAG`/`CUDEM`—or `-r max` on native positive-down `S-102 Ed. 3.0.0`—erases shoals by keeping the deepest abyss $\to$ use `min` on $+d$, `max` on $+z$.
 - **Building `average` overviews on navigation or aviation DEMs** $\to$ coarse levels smooth away rock pinnacles and masts $\to$ generate per-level extrema with `gdalwarp -ovr NONE -r max` (or `-r min` on $+d$).
 - **Ignoring `PixelIsArea` vs. `PixelIsPoint` registration** $\to$ silent half-cell shifts cause meter-scale slope-coupled vertical bias $\to$ audit `AREA_OR_POINT`, test via @eq-ch31-reg-shift, and toggle with `gmt grdedit -T`.
 - **Mosaicking node-registered tiles with `gdal_merge.py`** $\to$ shared boundary rows duplicate or vanish, leaving $1$-cell seams $\to$ mosaic with `gdalwarp` or `gmt grdblend`.

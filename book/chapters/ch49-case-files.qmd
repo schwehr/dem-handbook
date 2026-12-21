@@ -397,7 +397,7 @@ Forensic detection pairs standard open-source and commercial tools with discipli
 
 Normative safeguards in the master registry (@sec-app-d) directly address these failure modes:
 
-- **IHO S-44 Ed. 6.2.0 [@iho2024s44], S-102 Ed. 3.0.0 [@iho2024s102], & S-158:102 Ed. 1.0.0 [@iho2025s158]:** Define `TVU`/`THU` limits, full-seafloor-search orders, positive-up bathymetric grids, `QualityOfBathymetryCoverage`, and automated validation checks.
+- **IHO S-44 Ed. 6.2.0 [@iho2024s44], S-102 Ed. 3.0.0 [@iho2024s102], & S-158:102 Ed. 1.0.0 [@iho2025s158]:** Define `TVU`/`THU` limits, full-seafloor-search orders, positive-down ($+d \downarrow$) bathymetric grids, `QualityOfBathymetryCoverage`, and automated validation checks.
 - **NOAA HSSD (2024/2025+) [@noaa2025hssd], IHO B-12 Ed. 3.0.0 [@iho2023b12], & B-13 Ed. 1.0.0:** Govern `SVP` cadence, crossline geometry, Descriptive Reports, crowdsourced bathymetry, and satellite-derived bathymetry provenance.
 - **USGS LBS 2025 rev. A [@usgs2025lbs] & ASPRS PAS Ed. 2 v2 [@asprs2024pas]:** Enforce swath `RMSD_z`, `NVA`/`VVA` $\text{RMSE}_V$ reporting, Class 17 bridge removal, and disclosure when $N < 30$.
 - **NIST/NOAA Survey Foot Deprecation [@nist2019deprecation] & NGS Modernized NSRS [@ngs2021blueprint]:** Retire the U.S. survey foot (2022) and establish `NATRF2022`/`NAPGD2022`/`GEOID2022`.

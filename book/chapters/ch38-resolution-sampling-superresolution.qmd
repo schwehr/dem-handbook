@@ -400,7 +400,7 @@ gmt grdfft dem_5m.tif -Er+n+w -Gpsd_radial.txt
 Active standards govern resolution, precision, and enhancement reporting (master registry in @sec-app-d):
 
 - **USGS Lidar Base Specification 2025 rev. A [@usgs2025lbs]:** Normative NPS/NPD tiers (QL0–QL3), uniformity, and DEM spacing.
-- **IHO S-44 Ed. 6.2.0 [@iho2024s44], S-102 Ed. 3.0.0 [@iho2024s102], B-13 Ed. 1.0.0 [@iho2024b13]:** Feature cubes ($0.5\text{–}2.0\text{ m}$), positive-up bathymetry, and SDB guidance.
+- **IHO S-44 Ed. 6.2.0 [@iho2024s44], S-102 Ed. 3.0.0 [@iho2024s102], B-13 Ed. 1.0.0 [@iho2024b13]:** Feature cubes ($0.5\text{–}2.0\text{ m}$), positive-down ($+d \downarrow$) gridded bathymetry, and SDB guidance.
 - **ASPRS Positional Accuracy Standards Ed. 2, v2 [@asprs2024pas]:** Checkpoint accuracy (`RMSE_V`, `RMSE_H`), including enhanced cells.
 - **OGC GeoTIFF 1.1 [@ogc2019ogc] and COG 1.0 [@ogc2023ogc]:** `GTRasterTypeGeoKey` (`PixelIsArea` vs. `PixelIsPoint`) and overviews.
 - **ISO 19115-1/-2 [@iso2014iso; @iso2019isob] and ISO 19157-1 [@iso2023iso]:** `MD_Resolution`, `LI_Lineage`, STAC `gsd` [@hanson2021spatiotempor], and model cards [@mitchell2019cards].

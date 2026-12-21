@@ -364,7 +364,7 @@ Key specifications governing photogrammetric DEM deliverables (master registry i
 - **ASPRS *Positional Accuracy Standards for Digital Geospatial Data*, Edition 2 (v2, June 2024) [@asprs2024pas; @abdullah2023asprs]:** Mandates $\text{RMSE}_V$ and $\text{RMSE}_H$ reporting across NVA/VVA strata ($\ge 30$ checkpoints/class) with checkpoint uncertainty folded in quadrature; supersedes Edition 1 (2015) [@asprs2015asprs] ($1.9600\times\text{RMSE}_z$ NVA and 95th-percentile VVA).
 - **ASPRS *Manual of Photogrammetry*, 6th ed. [@mcglone2013manual]:** Authoritative reference on metric camera geometry, aerial triangulation, and sensor calibration.
 - **NITF `RPC00B` & Community Sensor Model (`CSM`):** Standardized 20-term cubic rational polynomial metadata and rigorous physical pushbroom interfaces [@grodecki2003block; @beyer2018ames].
-- **IHO *Standards for Hydrographic Surveys* (S-44 Ed. 6.2.0, 2024) & S-102 (Ed. 3.0.0) [@iho2024s44; @iho2024s102]:** Binding $\text{TVU}_{\max}/\text{THU}_{\max}$ orders and positive-up gridded bathymetric surface exchange for benthic and through-water photogrammetry.
+- **IHO *Standards for Hydrographic Surveys* (S-44 Ed. 6.2.0, 2024) & S-102 (Ed. 3.0.0) [@iho2024s44; @iho2024s102]:** Binding $\text{TVU}_{\max}/\text{THU}_{\max}$ orders and positive-down ($+d \downarrow$) gridded bathymetric surface exchange for benthic and through-water photogrammetry.
 - **Quality and Field Calibration Standards:** `ISO 19157-1:2023` [@iso2023iso] spatial data quality elements, USGS Plan for Quality Assurance of Digital Aerial Imagery, and EuroSDR/ISPRS dense matching and UAV benchmarks [@rottensteiner2014results; @haala2013landscape; @kolle2021hessigheim].
 
 ## Common Pitfalls

@@ -491,7 +491,7 @@ Cloud elevation pipelines depend on explicit coordinate, encoding, and verificat
 
 - **ISO 19162:2019 (`OGC WKT2:2019`) [@iso191622019iso]:** Authoritative compound/epoch `CRS` syntax deprecating legacy `PROJ4` strings.
 - **OGC `COG` v1.0 [@ogc2023cloud], `COPC` v1.0 [@hobuinc2021cloud], `STAC` 1.1.0 (2024) [@hanson2021spatiotempor], and `Zarr` v3 [@zdt2023zarr]:** Tiled range-request storage, octree clouds, catalog discovery, and chunked arrays.
-- **IHO S-102 Ed. 3.0.0 [@iho2024s102], S-158:102 Ed. 1.0.0 [@iho2025s158], S-44 Ed. 6.2.0 [@iho2024s44], and `BAG` v2.0.1 [@onswg2022bathymetric]:** Positive-up ($+z \uparrow$) bathymetry, uncertainty bands, and CI topology checks.
+- **IHO S-102 Ed. 3.0.0 [@iho2024s102], S-158:102 Ed. 1.0.0 [@iho2025s158], S-44 Ed. 6.2.0 [@iho2024s44], and `BAG` v2.0.1 [@onswg2022bathymetric]:** Gridded bathymetry (`S-102` positive-down $+d \downarrow$ vs. `BAG` positive-up $+z \uparrow$), uncertainty bands, and CI topology checks.
 - **USGS LBS 2025 rev. A [@usgs2025lbs] and ASPRS PAS Ed. 2 v2 [@asprs2024pas]:** Automated `NVA`/`VVA` $\text{RMSE}_V$ thresholds enforced in regression gates.
 
 ## Common Pitfalls

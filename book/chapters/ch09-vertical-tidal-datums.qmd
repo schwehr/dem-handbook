@@ -190,7 +190,7 @@ flowchart TD
 ```
 
 ::: {.callout-warning title="Definitions That Bite: Surface Separation vs. Coordinate Shift and PROJ Sign Traps"}
-For positive-up datums $A$ and $B$, if surface $B$ lies at $\Delta h_{A\to B} = h_B - h_A$ above $A$, point coordinates shift with the **opposite sign**: $Z_B - Z_A = -(h_B - h_A)$. Conventions vary by tool: here and in the [Notation Reference](../front-matter/notation.qmd), $\text{TSS} = H_{\text{LMSL}}$ is LMSL height above the orthometric datum, whereas NOAA VDatum's internal `tss.gtx` stores $-\text{TSS}$. In PROJ, `+proj=vgridshift` *adds* the grid ($z_{\text{out}} = z_{\text{in}} + m\cdot\text{grid}$), so $H = h - N$ requires `+multiplier=-1`. Moreover, stock `proj.db` defines `EPSG:5866` (`MLLW depth`, positive-down) without regional VDatum grids; omitting `allow_ballpark=False` or `-ct` triggers a silent zero-offset sign flip. Always verify one point against a CO-OPS benchmark or VDatum before batch warping.
+For positive-up datums $A$ and $B$, if surface $B$ lies at $\Delta h_{A\to B} = h_B - h_A$ above $A$, point coordinates shift with the **opposite sign**: $Z_B - Z_A = -(h_B - h_A)$. Conventions vary by tool: here and in the [Notation Reference](../front-matter/notation.qmd), $\text{TSS} = H_{\text{LMSL}}$ is LMSL height above the orthometric datum, whereas NOAA VDatum's internal `tss.gtx` stores $-\text{TSS}$ ($\text{NAVD88} - \text{LMSL}$). In PROJ, `+proj=vgridshift` computes $z_{\text{out}} = z_{\text{in}} + m\cdot\text{grid}$ with a historical **default multiplier of $m = -1.0$**—so bare `+proj=vgridshift` *already subtracts* the grid ($H = h - N$, without requiring `+multiplier=-1`), whereas *adding* a grid requires explicit `+multiplier=1` (and `projinfo` pipelines commonly write `+inv +proj=vgridshift ... +multiplier=1` for subtraction). Three further traps bite operational workflows: (1) stock `proj.db` defines `EPSG:5866` (`MLLW depth`, positive-down) without regional VDatum grids, so omitting `allow_ballpark=False` or `-ct` triggers a silent zero-offset transform; (2) inside `gdalwarp -ct`, `+step +proj=axisswap +order=2,1` is required when `-s_srs` uses a `(lat, lon)` authority CRS like `EPSG:6318`, but **fails out-of-grid** if that same pipeline is fed `(lon, lat)` coordinates (e.g., via `OGC:CRS84`, `+proj=longlat`, `cct`, or `pyproj.Transformer.from_pipeline`); and (3) **`gdalwarp` only applies an additive per-pixel vertical shift evaluated at $z = 0$**, silently ignoring multiplicative Z-negation such as `+proj=affine +s33=-1` on raster pixel values—so positive-down depth rasters must be negated explicitly (e.g., `gdal_calc.py --calc="-A"`) before or after warping. Always verify one point and one pixel against a CO-OPS benchmark or VDatum before batch warping.
 :::
 
 ### Operational Separation Frameworks Worldwide
@@ -218,13 +218,23 @@ Explicit `PROJ` and `GDAL` pipelines [@evers2017transformati; @warmerdam2008geos
 echo "37.7749 -122.4194 -3.00" | PROJ_NETWORK=ON cs2cs EPSG:6319 EPSG:6349 -d 3
 
 # 2. Positive-down MLLW depth (d_MLLW) -> UTM 18N + NAVD88 (H_NAVD88) via explicit VDatum GTGs
-gdalwarp -s_srs "EPSG:6318+5866" -t_srs "EPSG:6347+5703" \
-    -ct "+proj=pipeline +step +proj=axisswap +order=2,1 +step +proj=affine +s33=-1 \
+# Step 2a: Negate positive-down depth pixels explicitly (z_MLLW = -d_MLLW).
+#          Do NOT rely on "+proj=affine +s33=-1" inside gdalwarp -ct: gdalwarp applies only an
+#          additive vertical shift evaluated at z=0 and leaves pixel signs un-negated!
+gdal_calc.py -A mbes_mllw_depth.tif --outfile=mbes_mllw_elev.tif --calc="-A" --NoDataValue=-9999
+
+# Step 2b: Apply VDatum vertical shifts (mllw = MLLW-LMSL < 0; tss = NAVD88-LMSL = -TSS) and warp.
+#          +proj=vgridshift defaults to +multiplier=-1 (subtracts grid), so chesapeake_mllw.tif
+#          needs +multiplier=1 (adds) while chesapeake_tss.tif subtracts by default.
+#          +proj=axisswap +order=2,1 is required here because -s_srs EPSG:6318 feeds (lat, lon)
+#          into -ct; omit axisswap if passing (lon, lat) inputs (OGC:CRS84, +proj=longlat, or cct).
+gdalwarp -s_srs "EPSG:6318" -t_srs "EPSG:6347+5703" -wo APPLY_VERTICAL_SHIFT=YES \
+    -ct "+proj=pipeline +step +proj=axisswap +order=2,1 \
          +step +proj=unitconvert +xy_in=deg +xy_out=rad \
          +step +proj=vgridshift +grids=chesapeake_mllw.tif +multiplier=1 \
-         +step +proj=vgridshift +grids=chesapeake_tss.tif +multiplier=-1 \
+         +step +proj=vgridshift +grids=chesapeake_tss.tif \
          +step +proj=utm +zone=18 +ellps=GRS80" \
-    -r bilinear -tr 1.0 1.0 -et 0.0 -dstnodata -9999 mbes_mllw_depth.tif mbes_navd88_1m.tif
+    -r bilinear -tr 1.0 1.0 -et 0.0 -dstnodata -9999 mbes_mllw_elev.tif mbes_navd88_1m.tif
 ```
 
 ## Mathematical Foundations
@@ -316,7 +326,7 @@ Jean H. Hawley's 1928 *Hydrographic Manual* ⟨H⟩ codified acoustic velocity a
 Practitioners execute vertical transformations across open-source, agency, and commercial tools (full catalog in @sec-app-f):
 
 - **PROJ / `pyproj` & `vyperdatum`:** [@evers2017transformati] Evaluates compound CRSs (`EPSG:6319` $\to$ `EPSG:6349`), cloud GTG grids (`us_noaa_g2018u0.tif`), and `+proj=vgridshift` pipelines. *Caveat:* Stock `proj.db` lacks regional VDatum bindings on `EPSG:5866`, silently returning a zero-offset sign flip unless `allow_ballpark=False` or `-ct` is set.
-- **GDAL, PDAL, & GMT:** [@warmerdam2008geospatial; @butler2021pdal; @wessel2019generic] Warp rasters (`gdalwarp`), point clouds (`filters.projpipeline`), and NetCDF grids (`grdmath`). *Caveat:* Misconfigured vertical flags treat shift grids as imagery or invert signs via missing `+multiplier=-1`.
+- **GDAL, PDAL, & GMT:** [@warmerdam2008geospatial; @butler2021pdal; @wessel2019generic] Warp rasters (`gdalwarp`), point clouds (`filters.projpipeline`), and NetCDF grids (`grdmath`). *Caveat:* `gdalwarp` applies only additive vertical shifts evaluated at $z = 0$ (silently ignoring `+proj=affine +s33=-1` pixel negation—negate depth rasters via `gdal_calc.py` first), and `+proj=vgridshift` defaults to `+multiplier=-1` (subtracting the grid unless `+multiplier=1` is set).
 - **GeographicLib, `UTide`, & `PyTMD`:** [@codiga2011unified] Exact EGM2008 spherical harmonics (`Gravity`), irregular-series harmonic solves (`UTide`), and global ocean/load-tide synthesis (`PyTMD` with `FES2022`/`TPXO9` [@egbert2002efficient]). *Caveat:* Mixing tide-free `GeoidEval` heights with mean-tide altimetry introduces decimetre latitude tilts.
 - **`xdem`:** [@glaciohack2024xdem] Estimates empirical bias and tilt on stable terrain. *Caveat:* Unmasked snow, water, or vegetation mimics datum tilt.
 - **NOAA VDatum, NGS NCAT / VERTCON 3.0, UKHO VORF, AusCoastVDT:** Authoritative regional separation engines. *Caveat:* VDatum returns `NoData` upland of marine polygons and beyond $\sim 200\text{ m}$ depth.
@@ -326,7 +336,7 @@ Practitioners execute vertical transformations across open-source, agency, and c
 
 Vertical-datum and tidal specifications align with active authorities (master registry in @sec-app-d):
 
-- **IHO S-44 Ed. 6.2.0 (Oct 2024), S-100 Ed. 5.2.0 (Jul 2024), S-102 Ed. 3.0.0 (Dec 2024), S-158:102 Ed. 1.0.0 (Dec 2025), and S-4 Ed. 4.10.0 (Mar 2026):** [@iho2024s44; @iho2024s100; @iho2024s102; @iho2025s158; @iho2026s4] Survey TVU limits, positive-up gridded bathymetry with $95\%$ uncertainty, validation checks, and charting rules (plus IHO Res. 3/1919 and BAG v2.0.1 [@onswg2022bathymetric]).
+- **IHO S-44 Ed. 6.2.0 (Oct 2024), S-100 Ed. 5.2.0 (Jul 2024), S-102 Ed. 3.0.0 (Dec 2024), S-158:102 Ed. 1.0.0 (Dec 2025), and S-4 Ed. 4.10.0 (Mar 2026):** [@iho2024s44; @iho2024s100; @iho2024s102; @iho2025s158; @iho2026s4] Survey TVU limits, positive-down ($+d \downarrow$) gridded bathymetry with $95\%$ uncertainty (opposite **BAG v2.0.1** $+z \uparrow$ [@onswg2022bathymetric]), validation checks, and charting rules (plus IHO Res. 3/1919).
 - **NOAA HSSD (2024+; v2025.0.00 / 2026 updates), FPM, and NOS CO-OPS 1 & 2:** [@noaa2025hssd; @noaa2020fpm; @gill2000tidal; @noaa2003computationa] Tide-gauge ties, TCARI/ERS procedures, and simultaneous-comparison formulas.
 - **FIG Publication No. 62 (2014) & UNCLOS (1982/1994):** [@mills2014ellipsoidall; @unitednations1982united] ERS hydrographic practice and low-water normal baselines (Article 5).
 - **NGS Modernized NSRS (`NAPGD2022`/`GEOID2022`), NGS-58/59, & U.S. Survey Foot retirement:** [@ngs2021blueprint; @zilkoski1997guidelines; @zilkoski2008guidelines; @nist2019deprecation] Beta Sept 15, 2026; legacy NSRS deadline Jan 13, 2027; projected release 2027; U.S. Survey Foot retired Dec 31, 2022 (International Foot $= 0.3048\text{ m}$ exact).
@@ -340,7 +350,7 @@ Vertical-datum and tidal specifications align with active authorities (master re
 - **Merging LAT and MLLW (or MLW and MLLW) directly** $\to$ LAT lies $0.1\text{–}0.5\text{ m}+$ below MLLW, creating coastal steps $\to$ transform every source to one chart datum and epoch before mosaicking.
 - **Confusing U.S. Survey Feet with metres or International Feet** $\to$ $0.3048$ scaling blunders or $2\text{ ppm}$ shifts persist on legacy datasheets $\to$ verify units on original datasheets [@nist2019deprecation].
 - **Extrapolating offshore VDatum grids into choked lagoons or tidal rivers** $\to$ inlet choking and tidal pumping raise bay LMSL by decimetres $\to$ survey with ERS ($h - N$) or local GNSS-tied gauges.
-- **Inverting separation-grid signs (`+multiplier` or `+s33=-1` errors)** $\to$ adding $N$ instead of subtracting doubles the offset ($2N \approx 60\text{ m}$) $\to$ verify one benchmark coordinate against VDatum or NCAT first.
+- **Inverting separation-grid signs, axis order, or raster negation (`vgridshift`, `axisswap`, `gdalwarp` `+s33=-1`)** $\to$ omitting `+multiplier=1` when adding a grid flips its sign (since `+proj=vgridshift` defaults to `-1`), keeping `+proj=axisswap +order=2,1` on `(lon, lat)` inputs fails out-of-grid, and `gdalwarp` ignores `+proj=affine +s33=-1` on raster pixels $\to$ negate depth rasters with `gdal_calc.py`, match `axisswap` to CRS axis order, and verify one benchmark pixel against VDatum or NCAT first.
 - **Using a constant offset where the transformation is a surface** $\to$ NAVD 88 $\leftrightarrow$ NGVD 29, NAPGD2022, and MLLW tilt by decimetres to $> 1\text{ m}$ $\to$ apply full 2D grids.
 - **Mixing permanent-tide conventions (tide-free vs. mean-tide)** $\to$ injects up to $38.5\text{ cm}$ pole-to-equator tilt $\to$ convert explicitly with @eq-ch09-perm-tide.
 - **Leaving RTK site calibrations inside field controllers** $\to$ downstream users cannot tie site grids to NAVD 88 or NAPGD2022 $\to$ archive calibration reports and raw GNSS $h$.
