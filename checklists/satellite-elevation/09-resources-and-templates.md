@@ -1,6 +1,6 @@
 # Satellite-Built Elevations — Reference Software Critique & Operational Card Templates
 
-This reference sheet pairs an operational, defect-focused critique of open-source software, satellite portals, and governing standards (`PRD.md` §6; [Appendix F](../../book/appendices/app-f-software.qmd)) with copy-ready field and tasking cards covering the satellite workflow (`01`–`08`). Shared cross-modality forms live in `../_shared/` ([Project Header](../_shared/template-project-header.md), [Error Budget](../_shared/template-error-budget.md), [Cost Ledger](../_shared/template-cost-ledger.md), [Insurance COI](../_shared/template-insurance-coi.md), [Accident Card](../_shared/template-accident-card.md), [AAR Retrospective](../_shared/template-aar-retrospective.md), [White-Ribbon Sync](../_shared/multimodal-white-ribbon.md)).
+This reference sheet pairs an operational, defect-focused critique of open-source software, satellite portals, and governing standards ([Appendix F](../../book/appendices/app-f-software.qmd)) with copy-ready field and tasking cards covering the satellite workflow (`01`–`08`). Shared cross-modality forms live in `../_shared/` ([Project Header](../_shared/template-project-header.md), [Error Budget](../_shared/template-error-budget.md), [Cost Ledger](../_shared/template-cost-ledger.md), [Insurance COI](../_shared/template-insurance-coi.md), [Accident Card](../_shared/template-accident-card.md), [AAR Retrospective](../_shared/template-aar-retrospective.md), [White-Ribbon Sync](../_shared/multimodal-white-ribbon.md)).
 
 ---
 
@@ -75,7 +75,7 @@ This reference sheet pairs an operational, defect-focused critique of open-sourc
 
 ---
 
-## 5. External Regulatory & Technical Standards Register (`PRD.md` §7.4)
+## 5. External Regulatory & Technical Standards Register
 
 Because operational satellite workflows integrate statutory safety, transport, licensing, privacy, and charting frameworks published outside [Appendix D](../../book/appendices/app-d-standards.qmd) and [Chapter 60](../../book/chapters/ch60-standards-specifications.qmd), verify current edition status at contract kickoff:
 

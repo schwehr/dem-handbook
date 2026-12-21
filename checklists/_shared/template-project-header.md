@@ -4,7 +4,7 @@
 
 ---
 
-## 1. Copy-Ready Compact Checklist Header (`PLAN.md` §2.1 Standard)
+## 1. Copy-Ready Compact Checklist Header
 
 Paste this three-line blockquote directly under the `# <Modality Title> — <Phase Title>` H1 heading of every active project checklist file (`01`–`08`):
 
@@ -14,7 +14,7 @@ Paste this three-line blockquote directly under the `# <Modality Title> — <Pha
 > **Sign Convention:** `[ ] Elevation (+z ↑, m)` `[ ] Depth (+d ↓, m)` | **Phase Lead & Date (UTC):** `__________________` | **Independent Verifier & Date (UTC):** `__________________`
 ```
 
-*Two-person rule:* `Horizontal CRS / Epoch` MUST declare a **specific realization** (e.g., `NAD83(2011)` or `ITRF2020`, never bare `WGS 84`), and an **Independent Verifier** distinct from the **Phase Lead** should co-sign high-consequence datum, lever-arm, SWL, and chain-of-custody entries (`PRD.md` §7.2). (The trailing `Platform / Vessel / Tail #`, `Governing Spec`, and `& Date (UTC)` tokens are standardized Phase 0 extensions beyond the core fields enforced by `check_checklists.py`; modality suites using role-adapted labels such as `Platform / Tail #`, `Platform / Vessel / Hull #`, `Constellation / Platform`, `Vessel / Hull Class & Governing Spec`, or documenting `Governing Spec` in Phase `00`/`01` tables remain compliant.)
+*Two-person rule:* `Horizontal CRS / Epoch` MUST declare a **specific realization** (e.g., `NAD83(2011)` or `ITRF2020`, never bare `WGS 84`), and an **Independent Verifier** distinct from the **Phase Lead** should co-sign high-consequence datum, lever-arm, SWL, and chain-of-custody entries. (The trailing `Platform / Vessel / Tail #`, `Governing Spec`, and `& Date (UTC)` tokens are standardized Phase 0 extensions beyond the core fields enforced by `check_checklists.py`; modality suites using role-adapted labels such as `Platform / Tail #`, `Platform / Vessel / Hull #`, `Constellation / Platform`, `Vessel / Hull Class & Governing Spec`, or documenting `Governing Spec` in Phase `00`/`01` tables remain compliant.)
 
 ---
 

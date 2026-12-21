@@ -4,7 +4,7 @@ Spaceborne elevation products span five distinct physical measurement regimes—
 
 This directory operationalizes Phases `01`–`08` plus tools/templates (`09`) for satellite-built topography and nearshore bathymetry under [Appendix G](../../book/appendices/app-g-checklists.qmd) and [Chapter 15 .5](../../book/chapters/ch15-platforms-and-opportunistic.qmd).
 
-> **Offline Field-Binder Rule (`PRD` §2.3):** Every operational phase checklist (`01`–`08`) inlines its executable thresholds, equations, and statutory notification clocks so ground-control teams and orbital QC desks operate fully offline. Bundle `checklists/satellite-elevation/00`–`09` together with `../_shared/` ([Accident Card](../_shared/template-accident-card.md), [Insurance COI](../_shared/template-insurance-coi.md), [Project Header](../_shared/template-project-header.md)); laminate `06-accidents-and-emergencies.md` + `template-accident-card.md` inside every field-crew vehicle binder.
+> **Offline Field-Binder Rule:** Every operational phase checklist (`01`–`08`) inlines its executable thresholds, equations, and statutory notification clocks so ground-control teams and orbital QC desks operate fully offline. Bundle `checklists/satellite-elevation/00`–`09` together with `../_shared/` ([Accident Card](../_shared/template-accident-card.md), [Insurance COI](../_shared/template-insurance-coi.md), [Project Header](../_shared/template-project-header.md)); laminate `06-accidents-and-emergencies.md` + `template-accident-card.md` inside every field-crew vehicle binder.
 
 ---
 

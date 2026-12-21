@@ -67,7 +67,7 @@ python3 book/tools/check_quarto_book.py --strict --check-dois --quiet
 python3 checklists/tools/check_checklists.py --self-test
 python3 checklists/tools/check_checklists.py --dir checklists/<modality> --quiet
 
-# Full checklist corpus validation (see Known Repository Caveats below)
+# Full checklist corpus validation
 python3 checklists/tools/check_checklists.py --quiet
 ```
 
@@ -118,7 +118,6 @@ The 7 modality directories are `underwater-auv`, `autonomous-surface-vessel`, `u
 ## Known Repository Caveats
 
 Be aware of these existing states before assuming your edit broke something:
-- **`check_checklists.py` full run currently fails (exit 1):** Commit `87f6523` removed `plans/01-checklists/{PRD,PLAN,TASKS}.md`, but `checklists/tools/check_checklists.py` still checks for those 3 files and `checklists/README.md` still links to them (8 hard failures total). Running `--self-test` and `--dir checklists/<modality>` passes cleanly; note that `.github/workflows/publish-book.yml` runs the full `check_checklists.py --quiet`, so CI will fail until `check_checklists.py` and `checklists/README.md` are updated to drop `plans/01-checklists/`.
 - **Stale root/legacy files:** `README.md` still lists a removed `research/` directory (`162b431`); `update_script.py` and `update_script_phase4.py` are obsolete early-stage scripts referencing removed paths—do not run them; `pytest.ini` / `requirements-test.txt` currently collect 0 tests (validation uses the two standalone scripts above).
 - **Local `.venv/`:** If a `.venv/` directory exists locally, its interpreter path may be stale from an earlier clone path—prefer system `python3`.
 
@@ -126,5 +125,5 @@ Be aware of these existing states before assuming your edit broke something:
 
 - Match existing commit-message prefixes (`book:`, `checklists:`, `ci:`).
 - Do not commit unless explicitly requested, and never commit generated build artifacts (`book/_book/`, `book/_freeze/`, `book/.quarto/`, `*_files/`).
-- Before wrapping up book edits, run `python3 book/tools/check_quarto_book.py --strict --quiet` (and `--check-html` after `quarto render book --to html` when changing links, callouts, citations, or figures). Before wrapping up checklist edits, run `check_checklists.py --self-test` and `--dir checklists/<modality> --quiet` (or full `check_checklists.py --quiet` once the `plans/01-checklists/` references are cleaned up).
+- Before wrapping up book edits, run `python3 book/tools/check_quarto_book.py --strict --quiet` (and `--check-html` after `quarto render book --to html` when changing links, callouts, citations, or figures). Before wrapping up checklist edits, run `check_checklists.py --self-test` and `check_checklists.py --quiet` (or `--dir checklists/<modality> --quiet` when checking one modality).
 - CI (`.github/workflows/publish-book.yml`) validates sources and HTML on pull requests to `main`, and builds + deploys both HTML and PDF (`book/_book/The-Digital-Elevation-Models-Handbook.pdf`) to GitHub Pages on pushes to `main`.

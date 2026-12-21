@@ -1,6 +1,6 @@
 # DEM Survey Planning & Execution Checklists — Master Portal
 
-> **Scope:** Operational, field-ready, signable checklists covering the full survey lifecycle across **seven DEM and bathymetric collection modalities**, synthesizing the physical, geodetic, and statistical foundations of the unified Quarto [*Digital Elevation Models Handbook*](../book/index.qmd) ([`_quarto.yml`](../book/_quarto.yml)) with regulatory, safety, insurance, hazmat, permitting, emergency, and cost-tracking realities. See [PRD.md](../plans/01-checklists/PRD.md), [PLAN.md](../plans/01-checklists/PLAN.md), and [TASKS.md](../plans/01-checklists/TASKS.md).
+> **Scope:** Operational, field-ready, signable checklists covering the full survey lifecycle across **seven DEM and bathymetric collection modalities**, synthesizing the physical, geodetic, and statistical foundations of the unified Quarto [*Digital Elevation Models Handbook*](../book/index.qmd) ([`_quarto.yml`](../book/_quarto.yml)) with regulatory, safety, insurance, hazmat, permitting, emergency, and cost-tracking realities.
 
 ---
 
@@ -40,7 +40,7 @@ When a coastal campaign spans dry land, intertidal flats, and nearshore channels
 
 ## 3. Standardized 10-File Modality Layout & Tiered Gate Taxonomy
 
-The corpus under `checklists/` comprises **78 checklist Markdown files** (`README.md`, `7` `_shared/` templates/guides, and `7 × 10` modality files) plus **`1` automated validator (`checklists/tools/check_checklists.py`)** = **79 deliverables under `checklists/`** (alongside `plans/01-checklists/{PRD,PLAN,TASKS}.md`). Every modality directory follows an identical `00`–`09` lifecycle layout so crews moving between platforms find every gate in the same place ([PLAN.md](../plans/01-checklists/PLAN.md) §1.1):
+The corpus under `checklists/` comprises **78 checklist Markdown files** (`README.md`, `7` `_shared/` templates/guides, and `7 × 10` modality files) plus **`1` automated validator (`checklists/tools/check_checklists.py`)** = **79 deliverables under `checklists/`**. Every modality directory follows an identical `00`–`09` lifecycle layout so crews moving between platforms find every gate in the same place:
 - `00-README-and-signoff.md` (Envelope, spec crosswalk, master sign-off) → `01-requirements-and-preplanning.md` → `02-permits-safety-insurance-cost.md` (**Part A:** Pre-Mob Admin/Permits/COIs/Budget; **Part B:** Daily Pre-Sortie Safety & Burn-Rate Gates) → `03-platform-sensor-prep-and-support.md` → `04-mission-or-flight-planning.md` → `05-underway-qc-and-field-processing.md` → `06-accidents-and-emergencies.md` → `07-demob-processing-and-validation.md` → `08-error-budget-and-retrospective.md` → `09-resources-and-templates.md`.
 
 All actionable items in `01`–`08` enforce three strict checkbox tags:
@@ -67,7 +67,7 @@ Vessels at sea, field trucks in canyons, and remote charter bases lose internet 
 Run the automated linter modeled on [check_quarto_book.py](../book/tools/check_quarto_book.py) before finalizing any campaign binder or repository edit:
 
 ```bash
-# Validate the entire corpus (81 files: planning docs in plans/01-checklists/, README, _shared/, 7 modalities x 10 files)
+# Validate the entire corpus (78 files: README, _shared/, 7 modalities x 10 files)
 python3 checklists/tools/check_checklists.py
 
 # Run built-in linter regression unit tests (--self-test can combine with --phase0-only or default)
@@ -86,7 +86,7 @@ python3 checklists/tools/check_checklists.py --dir checklists/underwater-auv --q
 
 ## 6. Upstream Repository Isolation, License & Operational Disclaimer
 
-Per [`plans/01-checklists/PLAN.md`](../plans/01-checklists/PLAN.md) §5, the `checklists/` module (`README.md`, `_shared/*`, `tools/check_checklists.py`, and the 7 modality directories) together with `plans/01-checklists/` (`PRD.md`, `PLAN.md`, and `TASKS.md`) are **intentionally isolated as net-new files**: stock upstream files ([`../README.md`](../README.md), [`../book/_quarto.yml`](../book/_quarto.yml), `research/`, and `conductor/`) remain **unmodified** (`git diff --stat` empty). Because `book/_quarto.yml` builds the handbook prose separately, checklists should be consulted via [`checklists/README.md`](README.md), [Appendix G](../book/appendices/app-g-checklists.qmd), or standalone offline field binders.
+The `checklists/` module (`README.md`, `_shared/*`, `tools/check_checklists.py`, and the 7 modality directories) is **intentionally isolated as net-new files**: stock upstream files ([`../README.md`](../README.md), [`../book/_quarto.yml`](../book/_quarto.yml), `research/`, and `conductor/`) remain **unmodified** (`git diff --stat` empty). Because `book/_quarto.yml` builds the handbook prose separately, checklists should be consulted via [`checklists/README.md`](README.md), [Appendix G](../book/appendices/app-g-checklists.qmd), or standalone offline field binders.
 
 - **License & Attribution:** All content under `checklists/` is released under the repository's **Creative Commons Attribution 4.0 International (`CC BY 4.0`)** license ([`LICENSE`](../LICENSE); preserve attribution to the repository handbook in `book/`).
 - **Operational & Legal Disclaimer:** Operational planning reference only — not legal, aviation, maritime, or insurance advice; verify current statutes, NOTAMs/LNMs, and binding COI policies before mobilization.

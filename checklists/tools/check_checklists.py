@@ -21,13 +21,6 @@ from urllib.parse import unquote
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CHECKLISTS_DIR = os.path.join(ROOT, "checklists")
 
-PLAN_DOCS_DIR = "plans/01-checklists"
-PLAN_DOCS = (
-    f"{PLAN_DOCS_DIR}/PRD.md",
-    f"{PLAN_DOCS_DIR}/PLAN.md",
-    f"{PLAN_DOCS_DIR}/TASKS.md",
-)
-
 SHARED_FILES = (
     "template-project-header.md",
     "template-error-budget.md",
@@ -234,7 +227,6 @@ def check_links_and_placeholders(
     failures: list[str],
     *,
     allow_planned_modality_links: bool = False,
-    exempt_legacy_dirs: bool = False,
     root_dir: str = ROOT,
     anchor_cache: dict[str, frozenset[str]] | None = None,
 ) -> tuple[int, int, int]:
@@ -245,8 +237,6 @@ def check_links_and_placeholders(
     parent = os.path.dirname(path)
     abs_root = os.path.abspath(root_dir)
     book_dir = os.path.join(abs_root, "book") + os.sep
-    fable_dir = os.path.join(abs_root, "fable") + os.sep
-    gemini4_dir = os.path.join(abs_root, "gemini4") + os.sep
     shared_dir = os.path.join(abs_root, "checklists", "_shared") + os.sep
     cache = anchor_cache if anchor_cache is not None else {}
 
@@ -300,12 +290,6 @@ def check_links_and_placeholders(
             if not os.path.isfile(resolved):
                 if allow_planned_modality_links and abs_resolved in PLANNED_MODALITY_PATHS:
                     pending_modality_links += 1
-                    continue
-                if exempt_legacy_dirs and (
-                    abs_resolved.startswith(fable_dir)
-                    or abs_resolved.startswith(gemini4_dir)
-                    or abs_resolved.rstrip(os.sep) in (fable_dir.rstrip(os.sep), gemini4_dir.rstrip(os.sep))
-                ):
                     continue
                 failures.append(f"line {lineno}: broken link '{target}'")
                 continue
@@ -362,7 +346,7 @@ def check_warnings(
 
 
 def check_mandatory_header(lines: list[str], failures: list[str]) -> None:
-    """Verify PLAN.md §2.1 mandatory '# ' H1 and '> ' blockquote header on modality 01..08."""
+    """Verify mandatory '# ' H1 and '> ' blockquote header on modality 01..08."""
     if not lines or not lines[0].startswith("# "):
         failures.append("missing H1 heading starting with '# ' on line 1")
         return
@@ -478,19 +462,17 @@ def validate_file(
         nocode_lines,
         failures,
         allow_planned_modality_links=phase0_only,
-        exempt_legacy_dirs=(kind == "plan_doc"),
     )
     stats["book_links"] = book_links
     stats["shared_links"] = shared_links
     stats["pending_modality_links"] = pending_links
 
-    if kind != "plan_doc":
-        check_warnings(
-            nofence_lines,
-            nocode_lines,
-            warnings,
-            warn_escaped_checkbox=kind in ("readme", "shared", "modality_00", "modality_09"),
-        )
+    check_warnings(
+        nofence_lines,
+        nocode_lines,
+        warnings,
+        warn_escaped_checkbox=kind in ("readme", "shared", "modality_00", "modality_09"),
+    )
 
     if kind == "modality_01_08":
         check_mandatory_header(lines, failures)
@@ -585,7 +567,7 @@ def run_self_tests() -> tuple[bool, int]:
     assert not hdr_ok, hdr_ok
     checks += 1
 
-    # 5. Relative, absolute, escaping, legacy-exempt, and #anchor links in a temp repo
+    # 5. Relative, absolute, escaping, and #anchor links in a temp repo
     with tempfile.TemporaryDirectory() as tmpdir:
         sub = os.path.join(tmpdir, "checklists", "auv")
         book_ch = os.path.join(tmpdir, "book", "chapters")
@@ -618,16 +600,6 @@ def run_self_tests() -> tuple[bool, int]:
         )
         assert (bl, sl, pl) == (3, 0, 0), (bl, sl, pl)
         assert len(link_fails) == 5, link_fails
-
-        legacy_fails: list[str] = []
-        check_links_and_placeholders(
-            mod_file,
-            ["[hist](../../fable/README.md)", "[hist2](../../gemini4/TOC.md)"],
-            legacy_fails,
-            exempt_legacy_dirs=True,
-            root_dir=tmpdir,
-        )
-        assert not legacy_fails, legacy_fails
         checks += 1
 
     return True, checks
@@ -635,13 +607,13 @@ def run_self_tests() -> tuple[bool, int]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Validate DEM survey checklists, shared templates, and planning docs."
+        description="Validate DEM survey checklists and shared templates."
     )
     scope = parser.add_mutually_exclusive_group()
     scope.add_argument(
         "--phase0-only",
         action="store_true",
-        help="Validate plans/01-checklists/{PRD,PLAN,TASKS}.md, checklists/README.md, and checklists/_shared/*.md.",
+        help="Validate checklists/README.md and checklists/_shared/*.md.",
     )
     scope.add_argument(
         "--dir",
@@ -681,14 +653,10 @@ def main() -> int:
             return 1
         modalities_to_check = (slug,)
     elif args.phase0_only:
-        for fn in PLAN_DOCS:
-            targets.append((fn, "plan_doc"))
         targets.append(("checklists/README.md", "readme"))
         for fn in SHARED_FILES:
             targets.append((f"checklists/_shared/{fn}", "shared"))
     else:
-        for fn in PLAN_DOCS:
-            targets.append((fn, "plan_doc"))
         targets.append(("checklists/README.md", "readme"))
         for fn in SHARED_FILES:
             targets.append((f"checklists/_shared/{fn}", "shared"))
